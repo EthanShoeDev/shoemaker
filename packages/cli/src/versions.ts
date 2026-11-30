@@ -143,9 +143,9 @@ export const versions = {
   '@babel/core': '^7.29.0',
   tailwindcss: '^4.3.5',
   '@tailwindcss/vite': '^4.3.5',
-  '@tanstack/react-start': '^1.169.7',
+  '@tanstack/react-start': '^1.170.0',
   '@tanstack/react-router': tanstackRouter,
-  '@tanstack/router-plugin': '^1.169.0',
+  '@tanstack/router-plugin': '^1.170.0',
   '@tanstack/react-query': '^5.108.4',
   '@tanstack/react-router-ssr-query': '^1.167.3',
   // Pre-1.0: pin minor.
