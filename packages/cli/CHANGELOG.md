@@ -1,5 +1,125 @@
 # shoemaker
 
+## 0.2.11
+
+### Patch Changes
+
+- [`bb8f56e`](https://github.com/EthanShoeDev/shoemaker/commit/bb8f56e4d2016e82cca71116d50e75528b60e4e5) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Every TypeScript file in a generated repo is typechecked and linted wherever
+  it sits:
+  
+  - The root tsconfig includes every folder outside `apps/` and `packages/`,
+    not just top-level `*.ts`. Root lint covers the same files, and so do the
+    root typecheck and lint cache inputs.
+  - Each package's tsconfig takes its whole folder except build output, not
+    just `src/`, `test/` and `scripts/`.
+  - `shoemaker check ts-coverage` (`bun run ts-coverage:check`, part of the root
+    lint checks, and a doctor check) fails on any tracked TypeScript file no
+    tsconfig includes.
+  
+  Alchemy follows its docs more closely:
+  
+  - `infra:deploy`, `infra:plan` and `infra:destroy` target stage `prod`, and
+    `infra:dev` targets `dev`, instead of alchemy's per-user `live_$USER` and
+    `dev_$USER`.
+  - `infra:deploy` no longer asks to confirm; `infra:destroy` still does.
+  - On AWS, the app Stack layers `AWS.providers()` under the other providers
+    instead of merging them in parallel.
+  - A Foldkit `domain` is bound only on `prod`; other stages get
+    `<stage>.<domain>`.
+  - `infra.ci: { repository: 'owner/name', previews? }` adds the CI deploy from
+    alchemy's CI guide:
+    - `stacks/github.ts`, a credentials stack you deploy with
+      `bun run infra:github`
+    - `.github/workflows/deploy.yml`, which deploys `prod` after CI passes, and
+      with `previews` (default on) a `pr-<number>` stage per pull request,
+      destroyed when it closes
+    - a pull-request comment with the preview's URLs
+  - `init` asks for it when infra and CI allow it, or takes `--ci-deploy
+    owner/name` and `--no-previews`; `adopt` reads it from `stacks/github.ts`.
+  - AGENTS.md tells agents that new folders need no config, and that generated
+    tooling never justifies moving the user's files.
+  
+  `sync` rewrites the tsconfigs, root scripts, knip region, task inputs, the
+  workflows and the AGENTS.md region. A coding agent finishes the rest in the
+  existing repo:
+  
+  1. Run `bunx shoemaker sync`, then the repo's lint and typecheck. Fix each file
+     the wider checks now report, or delete it if it is dead code. Files outside
+     `src/`, `test/` and `scripts/` were never checked before, so expect errors
+     there.
+  2. The stage moved from `live_<user>` to `prod`. Before the next
+     `infra:deploy`, list what the old stage holds, read-only:
+     `bun run alchemy state list` (with the repo's `--backend` and `--profile`).
+     Show the user, and ask before running
+     `bun run alchemy destroy --stage live_<user>`. If the user wants to keep
+     the old stage's resources (a domain or data), stop and ask how to move
+     them; do not destroy them.
+  3. To deploy from GitHub Actions:
+     1. Add `ci: { repository: '<owner>/<name>' }` under `infra` in
+        `shoemaker.config.ts` and run `bunx shoemaker sync`, which writes
+        `stacks/github.ts`, `deploy.yml` and `infra:github`.
+     2. If the repo already has a hand-written credentials stack (for example
+        a root `alchemy.github.ts`), move its resources into
+        `stacks/github.ts`, keeping its stack name and logical IDs so its state
+        carries over. Then delete the old file, its script, and any
+        hand-written deploy workflow.
+     3. Ask the user to run `bun run infra:github`. It uses their alchemy
+        profile and real credentials, so never run it yourself.
+  4. `alchemy.run.ts` is a starter file, so sync leaves it alone. Compare it with
+     a fresh one (`bunx shoemaker init --yes --no-git` with the same answers,
+     in a temporary directory) and port these by hand:
+     - the `host(...)` domain binding, if a Foldkit app has a `domain`
+     - the `GitHub.Comment` preview block, if previews are on
+     - `Layer.provideMerge(AWS.providers())`, if the Stack merges AWS with
+       another provider
+
+- [`0cdc36c`](https://github.com/EthanShoeDev/shoemaker/commit/0cdc36cf6ce021d3c8538ec75b83410aa8d27357) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - CI runs in the flake's dev shell. The setup action installs Nix and enters the
+  default dev shell instead of installing bun alone, so CI gets the same bun,
+  node, `nixPackages` (ffmpeg, say) and shellHook environment as `nix develop`.
+  Before, anything listed in `nixPackages` was missing in CI, and code that
+  needed it could pass there without running. The bun pin is now in two places
+  (`packageManager` and the flake), and the Android release job uses the Nix
+  from the setup action. The setup action caches the Nix store for each job,
+  keyed on the repo's nix files. Only runs on the default branch save the cache,
+  and pull requests restore it, so a warm run downloads nothing.
+  
+  `sync` rewrites the setup action, so a repo picks this up with no steps of its
+  own. Before you sync, check the hand-written part of `flake.nix`'s shellHook,
+  because it now runs in CI too. A command that needs a terminal, local files or
+  credentials has to skip CI, for example with `if [ -z "$CI" ]; then … fi`.
+
+- [`f11b19f`](https://github.com/EthanShoeDev/shoemaker/commit/f11b19f5b005afcbe6b5659b7da2005202996237) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - The credential that opens the secrets store (`INFISICAL_CLIENT_ID` and
+  `INFISICAL_CLIENT_SECRET`) comes from the environment only. `doctor`
+  (`secrets-backend`) now fails when a dotenv file holds it, even encrypted with
+  `varlock encrypt`, and AGENTS.md no longer offers that route.
+  
+  Public repos use the self-hosted Infisical too, not just private ones: its URL
+  comes from `INFISICAL_DOMAIN`, which every machine sets, so no repo contains it.
+  AGENTS.md, the `.env.schema` and `secretspec.toml` headers and doctor's fixes
+  say so.
+  
+  `sync` rewrites the AGENTS.md rule and the file headers. A repo that followed the earlier advice
+  and keeps the credential in a file needs these steps:
+  
+  1. Run `bunx shoemaker doctor` and find the `secrets-backend` finding that
+     names the file holding the store's credential.
+  2. Ask the user to set each variable it names in their environment (their
+     shell profile or a password manager's shell integration, outside the repo).
+     Do not print or copy the values yourself.
+  3. Check that `varlock load` resolves every variable from a new shell.
+  4. Have the user delete those lines from the file, and delete the file if
+     nothing is left in it.
+
+- [`ff08080`](https://github.com/EthanShoeDev/shoemaker/commit/ff08080c6a03081efe2cdcc2e509b4153d0c6536) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Generated repos get newer dependency versions:
+  
+  - `@tanstack/react-start`: ^1.169.7 → ^1.170.0
+  - `@tanstack/router-plugin`: ^1.169.0 → ^1.170.0
+  
+  Existing repos: `bun run shoemaker:sync`, then `bun install`. A version the
+  repo already raised past these stays as it is.
+- Updated dependencies []:
+  - shoemaker-oxfmt-config@0.2.11
+
 ## 0.2.10
 
 ### Patch Changes
