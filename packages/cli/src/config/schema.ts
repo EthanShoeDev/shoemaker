@@ -107,6 +107,25 @@ export const Package = Schema.Struct({
 });
 export type Package = typeof Package.Type;
 
+// A GitHub repository, `owner/name`.
+const GitHubRepository = Schema.String.check(
+  Schema.isPattern(
+    /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+$/u,
+  ),
+);
+
+// Deploy from GitHub Actions, as alchemy's CI guide does: stacks/github.ts
+// writes the repository's deploy credentials, and a workflow deploys `prod`
+// after CI passes on the default branch. `previews` (default on) also
+// deploys each pull request to its own `pr-<n>` stage and destroys it when
+// the pull request closes.
+// https://alchemy.run/environments/ci/
+export const InfraCi = Schema.Struct({
+  repository: GitHubRepository,
+  previews: Schema.optionalKey(Schema.Boolean),
+});
+export type InfraCi = typeof InfraCi.Type;
+
 export const Infra = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('none') }),
   Schema.Struct({
@@ -114,6 +133,7 @@ export const Infra = Schema.Union([
     deploy: DeployTarget,
     state: StateStore,
     providers: AlchemyProvider.pipe(Schema.Array, Schema.optionalKey),
+    ci: Schema.optionalKey(InfraCi),
   }),
 ]);
 export type Infra = typeof Infra.Type;
@@ -274,6 +294,20 @@ const appOptionProblem = (config: typeof ShoemakerConfigFields.Type) => {
   return undefined;
 };
 
+// Why CI deploys can't run: no GitHub Actions, nothing to deploy, or state
+// only this machine can read.
+const infraCiProblem = (config: typeof ShoemakerConfigFields.Type) => {
+  if (config.infra.kind !== 'alchemy' || config.infra.ci === undefined)
+    return undefined;
+  if (config.ci !== 'github')
+    return "infra.ci: needs ci: 'github', whose Actions run the deploys";
+  if (config.infra.deploy === 'none')
+    return "infra.ci: needs infra.deploy 'cloudflare' or 'aws'";
+  if (config.infra.state === 'local')
+    return 'infra.ci: CI deploys need a remote state store (infra.state cloudflare or aws); local state lives on one machine';
+  return undefined;
+};
+
 export const ShoemakerConfig = ShoemakerConfigFields.check(
   Schema.makeFilter(
     (config) =>
@@ -283,6 +317,7 @@ export const ShoemakerConfig = ShoemakerConfigFields.check(
       androidReleaseProblem(config) ??
       appOptionProblem(config) ??
       themeProblem(config) ??
+      infraCiProblem(config) ??
       true,
   ),
 );

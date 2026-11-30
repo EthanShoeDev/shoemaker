@@ -8,8 +8,9 @@ import {
 
 import type { ShoemakerConfig } from '../../config/schema.ts';
 import type { Generator, Renderer } from '../../engine/types.ts';
+import { ciDeploy } from '../infra/target.ts';
 import { hasApp, managed, owned, ownedJson, region } from '../shared.ts';
-import { type Workspace, workspaces } from './workspaces.ts';
+import { WORKSPACE_ROOTS, type Workspace, workspaces } from './workspaces.ts';
 
 const quote = (value: string) =>
   `'${pipe(value, Str.replaceAll('\\', '\\\\'), Str.replaceAll("'", "\\'"))}'`;
@@ -187,7 +188,8 @@ export const knipConfig: Renderer = (ctx, aggregate) => {
       "// tsconfig's `types`, the task runner only through `bunx`.",
       tsArray('ignoreDependencies', unseen, 0),
       'workspaces: {',
-      "  '.': { entry: ['*.ts'] },",
+      // alchemy loads stacks/*.ts by path (`--config`), which knip can't see.
+      `  '.': { entry: [${ciDeploy(ctx.config) === undefined ? "'*.ts'" : "'*.ts', 'stacks/*.ts'"}] },`,
       ...Arr.flatMap(workspaces(ctx), knipWorkspace),
       '},',
     ],
@@ -272,9 +274,14 @@ export const rootTsconfig: Generator = () => ({
     "declaration": false,
     "declarationMap": false
   },
-  // Every package has its own tsconfig; this one covers the root-level
-  // files only (tool configs, and alchemy.run.ts with infra).
-  "include": ["*.ts"]
+  // Every TypeScript file outside the workspace packages, in any folder
+  // (tool configs, alchemy stacks, scripts). Each package has its own
+  // tsconfig; node_modules and dot-folders are skipped by the compiler.
+  "include": ["**/*"],
+  "exclude": [${Arr.join(
+    Arr.map(WORKSPACE_ROOTS, (root) => `"${root}"`),
+    ', ',
+  )}]
 }
 `,
     ),

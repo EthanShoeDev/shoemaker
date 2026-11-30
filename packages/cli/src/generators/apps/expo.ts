@@ -2,7 +2,13 @@ import { Array as Arr } from 'effect';
 
 import { type App, hasTheme } from '../../config/schema.ts';
 import type { Contribution, GenContext } from '../../engine/types.ts';
-import { owned, ownedJson, seed, workspacePackageJson } from '../shared.ts';
+import {
+  owned,
+  ownedJson,
+  PACKAGE_BUILD_OUTPUT,
+  seed,
+  workspacePackageJson,
+} from '../shared.ts';
 import {
   appDir,
   catalogOf,
@@ -164,13 +170,17 @@ const tsconfig = (dir: string) =>
       allowImportingTsExtensions: true,
       types: ['node', 'expo/types'],
     },
+    // Every TypeScript file but no JavaScript: Expo's base sets allowJs, and
+    // the native projects prebuild writes are build output.
     include: [
       '**/*.ts',
       '**/*.tsx',
-      '*.mts',
+      '**/*.mts',
+      '**/*.cts',
       '.expo/types/**/*.ts',
       'expo-env.d.ts',
     ],
+    exclude: [...PACKAGE_BUILD_OUTPUT, 'android', 'ios'],
   });
 
 export const expoApp = (ctx: GenContext, app: App): Contribution => {

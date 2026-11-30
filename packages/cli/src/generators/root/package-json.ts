@@ -5,6 +5,7 @@ import type { Generator, Renderer } from '../../engine/types.ts';
 import { effectFamily } from '../../versions.ts';
 import { hasOpenspec, OPENSPEC_PACKAGE } from '../openspec/index.ts';
 import { catalogDeps, jsonMerge } from '../shared.ts';
+import { WORKSPACE_ROOTS } from './workspaces.ts';
 
 const BUN_VERSION = '1.4.5';
 export const PACKAGE_MANAGER = `bun@${BUN_VERSION}`;
@@ -44,13 +45,20 @@ export const rootTooling: Generator = (ctx) => ({
   catalog: [...rootDevDependencies(ctx.config), 'effect', '@effect/vitest'],
 });
 
+// The root lints every file outside the workspace packages, which lint
+// themselves; oxlint already skips what .gitignore does.
+const ROOT_LINT_SCOPE = Arr.join(
+  [...Arr.map(WORKSPACE_ROOTS, (root) => `--ignore-pattern '${root}/**'`), '.'],
+  ' ',
+);
+
 const scripts = (config: ShoemakerConfig) => ({
   prepare: 'effect-tsgo patch --oxlint',
   typecheck: 'tsc --noEmit',
   test: 'vitest run',
   clean: config.taskRunner === 'nx' ? 'rm -rf .nx' : 'rm -rf .turbo',
-  'oxlint:check': 'oxlint -c oxlint.config.ts *.ts',
-  'oxlint:fix': 'oxlint -c oxlint.config.ts --fix *.ts',
+  'oxlint:check': `oxlint -c oxlint.config.ts ${ROOT_LINT_SCOPE}`,
+  'oxlint:fix': `oxlint -c oxlint.config.ts --fix ${ROOT_LINT_SCOPE}`,
   'oxlint:fix:fix-suggestions':
     'oxlint -c oxlint.config.ts --fix --fix-suggestions .',
   'oxlint:unsafe:fix': 'oxlint -c oxlint.config.ts --fix-dangerously .',
@@ -64,6 +72,7 @@ const scripts = (config: ShoemakerConfig) => ({
   'effect-versions:check': 'shoemaker check effect-versions',
   'nix:fmt:check': 'shoemaker check nix-fmt',
   'nix:fmt:fix': 'shoemaker check nix-fmt --fix',
+  'ts-coverage:check': 'shoemaker check ts-coverage',
   'shoemaker:sync': 'shoemaker sync',
   ...(config.features.changesets
     ? {
@@ -93,7 +102,9 @@ export const rootPackageJson: Generator = (ctx) => ({
         ? {}
         : { description: ctx.config.description }),
       type: 'module',
-      workspaces: { packages: ['apps/*', 'packages/*'] },
+      workspaces: {
+        packages: Arr.map(WORKSPACE_ROOTS, (root) => `${root}/*`),
+      },
       scripts: scripts(ctx.config),
       devDependencies: catalogDeps(rootDevDependencies(ctx.config)),
       // Transitive @effect/* caret ranges drift ahead of the exact effect

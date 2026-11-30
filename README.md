@@ -43,7 +43,12 @@ they're the setup I use for my own repos.
   checks that every theme sets the same colors and every app imports the
   tokens.
 - **Tooling**: Effect 4, strict TypeScript, oxlint with every rule at error,
-  oxfmt, knip and jscpd
+  oxfmt, knip and jscpd. Every TypeScript file is typechecked and linted
+  wherever it sits: the root's tsconfig takes any folder outside `apps/` and
+  `packages/` (`stacks/`, `scripts/`), and each package's takes its whole
+  folder but its build output, so a new folder needs no config.
+  `bun run ts-coverage:check` (`shoemaker check ts-coverage`) fails on any
+  tracked `.ts`/`.tsx`/`.mts`/`.cts` file no tsconfig includes.
 - **Task runner**: turbo or nx
 - **Secrets**: varlock or secretspec. In `.env.schema`, the lines between
   shoemaker's header and the `# ---` divider belong to the repo: varlock
@@ -61,7 +66,35 @@ they're the setup I use for my own repos.
   file, even an encrypted one. Infisical's URL comes from `INFISICAL_DOMAIN`,
   set on every machine, so no repo contains it.
 - **Infra**: alchemy, deploying to Cloudflare or AWS, plus GitHub for repos
-  and Actions secrets
+  and Actions secrets. The app Stack is the root `alchemy.run.ts`.
+  `infra:deploy`, `infra:plan` and `infra:destroy` target stage `prod`, and
+  `infra:dev` targets `dev`, instead of alchemy's per-user `live_$USER` and
+  `dev_$USER`. `infra:deploy` doesn't ask to confirm (you ran it, so you meant
+  it); `infra:destroy` still does. Any other stage is
+  `bun run alchemy deploy --stage <name>`. A Foldkit `domain` is bound as-is
+  only on `prod`; every other stage gets `<stage>.<domain>`
+  (`pr-42.example.com`), so a preview never takes production's hostname.
+- **Deploys from GitHub Actions**: `infra.ci: { repository: 'owner/name' }`
+  follows [alchemy's CI guide](https://alchemy.run/environments/ci/).
+  - `stacks/github.ts` is the credentials stack. On Cloudflare it mints a
+    scoped account API token and writes `CLOUDFLARE_API_TOKEN` and
+    `CLOUDFLARE_ACCOUNT_ID` as Actions secrets. On AWS it creates GitHub's
+    OIDC provider and a role only this repository can assume, and writes
+    `AWS_ROLE_ARN` and `AWS_REGION` as Actions variables. It also copies
+    `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET` and `INFISICAL_DOMAIN`
+    from your environment into Actions secrets, so CI can read the app's
+    secrets.
+  - Run it from your machine with `bun run infra:github`, once and again to
+    change the credentials; CI never runs it. Its profile needs a Cloudflare
+    API token with API Tokens Write, or the Global API Key: Cloudflare's OAuth
+    login can't create tokens. Its GitHub access comes from
+    `alchemy profile edit --add GitHub` and `gh auth login` with the `repo`
+    scope (add `workflow` if GitHub refuses to write the secrets).
+  - `.github/workflows/deploy.yml` deploys `prod` once CI passes on the
+    default branch, without cancelling a deploy partway. With
+    `previews` (on by default), a pull request from the same repository also
+    deploys `pr-<number>`, keeps one comment on the pull request with its
+    URLs, and is destroyed when the pull request closes. Forks never deploy.
 - **Environment**: a Nix dev shell, GitHub Actions CI that runs in that same
   shell (its bun, `nixPackages` and shellHook), and an AGENTS.md for coding
   agents

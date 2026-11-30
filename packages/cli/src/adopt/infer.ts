@@ -146,6 +146,33 @@ const STATE_STORES: ReadonlyArray<readonly [StateStore, RegExp]> = [
   ['aws', /\bAWS\.state\(/u],
 ];
 
+// stacks/github.ts names the repository it writes credentials to, as
+// `owner` and `repository` strings (a const or a prop).
+const STACK_OWNER = /\bowner\s*[:=]\s*['"]([^'"]+)['"]/u;
+const STACK_REPOSITORY = /\brepository\s*[:=]\s*['"]([^'"]+)['"]/u;
+
+// A CI deploy needs a cloud to deploy to and remote state; previews are on
+// unless the deploy workflow has no pull_request trigger.
+const inferCi = Effect.fnUntraced(function* (
+  repo: Repo,
+  deploy: DeployTarget,
+  state: StateStore,
+) {
+  const stack = yield* repo.read('stacks/github.ts');
+  if (stack === undefined || deploy === 'none' || state === 'local')
+    return undefined;
+  const owner = STACK_OWNER.exec(stack)?.[1];
+  const name = STACK_REPOSITORY.exec(stack)?.[1];
+  if (owner === undefined || name === undefined) return undefined;
+  const workflow = yield* repo.read('.github/workflows/deploy.yml');
+  const previews =
+    workflow === undefined || Str.includes('pull_request')(workflow);
+  return {
+    repository: `${owner}/${name}`,
+    ...(previews ? {} : { previews: false }),
+  };
+});
+
 const inferInfra = Effect.fnUntraced(function* (repo: Repo) {
   const entrypoints = yield* globAll(repo, [
     'alchemy.run.ts',
@@ -173,12 +200,18 @@ const inferInfra = Effect.fnUntraced(function* (repo: Repo) {
   // Cloudflare hosts every app kind shoemaker scaffolds, so it wins a tie.
   const deploy = Option.getOrElse(first(PROVIDERS), (): DeployTarget => 'none');
   const github = Arr.some(sources, (source) => GITHUB_PROVIDER.test(source));
+  const state = Option.getOrElse(
+    first(STATE_STORES),
+    (): StateStore => 'local',
+  );
+  const ci = yield* inferCi(repo, deploy, state);
   return {
     kind: 'alchemy' as const,
     deploy,
-    state: Option.getOrElse(first(STATE_STORES), (): StateStore => 'local'),
+    state,
     // The deploy target's provider is implied; only GitHub needs listing.
     ...(github ? { providers: ['github' as const] } : {}),
+    ...(ci === undefined ? {} : { ci }),
   };
 });
 

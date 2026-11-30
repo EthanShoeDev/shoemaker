@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect, Option, Order } from 'effect';
+import { Array as Arr, Effect, Option, Order, String as Str } from 'effect';
 
 import { inferConfig } from '../../src/adopt/infer.ts';
 import {
@@ -202,6 +202,40 @@ describe('inferConfig', () => {
         providers: ['github'],
       });
     }),
+  );
+
+  it.effect(
+    'reads a CI deploy from stacks/github.ts and the deploy workflow',
+    () =>
+      Effect.gen(function* () {
+        const manifests = yield* compactJsonFiles({
+          'package.json': { name: 'deployed' },
+        });
+        const stack =
+          "import * as Cloudflare from '@alchemy.run/cloudflare';\nexport default Alchemy.Stack('x', { providers: Cloudflare.providers(), state: Cloudflare.state() });\n";
+        const files = {
+          ...manifests,
+          'alchemy.run.ts': stack,
+          'stacks/github.ts':
+            "const owner = 'EthanShoeDev';\nconst repository = 'deployed';\n",
+          '.github/workflows/deploy.yml': 'on:\n  workflow_run:\n',
+        };
+        const config = yield* inferConfig(makeMemoryRepo(files));
+        yield* decodeConfig(config);
+        assert.deepStrictEqual(
+          config.infra.kind === 'alchemy' ? config.infra.ci : undefined,
+          { repository: 'EthanShoeDev/deployed', previews: false },
+        );
+        const local = yield* inferConfig(
+          makeMemoryRepo({
+            ...files,
+            'alchemy.run.ts': Str.replace('Cloudflare.state()', 'local')(stack),
+          }),
+        );
+        assert.isUndefined(
+          local.infra.kind === 'alchemy' ? local.infra.ci : undefined,
+        );
+      }),
   );
 
   it.effect('sees a site that serves an effect-api app at /api', () =>

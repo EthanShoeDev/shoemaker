@@ -70,6 +70,84 @@ describe('shoemaker.config.ts', () => {
     }).pipe(Effect.provide(BunServices.layer)),
   );
 
+  it.effect('round-trips CI deploys', () =>
+    Effect.gen(function* () {
+      const deployed: ShoemakerConfig = {
+        ...full,
+        infra: {
+          kind: 'alchemy',
+          deploy: 'cloudflare',
+          state: 'cloudflare',
+          ci: { repository: 'EthanShoeDev/listening', previews: false },
+        },
+      };
+      const loaded = yield* roundTrip(deployed);
+      assert.deepStrictEqual(loaded, deployed);
+      const text = renderConfigFile(deployed);
+      const formatted = yield* formatContent(CONFIG_PATH, text);
+      assert.strictEqual(formatted, text);
+    }).pipe(Effect.provide(BunServices.layer)),
+  );
+
+  it.effect.each([
+    [
+      'without GitHub Actions',
+      'cloudflare',
+      'cloudflare',
+      'none',
+      "needs ci: 'github'",
+    ],
+    [
+      'with nothing to deploy',
+      'none',
+      'cloudflare',
+      'github',
+      "needs infra.deploy 'cloudflare' or 'aws'",
+    ],
+    [
+      'with local state',
+      'cloudflare',
+      'local',
+      'github',
+      'need a remote state store',
+    ],
+  ] as const)('rejects CI deploys %s', ([, deploy, state, ci, message]) =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(
+        roundTrip({
+          ...full,
+          ci,
+          apps: [],
+          packages: [],
+          infra: {
+            kind: 'alchemy',
+            deploy,
+            state,
+            ci: { repository: 'EthanShoeDev/listening' },
+          },
+        }),
+      );
+      assert.include(error.message, message);
+    }).pipe(Effect.provide(BunServices.layer)),
+  );
+
+  it.effect('rejects a repository that is not owner/name', () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(
+        roundTrip({
+          ...full,
+          infra: {
+            kind: 'alchemy',
+            deploy: 'aws',
+            state: 'aws',
+            ci: { repository: 'listening' },
+          },
+        }),
+      );
+      assert.include(error.message, 'repository');
+    }).pipe(Effect.provide(BunServices.layer)),
+  );
+
   it.effect('renders exactly what oxfmt would', () =>
     Effect.gen(function* () {
       for (const config of [full, defaultConfig('x')]) {

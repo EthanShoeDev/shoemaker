@@ -14,7 +14,10 @@ import { isFixTask } from '../../../src/doctor/tooling.ts';
 import { parseJsonObject } from '../../../src/engine/json.ts';
 import type { GeneratedFile } from '../../../src/engine/types.ts';
 import { parseRef } from '../../../src/generators/task-runner/refs.ts';
-import { packageCommands } from '../../../src/generators/task-runner/tasks.ts';
+import {
+  packageCommands,
+  TS_INPUTS,
+} from '../../../src/generators/task-runner/tasks.ts';
 import { jsonOf, printed, record, stringOf } from '../files.ts';
 import { preset, render } from '../root/fixtures.ts';
 
@@ -135,6 +138,7 @@ describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
       '//#oxfmt:check',
       '//#knip:check',
       '//#catalog:check',
+      '//#ts-coverage:check',
     ]) {
       assert.include(rootChecks, check);
     }
@@ -145,6 +149,15 @@ describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
       ),
       true,
     );
+  });
+
+  it('keys the root typecheck and lint on every TypeScript file', () => {
+    for (const task of ['//#typecheck', '//#oxlint:check', '//#oxlint:fix']) {
+      const inputs = strings(record(tasks[task]).inputs);
+      for (const input of [...TS_INPUTS, 'tsconfig.json'])
+        assert.include(inputs, input, task);
+      assert.isFalse(Arr.some(inputs, Str.startsWith('!')), task);
+    }
   });
 
   it('defines shared leaf commands once, run through bun', () => {
@@ -244,6 +257,17 @@ describe.each(configs)('nx.json (%s preset)', (_name, base) => {
       assert.isFalse(byPath.has('turbo.jsonc'));
     }),
   );
+
+  it('keys the root typecheck on every TypeScript file', () => {
+    const root = projects.get(config.name);
+    const inputs = strings(record(root?.typecheck).inputs);
+    for (const input of TS_INPUTS)
+      assert.include(inputs, `{workspaceRoot}/${input}`);
+    assert.include(
+      strings(record(root?.['ts-coverage:check']).inputs),
+      '{workspaceRoot}/**/tsconfig.json',
+    );
+  });
 
   it('gives every workspace and the root a project.json', () => {
     const manifests = pipe(

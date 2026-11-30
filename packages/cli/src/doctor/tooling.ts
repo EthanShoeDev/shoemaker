@@ -10,6 +10,7 @@ import {
 } from 'effect';
 
 import { analyzeCatalog } from '../checks/catalog.ts';
+import { coverage } from '../checks/ts-coverage.ts';
 import {
   admits,
   allManifests,
@@ -787,6 +788,35 @@ export const vscode: DoctorCheck = {
   }),
 };
 
+// Every TypeScript file is in some tsconfig, so no folder goes unchecked.
+// The compiler answers, so it needs the repo's dependencies installed.
+const tsCoverage: DoctorCheck = {
+  id: 'ts-coverage',
+  description: 'Every TypeScript file is included by some tsconfig',
+  run: Effect.fnUntraced(function* (repo) {
+    const { failed, uncovered } = yield* coverage(repo);
+    const findings = [
+      ...Arr.map(failed, ({ dir }) =>
+        fail(
+          `tsc could not list ${dir === '' ? 'tsconfig.json' : `${dir}/tsconfig.json`}`,
+          {
+            fix: 'bun install, then run `shoemaker check ts-coverage` for the error',
+          },
+        ),
+      ),
+      ...Arr.map(uncovered, ({ file, tsconfig }) =>
+        fail(`${file} is in no tsconfig`, {
+          path: file,
+          fix: `add its folder to ${tsconfig}'s include`,
+        }),
+      ),
+    ];
+    return findings.length > 0
+      ? findings
+      : [pass('every TypeScript file is typechecked')];
+  }),
+};
+
 export const toolingChecks = [
   monorepoLayout,
   turboJsonc,
@@ -805,4 +835,5 @@ export const toolingChecks = [
   copiedScripts,
   gitHooks,
   vscode,
+  tsCoverage,
 ];

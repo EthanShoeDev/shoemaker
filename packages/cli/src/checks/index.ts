@@ -4,6 +4,7 @@ import { lintIgnoresCheck } from './lint-ignores.ts';
 import { nixFmtCheck } from './nix-fmt.ts';
 import { packageBoundariesCheck } from './package-boundaries.ts';
 import { patchesCheck } from './patches.ts';
+import { tsCoverageCheck } from './ts-coverage.ts';
 import type { RepoCheck } from './types.ts';
 
 export const repoChecks: ReadonlyArray<RepoCheck> = [
@@ -13,4 +14,5 @@ export const repoChecks: ReadonlyArray<RepoCheck> = [
   packageBoundariesCheck,
   lintIgnoresCheck,
   nixFmtCheck,
+  tsCoverageCheck,
 ];

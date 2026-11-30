@@ -1,5 +1,6 @@
 import type { Effect } from 'effect';
 import type { PlatformError } from 'effect/PlatformError';
+import type { ChildProcessSpawner } from 'effect/process';
 
 import type { Repo } from '../engine/repo.ts';
 
@@ -17,7 +18,12 @@ export interface Finding {
 export interface DoctorCheck {
   readonly id: string;
   readonly description: string;
+  // Most checks only read files; a few ask a tool (the compiler).
   readonly run: (
     repo: Repo,
-  ) => Effect.Effect<ReadonlyArray<Finding>, PlatformError>;
+  ) => Effect.Effect<
+    ReadonlyArray<Finding>,
+    PlatformError,
+    ChildProcessSpawner.ChildProcessSpawner
+  >;
 }

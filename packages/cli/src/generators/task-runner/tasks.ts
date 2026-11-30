@@ -9,7 +9,12 @@ const oxlintInputs = [
   '!**/*.md',
   '$TURBO_ROOT$/oxlint.config.ts',
 ];
-const rootTsInputs = ['*.ts', 'tsconfig.json'];
+// Every TypeScript file, packages' too: the root tsconfig reaches any root
+// folder, and alchemy.run.ts imports Worker sources from packages. Turbo
+// applies `!` exclusions over every include, so excluding apps/ would drop
+// those imports from the cache key.
+export const TS_INPUTS = ['**/*.ts', '**/*.tsx', '**/*.mts', '**/*.cts'];
+const rootTsInputs = [...TS_INPUTS, 'tsconfig.json'];
 const manifests = [
   'package.json',
   'apps/*/package.json',
@@ -108,6 +113,7 @@ const rootChecks = [
   'catalog:check',
   'effect-versions:check',
   'nix:fmt:check',
+  'ts-coverage:check',
 ];
 
 const rootFixes = [
@@ -119,6 +125,7 @@ const rootFixes = [
   'catalog:fix',
   'effect-versions:check',
   'nix:fmt:fix',
+  'ts-coverage:check',
 ];
 
 const root = (task: Omit<TaskDef, 'root'>): TaskDef => ({
@@ -143,7 +150,7 @@ const rootTasks = (ctx: GenContext): ReadonlyArray<TaskDef> => [
     name: 'typecheck',
     inputs: rootTsInputs,
     comment:
-      'The root package checks only root-level files (configs); every package\nchecks itself.',
+      'The root package checks every file outside the packages (configs,\nstacks, scripts); every package checks itself.',
   }),
   root({ name: 'oxlint:check', inputs: rootTsInputs }),
   root({ name: 'oxlint:fix', inputs: rootTsInputs, cache: false }),
@@ -176,6 +183,11 @@ const rootTasks = (ctx: GenContext): ReadonlyArray<TaskDef> => [
   root({ name: 'effect-versions:check', inputs: ['bun.lock'] }),
   root({ name: 'nix:fmt:check', inputs: ['flake.nix', 'flake.lock'] }),
   root({ name: 'nix:fmt:fix', cache: false }),
+  // Which tsconfig includes what: every TypeScript file and every tsconfig.
+  root({
+    name: 'ts-coverage:check',
+    inputs: [...TS_INPUTS, '**/tsconfig.json'],
+  }),
 ];
 
 export const baseTasks: Generator = (ctx) => ({

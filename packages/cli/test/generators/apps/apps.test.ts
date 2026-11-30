@@ -242,15 +242,27 @@ describe('kind specifics', () => {
     assert.isUndefined(secretspec.varlock);
   });
 
-  it('typechecks scripts/ alongside src/ and test/', () => {
+  it('typechecks every folder of a package but its build output', () => {
     const { json } = allApps(
-      sampleConfig({ apps: [{ name: 'api', kind: 'effect-api' }] }),
+      sampleConfig({
+        apps: [
+          { name: 'api', kind: 'effect-api' },
+          { name: 'web', kind: 'tanstack-start' },
+          { name: 'site', kind: 'foldkit' },
+          { name: 'tool', kind: 'effect-cli' },
+        ],
+      }),
     );
     for (const path of [
       'apps/api/tsconfig.json',
+      'apps/web/tsconfig.json',
+      'apps/site/tsconfig.json',
+      'apps/tool/tsconfig.json',
       'packages/api-contract/tsconfig.json',
-    ])
-      assert.include(json(path).include, 'scripts/**/*');
+    ]) {
+      assert.deepStrictEqual(json(path).include, ['**/*'], path);
+      assert.include(json(path).exclude, 'dist', path);
+    }
   });
 
   it('effect-api keeps its HttpApi in a contract package clients share', () => {
@@ -313,7 +325,8 @@ describe('kind specifics', () => {
     );
     // ESM config in a CommonJS package: `.mts`, and typechecked.
     assert.include(text('apps/mobile/vitest.config.mts'), 'vitest/config');
-    assert.include(tsconfig.include, '*.mts');
+    assert.include(tsconfig.include, '**/*.mts');
+    assert.include(tsconfig.exclude, 'android');
   });
 
   it('expo depends on what its app.config.ts turns on', () => {

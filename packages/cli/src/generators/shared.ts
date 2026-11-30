@@ -142,13 +142,18 @@ export const workspacePackageJson = (
   });
 };
 
-// Per-package tsconfig extending the shared base.
+// Build output a package's tsconfig leaves out: the rest of the package,
+// any folder, is typechecked. The compiler already skips node_modules and
+// dot-folders (.output, .tanstack, .expo).
+export const PACKAGE_BUILD_OUTPUT = ['dist', 'coverage'];
+
+// Per-package tsconfig extending the shared base. It covers the whole
+// package, so a new folder is typechecked without a config change.
 export const packageTsconfig = (
   dir: string,
   options: {
     readonly react?: boolean;
     readonly compilerOptions?: Schema.JsonObject;
-    readonly include?: ReadonlyArray<string>;
   } = {},
 ) =>
   ownedJson(`${dir}/tsconfig.json`, {
@@ -158,13 +163,18 @@ export const packageTsconfig = (
     ...(options.compilerOptions === undefined
       ? {}
       : { compilerOptions: options.compilerOptions }),
-    include: options.include ?? [
-      'src/**/*',
-      'test/**/*',
-      'scripts/**/*',
-      '*.ts',
-    ],
+    include: ['**/*'],
+    exclude: PACKAGE_BUILD_OUTPUT,
   });
+
+// varlock picks a stage's values by APP_ENV, which defaults to development;
+// secretspec takes the profile on its command line instead. Only a script
+// the package runner's shell runs can carry the prefix (not one after
+// `nix develop --command`).
+export const appEnvPrefix = (config: ShoemakerConfig, profile: string) =>
+  config.secrets === 'varlock' && profile !== 'development'
+    ? `APP_ENV=${profile} `
+    : '';
 
 // Wrap a command so it runs with the repo's env/secrets loaded.
 export const withSecrets = (

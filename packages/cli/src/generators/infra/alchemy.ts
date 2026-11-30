@@ -11,9 +11,23 @@ import type { Contribution, GenContext } from '../../engine/types.ts';
 import { pascalCase } from '../apps/common.ts';
 import { apiRuntimes, contractName } from '../apps/mount.ts';
 import type { EnvVar } from '../secrets/model.ts';
-import { catalogDeps, jsonMerge, seed, withSecrets } from '../shared.ts';
+import {
+  appEnvPrefix,
+  catalogDeps,
+  jsonMerge,
+  seed,
+  withSecrets,
+} from '../shared.ts';
 import type { TaskDef } from '../task-runner/model.ts';
-import { alchemyProviders, deployTarget, PROVIDERS } from './target.ts';
+import {
+  alchemyProviders,
+  ciDeploy,
+  DEV_STAGE,
+  deployTarget,
+  PROD_STAGE,
+  PROVIDERS,
+  previewsOn,
+} from './target.ts';
 
 // One Stack at the workspace root deploys every app (alchemy's single-stack
 // monorepo layout): alchemy.run.ts names the Stack, picks providers and the
@@ -41,25 +55,29 @@ const providerImports = (config: ShoemakerConfig, state: StateStore) => {
   );
 };
 
-const PRINT_WIDTH = 80;
+const providerCall = (provider: AlchemyProvider) =>
+  `${providerModules[provider].name}.providers()`;
 
-// The Stack's `providers` value, laid out the way oxfmt prints it.
-const providersExpression = (providers: ReadonlyArray<AlchemyProvider>) => {
-  const calls = Arr.map(
-    providers,
-    (provider) => `${providerModules[provider].name}.providers()`,
+// The Stack's `providers` value. Layer.mergeAll builds its layers in
+// parallel, and AWS's provides the ProfileStore the others need, so AWS goes
+// underneath them with provideMerge.
+export const providersExpression = (
+  providers: ReadonlyArray<AlchemyProvider>,
+) => {
+  const rest = Arr.map(
+    Arr.filter(providers, (provider) => provider !== 'aws'),
+    providerCall,
   );
-  const [only] = calls;
-  // No provider yet: add one here with the first resource that needs it.
-  if (only === undefined) return 'Layer.empty';
-  if (calls.length === 1) return only;
-  const inline = `Layer.mergeAll(${Arr.join(calls, ', ')})`;
-  return `    providers: ${inline},`.length <= PRINT_WIDTH
-    ? inline
-    : `Layer.mergeAll(\n${Arr.join(
-        Arr.map(calls, (call) => `      ${call},`),
-        '\n',
-      )}\n    )`;
+  const [only] = rest;
+  const merged =
+    rest.length > 1 ? `Layer.mergeAll(${Arr.join(rest, ', ')})` : only;
+  if (!providers.includes('aws')) {
+    // No provider yet: add one here with the first resource that needs it.
+    return merged ?? 'Layer.empty';
+  }
+  return merged === undefined
+    ? providerCall('aws')
+    : `${merged}.pipe(Layer.provideMerge(${providerCall('aws')}))`;
 };
 
 // A Vite site declared in the Stack itself, its rootDir anchored to
@@ -86,14 +104,15 @@ const website =
 
 // Cloudflare reads the rendering from Foldkit's build; AWS defaults to a
 // client-only deploy, so a server build has to say so. A domain string binds
-// the custom domain (alchemy owns its DNS record and certificate); AWS takes a
-// router instead, so its domain stays hand-written.
+// the custom domain (alchemy owns its DNS record and certificate), through
+// `host` so only prod holds the domain itself; AWS takes a router instead, so
+// its domain stays hand-written.
 const websites: Readonly<Record<Cloud, Partial<Record<App['kind'], Website>>>> =
   {
     cloudflare: {
       'tanstack-start': website('Cloudflare.Website.Vite'),
       foldkit: website('Cloudflare.Website.Foldkit', (app) =>
-        app.domain === undefined ? [] : [`domain: '${app.domain}'`],
+        app.domain === undefined ? [] : [`domain: host('${app.domain}')`],
       ),
     },
     aws: {
@@ -146,14 +165,52 @@ const stateExpression = (state: StateStore) =>
     ? 'Alchemy.localState()'
     : `${providerModules[state].name}.state()`;
 
+// Cloudflare binds a hostname to one Worker, so a preview with production's
+// domain would fail or take it over: prod binds the domain, every other stage
+// a subdomain of it (a hostname can't hold the `_` of dev_$USER).
+const HOST = `    const host = (domain: string) =>
+      stage === '${PROD_STAGE}' ? domain : \`\${Str.replaceAll('_', '-')(stage)}.\${domain}\`;`;
+
+const bindsDomain = (config: ShoemakerConfig, list: ReadonlyArray<Deployed>) =>
+  deployTarget(config) === 'cloudflare' &&
+  Arr.some(
+    list,
+    ({ app }) => app.kind === 'foldkit' && app.domain !== undefined,
+  );
+
+// A preview deploy keeps one comment on its pull request listing the stage's
+// URLs; the stable logical ID makes each deploy edit it in place. GitHubEnv is
+// undefined outside Actions, and `pr` unset on a push.
+// https://alchemy.run/environments/ci/
+const commentStatements = (list: ReadonlyArray<Deployed>) => [
+  '    const github = yield* GitHub.GitHubEnv;',
+  '    if (github?.pr !== undefined) {',
+  "      yield* GitHub.Comment('PreviewComment', {",
+  '        owner: github.owner,',
+  '        repository: github.repository,',
+  '        issueNumber: github.pr,',
+  `        body: Output.interpolate\`Preview stage \\\`\${stage}\\\`:\\n${Arr.join(
+    Arr.map(list, ({ app }) => `- ${app.name}: \${${camelCase(app.name)}.url}`),
+    '\\n',
+  )}\`,`,
+  '      });',
+  '    }',
+];
+
 const runSource = (config: ShoemakerConfig, state: StateStore) => {
   const list = deployed(config);
   const hasWebsite = Arr.some(list, (entry) => entry.kind === 'website');
   const providers = alchemyProviders(config);
+  const deployment = ciDeploy(config);
+  const comment =
+    deployment !== undefined && previewsOn(deployment.ci) && list.length > 0;
+  const domain = bindsDomain(config, list);
+  const needsStage = comment || domain;
   const effectImports = [
     'Effect',
     ...(providers.length === 1 ? [] : ['Layer']),
     ...(hasWebsite ? ['Path'] : []),
+    ...(domain ? ['String as Str'] : []),
   ];
   const imports = [
     ...Arr.map(
@@ -162,6 +219,7 @@ const runSource = (config: ShoemakerConfig, state: StateStore) => {
         `import * as ${providerModules[provider].name} from '${providerModules[provider].pkg}';`,
     ),
     "import * as Alchemy from 'alchemy';",
+    ...(comment ? ["import * as Output from 'alchemy/Output';"] : []),
     `import { ${Arr.join(effectImports, ', ')} } from 'effect';`,
     ...Arr.map(
       Arr.filter(list, (entry) => entry.kind === 'worker'),
@@ -171,11 +229,14 @@ const runSource = (config: ShoemakerConfig, state: StateStore) => {
   ];
   const statements = [
     ...(hasWebsite ? ['    const path = yield* Path.Path;'] : []),
+    ...(needsStage ? ['    const stage = yield* Alchemy.Stage;'] : []),
+    ...(domain ? [HOST] : []),
     ...Arr.map(list, (entry) =>
       entry.kind === 'worker'
         ? `    const ${camelCase(entry.app.name)} = yield* ${pascalCase(entry.app.name)};`
         : `    const ${camelCase(entry.app.name)} = yield* ${entry.statement};`,
     ),
+    ...(comment ? commentStatements(list) : []),
   ];
   const outputs = Arr.map(
     list,
@@ -187,9 +248,9 @@ const runSource = (config: ShoemakerConfig, state: StateStore) => {
       : `Effect.gen(function* () {\n${Arr.join(statements, '\n')}\n    return {\n${Arr.join(outputs, '\n')}\n    };\n  })`;
   return `${Arr.join(imports, '\n')}
 
-// The repo's one Stack. \`infra:dev\` runs it locally, \`infra:deploy\` deploys
-// it; the stage defaults to dev_$USER / live_$USER. Paths are anchored to this
-// file because alchemy resolves relative paths from where it runs.
+// The repo's app Stack. \`infra:dev\` runs it locally as stage dev,
+// \`infra:deploy\` deploys stage prod. Paths are anchored to this file because
+// alchemy resolves relative paths from where it runs.
 export default Alchemy.Stack(
   '${config.name}',
   {
@@ -208,7 +269,7 @@ const env: ReadonlyArray<EnvVar> = [
   {
     key: 'ALCHEMY_STAGE',
     description:
-      'Alchemy stage (defaults to live_$USER for deploy, dev_$USER for dev)',
+      'Alchemy stage for the plain `alchemy` CLI (the infra:* scripts pass --stage)',
     required: false,
     sensitive: false,
     tags: ['infra'],
@@ -232,21 +293,31 @@ const env: ReadonlyArray<EnvVar> = [
 // https://alchemy.run/cli/dev/
 // https://alchemy.run/cloudflare/local-development/
 // https://alchemy.run/aws/local-development/
-const infraScripts = (config: ShoemakerConfig) => {
-  const indirect = config.secrets === 'secretspec';
-  const alchemyCommand = (verb: string) =>
-    withSecrets(
-      config,
-      indirect ? `bun run alchemy ${verb}` : `alchemy ${verb}`,
-    );
-  return {
-    ...(indirect ? { alchemy: 'alchemy' } : {}),
-    'infra:dev': alchemyCommand('dev'),
-    'infra:plan': alchemyCommand('plan'),
-    'infra:deploy': alchemyCommand('deploy'),
-    'infra:destroy': alchemyCommand('destroy'),
-  };
+// Stages are fixed rather than alchemy's per-user live_$USER / dev_$USER:
+// `prod` is the stage CI deploys too, so there is one production whichever
+// machine deployed last. A deploy you ran is one you meant (`--yes`); a
+// destroy still asks.
+// https://alchemy.run/environments/stages/
+export const alchemyCommand = (
+  config: ShoemakerConfig,
+  args: string,
+  stage: string,
+) => {
+  const profile = stage === PROD_STAGE ? 'production' : 'development';
+  const command =
+    config.secrets === 'secretspec'
+      ? `bun run alchemy ${args}`
+      : `alchemy ${args}`;
+  return `${appEnvPrefix(config, profile)}${withSecrets(config, `${command} --stage ${stage}`, profile)}`;
 };
+
+const infraScripts = (config: ShoemakerConfig) => ({
+  ...(config.secrets === 'secretspec' ? { alchemy: 'alchemy' } : {}),
+  'infra:dev': alchemyCommand(config, 'dev', DEV_STAGE),
+  'infra:plan': alchemyCommand(config, 'plan', PROD_STAGE),
+  'infra:deploy': alchemyCommand(config, 'deploy --yes', PROD_STAGE),
+  'infra:destroy': alchemyCommand(config, 'destroy', PROD_STAGE),
+});
 
 // The root typecheck and lint read alchemy.run.ts, which imports each
 // Worker's source and, through it, the API's contract, so those sources are

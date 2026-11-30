@@ -22,9 +22,11 @@ import {
   type AlchemyProvider,
   type App,
   type AppKind,
+  type Ci,
   type Features,
   type DeployTarget,
   type Infra,
+  type InfraCi,
   type Package,
   type StateStore,
   decodeConfig,
@@ -33,7 +35,7 @@ import {
 import { applyPlan, writeFile, writeLock } from '../engine/apply.ts';
 import { cliVersion } from '../engine/meta.ts';
 import { makePlan, nextLock } from '../engine/plan.ts';
-import { runInherit } from '../engine/process.ts';
+import { runCapture, runInherit } from '../engine/process.ts';
 import { makeRepo } from '../engine/repo-live.ts';
 import { renderSummary } from '../engine/report.ts';
 import { renderFiles } from '../engine/sync.ts';
@@ -548,6 +550,18 @@ const config = {
     ),
     Flag.optional,
   ),
+  ciDeploy: Flag.String('ci-deploy').pipe(
+    Flag.withDescription(
+      "owner/name: deploy from GitHub Actions as alchemy's CI guide does (stacks/github.ts and a deploy workflow), or none. Asked when infra and CI allow it",
+    ),
+    Flag.optional,
+  ),
+  previews: Flag.Boolean('previews').pipe(
+    Flag.withDescription(
+      'With --ci-deploy, deploy each pull request to its own pr-<n> stage (--no-previews for prod only)',
+    ),
+    Flag.withDefault(true),
+  ),
   extras: Flag.String('extras').pipe(
     Flag.withDescription(
       'Comma list of changesets, agents, vscode, openspec, or none (default: agents,vscode,openspec)',
@@ -638,6 +652,92 @@ const withProviders = (
         : fail('--alchemy-providers needs --infra alchemy'),
   });
 
+const withCiDeploy = Effect.fnUntraced(function* (
+  input: InitInput,
+  infra: Infra,
+  ci: Ci,
+  root: string,
+) {
+  const answer = yield* ciDeployAnswer(input, infra, ci, root);
+  return answer === undefined || infra.kind !== 'alchemy'
+    ? infra
+    : { ...infra, ci: answer };
+});
+
+// `owner/name` of a GitHub remote (ssh or https), the repository a CI deploy
+// writes its credentials to.
+const GITHUB_REMOTE = /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/u;
+
+const originRepository = Effect.fnUntraced(function* (root: string) {
+  const { code, stdout } = yield* runCapture(
+    'git',
+    ['remote', 'get-url', 'origin'],
+    root,
+  );
+  const match = code === 0 ? GITHUB_REMOTE.exec(Str.trim(stdout)) : null;
+  return match?.[1] ?? '';
+});
+
+const ciDeployPrompt = (repository: string) =>
+  Prompt.Confirm({
+    message:
+      'Deploy from GitHub Actions? (alchemy CI: credentials stack + deploy workflow)',
+    initial: true,
+  }).pipe(
+    Prompt.flatMap((deploy) =>
+      deploy
+        ? Prompt.all([
+            Prompt.String({
+              message: 'GitHub repository (owner/name)',
+              default: repository,
+            }),
+            Prompt.Confirm({
+              message: 'Deploy a preview stage per pull request?',
+              initial: true,
+            }),
+          ]).pipe(
+            Prompt.map(([repo, previews]): InfraCi | undefined => ({
+              repository: Str.trim(repo),
+              ...(previews ? {} : { previews: false }),
+            })),
+          )
+        : Prompt.succeed<InfraCi | undefined>(undefined),
+    ),
+  );
+
+// `--ci-deploy` wins; otherwise the question comes up only when infra and CI
+// allow a CI deploy and prompting is on.
+const ciDeployAnswer = Effect.fnUntraced(function* (
+  input: InitInput,
+  infra: Infra,
+  ci: Ci,
+  root: string,
+) {
+  const flagged = Option.map(input.ciDeploy, Str.trim);
+  if (Option.isSome(flagged)) {
+    if (flagged.value === 'none') return undefined;
+    if (infra.kind !== 'alchemy')
+      return yield* fail('--ci-deploy needs --infra alchemy');
+    return {
+      repository: flagged.value,
+      ...(input.previews ? {} : { previews: false }),
+    };
+  }
+  const { canPrompt } = yield* TerminalCapabilities.TerminalCapabilities;
+  if (
+    !canPrompt ||
+    infra.kind !== 'alchemy' ||
+    infra.deploy === 'none' ||
+    infra.state === 'local' ||
+    ci !== 'github'
+  )
+    return undefined;
+  const origin = yield* originRepository(root);
+  return yield* Prompt.run(ciDeployPrompt(origin)).pipe(
+    Effect.catchTag('QuitError', () => fail('Cancelled')),
+  );
+});
+
 export const runInit = Effect.fnUntraced(function* (input: InitInput) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -663,6 +763,11 @@ export const runInit = Effect.fnUntraced(function* (input: InitInput) {
   }));
   const apps = input.serveApi ? answer.apps : serveApi(answer.apps, false);
   const libraries = Option.getOrElse(input.libraries, () => defaults.packages);
+  const infra = yield* withProviders(
+    Option.getOrElse(input.infra, () => defaults.infra),
+    input.alchemyProviders,
+  );
+  const ci = Option.getOrElse(input.ci, () => defaults.ci);
   const draft = {
     name,
     scope: Option.getOrElse(blankToNone(input.scope), () => name),
@@ -677,11 +782,8 @@ export const runInit = Effect.fnUntraced(function* (input: InitInput) {
         : libraries,
     taskRunner: Option.getOrElse(input.taskRunner, () => defaults.taskRunner),
     secrets: Option.getOrElse(input.secrets, () => defaults.secrets),
-    infra: yield* withProviders(
-      Option.getOrElse(input.infra, () => defaults.infra),
-      input.alchemyProviders,
-    ),
-    ci: Option.getOrElse(input.ci, () => defaults.ci),
+    infra: yield* withCiDeploy(input, infra, ci, root),
+    ci,
     features: Option.getOrElse(input.extras, () => defaults.features),
     nixPackages: Option.getOrElse(
       input.nixPackages,

@@ -106,6 +106,18 @@ or update it, edit \`shoemaker.config.ts\` or bump \`shoemaker-*\`, then run
 \`bun run shoemaker:sync\`. Do not hand-edit text between \`shoemaker:begin\` and
 \`shoemaker:end\` markers: the next sync rewrites it.
 
+Every TypeScript file is typechecked, linted and dead-code checked wherever it
+sits: a new folder (\`stacks/\`, \`scripts/\`, \`apps/web/e2e/\`) needs no config
+change. \`bun run ts-coverage:check\` fails on any file no tsconfig includes.
+
+Generated tooling never decides where the user's files go. Put a file where
+the user asked, or where the docs for the tool it belongs to say, and never
+move or rename one to fit the tooling. If generated tooling stands in the way
+of what the user asked for, say so before working around it. The way forward,
+in order: an option in \`shoemaker.config.ts\`, then listing the file under
+\`unmanaged\` there, telling the user that the file stops receiving shoemaker's
+updates.
+
 Agent tooling is project-local. Skills, commands, plugins and MCP servers go in
 this repo (\`.agents/skills\`, \`.claude/skills\`, \`.mcp.json\`), never in the
 home directory (\`~/.claude\`, \`~/.agents\`, \`~/.codex\`) or a user or global

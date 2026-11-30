@@ -34,6 +34,8 @@ export const presets: Readonly<Record<string, ShoemakerConfig>> = {
       deploy: 'cloudflare',
       state: 'cloudflare',
       providers: ['cloudflare', 'github'],
+      // stacks/github.ts, the deploy workflow and pr-<n> previews.
+      ci: { repository: 'EthanShoeDev/sample-web' },
     },
   },
   full: {
@@ -52,7 +54,12 @@ export const presets: Readonly<Record<string, ShoemakerConfig>> = {
     packages: [{ name: 'core', kind: 'library' }],
     taskRunner: 'nx',
     secrets: 'secretspec',
-    infra: { kind: 'alchemy', deploy: 'aws', state: 'aws' },
+    infra: {
+      kind: 'alchemy',
+      deploy: 'aws',
+      state: 'aws',
+      ci: { repository: 'EthanShoeDev/sample-full', previews: false },
+    },
     features: { changesets: true, agents: true, vscode: true },
   },
 };

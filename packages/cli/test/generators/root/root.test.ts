@@ -50,6 +50,29 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
     }
   });
 
+  it('typechecks and lints every root folder, leaving packages to themselves', () => {
+    const tsconfig = text('tsconfig.json');
+    assert.include(tsconfig, '"include": ["**/*"]');
+    assert.include(tsconfig, '"exclude": ["apps", "packages"]');
+    const scripts = record(json('package.json').scripts);
+    for (const name of ['oxlint:check', 'oxlint:fix']) {
+      const script = stringOf(scripts[name]);
+      assert.include(script, "--ignore-pattern 'apps/**'", name);
+      assert.include(script, "--ignore-pattern 'packages/**'", name);
+      assert.isTrue(Str.endsWith(' .')(script), name);
+    }
+  });
+
+  it('tells agents coverage is automatic and the tooling never moves their files', () => {
+    if (!config.features.agents) return;
+    const agents = text('AGENTS.md');
+    assert.include(agents, 'a new folder');
+    assert.include(agents, 'bun run ts-coverage:check');
+    assert.include(agents, 'never\nmove or rename one to fit the tooling');
+    assert.include(agents, 'say so before working around it');
+    assert.include(agents, '`unmanaged`');
+  });
+
   it('gitignores the reference repos cloned into .external/', () => {
     assert.include(text('.gitignore'), '\n.external/\n');
   });

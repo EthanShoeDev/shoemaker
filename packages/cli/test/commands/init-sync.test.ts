@@ -161,6 +161,58 @@ describe('init + sync', () => {
     ),
   );
 
+  it.effect('deploys from GitHub Actions only when asked', () =>
+    provide(
+      Effect.gen(function* () {
+        const infra = ['--infra', 'alchemy:cloudflare:cloudflare'];
+        const dir = yield* scratch();
+        yield* run(
+          [
+            'init',
+            '--yes',
+            '--no-git',
+            ...infra,
+            '--ci-deploy',
+            'EthanShoeDev/sample',
+            '--no-previews',
+            dir,
+          ],
+          [],
+        );
+        const config = yield* loadConfig(dir);
+        assert.deepStrictEqual(
+          config.infra.kind === 'alchemy' ? config.infra.ci : undefined,
+          { repository: 'EthanShoeDev/sample', previews: false },
+        );
+
+        // --yes never asks, so no flag means no CI deploy.
+        const plain = yield* scratch();
+        yield* run(['init', '--yes', '--no-git', ...infra, plain], []);
+        const plainConfig = yield* loadConfig(plain);
+        assert.isUndefined(
+          plainConfig.infra.kind === 'alchemy' ? plainConfig.infra.ci : 'none',
+        );
+
+        const local = yield* Effect.flip(
+          run(
+            [
+              'init',
+              '--yes',
+              '--no-git',
+              '--infra',
+              'alchemy:cloudflare:local',
+              '--ci-deploy',
+              'EthanShoeDev/sample',
+              yield* scratch(),
+            ],
+            [],
+          ),
+        );
+        assert.strictEqual(local._tag, 'CommandFailed');
+      }),
+    ),
+  );
+
   it.effect(
     'serves the API from the site, with a frontend package, unless told not to',
     () =>

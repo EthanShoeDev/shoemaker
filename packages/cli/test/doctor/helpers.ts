@@ -1,3 +1,4 @@
+import { BunServices } from '@effect/platform-bun';
 import { Array as Arr, Effect, Record as Rec } from 'effect';
 
 import type { DoctorCheck } from '../../src/doctor/types.ts';
@@ -8,10 +9,12 @@ import { makeMemoryRepo } from '../../src/engine/repo-memory.ts';
 export const jsonFiles = (files: Readonly<Record<string, unknown>>) =>
   Effect.all(Rec.map(files, renderJson), { concurrency: 1 });
 
+// A memory repo has no folder for a tool to run in; the few checks that ask
+// one (the compiler) get the real spawner and report it missing.
 export const runCheck = (
   check: DoctorCheck,
   files: Readonly<Record<string, string>>,
-) => check.run(makeMemoryRepo(files));
+) => check.run(makeMemoryRepo(files)).pipe(Effect.provide(BunServices.layer));
 
 export const failures = (
   check: DoctorCheck,

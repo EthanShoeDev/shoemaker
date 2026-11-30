@@ -10,6 +10,10 @@ import {
 import type { GenContext } from '../../engine/types.ts';
 import { contractName } from '../apps/mount.ts';
 
+// The folders workspace packages live in (`apps/*`, `packages/*`). Root
+// tooling covers everything else; each package checks itself.
+export const WORKSPACE_ROOTS = ['apps', 'packages'];
+
 export interface Workspace {
   readonly dir: string;
   readonly name: string;
