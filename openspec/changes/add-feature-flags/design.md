@@ -64,5 +64,6 @@ Reused with a notice in `THIRD_PARTY_NOTICES`, which ships: PostHog's flag hash,
 - [OpenFeature specification][openfeature], read at [`b489ba9`](https://github.com/open-feature/spec/tree/b489ba9/specification): [providers](https://github.com/open-feature/spec/blob/b489ba9/specification/sections/02-providers.md), [types](https://github.com/open-feature/spec/blob/b489ba9/specification/types.md), [provider conformance suite](https://github.com/open-feature/spec/tree/b489ba9/specification/assets/provider-tck).
 - [OpenFeature Remote Evaluation Protocol](https://github.com/open-feature/protocol), read at [`98c4e0d`](https://github.com/open-feature/protocol/blob/98c4e0d/service/openapi.yaml).
 - [PostHog's flag test vectors](https://github.com/PostHog/posthog-sdk-test-harness) (MIT).
+- [Maple](https://github.com/MapleTechLabs/maple) at `5ba6333` (FSL: read, never copied): flags are booleans per org, off by default, cached for 30 seconds per location and 60 per isolate counted from when the source answered, failing closed and never caching a failure (`packages/backend/src/services/org/OrganizationFeatureFlagsService.ts`). No OpenFeature and no rollouts.
 
 [openfeature]: https://github.com/open-feature/spec

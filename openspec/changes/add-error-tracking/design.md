@@ -148,7 +148,7 @@ As in `add-admin-core`, plus `/ingest` (adapters, pipeline, collector and the in
 
 ### 11. What may be reused
 
-Sentry and Relay (FSL-1.1-Apache-2.0): no code, tests, snapshots, rule files or expression lists, translated or not. Wire formats, headers and observed behavior are reimplemented; fixtures are recorded from the SDK. Vendor names stay out of package names.
+Sentry and Relay (FSL-1.1-Apache-2.0) and Maple (FSL-1.1-ALv2): no code, tests, snapshots, rule files or expression lists, translated or not. Wire formats, headers and observed behavior are reimplemented; fixtures are recorded from the SDK. Maple's packages with their own MIT licence (`effect-sdk`, `browser`, `vite`, `alchemy-maple`) may be reused with a notice. Vendor names stay out of package names.
 
 ### 12. Not Effect's `EventLog`
 
@@ -186,5 +186,14 @@ Does the 20 dollars mean proportional use, or the bill of an account that uses n
 
 - [Sentry](https://github.com/getsentry/sentry) at `5439070`, [Relay](https://github.com/getsentry/relay) at `97c1eca`, [self-hosted](https://github.com/getsentry/self-hosted) at `1baa2d6`: read for behavior, never copied.
 - [GlitchTip](https://github.com/rh-cssre/glitchtip-backend) and [Bugsink](https://www.bugsink.com/sentry-sdk-compatible/): others who accept these SDKs.
+- [Maple](https://github.com/MapleTechLabs/maple) at `5ba6333`, in `.external/references/maple`: errors as issues on the same stack (Effect, Alchemy, Cloudflare), read for behavior (decision 11). It takes OTLP only, no Sentry SDK. Below, what to read for each task and where it differs:
+  - 3.1: `apps/ingest/src/main.rs` (`handle_signal_inner`) checks the key, source, pause and a rate per instance (`sources.rs`, the fleet's limit divided by its size) before decoding, with a cache of unknown keys. It reads the whole body before the key, and pausing answers 200; here neither. `apps/ingest/alchemy/edge-block.ts` is its own WAF ruleset, which decision 4 leaves to the host.
+  - 3.2: redaction runs before storage and refuses with a 503 when its rules can't load (`docs/ingest-rules.md`, `apps/ingest/src/ingest_rules.rs`), but only by the org's own rules; here scrubbing is always on.
+  - 3.3: `packages/effect-sdk/src/shared/flushable-tracer.ts` (MIT) makes one exception event for each of a failed span's errors, none for expected failures or interruption, and buffers to `waitUntil`. It does not merge repeats.
+  - 4.1: `packages/domain/src/tinybird/fingerprint.ts` hashes type, three app frames and the message with its variable parts replaced, and drops bundle hashes and minified names; `fingerprint-version.test.ts` fails when inputs change without a version bump. Two differences: it drops Effect span frames so a renamed span keeps its issue, where decision 2 groups by span name; and it keeps only the previous version, not every stored one. `grouping.ts` merges hashes into one issue by rule.
+  - 4.2 and 4.3: issues are Postgres rows changed by updates guarded on the state read (`packages/backend/src/platform/transition-row.ts`), as decision 1. A regression also needs an hour since resolving and a release not seen before it (`isRegression` in `packages/backend/src/services/errors/error-tick-persistence.ts`); worth weighing once releases are stored. Issues are made by a cron over stored events, not by a collector at ingest, and the row keeps its counts.
+  - New issues: the first 10 a day open at once, later ones after three occurrences (`docs/error-issue-lifecycle.md`); here 50 an hour, then the overflow issue.
+  - 4.6: an outbox as decision 7 (`processNotificationOutbox` in `ErrorsService.ts`, `packages/db/src/tables/errors.ts`): a unique delivery key, a lease, five tries with backoff. A cron drains it with no queue, so no hand-over can be lost. Past three sends a rule's rest become one digest (`alert-push-budget.ts`).
+  - Usage limits: metered in memory and sent every two minutes, but it fails open when billing can't be read (`apps/ingest/src/autumn.rs`, `docs/billing-orgs.md`); here it fails closed. Nothing bounds its own bill.
 - Cloudflare: [Workers](https://developers.cloudflare.com/workers/platform/pricing/), [D1](https://developers.cloudflare.com/d1/platform/pricing/) and [Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/) prices, [D1 limits](https://developers.cloudflare.com/d1/platform/limits/), [spending limits](https://developers.cloudflare.com/workers/platform/spend-management/), [rate-limit binding](https://developers.cloudflare.com/workers/runtime-apis/bindings/rate-limit/).
 - [Domain documentation](https://alchemy.run/domain), for decision 1; [Effect `EventLog`](https://effect.website/blog/module-of-the-week/event-log), for decision 12.

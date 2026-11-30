@@ -91,6 +91,7 @@ Source maps, resolve in a release, archive, merge and split, filters, spikes and
 - A browser's key is public, so this is where floods by strangers begin. `usage-limits` gains limits by address and by origin, and the edge rule is required, before the first browser sends.
 - Maps are keyed by debug ID, which the SDKs already send. Sentry's MIT bundler plugin can insert the ids with uploading turned off; we write the uploader. Nothing is fetched from the web.
 - Mapping comes before grouping. Grouping gains the normalized source line where a map gives one, as a new rules version.
+- Maple does it the other way: it stores the minified stack, maps it when an issue is read, and regroups through a merge rule that waits up to an hour for a map (`packages/backend/src/services/sourcemaps/`, `packages/sourcemaps`, MIT). Its browser SDK reports one error object once a page and redacts credentials in URLs (`packages/browser`, MIT).
 - Archive conditions and merges are several rows: conditional updates and ordered, repeatable steps, since D1 has no transactions.
 
 ### Flags evaluated remotely (was step 8)
@@ -104,10 +105,10 @@ Source maps, resolve in a release, archive, merge and split, filters, spikes and
 ## Later
 
 - **Ending a user's sessions** (was in step 1): no admin offers it yet. Better Auth's `revoke-user-sessions` does not check that the user exists, and OAuth grants must end too.
-- **Analytics** (was step 9): capture from the official PostHog SDKs, trends, people, and warnings as storage fills up. Specs: `product-analytics` less funnels and retention, the PostHog part of `telemetry-ingest`, `telemetry-storage` "Nearing capacity is visible". `MODIFIED`: "Queries are structured" and "One event shape" gain its queries and the session case; clocks are corrected, beyond replacing impossible times. Until PostHog flags exist, `posthog-js` gets an empty, valid answer. Events are kept in detail, unlike repeated errors, so the row and size limits need their own design first: batches written as one row, sampling, or Iceberg from the start.
+- **Analytics** (was step 9): capture from the official PostHog SDKs, trends, people, and warnings as storage fills up. Specs: `product-analytics` less funnels and retention, the PostHog part of `telemetry-ingest`, `telemetry-storage` "Nearing capacity is visible". `MODIFIED`: "Queries are structured" and "One event shape" gain its queries and the session case; clocks are corrected, beyond replacing impossible times. Until PostHog flags exist, `posthog-js` gets an empty, valid answer. Events are kept in detail, unlike repeated errors, so the row and size limits need their own design first: batches written as one row, sampling, or Iceberg from the start. Maple keeps one `product_events` table fed by `track()`, an HTTP endpoint and span attributes, and counts a person as the user id or else the visitor id (`docs/product-events-funnels.md`, `docs/product-events-catalog.md`).
 - **Deeper analytics and experiments** (was step 10): funnels, retention, exposures, experiments, PostHog flags, telling clients of changes. Specs: the rest of `product-analytics` and `feature-flags`. Open: how significance is judged, and which push mechanism, since standing connections cost money on Durable Objects.
-- **Replay** (was step 11): recording, playback with its own permission and audited viewing, context beside errors. Specs: `session-replay`, `error-tracking` "Context beside the error". `MODIFIED`: "Data expires" covers blobs; "A missing choice fails before requests are served" gains a missing blob store. The largest data of all: sampling on by default, and limits on sessions, chunks, bytes and object writes a day.
-- **Larger backends** (was step 12): Iceberg, ClickHouse, moving between them. Specs: the rest of `telemetry-storage`. Open: whether DuckDB runs in a Worker or a Container.
+- **Replay** (was step 11): recording, playback with its own permission and audited viewing, context beside errors. Specs: `session-replay`, `error-tracking` "Context beside the error". `MODIFIED`: "Data expires" covers blobs; "A missing choice fails before requests are served" gains a missing blob store. The largest data of all: sampling on by default, and limits on sessions, chunks, bytes and object writes a day. Maple's recorder masks every input by default and keeps a buffer that is sent only on an error (`docs/browser-sdk.md`, `packages/browser-session`).
+- **Larger backends** (was step 12): Iceberg, ClickHouse, moving between them. Specs: the rest of `telemetry-storage`. Open: whether DuckDB runs in a Worker or a Container. Maple swaps Tinybird, ClickHouse and chDB behind one driver, all one SQL dialect, and refuses any query whose top-level filter lacks the tenant (`packages/query-engine/src/execution/`).
 - **Issue tracker** (was step 13): a second product, where people and agents claim work. Here `domain` fits, since a claim needs one place that decides. Specs: `issue-tracker`, `product-composition` "Products link by reference".
   - Starts from Alchemy's [Board](https://github.com/alchemy-run/alchemy/pull/3506) (Apache-2.0, read at [`02e682f`](https://github.com/alchemy-run/alchemy/tree/02e682fcffc3ff54ae1b9c12b9c1d1e562a1dc1f/examples/cloudflare-domain-board)), which needs an Alchemy newer than beta.87. Nothing earlier may depend on it.
   - `domain` RPC needs its own adapter over the access core. `MODIFIED`: "Products share the host's admin auth" gains an RPC call.
@@ -123,6 +124,12 @@ Performance tracing was out of scope. It is open, because Effect programs alread
 - Effect has an OTLP exporter, and a proxy that forwards payloads undecoded, so receiving OTLP needs a decoder of ours. `shoemaker-spanoptic` shows spans in process and receives none.
 - Spans outnumber errors by orders of magnitude, so the storage and sampling that suit errors may not suit them.
 - The alternative is linking an error's trace id to a tracing service the project already has.
+
+Found 2026-11-30, not decided:
+
+- Cloudflare traces Workers, its platform included, nests custom spans in them, and exports to any OTLP endpoint. It takes no OTLP from outside Cloudflare, so a server elsewhere can't send it spans. From 2026-12-01 Workers Paid includes 50 GB of logs and traces a month, then $0.25/GB, kept seven days ([pricing](https://developers.cloudflare.com/observability/pricing/)).
+- [Maple](https://github.com/MapleTechLabs/maple) is an OTLP backend on Effect, Alchemy and Foldkit (`.external/references/maple`). Self-hosted it is one container with an embedded ClickHouse and a volume: one tenant, no alerting, always on (`apps/landing/src/content/docs/self-hosting.md`). That is the standing cost Edgehog exists to avoid. Its `maple start` runs the same on a laptop, as a local OTLP viewer.
+- Leaning: Edgehog stores no traces. Workers use Cloudflare's tracing, which costs nothing more on a plan the project already pays. A server elsewhere already runs on a machine and can send to Maple's container beside it. Edgehog keeps trace ids on events, so an error links to either.
 
 ## Open question: the SQL library
 
@@ -164,6 +171,6 @@ Admin pages generated from a Drizzle schema, native Edgehog SDKs, PostHog local 
 - Useful in a real project at the end of each change.
 - Before a change starts, its design is revised with what the last one taught.
 - Nothing can cost without limit. Whatever a stranger, a loop or a schedule can trigger has a finite default limit, is refused before it costs storage, fails closed, never feeds itself, retries a finite number of times, and shows when it stopped. Each Edgehog change extends the test that computes the worst case, and raising the amount is a decision. A change that needs something always on says what it costs when idle.
-- Sentry and Relay are read for behavior and never copied. PostHog outside `ee/`, OpenFeature and Alchemy's examples may be reused with a notice in `THIRD_PARTY_NOTICES`.
+- Sentry, Relay and Maple are read for behavior and never copied (all FSL). Maple's own MIT packages (`packages/effect-sdk`, `browser`, `vite`, `alchemy-maple`, each with its own `LICENSE`), PostHog outside `ee/`, OpenFeature and Alchemy's examples may be reused with a notice in `THIRD_PARTY_NOTICES`.
 - `EventLog` is not the base for telemetry, audit or claims. It is the first choice for a native SDK's offline queue, and for drafts, comments and labels if the tracker works offline.
 - Agent tooling stays project-local, and no secret is written to a file.

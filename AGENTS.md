@@ -63,4 +63,4 @@ packages, generates each preset in `packages/cli/test/presets.ts` through
 
 `.external/` (gitignored) holds Ethan's repos (`repos-I-built/`) and upstream
 references (`references/`: effect, foldkit, varlock, secretspec, tsgo,
-create-better-t-stack, Better-Fullstack). Read them; never modify them.
+create-better-t-stack, Better-Fullstack, maple). Read them; never modify them.

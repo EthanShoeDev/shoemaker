@@ -158,5 +158,11 @@ Description, mounting, migrations and references live in one folder of `shoemake
 - [Alchemy Git][git]: the pattern for a product that embeds in a host's API and leaves auth to it. Source: [`packages/git`](https://github.com/alchemy-run/alchemy/tree/v2.0.0-beta.87/packages/git).
 - [Better Auth admin plugin](https://www.better-auth.com/docs/plugins/admin).
 - [Effect `EventLog`](https://effect.website/blog/module-of-the-week/event-log).
+- [Maple](https://github.com/MapleTechLabs/maple) at `5ba6333`, in `.external/references/maple` (FSL: read, never copied). An admin of the same shape on Effect and Alchemy:
+  - Access: endpoints declare an `EndpointAccess` annotation (`packages/domain/src/http/endpoint-access.ts`), checked in one `HttpApiMiddleware` (`packages/backend/src/services/auth/endpoint-gate.ts`, `ApiAuthorizationLive.ts`) that marks its span with the outcome. It decides by permission, never role, as decision 3 does. Unlike decisions 3 and 4 it merges group and endpoint annotations, and refuses an undeclared write per request instead of at startup. `http/access-catalog.ts` lists what each permission opens, from the same annotations.
+  - Audit: actor kinds (user, key, agent, system), sources, `before`/`after` changes and typed `resource.verb` actions (`packages/domain/src/http/audit-log.ts`, `packages/backend/src/services/audit/`). It also audits refusals, once per caller and route a minute (`audit-denial.ts`). Entries go to a queue and a locked R2 bucket (`apps/audit-archive`), and a failed send is dropped and counted; decision 4 fails the request instead.
+  - Composition: three `HttpApi`s served by one router with raw routes beside them (`apps/api/src/runtime/http-graph.ts`), and a forward over a service binding that keeps `Host` and streams the body (`apps/api/src/worker/ai-forward.ts`).
+  - Migrations run in the Alchemy deploy, as the branch owner, and a Worker's env names the branch so it deploys after them (`alchemy.run.ts`, `packages/infra/src/cloudflare/maple-db.ts`).
+  - Foldkit: a page is a submodel registered once against a `PageContext` (`apps/web/src/page/registry.ts`, `contract.ts`, `docs/foldkit-decisions/s8-pages.md`); `apps/web/src/page/users/` is a users list and detail.
 
 [git]: https://alchemy.run/git/

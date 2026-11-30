@@ -55,3 +55,7 @@ With Better Auth's cookie cache on, which the React project has, a banned user's
 1. React project: upgrade pins; add the package and `access.ts`, mount, switch the users page and close the endpoints in one commit; move `ADMIN_EMAILS` to the remote secrets store.
 2. The migrations create the audit table if there is none.
 3. Rollback: revert that commit. Roles stay compatible.
+
+## References
+
+- [Maple](https://github.com/MapleTechLabs/maple) at `5ba6333`, in `.external/references/maple` (FSL: read, never copied): setting a narrower role also retires the credentials it no longer covers (`packages/backend/src/services/auth/MembershipRevocationService.ts`), and role writes take a lock per organization (`packages/backend/src/services/roles/RoleWriteLock.ts`).
