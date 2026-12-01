@@ -12,11 +12,12 @@
 // CI authenticates with npm trusted publishing, which cannot create a
 // package, so CI skips a name npm has never seen. Publish a new package once
 // by hand, then trust this repo's release.yml for it, and let CI publish
-// within 2 days or the trust expires:
+// within 2 days or the trust expires. npm refuses to run inside the repo (the
+// root devEngines names bun), so login and trust run from outside it:
 //
-//   bun run npm login && bun run release
-//   bun run npm trust github <name> --repo EthanShoeDev/shoemaker \
-//     --file release.yml --allow-publish
+//   (cd ~ && <repo>/node_modules/.bin/npm login) && bun run release
+//   (cd ~ && <repo>/node_modules/.bin/npm trust github <name> \
+//     --repo EthanShoeDev/shoemaker --file release.yml --allow-publish)
 //
 //   bun scripts/release.ts [--dry-run]
 import { Array as Arr, Console, Effect } from 'effect';
