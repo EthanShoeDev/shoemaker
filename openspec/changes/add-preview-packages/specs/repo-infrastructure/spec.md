@@ -1,0 +1,46 @@
+# Spec Delta
+
+## Purpose
+
+Keeps this repository's own cloud resources and GitHub Actions credentials in code, deployed deliberately from a workstation, with every secret value held only in Infisical.
+
+## ADDED Requirements
+
+### Requirement: Actions secrets are declared in code
+Every secret the workflows read SHALL be declared in the GitHub stack, which sets it from Infisical. A workflow SHALL NOT read a secret the stack does not declare.
+
+#### Scenario: Release token rotated
+- **WHEN** Ethan puts a new `RELEASE_TOKEN` in Infisical and deploys the GitHub stack
+- **THEN** the repository's Actions secret holds the new token
+
+#### Scenario: Undeclared secret
+- **WHEN** a workflow reads a secret the GitHub stack does not declare
+- **THEN** a check in CI fails and names it
+
+### Requirement: No secret value is in the repository
+No secret value or Infisical address SHALL be written in the repository. Deploying SHALL read secrets from Infisical through the environment's credentials.
+
+#### Scenario: Deploy without Infisical credentials
+- **WHEN** a stack is deployed without the Infisical credentials in the environment
+- **THEN** it fails before changing anything, naming the missing variables
+
+### Requirement: Stacks deploy only to the personal account
+Each stack SHALL refuse to run with any Cloudflare credentials but the personal account's.
+
+#### Scenario: Work profile active
+- **WHEN** a stack is deployed while another alchemy profile is selected
+- **THEN** it throws before reading or creating any state
+
+### Requirement: Stacks are deployed by hand
+The registry and GitHub stacks SHALL be deployed from a workstation by a person, at stage `prod`. No workflow SHALL deploy them.
+
+#### Scenario: Merge to main
+- **WHEN** a change to a stack is merged
+- **THEN** nothing is deployed until Ethan runs the deploy
+
+### Requirement: Stack code is checked like the rest
+Every TypeScript file of the stacks SHALL be typechecked, linted and dead-code checked by the root checks.
+
+#### Scenario: Type error in a stack
+- **WHEN** `stacks/github.ts` has a type error
+- **THEN** `bunx turbo run lint:check` fails
