@@ -1,5 +1,20 @@
 # shoemaker
 
+## 0.2.12
+
+### Patch Changes
+
+- [`5f19488`](https://github.com/EthanShoeDev/shoemaker/commit/5f194885d109a9578869db35248c339a544cb4ed) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Generated repos get newer dependency versions:
+  
+  - `oxfmt`: 0.80.0 → 0.81.0
+  - `foldkit`: ~0.171.0 → ~0.171.1
+  - `@foldkit/devtools`: ~0.171.0 → ~0.171.1
+  
+  Existing repos: `bun run shoemaker:sync`, then `bun install`. A version the
+  repo already raised past these stays as it is.
+- Updated dependencies []:
+  - shoemaker-oxfmt-config@0.2.12
+
 ## 0.2.11
 
 ### Patch Changes
