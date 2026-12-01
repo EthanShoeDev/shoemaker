@@ -2,9 +2,16 @@
 // over a D1 on this machine, and prints what it answered. Nothing reaches a
 // network.
 //
+// Each situation runs over a storage directory of its own, with Alchemy's
+// shared storage off. Shared, the runtimes of all five reach D1 through
+// whichever of them started first, and when that one stops, the others'
+// queries go to it until a new owner is announced: `connect(): Connection
+// refused`, now and then, in CI.
+//
 //   bun test/workers/run.ts plain|kept|alchemy
 import { layerRuntime, Runtime } from '@alchemy.run/cloudflare-runtime/core';
 import { D1 } from '@alchemy.run/cloudflare-runtime/core/bindings';
+import { SharedStorageEnabled } from '@alchemy.run/cloudflare-runtime/core/registry/SharedStorage';
 import { Credentials } from '@alchemy.run/cloudflare/Credentials';
 import { WorkerBundle } from '@alchemy.run/cloudflare/Workers/Sources/Rolldown';
 import { BunRuntime, BunServices } from '@effect/platform-bun';
@@ -52,8 +59,24 @@ const bundle = Effect.fnUntraced(function* (worker: string) {
   );
 });
 
+// A runtime over its own directory, gone with the scope.
+const runtimeLayer = Effect.gen(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'flags' });
+  return layerRuntime({
+    api: { accountId: Effect.succeed('local') },
+    storage: { directory },
+  }).pipe(
+    Layer.provide(FetchHttpClient.layer),
+    // For bindings that are remote, of which there are none.
+    Layer.provide(
+      Layer.succeed(Credentials, Effect.die('Nothing here has credentials.')),
+    ),
+    Layer.provide(Layer.succeed(SharedStorageEnabled, false)),
+  );
+});
+
 const serve = Effect.fnUntraced(function* (worker: string) {
-  const runtime = yield* Runtime;
   const modules = yield* bundle(worker);
   const said: Array<string> = [];
 
@@ -71,6 +94,7 @@ const serve = Effect.fnUntraced(function* (worker: string) {
     }) => Effect.Effect<A, E, R>,
   ) =>
     Effect.gen(function* () {
+      const runtime = yield* Runtime;
       const url = yield* runtime.start({
         name: `${worker}-${database}`,
         compatibilityDate,
@@ -105,13 +129,22 @@ const serve = Effect.fnUntraced(function* (worker: string) {
       Arr.dedupe,
     );
 
-  // One that has served nothing, over a database that has the flag. Each has
-  // its own, since two processes cannot open one.
-  const on: typeof isolate = (database, use) =>
-    Effect.andThen(
-      isolate(database, ({ send }) => send('/migrate')),
-      isolate(database, use),
-    );
+  // One that has served nothing, over a database that has the flag, in a
+  // directory no other situation's runtimes open.
+  const on = <A, E, R>(
+    database: string,
+    use: Parameters<typeof isolate<A, E, R>>[1],
+  ) =>
+    Effect.gen(function* () {
+      const runtime = yield* runtimeLayer;
+      return yield* Effect.provide(
+        Effect.andThen(
+          isolate(database, ({ send }) => send('/migrate')),
+          isolate(database, use),
+        ),
+        runtime,
+      );
+    }).pipe(Effect.scoped);
 
   const cold = on(
     'cold',
@@ -170,22 +203,10 @@ const main = Command.make(
   'run',
   { worker: Argument.Literals('worker', ['plain', 'kept', 'alchemy']) },
   Effect.fnUntraced(function* ({ worker }) {
-    const fs = yield* FileSystem.FileSystem;
-    const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'flags' });
-    const runtime = layerRuntime({
-      api: { accountId: Effect.succeed('local') },
-      storage: { directory },
-    }).pipe(
-      Layer.provide(FetchHttpClient.layer),
-      // For bindings that are remote, of which there are none.
-      Layer.provide(
-        Layer.succeed(Credentials, Effect.die('Nothing here has credentials.')),
-      ),
-    );
-    const report = yield* Effect.provide(serve(worker), runtime);
+    const report = yield* serve(worker);
     const line = yield* toJson(report);
     yield* Console.log(line);
-  }, Effect.scoped),
+  }),
 );
 
 Command.run(main, { version: '0.0.0' }).pipe(
