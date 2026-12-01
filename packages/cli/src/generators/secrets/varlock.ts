@@ -2,7 +2,7 @@ import { Array as Arr } from 'effect';
 
 import type { Renderer } from '../../engine/types.ts';
 import { managed, region } from '../shared.ts';
-import { allEnvVars } from './env-vars.ts';
+import { ALCHEMY_SECRETS_NOTE, allEnvVars } from './env-vars.ts';
 import type { EnvVar } from './model.ts';
 
 // App code reads env through `ENV` from varlock/env (client and server).
@@ -41,7 +41,11 @@ const item = (v: EnvVar) => {
   return `# ${v.description}\n# ${decorators(v)}\n${v.key}=${value}`;
 };
 
-export const envSchema = (name: string, vars: ReadonlyArray<EnvVar>) => {
+export const envSchema = (
+  name: string,
+  vars: ReadonlyArray<EnvVar>,
+  alchemy = false,
+) => {
   const header = region(
     'header',
     `# Environment schema (env-spec) for ${name}. Declares every variable the
@@ -60,7 +64,7 @@ export const envSchema = (name: string, vars: ReadonlyArray<EnvVar>) => {
 #   \`  enabled=not(isEmpty($INFISICAL_DOMAIN)))\`
 # then declare the three INFISICAL_ variables at the end of this file as
 # \`@optional @sensitive @internal\`. Each machine and CI sets them in its
-# environment, so the repo never contains the server's URL.
+# environment, so the repo never contains the server's URL.${alchemy ? ALCHEMY_SECRETS_NOTE : ''}
 #
 # @defaultSensitive=false @defaultRequired=infer @currentEnv=$APP_ENV`,
     '#',
@@ -80,7 +84,11 @@ export const varlockRenderer: Renderer = (ctx, aggregate) =>
     ? [
         managed(
           '.env.schema',
-          envSchema(ctx.config.name, allEnvVars(aggregate)),
+          envSchema(
+            ctx.config.name,
+            allEnvVars(aggregate),
+            ctx.config.infra.kind === 'alchemy',
+          ),
         ),
       ]
     : [];

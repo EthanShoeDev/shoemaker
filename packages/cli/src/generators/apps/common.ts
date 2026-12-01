@@ -87,6 +87,12 @@ export interface VitestOptions {
   readonly extension?: 'ts' | 'mts';
   // Merge the package's vite.config.ts, which a vitest.config replaces.
   readonly mergeViteConfig?: boolean;
+  // Vite plugins the tests run with: each an import line and the expression
+  // that goes in `plugins`.
+  readonly plugins?: ReadonlyArray<{
+    readonly imports: string;
+    readonly call: string;
+  }>;
 }
 
 const list = (items: ReadonlyArray<string>) =>
@@ -108,6 +114,22 @@ ${pipe(
 )}
 ${indent}},`;
 
+const pluginImports = (options: VitestOptions) =>
+  pipe(
+    options.plugins ?? [],
+    Arr.map((plugin) => `${plugin.imports}\n`),
+    Arr.join(''),
+  );
+
+const pluginsEntry = (options: VitestOptions) =>
+  options.plugins === undefined || options.plugins.length === 0
+    ? ''
+    : `  plugins: [${pipe(
+        options.plugins,
+        Arr.map((plugin) => plugin.call),
+        Arr.join(', '),
+      )}],\n`;
+
 // A project config, so the root vitest `projects` list can hold every
 // package; Vitest names each project after its package.json name.
 export const vitestConfig = (dir: string, options: VitestOptions = {}) =>
@@ -127,10 +149,10 @@ ${testBlock(options, '    ')}
   }),
 );
 `
-      : `import { defineProject } from 'vitest/config';
+      : `${pluginImports(options)}import { defineProject } from 'vitest/config';
 
 export default defineProject({
-${testBlock(options, '  ')}
+${pluginsEntry(options)}${testBlock(options, '  ')}
 });
 `,
   );

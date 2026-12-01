@@ -64,6 +64,11 @@ export type ShoemakerPresetOptions = {
   /** Browser globals and backdrop-filter/no-backdrop-filter. */
   web?: boolean;
   /**
+   * Effect UI apps: its experimental APIs, and PascalCase module names
+   * (`App.ts`) beside kebab-case ones.
+   */
+  effectUi?: boolean;
+  /**
    * env-access/no-raw-env-access, pointing at varlock's `ENV` (`varlock/env`),
    * which works on client and server. Off without varlock: there is no one
    * right way to read env then.
@@ -107,6 +112,7 @@ export const shoemakerPresetParts = (options: ShoemakerPresetOptions) => {
     playwright = false,
     testingLibrary = false,
     web = false,
+    effectUi = false,
     varlock = false,
     bannedImports = [],
   } = options;
@@ -221,6 +227,19 @@ export const shoemakerPresetParts = (options: ShoemakerPresetOptions) => {
       },
     },
     { name: 'shoemaker/effect', rules: effect },
+    effectUi && {
+      name: 'shoemaker/effect-ui',
+      rules: {
+        // Effect UI marks its whole API experimental until it is on npm, so
+        // the rule would flag every line of an Effect UI app.
+        'effecttsgo/experimental-api-usage': 'off',
+        // Effect UI names a module after the component it exports (`App.ts`).
+        'unicorn/filename-case': [
+          'error',
+          { cases: { kebabCase: true, pascalCase: true } },
+        ],
+      },
+    },
     { name: 'shoemaker/custom', rules: custom(scope, varlock) },
     { name: 'shoemaker/anti-slop', rules: antiSlopRules },
     {

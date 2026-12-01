@@ -4,6 +4,7 @@ import type { ShoemakerConfig } from '../../config/schema.ts';
 import type { Contribution, GenContext } from '../../engine/types.ts';
 import { catalogDeps, jsonMerge, seed } from '../shared.ts';
 import { alchemyCommand, providersExpression } from './alchemy.ts';
+import { readsInfisical } from './infisical.ts';
 import { type CiDeploy, ciDeploy, PROD_STAGE } from './target.ts';
 
 // The credentials stack from alchemy's CI guide: deployed from a workstation,
@@ -12,14 +13,6 @@ import { type CiDeploy, ciDeploy, PROD_STAGE } from './target.ts';
 // https://alchemy.run/environments/ci/#the-github-stack
 // https://alchemy.run/aws/tutorial/part-5/
 export const GITHUB_STACK = 'stacks/github.ts';
-
-// The secrets-store credential CI needs to read the app's secrets, copied
-// from the deploying developer's environment (never a file).
-export const INFISICAL_SECRETS = [
-  'INFISICAL_CLIENT_ID',
-  'INFISICAL_CLIENT_SECRET',
-  'INFISICAL_DOMAIN',
-];
 
 // The permission groups alchemy's CI guide grants the deploy token. Secrets
 // Store Write is there because Cloudflare.state() binds its token from the
@@ -42,23 +35,67 @@ const quoted = (values: ReadonlyArray<string>) =>
     ', ',
   );
 
-// CI reads the app's secrets from Infisical with the same credential this
-// machine uses, taken from the environment. They're read first, so an unset
-// one fails before any resource is planned.
-const infisicalStatements = (config: ShoemakerConfig) =>
-  config.secrets === 'none'
-    ? ''
-    : `    const infisical = yield* Effect.forEach(
-      [${quoted(INFISICAL_SECRETS)}],
-      (name) => Effect.map(Config.Redacted(name), (value) => ({ name, value })),
-      { concurrency: 'unbounded' },
-    );
-    for (const { name, value } of infisical) {
-      yield* GitHub.Secret(name, { owner, repository, name, value });
-    }
+// With a secrets manager, CI logs in to Infisical as a machine identity this
+// stack creates, with GitHub's OIDC token: GitHub holds only the identity's
+// ID and the instance's URL, never an Infisical credential. The identity
+// trusts tokens whose \`repository\` claim is this repository's, which every
+// workflow job here carries (deploys and preview cleanup alike) in either
+// subject format GitHub issues. \`viewer\` reads the project and changes
+// nothing.
+// https://infisical.com/docs/documentation/platform/identities/oidc-auth/github
+const infisicalStatements = `    const ci = yield* Infisical.ProjectIdentity('CiIdentity', {
+      project,
+      name: \`\${repository}-ci\`,
+      roles: ['viewer'],
+      oidcAuth: {
+        oidcDiscoveryUrl: GITHUB_OIDC_ISSUER,
+        boundIssuer: GITHUB_OIDC_ISSUER,
+        boundAudiences: [\`https://github.com/\${owner}\`],
+        boundClaims: { repository: \`\${owner}/\${repository}\` },
+      },
+    });
+    yield* GitHub.Secrets({
+      owner,
+      repository,
+      secrets: { INFISICAL_API_URL: infisicalUrl, INFISICAL_IDENTITY_ID: ci.id },
+    });
 `;
 
-const cloudflareBody = `    const { accountId } = yield* yield* Cloudflare.CloudflareEnvironment;
+// The token and account ID go where CI reads them: Infisical's prod /ci
+// folder (stacks/infisical.ts loads it only in GitHub Actions), or Actions
+// secrets without a secrets manager.
+const cloudflareCredentials = (infisical: boolean) =>
+  infisical
+    ? `    yield* Infisical.Secret('CiCloudflareApiToken', {
+      project,
+      environment: '${PROD_STAGE}',
+      path: '/ci',
+      name: 'CLOUDFLARE_API_TOKEN',
+      value: token.value,
+    });
+    yield* Infisical.Secret('CiCloudflareAccountId', {
+      project,
+      environment: '${PROD_STAGE}',
+      path: '/ci',
+      name: 'CLOUDFLARE_ACCOUNT_ID',
+      value: Redacted.make(accountId),
+    });`
+    : `    yield* GitHub.Secret('CloudflareApiToken', {
+      owner,
+      repository,
+      name: 'CLOUDFLARE_API_TOKEN',
+      value: token.value,
+    });
+    yield* GitHub.Secret('CloudflareAccountId', {
+      owner,
+      repository,
+      name: 'CLOUDFLARE_ACCOUNT_ID',
+      value: Redacted.make(accountId),
+    });`;
+
+const cloudflareBody = (
+  infisical: boolean,
+) => `    const { accountId } = yield* yield* Cloudflare.CloudflareEnvironment;
     // Drop groups this repo doesn't use; a missing one fails the first CI
     // deploy with a permission error.
     const token = yield* Cloudflare.ApiToken.AccountApiToken('DeployToken', {
@@ -71,21 +108,12 @@ const cloudflareBody = `    const { accountId } = yield* yield* Cloudflare.Cloud
         },
       ],
     });
-    yield* GitHub.Secret('CloudflareApiToken', {
-      owner,
-      repository,
-      name: 'CLOUDFLARE_API_TOKEN',
-      value: token.value,
-    });
-    yield* GitHub.Secret('CloudflareAccountId', {
-      owner,
-      repository,
-      name: 'CLOUDFLARE_ACCOUNT_ID',
-      value: Redacted.make(accountId),
-    });
-    return { tokenId: token.tokenId };`;
+${cloudflareCredentials(infisical)}
+${infisical ? infisicalStatements : ''}    return { tokenId: token.tokenId };`;
 
-const awsBody = `    const { region } = yield* yield* AWS.AWSEnvironment;
+const awsBody = (
+  infisical: boolean,
+) => `    const { region } = yield* yield* AWS.AWSEnvironment;
     // GitHub Actions signs in with a short-lived OIDC token, so no AWS key
     // is ever stored in GitHub. An account holds one provider per URL: if
     // another stack already made it, deploy once with \`--adopt\`.
@@ -129,7 +157,7 @@ const awsBody = `    const { region } = yield* yield* AWS.AWSEnvironment;
       name: 'AWS_REGION',
       value: region,
     });
-    return { roleArn: role.roleArn };`;
+${infisical ? infisicalStatements : ''}    return { roleArn: role.roleArn };`;
 
 const PROVIDER = {
   cloudflare: { name: 'Cloudflare', pkg: '@alchemy.run/cloudflare' },
@@ -144,21 +172,32 @@ export const githubStackSource = (
   const [owner, repository] = Str.split(deploy.ci.repository, '/');
   const cloud = PROVIDER[deploy.cloud];
   const state = PROVIDER[deploy.state];
+  const infisical = readsInfisical(config);
   const imports = Arr.dedupe([
     `import * as ${cloud.name} from '${cloud.pkg}';`,
     `import * as ${state.name} from '${state.pkg}';`,
     "import * as GitHub from '@alchemy.run/github';",
+    ...(infisical
+      ? ["import * as Infisical from '@alchemy.run/infisical';"]
+      : []),
     "import * as Alchemy from 'alchemy';",
   ]);
   const effect = [
-    ...(config.secrets === 'none' ? [] : ['Config']),
+    ...(infisical ? ['Config'] : []),
     'Effect',
     'Layer',
     ...(deploy.cloud === 'cloudflare' ? ['Redacted'] : []),
   ];
   return `${Arr.join(imports, '\n')}
 import { ${Arr.join(effect, ', ')} } from 'effect';
-
+${
+  infisical
+    ? `
+import { infisicalProject } from './infisical.ts';
+import { infisicalGuard } from './infisical-guard.ts';
+`
+    : ''
+}
 // The repository's deploy credentials, as alchemy's CI guide sets them up:
 // https://alchemy.run/environments/ci/#the-github-stack
 // Deploy it from a workstation with \`bun run infra:github\`, once and again to
@@ -174,16 +213,31 @@ import { ${Arr.join(effect, ', ')} } from 'effect';
 // role.`
   }
 const owner = '${owner}';
-const repository = '${repository}';
+const repository = '${repository}';${
+    infisical
+      ? `
+const GITHUB_OIDC_ISSUER = 'https://token.actions.githubusercontent.com';`
+      : ''
+  }
 
 export default Alchemy.Stack(
   '${config.name}-github',
   {
-    providers: ${providersExpression([deploy.cloud, 'github'])},
-    state: ${state.name}.state(),
+    providers: ${providersExpression(
+      [deploy.cloud, 'github'],
+      infisical ? ['Infisical.providers()'] : [],
+    )},
+    state: ${state.name}.state(),${infisical ? '\n    // Checks the Infisical login goes to INFISICAL_DOMAIN.\n    secrets: [infisicalGuard],' : ''}
   },
   Effect.gen(function* () {
-${infisicalStatements(config)}${deploy.cloud === 'cloudflare' ? cloudflareBody : awsBody}
+${
+  infisical
+    ? `    // Read before anything changes, so a missing one fails first.
+    const project = yield* infisicalProject;
+    const infisicalUrl = yield* Config.Redacted('INFISICAL_DOMAIN');
+`
+    : ''
+}${deploy.cloud === 'cloudflare' ? cloudflareBody(infisical) : awsBody(infisical)}
   }),
 );
 `;
@@ -197,6 +251,7 @@ export const githubStack = (ctx: GenContext): Contribution => {
     PROVIDER[deploy.cloud].pkg,
     PROVIDER[deploy.state].pkg,
     '@alchemy.run/github',
+    ...(readsInfisical(ctx.config) ? ['@alchemy.run/infisical'] : []),
   ]);
   return {
     files: [
@@ -204,7 +259,6 @@ export const githubStack = (ctx: GenContext): Contribution => {
       jsonMerge('package.json', {
         scripts: {
           'infra:github': alchemyCommand(
-            ctx.config,
             `deploy --config ${GITHUB_STACK} --yes`,
             PROD_STAGE,
           ),

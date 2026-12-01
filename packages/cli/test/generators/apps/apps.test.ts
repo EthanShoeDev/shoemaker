@@ -9,10 +9,11 @@ import {
 
 import type { App, ShoemakerConfig } from '../../../src/config/schema.ts';
 import type { FileStrategy } from '../../../src/engine/types.ts';
+import { vitestConfig } from '../../../src/generators/apps/common.ts';
 import { frontendGenerator } from '../../../src/generators/apps/frontend.ts';
 import { appGenerators } from '../../../src/generators/apps/index.ts';
 import { libraryGenerator } from '../../../src/generators/apps/library.ts';
-import { lookup, record } from '../files.ts';
+import { lookup, record, textOf } from '../files.ts';
 import {
   assertCatalogComplete,
   assertSourcesParse,
@@ -77,6 +78,42 @@ const cases: ReadonlyArray<{
     ],
   },
   {
+    app: { name: 'site', kind: 'effect-ui' },
+    files: [
+      ['apps/site/package.json', 'json-merge'],
+      ['apps/site/tsconfig.json', 'owned'],
+      ['apps/site/vitest.config.ts', 'owned'],
+      ['apps/site/vite.config.ts', 'owned'],
+      ['apps/site/src/server.d.ts', 'owned'],
+      ['apps/site/index.html', 'seed'],
+      ['apps/site/src/entry.client.ts', 'seed'],
+      ['apps/site/src/entry.server.ts', 'seed'],
+      ['apps/site/src/routes.ts', 'seed'],
+      ['apps/site/src/App.ts', 'seed'],
+      ['apps/site/src/App.story.test.ts', 'seed'],
+      ['apps/site/src/App.scene.test.ts', 'seed'],
+      ['apps/site/src/server.test.ts', 'seed'],
+      ['apps/site/src/styles.css', 'seed'],
+      ['apps/site/README.md', 'seed'],
+    ],
+  },
+  {
+    app: { name: 'site', kind: 'effect-ui', rendering: 'spa' },
+    files: [
+      ['apps/site/package.json', 'json-merge'],
+      ['apps/site/tsconfig.json', 'owned'],
+      ['apps/site/vitest.config.ts', 'owned'],
+      ['apps/site/vite.config.ts', 'owned'],
+      ['apps/site/index.html', 'seed'],
+      ['apps/site/src/main.ts', 'seed'],
+      ['apps/site/src/Counter.ts', 'seed'],
+      ['apps/site/src/Counter.story.test.ts', 'seed'],
+      ['apps/site/src/Counter.scene.test.ts', 'seed'],
+      ['apps/site/src/styles.css', 'seed'],
+      ['apps/site/README.md', 'seed'],
+    ],
+  },
+  {
     app: { name: 'mobile', kind: 'expo' },
     files: [
       ['apps/mobile/package.json', 'json-merge'],
@@ -87,6 +124,25 @@ const cases: ReadonlyArray<{
       ['apps/mobile/app/_layout.tsx', 'seed'],
       ['apps/mobile/app/index.tsx', 'seed'],
       ['apps/mobile/test/greeting.test.ts', 'seed'],
+    ],
+  },
+  {
+    app: { name: 'native', kind: 'effect-ui-native' },
+    files: [
+      ['apps/native/package.json', 'json-merge'],
+      ['apps/native/tsconfig.json', 'owned'],
+      ['apps/native/vitest.config.mts', 'owned'],
+      ['apps/native/metro.config.ts', 'owned'],
+      ['apps/native/app.config.ts', 'seed'],
+      ['apps/native/src/main.ts', 'seed'],
+      ['apps/native/src/routes.ts', 'seed'],
+      ['apps/native/src/styles.ts', 'seed'],
+      ['apps/native/src/App.ts', 'seed'],
+      ['apps/native/src/Home.ts', 'seed'],
+      ['apps/native/src/About.ts', 'seed'],
+      ['apps/native/test/Home.story.test.ts', 'seed'],
+      ['apps/native/test/Home.scene.test.ts', 'seed'],
+      ['apps/native/README.md', 'seed'],
     ],
   },
   {
@@ -128,6 +184,13 @@ describe.each(cases)(
 
     it('emits its files with their sync strategies', () => {
       assertStrategies(byPath, expected);
+      // The Effect UI kinds list every file they emit.
+      if (app.kind === 'effect-ui' || app.kind === 'effect-ui-native') {
+        assert.sameMembers(
+          Arr.map(files, (file) => file.path),
+          Arr.map(expected, ([path]) => path),
+        );
+      }
       // An effect-api app also owns its contract package.
       assert.isTrue(
         Arr.every(
@@ -174,6 +237,40 @@ describe.each(cases)(
     it.effect('emits TypeScript that parses', () => assertSourcesParse(files));
   },
 );
+
+describe('vitestConfig', () => {
+  it('renders no plugins unless asked, and imports the ones asked for', () => {
+    const plain = textOf(vitestConfig('apps/x'));
+    assert.notInclude(plain, 'plugins');
+    assert.isTrue(
+      Str.startsWith("import { defineProject } from 'vitest/config';")(plain),
+    );
+    const withPlugin = textOf(
+      vitestConfig('apps/x', {
+        extension: 'mts',
+        plugins: [
+          {
+            imports: "import { NativeVitest } from '@effect/ui-native/node';",
+            call: 'NativeVitest.plugin()',
+          },
+        ],
+      }),
+    );
+    assert.strictEqual(
+      withPlugin,
+      `import { NativeVitest } from '@effect/ui-native/node';
+import { defineProject } from 'vitest/config';
+
+export default defineProject({
+  plugins: [NativeVitest.plugin()],
+  test: {
+    include: ['test/**/*.test.{ts,tsx}'],
+  },
+});
+`,
+    );
+  });
+});
 
 describe('library package', () => {
   const config = sampleConfig({
@@ -377,6 +474,148 @@ describe('kind specifics', () => {
       text('apps/site/vite.config.ts'),
       "prerender: { origin: 'https://example.com' }",
     );
+  });
+
+  it('effect-ui imports its stylesheet from the client entry', () => {
+    for (const [rendering, entry] of [
+      ['ssr', 'entry.client.ts'],
+      ['spa', 'main.ts'],
+    ] as const) {
+      const { text } = allApps(
+        sampleConfig({
+          apps: [{ name: 'site', kind: 'effect-ui', rendering }],
+        }),
+      );
+      assert.include(text(`apps/site/src/${entry}`), "import './styles.css';");
+      assert.notInclude(text('apps/site/index.html'), 'styles.css');
+    }
+  });
+
+  it('effect-ui renders on the server by default, with a handler build', () => {
+    const { text, json, contributions } = allApps(
+      sampleConfig({ apps: [{ name: 'site', kind: 'effect-ui' }] }),
+    );
+    const vite = text('apps/site/vite.config.ts');
+    assert.include(vite, "entry: '/src/entry.server.ts'");
+    assert.include(vite, "serverOutDir: 'dist/server'");
+    assert.include(vite, "build: { outDir: 'dist/client' }");
+    assert.include(vite, 'DevToolsVite.plugin()');
+    assert.notInclude(vite, 'origin');
+    assert.include(text('apps/site/index.html'), '<!--app-html-->');
+    assert.include(
+      text('apps/site/src/entry.client.ts'),
+      'HtmlHydrate.hydrate(',
+    );
+    assert.include(
+      text('apps/site/src/entry.server.ts'),
+      'export const prerender',
+    );
+    const manifest = json('apps/site/package.json');
+    assert.deepStrictEqual(record(manifest.imports)['#server'], {
+      types: './src/server.d.ts',
+      default: './dist/server/index.js',
+    });
+    assert.include(
+      record(json('apps/site/tsconfig.json').compilerOptions).types,
+      '@effect/ui/html/HtmlServerViteDocument',
+    );
+    // The handler test reads the build.
+    const tests = pipe(
+      contributions,
+      Arr.flatMap(({ contribution }) => contribution.tasks ?? []),
+      Arr.filter((task) => task.name === 'test'),
+    );
+    assert.deepStrictEqual(
+      Arr.map(tests, (task) => [task.package, task.dependsOn]),
+      [['@sample/site', ['build']]],
+    );
+  });
+
+  it("effect-ui prerenders on the site's domain when it has one", () => {
+    const { text } = allApps(
+      sampleConfig({
+        apps: [{ name: 'site', kind: 'effect-ui', domain: 'example.com' }],
+      }),
+    );
+    assert.include(
+      text('apps/site/vite.config.ts'),
+      "origin: 'https://example.com'",
+    );
+  });
+
+  it('an effect-ui SPA renders only in the browser', () => {
+    const { text, json, contributions } = allApps(
+      sampleConfig({
+        apps: [{ name: 'site', kind: 'effect-ui', rendering: 'spa' }],
+      }),
+    );
+    const vite = text('apps/site/vite.config.ts');
+    assert.notInclude(vite, 'HtmlServerVite');
+    assert.notInclude(vite, 'outDir');
+    assert.include(text('apps/site/index.html'), '<div id="root"></div>');
+    assert.include(text('apps/site/src/main.ts'), 'BrowserHost.mount(');
+    assert.notProperty(json('apps/site/package.json'), 'imports');
+    assert.deepStrictEqual(
+      Arr.flatMap(
+        contributions,
+        ({ contribution }) => contribution.tasks ?? [],
+      ),
+      [],
+    );
+  });
+
+  it('effect-ui pins @effect/ui and never ui-kit', () => {
+    const { json } = allApps(
+      sampleConfig({ apps: [{ name: 'site', kind: 'effect-ui' }] }),
+    );
+    const manifest = json('apps/site/package.json');
+    assert.property(record(manifest.dependencies), '@effect/ui');
+    assert.property(record(manifest.devDependencies), '@effect/ui-devtools');
+    assert.notProperty(record(manifest.dependencies), '@effect/ui-kit');
+    assert.notProperty(record(manifest.devDependencies), '@effect/ui-kit');
+  });
+
+  it('effect-ui-native mounts through Effect UI, with no React of its own', () => {
+    const { text, json } = allApps(
+      sampleConfig({ apps: [{ name: 'mobile', kind: 'effect-ui-native' }] }),
+    );
+    const manifest = json('apps/mobile/package.json');
+    assert.strictEqual(manifest.main, 'src/main.ts');
+    assert.notProperty(manifest, 'type');
+    assert.deepInclude(record(manifest.scripts), {
+      dev: 'expo start --dev-client',
+      ios: 'expo run:ios',
+      android: 'expo run:android',
+    });
+    const main = text('apps/mobile/src/main.ts');
+    assert.include(main, 'NativeApp.register(');
+    assert.include(main, "prefixes: ['mobile://']");
+    assert.include(text('apps/mobile/app.config.ts'), "scheme: 'mobile'");
+    assert.include(
+      text('apps/mobile/metro.config.ts'),
+      'NativeMetro.withEffectUi(',
+    );
+    assert.include(
+      text('apps/mobile/vitest.config.mts'),
+      'plugins: [NativeVitest.plugin()]',
+    );
+    for (const file of [
+      'main.ts',
+      'routes.ts',
+      'styles.ts',
+      'App.ts',
+      'Home.ts',
+      'About.ts',
+    ]) {
+      assert.notMatch(
+        text(`apps/mobile/src/${file}`),
+        /from ['"]react['"]/u,
+        file,
+      );
+    }
+    // No Tailwind and no theme: native styles are plain objects.
+    assert.notProperty(record(manifest.dependencies), '@sample/theme');
+    assert.notProperty(record(manifest.devDependencies), 'tailwindcss');
   });
 
   it('an effect-api Worker alone has no Bun server, build or port', () => {

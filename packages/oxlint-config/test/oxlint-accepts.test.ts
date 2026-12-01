@@ -159,6 +159,28 @@ layer(services)('defineShoemakerConfig under oxlint', (it) => {
     }),
   );
 
+  it.effect('allows PascalCase module names only with effectUi on', () =>
+    Effect.gen(function* () {
+      const files = { 'Counter.ts': 'export const count = 1;\n' };
+      const without = yield* lint(
+        'no-effect-ui',
+        facade({ scope: 'probe' }),
+        files,
+      );
+      expect(reportsAt(without.output, 'Counter.ts')).toContain(
+        'unicorn(filename-case)',
+      );
+      const withEffectUi = yield* lint(
+        'effect-ui',
+        facade({ scope: 'probe', effectUi: true }),
+        files,
+      );
+      expect(reportsAt(withEffectUi.output, 'Counter.ts')).not.toContain(
+        'unicorn(filename-case)',
+      );
+    }),
+  );
+
   // flat-config enables every built-in plugin, so only the category's plugin
   // list keeps React rules out of a repo without React.
   it.effect('reports react and jsx-a11y rules only with react on', () =>

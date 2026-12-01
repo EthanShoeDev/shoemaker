@@ -11,6 +11,7 @@ import { packLocal, pinTarballs } from '../../../scripts/lib/pack-local.ts';
 import { repoRoot } from '../../../scripts/lib/packages.ts';
 import { run } from '../../../scripts/lib/run.ts';
 import { renderConfigFile } from '../src/config/render.ts';
+import { isExpoKind } from '../src/config/schema.ts';
 import { presets } from './presets.ts';
 
 // Proves generated repos work through the real CLI path, against locally
@@ -101,9 +102,10 @@ const checkPreset = Effect.fnUntraced(function* (name: string) {
       );
   yield* run('bun', ['run', 'test'], { cwd: dir, env });
   // No check above runs Metro, so a Babel the Expo presets refuse (hoisted
-  // from a web app) only shows when an Expo app bundles.
+  // from a web app) only shows when an Expo app bundles, and an Effect UI
+  // native app's Vite pre-bundle only runs in a release export.
   for (const app of config.apps) {
-    if (app.kind !== 'expo') continue;
+    if (!isExpoKind(app.kind)) continue;
     yield* run(
       'bunx',
       [

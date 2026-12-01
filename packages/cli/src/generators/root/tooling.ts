@@ -6,10 +6,22 @@ import {
   String as Str,
 } from 'effect';
 
-import type { ShoemakerConfig } from '../../config/schema.ts';
-import type { Generator, Renderer } from '../../engine/types.ts';
-import { ciDeploy } from '../infra/target.ts';
-import { hasApp, managed, owned, ownedJson, region } from '../shared.ts';
+import {
+  type DeployTarget,
+  hasEffectUi,
+  type ShoemakerConfig,
+} from '../../config/schema.ts';
+import type { GenContext, Generator, Renderer } from '../../engine/types.ts';
+import { releasingApps } from '../apps/expo-release.ts';
+import { ciDeploy, deployTarget } from '../infra/target.ts';
+import {
+  hasApp,
+  hasExpoProject,
+  managed,
+  owned,
+  ownedJson,
+  region,
+} from '../shared.ts';
 import { WORKSPACE_ROOTS, type Workspace, workspaces } from './workspaces.ts';
 
 const quote = (value: string) =>
@@ -44,7 +56,8 @@ export const lintFlags = (config: ShoemakerConfig) => {
     tanstackQuery: start,
     playwright: start,
     testingLibrary: start,
-    web: start || hasApp(config, 'foldkit'),
+    web: start || hasApp(config, 'foldkit') || hasApp(config, 'effect-ui'),
+    effectUi: hasEffectUi(config),
     varlock: config.secrets === 'varlock',
   };
 };
@@ -114,7 +127,10 @@ ${indent(region('options', options.length > 0 ? Arr.join(options, '\n') : '// Sh
 
 // knip finds most entries through its plugins (vite, vitest, expo, tanstack)
 // and package.json exports/bin; these cover the app entrypoints it can't infer.
-const knipEntries = (workspace: Workspace): ReadonlyArray<string> => {
+const knipEntries = (
+  workspace: Workspace,
+  target: DeployTarget,
+): ReadonlyArray<string> => {
   switch (workspace.kind) {
     case 'tanstack-start': {
       return ['src/router.tsx', 'src/routes/**/*.{ts,tsx}', 'src/server.ts'];
@@ -126,8 +142,21 @@ const knipEntries = (workspace: Workspace): ReadonlyArray<string> => {
         ? ['src/entry.ts', 'src/entry.server.ts']
         : ['src/main.ts'];
     }
+    case 'effect-ui': {
+      // knip reads neither index.html nor HtmlServerVite's configured entry,
+      // and alchemy.run.ts names the Cloudflare Worker by path.
+      if (workspace.rendering === 'spa') return ['src/main.ts'];
+      return [
+        'src/entry.client.ts',
+        'src/entry.server.ts',
+        ...(target === 'cloudflare' ? ['src/worker.ts'] : []),
+      ];
+    }
     case 'expo': {
       return ['src/app/**/*.{ts,tsx}', 'app/**/*.{ts,tsx}'];
+    }
+    case 'effect-ui-native': {
+      return ['src/main.ts'];
     }
     case 'effect-api': {
       return ['src/main.ts', 'src/server.ts'];
@@ -143,31 +172,83 @@ const knipEntries = (workspace: Workspace): ReadonlyArray<string> => {
   }
 };
 
+interface Unseen {
+  readonly why: string;
+  readonly name: string;
+}
+
+const flowAndJsx =
+  "NativeVitest strips React Native's Flow and JSX with these.";
+
 // Dependencies a workspace uses only through a tool knip has no plugin for,
 // each with the comment the generated knip.ts carries above it.
-const knipUnseen = (
-  workspace: Workspace,
-):
-  | { readonly why: string; readonly names: ReadonlyArray<string> }
-  | undefined =>
-  workspace.kind === 'foldkit'
-    ? {
-        why: "Loaded by @foldkit/vite-plugin's devtools overlay; nothing imports it.",
-        names: ['@foldkit/devtools'],
-      }
-    : undefined;
+const KNIP_UNSEEN: Partial<Record<Workspace['kind'], ReadonlyArray<Unseen>>> = {
+  foldkit: [
+    {
+      why: "Loaded by @foldkit/vite-plugin's devtools overlay; nothing imports it.",
+      name: '@foldkit/devtools',
+    },
+  ],
+  'effect-ui': [
+    {
+      why: '@effect/ui-devtools/node requires it; nothing here imports it.',
+      name: '@effect/platform-node',
+    },
+  ],
+  'effect-ui-native': [
+    { why: "React Native's peer; the app never loads it.", name: 'react' },
+    {
+      why: 'The development client Expo builds the app into; nothing imports it.',
+      name: 'expo-dev-client',
+    },
+    {
+      why: "NativeMetro's release pre-bundle runs Vite; nothing imports it.",
+      name: 'vite',
+    },
+    { why: flowAndJsx, name: 'flow-remove-types' },
+    { why: flowAndJsx, name: 'sucrase' },
+  ],
+};
 
-const knipWorkspace = (workspace: Workspace) => {
-  const entry = knipEntries(workspace);
-  const unseen = knipUnseen(workspace);
+const knipUnseen = (workspace: Workspace) => KNIP_UNSEEN[workspace.kind] ?? [];
+
+// The reason above the list when there is one, else above each group of
+// dependencies it covers.
+const unseenLines = (unseen: ReadonlyArray<Unseen>) => {
+  const groups = Rec.toEntries(Arr.groupBy(unseen, (dep) => dep.why));
+  const names = (deps: ReadonlyArray<Unseen>) =>
+    Arr.map(deps, (dep) => dep.name);
+  if (groups.length === 0) return [];
+  if (groups.length === 1) {
+    const [why, deps] = groups[0] ?? ['', []];
+    return [`    // ${why}`, tsArray('ignoreDependencies', names(deps), 2)];
+  }
+  return [
+    '    ignoreDependencies: [',
+    ...Arr.flatMap(groups, ([why, deps]) => [
+      `      // ${why}`,
+      ...Arr.map(names(deps), (name) => `      ${quote(name)},`),
+    ]),
+    '    ],',
+  ];
+};
+
+// `#server` resolves to the build (typecheck reads src/server.d.ts), so
+// knip only finds it after `vite build`.
+const knipUnresolved = (workspace: Workspace) =>
+  workspace.kind === 'effect-ui' && workspace.rendering === 'ssr'
+    ? [
+        "    // The build's web handler (dist/server), absent until `vite build`.",
+        tsArray('ignoreUnresolved', ['#server'], 2),
+      ]
+    : [];
+
+const knipWorkspace = (workspace: Workspace, target: DeployTarget) => {
+  const entry = knipEntries(workspace, target);
   const lines = [
     ...(entry.length > 0 ? [tsArray('entry', entry, 2)] : []),
-    ...(unseen === undefined
-      ? []
-      : [
-          `    // ${unseen.why}`,
-          tsArray('ignoreDependencies', unseen.names, 2),
-        ]),
+    ...unseenLines(knipUnseen(workspace)),
+    ...knipUnresolved(workspace),
   ];
   return lines.length === 0
     ? []
@@ -190,7 +271,9 @@ export const knipConfig: Renderer = (ctx, aggregate) => {
       'workspaces: {',
       // alchemy loads stacks/*.ts by path (`--config`), which knip can't see.
       `  '.': { entry: [${ciDeploy(ctx.config) === undefined ? "'*.ts'" : "'*.ts', 'stacks/*.ts'"}] },`,
-      ...Arr.flatMap(workspaces(ctx), knipWorkspace),
+      ...Arr.flatMap(workspaces(ctx), (workspace) =>
+        knipWorkspace(workspace, deployTarget(ctx.config)),
+      ),
       '},',
     ],
     '\n',
@@ -245,11 +328,21 @@ const jscpdIgnore = [
   '**/CHANGELOG.md',
 ];
 
-export const jscpdConfig: Renderer = (_ctx, aggregate) => [
+// Shoemaker writes the same owned release helper into each app that ships
+// Android releases, so two of them are a clone.
+const releaseHelpers = (ctx: GenContext) => {
+  const apps = releasingApps(ctx);
+  return apps.length > 1
+    ? Arr.map(apps, (app) => `**/apps/${app.name}/android-release.ts`)
+    : [];
+};
+
+export const jscpdConfig: Renderer = (ctx, aggregate) => [
   ownedJson('.jscpd.json', {
     pattern: '**/*',
     ignore: Arr.dedupe([
       ...jscpdIgnore,
+      ...releaseHelpers(ctx),
       ...Arr.map(aggregate.ignore, (glob) =>
         Str.startsWith('**/')(glob) ? glob : `**/${glob}`,
       ),
@@ -329,5 +422,5 @@ linker = "hoisted"
 `;
 
 export const bunfig: Generator = (ctx) => ({
-  files: hasApp(ctx.config, 'expo') ? [owned('bunfig.toml', BUNFIG)] : [],
+  files: hasExpoProject(ctx.config) ? [owned('bunfig.toml', BUNFIG)] : [],
 });

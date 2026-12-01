@@ -22,18 +22,19 @@ Every Effect UI package is experimental and not on npm. Every commit to its `mai
   - Each has a Story test and a Scene test under `@effect/vitest`. The native tests run in Node through `NativeVitest.plugin()`.
 - **Version pins point at one Effect UI commit.**
   - `versions.ts` holds a single Effect UI commit and builds each `@effect/ui*` snapshot URL from it.
-  - The weekly `update-versions` run leaves URL pins alone, so they move by hand, as Alchemy's previews do.
-  - A generated root `package.json` overrides `@effect/ui` to the same snapshot, so peers on `^0.0.0` can't reach npm.
+  - The weekly `update-versions` run neither moves nor looks up URL pins, so they move by hand, as Alchemy's previews do.
+  - A generated root `package.json` overrides `@effect/ui` to the same snapshot, so peers on `^0.0.0` can't reach npm. With a web app it also overrides `@effect/ui-kit`, which `@effect/ui-devtools` requires as a peer; no generated app uses ui-kit itself.
 - **Web deploys**:
   - Cloudflare: an alchemy `StaticSite` serves the client build, with a generated Worker that hands every other request to the build's web handler (`ssr`) or to the app shell (`spa`).
   - AWS: the prerendered pages and the app shell are served statically, and server rendering stays hand-written, as a Foldkit domain on AWS does.
   - Native apps don't deploy; they release as an `expo` app does.
 - **The wizard steers new web apps to Effect UI.** `init` lists `effect-ui` before `foldkit` and calls Foldkit legacy. `effect-ui-native` is listed beside `expo`, and Expo (React) is unchanged. Foldkit stays fully supported: same generator, same doctor checks, same deploys. Nothing about an existing Foldkit or Expo app changes.
-- **Agents read Effect UI's own guide.** `@effect/ui` ships its `LLMS.md` as `node_modules/@effect/ui/AGENTS.md`, matched to the installed commit. A generated repo with an Effect UI app points its `AGENTS.md` there.
+- **Agents read Effect UI's own guide.** `@effect/ui` ships its `LLMS.md` as `node_modules/@effect/ui/AGENTS.md`, matched to the installed commit. A generated repo with an Effect UI app points its `AGENTS.md` there, in each app's folder, where bun installs it.
+- **Lint accepts Effect UI.** `shoemaker-oxlint-config` gains an `effectUi` flag, on for either kind: Effect UI's experimental API is allowed, and so are PascalCase module names (`App.ts`).
 - **`adopt` and `doctor` know both kinds.**
   - `adopt` infers `effect-ui-native` from `@effect/ui-native`, `effect-ui` from `@effect/ui`, and `spa` from a missing server entry.
   - `doctor` catches a server-rendering web app without its server entry, and a native app whose Metro config lacks the Effect UI wrapper.
-- **Out of scope:** `@effect/ui-kit`, OpenTUI terminal apps, macOS through react-native-macos, replacing or migrating Foldkit or Expo apps, porting the admin product's Foldkit pages, and sharing theme tokens with native Effect UI apps. The ROADMAP gets entries for retiring Foldkit and for native theme tokens.
+- **Out of scope:** `@effect/ui-kit` in the starters (it is only pinned as devtools' peer), OpenTUI terminal apps, macOS through react-native-macos, replacing or migrating Foldkit or Expo apps, porting the admin product's Foldkit pages, and sharing theme tokens with native Effect UI apps. The ROADMAP gets entries for retiring Foldkit and for native theme tokens.
 
 ## Capabilities
 
@@ -58,10 +59,12 @@ None. `openspec/specs/` is empty, and no in-flight change specifies the Foldkit 
   - `apps/index.ts`, `expo-release.ts`
   - root workspaces, knip, lint flags, nix (`hasAndroid`), bunfig and editor extensions
   - the alchemy infra generator (websites and domain binding)
+  - jscpd's ignores, for a repo with two apps that ship Android releases
   - the AGENTS.md generator
   - root `package.json` overrides
 - **CLI**: `init` (kind order, labels, default names), `adopt` inference, a new doctor check module.
-- **Versions**: `versions.ts` gets `@effect/ui`, `@effect/ui-devtools`, `@effect/ui-native`, the commit constant, `expo-dev-client`, `flow-remove-types` and `sucrase`. `AGENTS.md` here gets a rule for moving the commit.
+- **Versions**: `versions.ts` gets `@effect/ui`, `@effect/ui-devtools`, `@effect/ui-kit`, `@effect/ui-native`, the commit constant, `expo-dev-client`, `flow-remove-types` and `sucrase`. `scripts/update-versions.ts` skips pins that aren't npm versions. `AGENTS.md` here gets a rule for moving the commit.
+- **Lint**: `shoemaker-oxlint-config` gains the `effectUi` flag.
 - **Docs**: README (apps list, Effect UI rendering, versions). `openspec/ROADMAP.md`.
 - **Tests**: generator, config, adopt and doctor unit tests. The e2e presets gain an `effect-ui` app per rendering and per cloud, plus an `effect-ui-native` app with `androidRelease`. Infra is proven by typecheck and tests only; nothing runs `infra:*`. No e2e builds an APK, as today.
-- **Existing repos**: nothing changes until a repo adds an Effect UI app. The changeset is `patch`.
+- **Existing repos**: nothing changes until a repo adds an Effect UI app, except that a repo with two apps shipping Android releases keeps their identical release helpers out of jscpd. The changeset is `patch`.

@@ -1,6 +1,10 @@
 import { Array as Arr, String as Str } from 'effect';
 
-import type { AndroidRelease, App } from '../../config/schema.ts';
+import {
+  type AndroidRelease,
+  type App,
+  isExpoKind,
+} from '../../config/schema.ts';
 import type {
   Contribution,
   GenContext,
@@ -10,7 +14,7 @@ import type { EnvVar } from '../secrets/model.ts';
 import { jsonMerge, owned, withSecrets } from '../shared.ts';
 import { appDir } from './common.ts';
 
-// Opted-in Expo apps (`androidRelease`) ship every changesets release as a
+// Opted-in Expo projects (`androidRelease` on an expo or effect-ui-native app) ship every changesets release as a
 // GitHub Release carrying a signed APK. Obtainium's GitHub source installs
 // the newest release with an `.apk` asset and reads its version from the tag,
 // so the tag, `versionName` and an ever-growing `versionCode` must agree, and
@@ -20,7 +24,7 @@ export const releasingApps = (ctx: GenContext) =>
   Arr.filter(
     ctx.config.apps,
     (app): app is App & { readonly androidRelease: AndroidRelease } =>
-      app.kind === 'expo' && app.androidRelease !== undefined,
+      isExpoKind(app.kind) && app.androidRelease !== undefined,
   );
 
 const envPrefix = (app: App) =>

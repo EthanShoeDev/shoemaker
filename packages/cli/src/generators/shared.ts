@@ -6,7 +6,7 @@ import {
   String as Str,
 } from 'effect';
 
-import type { ShoemakerConfig } from '../config/schema.ts';
+import { isExpoKind, type ShoemakerConfig } from '../config/schema.ts';
 import { type GenContext, GeneratedFile } from '../engine/types.ts';
 import type { Jsonc } from './task-runner/jsonc.ts';
 import { type PackageCommand, packageCommands } from './task-runner/tasks.ts';
@@ -167,15 +167,6 @@ export const packageTsconfig = (
     exclude: PACKAGE_BUILD_OUTPUT,
   });
 
-// varlock picks a stage's values by APP_ENV, which defaults to development;
-// secretspec takes the profile on its command line instead. Only a script
-// the package runner's shell runs can carry the prefix (not one after
-// `nix develop --command`).
-export const appEnvPrefix = (config: ShoemakerConfig, profile: string) =>
-  config.secrets === 'varlock' && profile !== 'development'
-    ? `APP_ENV=${profile} `
-    : '';
-
 // Wrap a command so it runs with the repo's env/secrets loaded.
 export const withSecrets = (
   config: ShoemakerConfig,
@@ -199,3 +190,7 @@ export const hasApp = (
   config: ShoemakerConfig,
   kind: ShoemakerConfig['apps'][number]['kind'],
 ) => Arr.some(config.apps, (app) => app.kind === kind);
+
+// Any app that is an Expo project (`expo` or `effect-ui-native`).
+export const hasExpoProject = (config: ShoemakerConfig) =>
+  Arr.some(config.apps, (app) => isExpoKind(app.kind));

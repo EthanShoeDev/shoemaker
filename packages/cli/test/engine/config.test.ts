@@ -1,11 +1,12 @@
 import { BunServices } from '@effect/platform-bun';
 import { assert, describe, it } from '@effect/vitest';
-import { Effect, FileSystem, Path, String as Str } from 'effect';
+import { Array as Arr, Effect, FileSystem, Path, String as Str } from 'effect';
 
 import { CONFIG_PATH, loadConfig } from '../../src/config/load.ts';
 import { renderConfigFile } from '../../src/config/render.ts';
 import {
   defaultConfig,
+  hasTheme,
   type ShoemakerConfig,
 } from '../../src/config/schema.ts';
 import { formatContent } from '../../src/engine/format.ts';
@@ -36,6 +37,7 @@ const full: ShoemakerConfig = {
     deploy: 'aws',
     state: 'local',
     providers: ['aws', 'github'],
+    infisicalProject: '178d6d14-d2ba-467d-9f5f-b1a4773d36c2',
   },
   features: { changesets: true, agents: true, vscode: false },
   nixPackages: [
@@ -131,6 +133,72 @@ describe('shoemaker.config.ts', () => {
     }).pipe(Effect.provide(BunServices.layer)),
   );
 
+  it.effect('accepts Effect UI apps with their options', () =>
+    Effect.gen(function* () {
+      const config: ShoemakerConfig = {
+        ...full,
+        apps: [
+          {
+            name: 'site',
+            kind: 'effect-ui',
+            rendering: 'spa',
+            domain: 'example.com',
+          },
+          { name: 'docs', kind: 'effect-ui', domain: 'docs.example.com' },
+          {
+            name: 'mobile',
+            kind: 'effect-ui-native',
+            androidRelease: { package: 'dev.example.mobile' },
+          },
+        ],
+        packages: [],
+      };
+      const loaded = yield* roundTrip(config);
+      assert.deepStrictEqual(loaded, config);
+    }).pipe(Effect.provide(BunServices.layer)),
+  );
+
+  it.each([
+    [
+      'an Effect UI web app and a TanStack Start app share',
+      ['effect-ui', 'tanstack-start'],
+      true,
+    ],
+    [
+      'an Effect UI web app and an Effect UI native app do not share',
+      ['effect-ui', 'effect-ui-native'],
+      false,
+    ],
+    [
+      'an Effect UI native app and an Expo app do not share',
+      ['effect-ui-native', 'expo'],
+      false,
+    ],
+  ] as const)('%s a theme', (_, kinds, shared) => {
+    const apps = Arr.map(kinds, (kind, index) => ({
+      name: `app-${index}`,
+      kind,
+    }));
+    assert.strictEqual(hasTheme({ ...full, apps }), shared);
+  });
+
+  it.effect('rejects an Infisical project that is not a UUID', () =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(
+        roundTrip({
+          ...full,
+          infra: {
+            kind: 'alchemy',
+            deploy: 'aws',
+            state: 'local',
+            infisicalProject: 'listening',
+          },
+        }),
+      );
+      assert.include(error.message, 'infisicalProject');
+    }).pipe(Effect.provide(BunServices.layer)),
+  );
+
   it.effect('rejects a repository that is not owner/name', () =>
     Effect.gen(function* () {
       const error = yield* Effect.flip(
@@ -218,7 +286,19 @@ describe('shoemaker.config.ts', () => {
         },
         { name: 'api', kind: 'effect-api' },
       ],
-      'only an expo app ships Android releases',
+      'only an expo or effect-ui-native app ships Android releases',
+    ],
+    [
+      'an Android release from an Effect UI web app',
+      [
+        {
+          name: 'site',
+          kind: 'effect-ui',
+          androidRelease: { package: 'dev.listen.site' },
+        },
+        { name: 'api', kind: 'effect-api' },
+      ],
+      'only an expo or effect-ui-native app ships Android releases',
     ],
     [
       'an Android application id that is not one',
@@ -243,12 +323,33 @@ describe('shoemaker.config.ts', () => {
       'theme is reserved for the design tokens',
     ],
     [
-      'a rendering on an app that is not foldkit',
+      'a rendering on an app that is neither foldkit nor effect-ui',
       [
         { name: 'web', kind: 'tanstack-start', rendering: 'spa' },
         { name: 'api', kind: 'effect-api' },
       ],
-      'only a foldkit app chooses how it renders',
+      'only a foldkit or effect-ui app chooses how it renders',
+    ],
+    [
+      'a rendering on an effect-api app',
+      [{ name: 'api', kind: 'effect-api', rendering: 'ssr' }],
+      'only a foldkit or effect-ui app chooses how it renders',
+    ],
+    [
+      'a rendering on an Effect UI native app',
+      [
+        { name: 'mobile', kind: 'effect-ui-native', rendering: 'spa' },
+        { name: 'api', kind: 'effect-api' },
+      ],
+      'only a foldkit or effect-ui app chooses how it renders',
+    ],
+    [
+      'a domain on an Effect UI native app',
+      [
+        { name: 'mobile', kind: 'effect-ui-native', domain: 'listen.dev' },
+        { name: 'api', kind: 'effect-api' },
+      ],
+      'only a foldkit or effect-ui app takes a domain',
     ],
     [
       'a domain that is not a bare hostname',

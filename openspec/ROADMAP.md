@@ -116,6 +116,9 @@ Source maps, resolve in a release, archive, merge and split, filters, spikes and
   - Open: whether it works offline. Claims never do.
 - **OAuth for MCP clients** (was in step 13), after one project's existing implementation. Specs: `admin-access` "MCP clients can sign in through the browser".
 - **A shared product package** (was in step 13): once another product proves what is common.
+- **Retire Foldkit**: once Effect UI is on npm and one real app has moved to it, the admin product's Foldkit pages included. Until then Foldkit stays fully supported, labelled legacy in the wizard.
+- **Theme tokens for Effect UI native**: an `effect-ui-native` app styles with plain objects, so it reads none of `packages/theme`. Sharing the tokens needs them as values (a generated TypeScript module from `tokens.css`, or the reverse) rather than Tailwind classes.
+- **Effect UI on macOS**: `@effect/ui-native` also runs on react-native-macos (upstream's `examples/native-macos`), which no generated app targets yet.
 
 ## Open question: traces
 

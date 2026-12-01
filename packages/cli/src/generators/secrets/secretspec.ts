@@ -2,7 +2,12 @@ import { Array as Arr, Option, String as Str } from 'effect';
 
 import type { Renderer } from '../../engine/types.ts';
 import { managed, region } from '../shared.ts';
-import { allEnvVars, appEnvVar, STAGES } from './env-vars.ts';
+import {
+  ALCHEMY_SECRETS_NOTE,
+  allEnvVars,
+  appEnvVar,
+  STAGES,
+} from './env-vars.ts';
 import type { EnvVar } from './model.ts';
 
 // TOML cannot reopen a table, so each profile table holds its own region and
@@ -48,7 +53,11 @@ const entry = (v: EnvVar) => {
 const profile = (name: string, body: string) =>
   `[profiles.${name}]\n${region(`profile-${name}`, body, '#')}\n`;
 
-export const secretspecToml = (name: string, vars: ReadonlyArray<EnvVar>) => {
+export const secretspecToml = (
+  name: string,
+  vars: ReadonlyArray<EnvVar>,
+  alchemy = false,
+) => {
   const project = region(
     'project',
     `# Declarative secret manifest for ${name}: what every process needs, not where
@@ -65,7 +74,7 @@ export const secretspecToml = (name: string, vars: ReadonlyArray<EnvVar>) => {
 # pin another. The host comes from INFISICAL_DOMAIN, which each machine and CI
 # sets beside INFISICAL_CLIENT_ID and INFISICAL_CLIENT_SECRET. Unset, it falls
 # back to Infisical's cloud, so check it first. The repo never contains the
-# server's URL.
+# server's URL.${alchemy ? ALCHEMY_SECRETS_NOTE : ''}
 [project]
 name = ${tomlString(name)}
 revision = "1.0"`,
@@ -91,7 +100,11 @@ export const secretspecRenderer: Renderer = (ctx, aggregate) =>
     ? [
         managed(
           'secretspec.toml',
-          secretspecToml(ctx.config.name, allEnvVars(aggregate)),
+          secretspecToml(
+            ctx.config.name,
+            allEnvVars(aggregate),
+            ctx.config.infra.kind === 'alchemy',
+          ),
         ),
       ]
     : [];

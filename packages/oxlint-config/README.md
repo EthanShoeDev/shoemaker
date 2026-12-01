@@ -46,6 +46,7 @@ export default defineShoemakerConfig({
 | `testingLibrary` | Every `eslint-plugin-testing-library` rule at `error` for `testingLibraryFiles` (default `testingLibraryFiles`). |
 | `bannedImports` | `{ packages, importNames?, message }` entries added to the packages `no-restricted-imports` bans because Effect replaces them (JSONC, YAML and TOML parsers, `zod`, `valibot`); `importNames` bans only those named imports. Type imports are allowed. oxlint gives the rule the options of the last block that sets it, so `rules['no-restricted-imports']`, or an override that sets it, replaces the shared list: in an override, write `restrictedImports([...effectReplacements, ...yours])`. |
 | `web` | `env.browser` and `backdrop-filter/no-backdrop-filter`. |
+| `effectUi` | Turns `effecttsgo/experimental-api-usage` off (Effect UI marks its whole API experimental) and lets file names be PascalCase as well as kebab-case (`App.ts`, named after its component). |
 | `ignorePatterns` | Appended to the shared ignores. They use oxlint's gitignore syntax, so `CLAUDE.md` matches at any depth. |
 | `overrides` | Appended after the shared blocks, so they win over them. An oxlint override (`{ files, excludeFiles?, rules }`) keeps oxlint's glob meaning (`*.ts` matches at any depth). A flat config item, meaning one with a `name`, `ignores`, `basePath` or `extends`, is passed through unchanged with flat-config globs. |
 | `rules` | Project rules. They sit after every shared global block and before the shared scoped blocks, where oxlint's root `rules` used to apply, so the test and tooling offs still win over them. |
@@ -93,6 +94,7 @@ Blocks, in order:
 | `shoemaker/tanstack-router` | global | `tanstackRouter` only |
 | `shoemaker/web` | global | `web` only |
 | `shoemaker/effect` | global | `effectTsgoRules` and the rejected Effect rules |
+| `shoemaker/effect-ui` | global | `effectUi` only |
 | `shoemaker/custom` | global | The custom plugin rules (`env-access`, `import-boundaries`, …) |
 | `shoemaker/anti-slop` | global | Every anti-slop rule at `error`, minus the rejected ones |
 | `shoemaker/banned-imports` | global | `no-restricted-imports` for `effectReplacements` and `bannedImports` |

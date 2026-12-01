@@ -48,6 +48,7 @@
   "devDependencies": {
     "@effect/vitest": "catalog:",
     "@types/node": "catalog:",
+    "alchemy": "catalog:",
     "bun-types": "catalog:",
     "shoemaker-typescript-config": "workspace:*",
     "tsdown": "catalog:",

@@ -38,6 +38,18 @@ const repo = Effect.map(
       bin: { tool: './src/bin.ts' },
       dependencies: { effect: 'catalog:' },
     },
+    'apps/docs/package.json': {
+      name: '@listening/docs',
+      dependencies: { '@effect/ui': 'catalog:', effect: 'catalog:' },
+    },
+    'apps/pocket/package.json': {
+      name: '@listening/pocket',
+      dependencies: {
+        '@effect/ui': 'catalog:',
+        '@effect/ui-native': 'catalog:',
+        expo: 'catalog:',
+      },
+    },
     'apps/desktop/package.json': {
       name: '@listening/desktop',
       dependencies: { electron: '^1' },
@@ -101,7 +113,9 @@ describe('inferConfig', () => {
         [
           'api:effect-api',
           'blog:foldkit',
+          'docs:effect-ui',
           'mobile:expo',
+          'pocket:effect-ui-native',
           'tool:effect-cli',
           'web:tanstack-start',
         ],
@@ -138,10 +152,21 @@ describe('inferConfig', () => {
         kind: 'foldkit',
         rendering: 'spa',
       });
+      assert.deepStrictEqual(Option.getOrUndefined(appOf(spa, 'docs')), {
+        name: 'docs',
+        kind: 'effect-ui',
+        rendering: 'spa',
+      });
+      // ui-native wins over the expo dependency every native app has.
+      assert.deepStrictEqual(Option.getOrUndefined(appOf(spa, 'pocket')), {
+        name: 'pocket',
+        kind: 'effect-ui-native',
+      });
       const rendered = yield* inferConfig(
         makeMemoryRepo({
           ...files,
           'apps/blog/src/entry.server.ts': 'export {};\n',
+          'apps/docs/src/entry.server.ts': 'export {};\n',
           'apps/api/src/worker.ts': 'export {};\n',
         }),
       );
@@ -149,6 +174,10 @@ describe('inferConfig', () => {
       assert.deepStrictEqual(Option.getOrUndefined(appOf(rendered, 'blog')), {
         name: 'blog',
         kind: 'foldkit',
+      });
+      assert.deepStrictEqual(Option.getOrUndefined(appOf(rendered, 'docs')), {
+        name: 'docs',
+        kind: 'effect-ui',
       });
       assert.deepStrictEqual(Option.getOrUndefined(appOf(rendered, 'api')), {
         name: 'api',

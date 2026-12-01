@@ -7,6 +7,11 @@ import {
   String as Str,
 } from 'effect';
 
+import {
+  defaultConfig,
+  hasEffectUi,
+  type ShoemakerConfig,
+} from '../../../src/config/schema.ts';
 import { makeContext } from '../../../src/engine/generate.ts';
 import type { FileStrategy } from '../../../src/engine/types.ts';
 import { alchemyProviders } from '../../../src/generators/infra/target.ts';
@@ -165,6 +170,21 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
     assert.match(stringOf(overrides.effect), /^\d+\.\d+\.\d+$/u);
   });
 
+  it('holds every Alchemy package it installs to the catalog pin, sorted', () => {
+    const overrides = record(json('package.json').overrides);
+    const catalog = record(record(json('package.json').workspaces).catalog);
+    const alchemy = Arr.filter(
+      Rec.keys(catalog),
+      (dep) => dep === 'alchemy' || Str.startsWith('@alchemy.run/')(dep),
+    );
+    assert.strictEqual(alchemy.length > 0, config.infra.kind === 'alchemy');
+    for (const dep of alchemy) {
+      assert.strictEqual(overrides[dep], catalog[dep], dep);
+    }
+    const names = Rec.keys(overrides);
+    assert.deepStrictEqual(names, Arr.sort(names, Str.Order));
+  });
+
   it('balances every managed region', () => {
     for (const f of Arr.filter(files, (g) => g.strategy === 'managed')) {
       const content = textOf(f);
@@ -287,5 +307,163 @@ describe('lint config flags', () => {
         'varlock',
       );
     }
+  });
+});
+
+describe('AGENTS.md secrets rules', () => {
+  it('say the alchemy stacks read Infisical through the profile', () => {
+    const agents = render(preset('web')).text('AGENTS.md');
+    assert.include(agents, '`stacks/infisical.ts`');
+    assert.include(agents, '`~/.alchemy`');
+  });
+});
+
+describe('Effect UI apps', () => {
+  const withApps = (apps: ShoemakerConfig['apps']): ShoemakerConfig => ({
+    ...defaultConfig('sample-ui'),
+    apps,
+  });
+
+  it('override @effect/ui to the pinned snapshot only when an app uses it', () => {
+    for (const kind of ['effect-ui', 'effect-ui-native'] as const) {
+      const overrides = record(
+        render(withApps([{ name: 'app', kind }])).json('package.json')
+          .overrides,
+      );
+      assert.strictEqual(overrides['@effect/ui'], versions['@effect/ui'], kind);
+      // @effect/ui-devtools' peer, which only the web kind installs.
+      assert.strictEqual(
+        overrides['@effect/ui-kit'],
+        kind === 'effect-ui' ? versions['@effect/ui-kit'] : undefined,
+        kind,
+      );
+      // Sorted with the effect family, as bun writes it back.
+      const names = Rec.keys(overrides);
+      assert.deepStrictEqual(names, Arr.sort(names, Str.Order));
+    }
+    const foldkit = record(
+      render(withApps([{ name: 'site', kind: 'foldkit' }])).json('package.json')
+        .overrides,
+    );
+    assert.notProperty(foldkit, '@effect/ui');
+  });
+
+  it('carry their rendering in the workspace list', () => {
+    const config = withApps([
+      { name: 'site', kind: 'effect-ui' },
+      { name: 'app', kind: 'effect-ui', rendering: 'spa' },
+      { name: 'mobile', kind: 'effect-ui-native' },
+    ]);
+    assert.deepStrictEqual(
+      pipe(
+        workspaces(makeContext(config)),
+        Arr.filter((w) => Str.startsWith('apps/')(w.dir)),
+        Arr.map((w) => [w.dir, w.rendering]),
+      ),
+      [
+        ['apps/site', 'ssr'],
+        ['apps/app', 'spa'],
+        ['apps/mobile', undefined],
+      ],
+    );
+  });
+
+  it('give knip the entries and devtools dependency it cannot see', () => {
+    const knip = render(
+      withApps([
+        { name: 'site', kind: 'effect-ui' },
+        { name: 'app', kind: 'effect-ui', rendering: 'spa' },
+      ]),
+    ).text('knip.ts');
+    assert.match(
+      knip,
+      /'apps\/site': \{\n\s+entry: \['src\/entry\.client\.ts', 'src\/entry\.server\.ts'\],\n\s+\/\/ .+\n\s+ignoreDependencies: \['@effect\/platform-node'\],/u,
+    );
+    assert.match(
+      knip,
+      /'apps\/app': \{\n\s+entry: \['src\/main\.ts'\],\n\s+\/\/ .+\n\s+ignoreDependencies: \['@effect\/platform-node'\],/u,
+    );
+  });
+
+  it('tell knip why the native app keeps dependencies nothing imports', () => {
+    const knip = render(
+      withApps([{ name: 'mobile', kind: 'effect-ui-native' }]),
+    ).text('knip.ts');
+    const [, block = ''] = Str.split(knip, "'apps/mobile'");
+    assert.include(block, "entry: ['src/main.ts'],");
+    for (const name of [
+      'react',
+      'expo-dev-client',
+      'vite',
+      'flow-remove-types',
+      'sucrase',
+    ]) {
+      assert.match(block, new RegExp(`\\n\\s+'${name}',`, 'u'), name);
+    }
+    // One reason above each group of dependencies.
+    assert.lengthOf(Str.split(block, 'ignoreDependencies'), 2);
+    assert.include(block, "// React Native's peer; the app never loads it.");
+  });
+
+  it('give the Cloudflare Worker to knip as an entry', () => {
+    const knip = render({
+      ...withApps([{ name: 'site', kind: 'effect-ui' }]),
+      infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'local' },
+    }).text('knip.ts');
+    assert.include(knip, "'src/worker.ts'");
+    assert.include(knip, "ignoreUnresolved: ['#server'],");
+  });
+
+  it('turn on the effectUi lint flag for either kind', () => {
+    for (const kind of ['effect-ui', 'effect-ui-native'] as const) {
+      assert.include(
+        render(withApps([{ name: 'app', kind }])).text('oxlint.config.ts'),
+        'effectUi: true',
+        kind,
+      );
+    }
+    assert.notInclude(
+      render(withApps([{ name: 'site', kind: 'foldkit' }])).text(
+        'oxlint.config.ts',
+      ),
+      'effectUi',
+    );
+  });
+
+  it('point agents at the guide each app installs, only when there is one', () => {
+    const agents = render(
+      withApps([
+        { name: 'site', kind: 'effect-ui' },
+        { name: 'mobile', kind: 'effect-ui-native' },
+      ]),
+    ).text('AGENTS.md');
+    assert.include(agents, '<!-- shoemaker:begin effect-ui -->');
+    assert.include(agents, '`node_modules/@effect/ui/AGENTS.md`');
+    assert.include(agents, '`apps/site/node_modules/@effect/ui/AGENTS.md`');
+    assert.include(agents, '`apps/mobile/node_modules/@effect/ui/AGENTS.md`');
+    for (const name of presetNames) {
+      if (!hasEffectUi(preset(name))) {
+        assert.notInclude(render(preset(name)).text('AGENTS.md'), 'Effect UI');
+      }
+    }
+    assert.notInclude(
+      render(withApps([{ name: 'site', kind: 'foldkit' }])).text('AGENTS.md'),
+      'Effect UI',
+    );
+  });
+
+  it('turn on the web lint flag for the web kind only', () => {
+    assert.include(
+      render(withApps([{ name: 'site', kind: 'effect-ui' }])).text(
+        'oxlint.config.ts',
+      ),
+      'web: true',
+    );
+    const native = render(
+      withApps([{ name: 'mobile', kind: 'effect-ui-native' }]),
+    ).text('oxlint.config.ts');
+    assert.notInclude(native, 'web: true');
+    // No React components of its own: the react rules stay off.
+    assert.notInclude(native, 'react: true');
   });
 });

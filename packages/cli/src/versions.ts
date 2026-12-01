@@ -10,9 +10,21 @@ import { cliVersion } from './engine/meta.ts';
 
 const effect = '4.1.7';
 const oxlint = '1.95.0';
-const alchemy = '2.0.0-beta.87';
+// Alchemy comes from the pkg.alchemy.run preview build of one `main` commit:
+// Infisical.ProjectIdentity, Infisical.Secret and GitHub.Secrets are on no
+// npm release yet. A preview is deleted about a week after `main` moves past
+// it, so update-versions moves this commit (and the root catalog's) weekly.
+export const alchemyCommit = '970583f';
+const alchemyPreview = (name: string) =>
+  `https://pkg.alchemy.run/${name}/${alchemyCommit}`;
 const tanstackRouter = '^1.170.46';
 const expoSdk = '~58.1.0';
+// Effect UI is not on npm: every Effect-TS/ui `main` commit publishes its
+// packages to pkg.pr.new. All of them come from this one commit, which moves
+// by hand (update-versions leaves URLs alone), with e2e proving each move.
+const effectUi = '9a74c82';
+const effectUiSnapshot = (name: string) =>
+  `https://pkg.pr.new/Effect-TS/ui/${name}@${effectUi}`;
 // Changesets releases the shoemaker packages as one fixed group, so the CLI's
 // own version is theirs. On 0.x a caret only admits patches, so a literal here
 // fell behind the first minor release.
@@ -121,12 +133,15 @@ export const versions = {
   '@varlock/cloudflare-integration': '^1.6.4',
   '@varlock/effect-plugin': '^0.1.0',
 
-  // Infra (alchemy is Effect-native; pin exact while in beta)
-  alchemy,
-  '@alchemy.run/cloudflare': alchemy,
-  '@alchemy.run/aws': alchemy,
-  '@alchemy.run/github': alchemy,
-  '@alchemy.run/frontend-frameworks': alchemy,
+  // Infra: every Alchemy package from one `main` preview commit.
+  alchemy: alchemyPreview('alchemy'),
+  '@alchemy.run/cloudflare': alchemyPreview('@alchemy.run/cloudflare'),
+  '@alchemy.run/aws': alchemyPreview('@alchemy.run/aws'),
+  '@alchemy.run/github': alchemyPreview('@alchemy.run/github'),
+  '@alchemy.run/frontend-frameworks': alchemyPreview(
+    '@alchemy.run/frontend-frameworks',
+  ),
+  '@alchemy.run/infisical': alchemyPreview('@alchemy.run/infisical'),
 
   // React / web
   react: '^19.3.1',
@@ -151,6 +166,18 @@ export const versions = {
   // Pre-1.0: pin minor.
   'raf-effect-atom': '~0.3.3',
 
+  // Effect UI: snapshots of one commit, never npm.
+  '@effect/ui': effectUiSnapshot('@effect/ui'),
+  '@effect/ui-devtools': effectUiSnapshot('@effect/ui-devtools'),
+  '@effect/ui-native': effectUiSnapshot('@effect/ui-native'),
+  // Only a peer of @effect/ui-devtools (its overlay), reached through the
+  // root override: apps don't depend on it.
+  '@effect/ui-kit': effectUiSnapshot('@effect/ui-kit'),
+  // @effect/ui-native's Node tests (NativeVitest) strip React Native's Flow
+  // and JSX with these.
+  'flow-remove-types': '^2.343.0',
+  sucrase: '^3.35.1',
+
   // foldkit (pre-1.0: pin minor)
   foldkit: '~0.171.1',
   '@foldkit/vite-plugin': '~0.29.1',
@@ -163,11 +190,16 @@ export const versions = {
   'expo-system-ui': '~58.0.7',
   'expo-constants': '~58.0.16',
   'expo-linking': '~58.0.17',
+  'expo-dev-client': '~58.0.22',
   'react-native-safe-area-context': '~5.11.1',
   'react-native-screens': '~4.30.1',
   'react-native': '0.88.1',
   uniwind: '^1.14.0',
 } as const;
+
+// A pin update-versions can move: exact, `^` or `~`, with an optional
+// prerelease. Anything else (a snapshot URL) stays where it is.
+export const NPM_SPEC = /^([~^]?)(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/u;
 
 export type Dependency = keyof typeof versions;
 

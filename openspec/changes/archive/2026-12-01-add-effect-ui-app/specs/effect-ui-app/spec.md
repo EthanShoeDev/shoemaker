@@ -18,7 +18,7 @@ Defines what shoemaker generates for an Effect UI (`@effect/ui`) web app: its co
 - **THEN** sync fails, and the message says that only a `foldkit` or `effect-ui` app chooses how it renders
 
 ### Requirement: Server rendering by default
-An `effect-ui` app without `rendering: 'spa'` SHALL render pages through its server entry in development. Its build SHALL write an HTML file for every path the server entry lists for prerendering, plus a 404 page, and SHALL emit a web handler that renders any other path.
+An `effect-ui` app without `rendering: 'spa'` SHALL render pages through its server entry in development. Its build SHALL write an HTML file for every path the server entry lists for prerendering, plus a 404 page, and SHALL emit a web handler that renders any other path. The app SHALL import that handler under one name (`#server`) that typechecks before any build and loads the built handler after one.
 
 #### Scenario: Prerendered at build
 - **WHEN** a freshly generated `ssr` app runs `bun run build`
@@ -27,6 +27,14 @@ An `effect-ui` app without `rendering: 'spa'` SHALL render pages through its ser
 #### Scenario: A path nobody listed
 - **WHEN** the built web handler receives a request for a path not listed for prerendering
 - **THEN** it answers with the rendered page for a known route, or a 404 with the not-found page for an unknown one
+
+#### Scenario: Typecheck before a build
+- **WHEN** a freshly generated `ssr` app is typechecked before `bun run build` has run
+- **THEN** the typecheck passes, including the files that import the handler
+
+#### Scenario: The handler's own test
+- **WHEN** the generated `ssr` app's tests run through the task runner
+- **THEN** its build runs first, and a test of the built handler passes
 
 ### Requirement: Client-only rendering
 An `effect-ui` app with `rendering: 'spa'` SHALL render only in the browser, from `index.html`, and its build SHALL emit no server entry or web handler.

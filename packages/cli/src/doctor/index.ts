@@ -1,4 +1,6 @@
 import { agentChecks } from './agents.ts';
+import { alchemySecrets } from './alchemy-secrets.ts';
+import { effectUiChecks } from './effect-ui.ts';
 import { foldkitChecks } from './foldkit.ts';
 import { lintChecks } from './lint.ts';
 import { releaseChecks } from './release.ts';
@@ -11,10 +13,12 @@ import type { DoctorCheck } from './types.ts';
 export const doctorChecks: ReadonlyArray<DoctorCheck> = [
   ...securityChecks,
   secretsBackend,
+  alchemySecrets,
   ...lintChecks,
   ...toolingChecks,
   ...agentChecks,
   ...releaseChecks,
   ...foldkitChecks,
+  ...effectUiChecks,
   ...themeChecks,
 ];

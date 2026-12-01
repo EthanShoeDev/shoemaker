@@ -15,7 +15,7 @@ import {
   nixpkgsLock,
 } from '../../versions.ts';
 import { hasOpenspec } from '../openspec/index.ts';
-import { hasApp, managed, owned, seedJson } from '../shared.ts';
+import { hasExpoProject, managed, owned, seedJson } from '../shared.ts';
 
 // A Nix double-quoted string: backslash, quote and `${` (which would start an
 // interpolation) escaped, and the escapes Nix has for control characters.
@@ -94,9 +94,9 @@ ${sources}
     };`;
 };
 
-// Expo apps build for Android in their own dev shell, so the default shell
-// never pulls the SDK.
-export const hasAndroid = (config: ShoemakerConfig) => hasApp(config, 'expo');
+// Expo projects build for Android in their own dev shell, so the default
+// shell never pulls the SDK.
+export const hasAndroid = (config: ShoemakerConfig) => hasExpoProject(config);
 
 const ANDROID_INPUTS = `
   inputs = {

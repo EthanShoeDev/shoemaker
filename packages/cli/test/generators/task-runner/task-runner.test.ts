@@ -196,7 +196,7 @@ describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
     assert.include(oxfmt, '//#catalog:fix');
     for (const pkg of packageNames) {
       // The CSS-only theme package has no oxlint:fix.
-      if (pkg === '@sample-full/theme') {
+      if (Str.endsWith('/theme')(pkg)) {
         assert.notInclude(oxfmt, `${pkg}#oxlint:fix`);
         const theme = record(record(overrides.get(pkg)).tasks);
         assert.isNull(record(theme['oxlint:fix']).command);

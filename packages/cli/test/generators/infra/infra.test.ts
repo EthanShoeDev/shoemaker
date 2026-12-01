@@ -14,6 +14,7 @@ import { alchemyInfra } from '../../../src/generators/infra/alchemy.ts';
 import { deployWorkflowGenerator } from '../../../src/generators/infra/deploy-workflow.ts';
 import { githubStack } from '../../../src/generators/infra/github-stack.ts';
 import { infraGenerators } from '../../../src/generators/infra/index.ts';
+import { infisicalModules } from '../../../src/generators/infra/infisical.ts';
 import {
   assertCatalogComplete,
   assertSourcesParse,
@@ -46,7 +47,7 @@ const combos: ReadonlyArray<readonly [DeployTarget, StateStore]> = [
 describe.each(combos)(
   'alchemy infra (deploy %s, state %s)',
   (deploy, state) => {
-    const { contribution, files, byPath, json } = contribute(
+    const { contribution, files, byPath, json, text } = contribute(
       alchemyInfra,
       withInfra(deploy, state),
     );
@@ -61,14 +62,25 @@ describe.each(combos)(
       );
     });
 
-    it('wraps the root infra scripts with the secrets manager, at fixed stages', () => {
+    it('runs alchemy bare, at fixed stages: the Stack loads its own secrets', () => {
       const scripts = record(json('package.json').scripts);
-      const prod = 'APP_ENV=production varlock run -- alchemy';
       assert.deepStrictEqual(scripts, {
-        'infra:dev': 'varlock run -- alchemy dev --stage dev',
-        'infra:plan': `${prod} plan --stage prod`,
-        'infra:deploy': `${prod} deploy --yes --stage prod`,
-        'infra:destroy': `${prod} destroy --stage prod`,
+        'infra:dev': 'alchemy dev --stage dev',
+        'infra:plan': 'alchemy plan --stage prod',
+        'infra:deploy': 'alchemy deploy --yes --stage prod',
+        'infra:destroy': 'alchemy destroy --stage prod',
+      });
+    });
+
+    it('reads its secrets from Infisical', () => {
+      const source = text('alchemy.run.ts');
+      assert.include(
+        source,
+        "import { stageSecrets } from './stacks/infisical.ts';",
+      );
+      assert.include(source, 'secrets: stageSecrets,');
+      assert.include(record(json('package.json').devDependencies), {
+        '@alchemy.run/infisical': 'catalog:',
       });
     });
 
@@ -88,47 +100,120 @@ describe.each(combos)(
   },
 );
 
-describe('infra scripts under secretspec', () => {
-  it('routes the CLI through a plain alchemy script knip can trace', () => {
-    const { json } = contribute(
-      alchemyInfra,
-      sampleConfig({
-        apps,
-        secrets: 'secretspec',
-        infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'local' },
-      }),
-    );
-    const scripts = record(json('package.json').scripts);
-    const via = (profile: string, args: string) =>
-      `secretspec run --profile ${profile} -- bun run alchemy ${args}`;
-    assert.deepStrictEqual(scripts, {
-      alchemy: 'alchemy',
-      'infra:dev': via('development', 'dev --stage dev'),
-      'infra:plan': via('production', 'plan --stage prod'),
-      'infra:deploy': via('production', 'deploy --yes --stage prod'),
-      'infra:destroy': via('production', 'destroy --stage prod'),
-    });
+describe('infra without a secrets manager', () => {
+  const config = sampleConfig({
+    apps,
+    secrets: 'none',
+    infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'local' },
   });
 
-  it('runs bare alchemy without a secrets manager', () => {
-    const { json } = contribute(
-      alchemyInfra,
-      sampleConfig({
-        apps,
-        secrets: 'none',
-        infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'local' },
-      }),
+  it('runs the same bare scripts', () => {
+    const scripts = record(
+      contribute(alchemyInfra, config).json('package.json').scripts,
     );
-    const scripts = record(json('package.json').scripts);
     assert.strictEqual(
       scripts['infra:deploy'],
       'alchemy deploy --yes --stage prod',
     );
-    assert.strictEqual(
-      scripts['infra:destroy'],
-      'alchemy destroy --stage prod',
+  });
+
+  it('declares no secrets source and installs no Infisical package', () => {
+    const { json, text } = contribute(alchemyInfra, config);
+    assert.notInclude(text('alchemy.run.ts'), 'secrets:');
+    assert.notProperty(
+      record(json('package.json').devDependencies),
+      '@alchemy.run/infisical',
+    );
+    assert.deepStrictEqual(contribute(infisicalModules, config).files, []);
+  });
+});
+
+describe('Infisical modules', () => {
+  const project = '178d6d14-d2ba-467d-9f5f-b1a4773d36c2';
+  const modules = (infra: ShoemakerConfig['infra']) =>
+    contribute(infisicalModules, sampleConfig({ apps, infra }));
+
+  it('are owned, so a sync carries fixes to every repo', () => {
+    assertStrategies(
+      modules({ kind: 'alchemy', deploy: 'aws', state: 'aws' }).byPath,
+      [
+        ['stacks/infisical.ts', 'owned'],
+        ['stacks/infisical-guard.ts', 'owned'],
+      ],
     );
   });
+
+  it('name the configured project, or fail every stack until it is set', () => {
+    const set = modules({
+      kind: 'alchemy',
+      deploy: 'aws',
+      state: 'aws',
+      infisicalProject: project,
+    }).text('stacks/infisical.ts');
+    assert.include(
+      set,
+      `export const INFISICAL_PROJECT: string | undefined = '${project}';`,
+    );
+    const unset = modules({
+      kind: 'alchemy',
+      deploy: 'aws',
+      state: 'aws',
+    }).text('stacks/infisical.ts');
+    assert.include(
+      unset,
+      'export const INFISICAL_PROJECT: string | undefined = undefined;',
+    );
+    assert.include(unset, '[infisicalGuard, missingProject]');
+  });
+
+  it('load /ci only for a Cloudflare CI deploy', () => {
+    const cloudflareCi = modules({
+      kind: 'alchemy',
+      deploy: 'cloudflare',
+      state: 'cloudflare',
+      infisicalProject: project,
+      ci: { repository: 'acme/sample' },
+    }).text('stacks/infisical.ts');
+    assert.include(cloudflareCi, "path: '/ci'");
+    assert.include(cloudflareCi, 'ciFolder(INFISICAL_PROJECT),');
+    const awsCi = modules({
+      kind: 'alchemy',
+      deploy: 'aws',
+      state: 'aws',
+      infisicalProject: project,
+      ci: { repository: 'acme/sample' },
+    }).text('stacks/infisical.ts');
+    assert.notInclude(awsCi, '/ci');
+  });
+
+  it('put the guard first and name the profile command in it', () => {
+    const { text } = modules({
+      kind: 'alchemy',
+      deploy: 'cloudflare',
+      state: 'local',
+      infisicalProject: project,
+    });
+    assert.include(
+      text('stacks/infisical.ts'),
+      'infisicalGuard,\n        Infisical.Secrets({',
+    );
+    assert.include(
+      text('stacks/infisical-guard.ts'),
+      '--set apiBaseUrl=env:INFISICAL_DOMAIN',
+    );
+  });
+
+  it.effect('emit TypeScript that parses', () =>
+    assertSourcesParse(
+      modules({
+        kind: 'alchemy',
+        deploy: 'cloudflare',
+        state: 'cloudflare',
+        infisicalProject: project,
+        ci: { repository: 'acme/sample' },
+      }).files,
+    ),
+  );
 });
 
 describe('deploy targets', () => {
@@ -204,6 +289,118 @@ describe('deploy targets', () => {
       }),
     ).text('alchemy.run.ts');
     assert.include(source, "domain: host('example.com')");
+  });
+
+  describe('Effect UI apps', () => {
+    const effectUi = (deploy: DeployTarget, app: App) =>
+      contribute(
+        alchemyInfra,
+        sampleConfig({
+          apps: [app],
+          infra: { kind: 'alchemy', deploy, state: 'local' },
+        }),
+      );
+
+    it.effect(
+      'put a Worker over the build on Cloudflare, with the domain',
+      () =>
+        Effect.gen(function* () {
+          const { files, text, json } = effectUi('cloudflare', {
+            name: 'site',
+            kind: 'effect-ui',
+            domain: 'example.com',
+          });
+          const source = text('alchemy.run.ts');
+          assert.include(source, "Cloudflare.Website.StaticSite('Site'");
+          assert.include(
+            source,
+            "cwd: path.resolve(import.meta.dirname, 'apps/site')",
+          );
+          assert.include(source, "command: 'bun run build'");
+          assert.include(source, "outdir: 'dist/client'");
+          assert.include(
+            source,
+            "main: path.resolve(import.meta.dirname, 'apps/site/src/worker.ts')",
+          );
+          assert.include(source, "domain: host('example.com')");
+          assert.include(source, 'const stage = yield* Alchemy.Stage;');
+          // StaticSite builds with the app's own command.
+          assert.notProperty(
+            record(json('package.json').devDependencies),
+            '@alchemy.run/frontend-frameworks',
+          );
+          yield* assertSourcesParse(files);
+        }),
+    );
+
+    it('serve a SPA shell for every miss on Cloudflare', () => {
+      const source = effectUi('cloudflare', {
+        name: 'app',
+        kind: 'effect-ui',
+        rendering: 'spa',
+      }).text('alchemy.run.ts');
+      assert.include(source, "outdir: 'dist'");
+      assert.include(
+        source,
+        "assets: { notFoundHandling: 'single-page-application' }",
+      );
+      assert.notInclude(source, 'main:');
+      assert.notInclude(source, 'Alchemy.Stage');
+    });
+
+    it.effect('deploy statically to AWS, saying SSR is not wired', () =>
+      Effect.gen(function* () {
+        const { files, text } = effectUi('aws', {
+          name: 'site',
+          kind: 'effect-ui',
+        });
+        const source = text('alchemy.run.ts');
+        assert.include(source, "AWS.Website.StaticSite('Site'");
+        assert.include(
+          source,
+          "build: { command: 'bun run build', output: 'dist/client' }",
+        );
+        assert.include(source, 'on-demand rendering (dist/server) is');
+        assert.include(source, "errorPage: '404.html'");
+        assert.notInclude(source, 'worker.ts');
+        yield* assertSourcesParse(files);
+        const spa = effectUi('aws', {
+          name: 'app',
+          kind: 'effect-ui',
+          rendering: 'spa',
+        }).text('alchemy.run.ts');
+        assert.include(
+          spa,
+          "build: { command: 'bun run build', output: 'dist' }",
+        );
+        assert.include(spa, 'spa: true');
+      }),
+    );
+
+    it('emit the Worker only for a server-rendered app on Cloudflare', () => {
+      const worker = 'apps/site/src/worker.ts';
+      const generated = (deploy: DeployTarget, app: App) =>
+        Arr.some(
+          generate(
+            sampleConfig({
+              apps: [app],
+              infra: { kind: 'alchemy', deploy, state: 'local' },
+            }),
+          ).files,
+          (file) => file.path === worker,
+        );
+      assert.isTrue(
+        generated('cloudflare', { name: 'site', kind: 'effect-ui' }),
+      );
+      assert.isFalse(generated('aws', { name: 'site', kind: 'effect-ui' }));
+      assert.isFalse(
+        generated('cloudflare', {
+          name: 'site',
+          kind: 'effect-ui',
+          rendering: 'spa',
+        }),
+      );
+    });
   });
 
   it('deploys no Worker for a Bun-only API', () => {
@@ -369,7 +566,7 @@ const withCi = (
   });
 
 describe('credentials stack', () => {
-  it.effect('mints a Cloudflare token and writes it to Actions secrets', () =>
+  it.effect('mints a Cloudflare token and writes it to Infisical /ci', () =>
     Effect.gen(function* () {
       const { contribution, files, byPath, text, json } = contribute(
         githubStack,
@@ -384,14 +581,17 @@ describe('credentials stack', () => {
       assert.include(stack, 'Cloudflare.ApiToken.AccountApiToken(');
       for (const group of ['Workers Scripts Write', 'Secrets Store Write'])
         assert.include(stack, `'${group}'`);
+      assert.include(stack, "Infisical.Secret('CiCloudflareApiToken'");
       assert.include(stack, "name: 'CLOUDFLARE_API_TOKEN'");
       assert.include(stack, "name: 'CLOUDFLARE_ACCOUNT_ID'");
+      assert.include(stack, "path: '/ci'");
+      assert.notInclude(stack, 'GitHub.Secret(');
       assert.notInclude(stack, 'AWS');
       yield* assertSourcesParse(files);
       assertCatalogComplete(contribution);
       assert.strictEqual(
         record(json('package.json').scripts)['infra:github'],
-        'APP_ENV=production varlock run -- alchemy deploy --config stacks/github.ts --yes --stage prod',
+        'alchemy deploy --config stacks/github.ts --yes --stage prod',
       );
     }),
   );
@@ -414,25 +614,34 @@ describe('credentials stack', () => {
     }),
   );
 
-  it('forwards the Infisical credential by name, never by value', () => {
+  it('creates the CI identity and stores no Infisical credential in GitHub', () => {
     const stack = contribute(githubStack, withCi('cloudflare')).text(
       'stacks/github.ts',
     );
-    for (const name of [
-      'INFISICAL_CLIENT_ID',
-      'INFISICAL_CLIENT_SECRET',
-      'INFISICAL_DOMAIN',
-    ])
-      assert.include(stack, `'${name}'`);
-    assert.include(stack, 'Config.Redacted(name)');
+    assert.include(stack, "Infisical.ProjectIdentity('CiIdentity'");
+    assert.include(stack, "roles: ['viewer']");
+    assert.include(
+      stack,
+      // oxlint-disable-next-line eslint/no-template-curly-in-string -- the generated template literal is the expected output
+      'boundClaims: { repository: `${owner}/${repository}` }',
+    );
+    assert.include(stack, 'INFISICAL_IDENTITY_ID: ci.id');
+    assert.include(stack, 'INFISICAL_API_URL: infisicalUrl');
+    assert.include(stack, 'secrets: [infisicalGuard]');
+    assert.notInclude(stack, 'INFISICAL_CLIENT');
     // Read before any resource, so an unset one fails first.
     const before = Str.split(stack, 'AccountApiToken(')[0] ?? '';
-    assert.include(before, 'Config.Redacted');
+    assert.include(before, 'yield* infisicalProject');
+    assert.include(before, "Config.Redacted('INFISICAL_DOMAIN')");
+  });
+
+  it('keeps Cloudflare credentials in Actions secrets without a secrets manager', () => {
     const plain = contribute(
       githubStack,
       withCi('cloudflare', { secrets: 'none' }),
     ).text('stacks/github.ts');
-    assert.notInclude(plain, 'INFISICAL');
+    assert.include(plain, "GitHub.Secret('CloudflareApiToken'");
+    assert.notInclude(plain, 'Infisical');
     assert.notInclude(plain, 'Config');
   });
 
@@ -477,16 +686,28 @@ describe('deploy workflow', () => {
     assert.include(yml, `ref: \${{ github.event.workflow_run.head_sha }}`);
     assert.include(yml, 'cancel-in-progress: false');
     assert.notInclude(yml, 'cancel-in-progress: true');
-    assert.include(yml, 'alchemy provider check-env');
+    assert.include(yml, 'alchemy provider check-env Infisical GitHub');
+    assert.include(yml, 'alchemy deploy --yes --stage "$STAGE"');
     assert.include(
       yml,
-      'APP_ENV=production varlock run -- alchemy deploy --yes --stage prod',
+      `INFISICAL_IDENTITY_ID: \${{ secrets.INFISICAL_IDENTITY_ID }}`,
     );
+    assert.include(yml, `INFISICAL_API_URL: \${{ secrets.INFISICAL_API_URL }}`);
+    // Infisical holds the Cloudflare credentials; GitHub no Infisical login.
+    assert.notInclude(yml, 'CLOUDFLARE_API_TOKEN');
+    assert.notInclude(yml, 'INFISICAL_CLIENT');
+    assert.notInclude(yml, 'varlock');
+    assert.include(yml, 'id-token: write');
+  });
+
+  it('passes Cloudflare credentials from Actions secrets without a secrets manager', () => {
+    const yml = workflow(withCi('cloudflare', { secrets: 'none' }));
     assert.include(
       yml,
       `CLOUDFLARE_API_TOKEN: \${{ secrets.CLOUDFLARE_API_TOKEN }}`,
     );
-    assert.include(yml, `INFISICAL_DOMAIN: \${{ secrets.INFISICAL_DOMAIN }}`);
+    assert.include(yml, 'run: alchemy provider check-env\n');
+    assert.notInclude(yml, 'INFISICAL');
     assert.notInclude(yml, 'id-token');
   });
 
@@ -497,11 +718,8 @@ describe('deploy workflow', () => {
       yml,
       "format('pr-{0}', github.event.workflow_run.pull_requests[0].number)",
     );
-    assert.include(yml, 'varlock run -- alchemy deploy --yes --stage "$STAGE"');
-    assert.include(
-      yml,
-      'varlock run -- alchemy destroy --yes --stage "$STAGE"',
-    );
+    assert.include(yml, 'alchemy deploy --yes --stage "$STAGE"');
+    assert.include(yml, 'alchemy destroy --yes --stage "$STAGE"');
     assert.include(yml, 'cleanup never destroys prod');
     assert.include(yml, 'gh pr view');
     assert.include(yml, 'pull-requests: write');
@@ -526,10 +744,8 @@ describe('deploy workflow', () => {
     assert.include(yml, 'id-token: write');
     assert.include(yml, `role-to-assume: \${{ vars.AWS_ROLE_ARN }}`);
     assert.notInclude(yml, 'AWS_SECRET_ACCESS_KEY');
-    assert.include(
-      yml,
-      'secretspec run --profile production -- bun run alchemy deploy --yes --stage prod',
-    );
+    assert.include(yml, 'alchemy provider check-env Infisical GitHub AWS');
+    assert.include(yml, 'run: alchemy deploy --yes --stage prod');
   });
 
   it('is absent without infra.ci', () => {

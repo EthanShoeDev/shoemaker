@@ -1,4 +1,10 @@
-import type { ShoemakerConfig } from '../../config/schema.ts';
+import { Array as Arr } from 'effect';
+
+import {
+  EFFECT_UI_KINDS,
+  hasEffectUi,
+  type ShoemakerConfig,
+} from '../../config/schema.ts';
 import type { Generator } from '../../engine/types.ts';
 import { hasOpenspec } from '../openspec/index.ts';
 import { managed, owned, region } from '../shared.ts';
@@ -74,8 +80,17 @@ const secretsRegion = (config: ShoemakerConfig) => {
   requests. If the variable is unset, ask: do not guess, and do not fall back
   to Infisical's cloud.
 - The credential that opens the store comes from the environment, never
-  from a file, encrypted or not. \`bunx shoemaker doctor\` checks all of
-  this.`;
+  from a file, encrypted or not.${
+    config.infra.kind === 'alchemy'
+      ? `
+- The alchemy stacks read Infisical themselves (\`stacks/infisical.ts\`): on
+  a workstation through the user's alchemy profile, whose Infisical login
+  lives in \`~/.alchemy\`, outside every repo, the one credential file
+  allowed; in CI through GitHub's OIDC token. Never wrap an \`infra:*\`
+  script in the secrets manager.`
+      : ''
+  }
+- \`bunx shoemaker doctor\` checks all of this.`;
   return `\n${region('secrets', rule, '<!--')}\n`;
 };
 
@@ -132,6 +147,26 @@ const openspec = `## OpenSpec
   \`openspec update\`, and never with \`--scope global\`. Without the dev shell,
   run the CLI as \`bun run openspec\`.`;
 
+// The guide ships inside @effect/ui, matched to the installed snapshot. Bun's
+// isolated linker installs it under each app, not at the root.
+const effectUi = (config: ShoemakerConfig) => {
+  const guides = Arr.map(
+    Arr.filter(config.apps, (app) => EFFECT_UI_KINDS.includes(app.kind)),
+    (app) => `  - \`apps/${app.name}/node_modules/@effect/ui/AGENTS.md\``,
+  );
+  return `## Effect UI
+
+- Before writing Effect UI code, read the guide that ships with the installed
+  \`@effect/ui\`, \`node_modules/@effect/ui/AGENTS.md\` in an Effect UI app:
+${Arr.join(guides, '\n')}
+
+  It matches the installed commit; docs online and what you remember may
+  describe another one.
+- Every \`@effect/ui*\` package is a snapshot of one Effect UI commit, which
+  shoemaker pins. Never change one alone: \`bun run shoemaker:sync\` moves
+  them together.`;
+};
+
 const agentsMd = (config: ShoemakerConfig) => `# AGENTS.md
 
 This is the canonical instruction file for every coding agent working in this
@@ -142,7 +177,7 @@ ${region('workflow', workflow(config), '<!--')}
 ${region('code-style', codeStyle(config), '<!--')}
 
 ${region('tooling', tooling, '<!--')}
-${secretsRegion(config)}${hasOpenspec(config) ? `\n${region('openspec', openspec, '<!--')}\n` : ''}
+${secretsRegion(config)}${hasOpenspec(config) ? `\n${region('openspec', openspec, '<!--')}\n` : ''}${hasEffectUi(config) ? `\n${region('effect-ui', effectUi(config), '<!--')}\n` : ''}
 ## Project notes
 
 Project-specific rules go here; shoemaker never touches this section.

@@ -33,3 +33,10 @@ export const allEnvVars = (aggregate: Aggregate): ReadonlyArray<EnvVar> => {
     ),
   ];
 };
+
+// Appended to a manager's Infisical setup comment when the repo deploys with
+// alchemy, whose stacks read the same project themselves.
+export const ALCHEMY_SECRETS_NOTE = `
+# With alchemy, deploys don't read this file: the stacks load the same
+# Infisical project themselves (stacks/infisical.ts). These values serve the
+# processes that run here.`;

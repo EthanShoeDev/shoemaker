@@ -1,9 +1,24 @@
 import { BunServices } from '@effect/platform-bun';
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect, FileSystem, Option, Path, Schema } from 'effect';
+import {
+  Array as Arr,
+  Effect,
+  FileSystem,
+  Option,
+  Path,
+  Record as Rec,
+  Schema,
+  String as Str,
+} from 'effect';
 
 import { admits } from '../src/checks/workspace.ts';
-import { shoemakerFamily, versions } from '../src/versions.ts';
+import {
+  alchemyCommit,
+  isDependency,
+  NPM_SPEC,
+  shoemakerFamily,
+  versions,
+} from '../src/versions.ts';
 
 const ChangesetConfig = Schema.fromJsonString(
   Schema.Struct({ fixed: Schema.String.pipe(Schema.Array, Schema.Array) }),
@@ -60,4 +75,52 @@ describe('shoemaker family versions', () => {
       }
     }),
   );
+});
+
+describe('Alchemy versions', () => {
+  const alchemyPackages = Arr.filter(
+    Arr.filter(Rec.keys(versions), isDependency),
+    (name) => name === 'alchemy' || Str.startsWith('@alchemy.run/')(name),
+  );
+
+  it('are preview builds of one main commit', () => {
+    assert.include(alchemyPackages, '@alchemy.run/infisical');
+    const commits = Arr.map(alchemyPackages, (name) => {
+      const match =
+        /^https:\/\/pkg\.alchemy\.run\/(?<pkg>.+)\/(?<sha>[0-9a-f]{7,40})$/u.exec(
+          versions[name],
+        );
+      assert.strictEqual(match?.groups?.pkg, name);
+      return match?.groups?.sha;
+    });
+    assert.deepStrictEqual([...new Set(commits)], [alchemyCommit]);
+  });
+});
+
+const effectUiPackages = [
+  '@effect/ui',
+  '@effect/ui-devtools',
+  '@effect/ui-kit',
+  '@effect/ui-native',
+] as const;
+
+describe('Effect UI versions', () => {
+  it('are snapshots of one commit', () => {
+    const commits = Arr.map(effectUiPackages, (name) => {
+      const match =
+        /^https:\/\/pkg\.pr\.new\/Effect-TS\/ui\/(?<pkg>[^@]+|@[^@]+)@(?<sha>[0-9a-f]{7,40})$/u.exec(
+          versions[name],
+        );
+      assert.strictEqual(match?.groups?.pkg, name);
+      return match?.groups?.sha;
+    });
+    assert.strictEqual(new Set(commits).size, 1);
+  });
+
+  // update-versions moves (and looks up) only plain npm versions.
+  it('are left alone by update-versions', () => {
+    for (const name of effectUiPackages) {
+      assert.isFalse(NPM_SPEC.test(versions[name]), name);
+    }
+  });
 });

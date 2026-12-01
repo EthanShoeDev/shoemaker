@@ -21,7 +21,7 @@ export interface Workspace {
     | ShoemakerConfig['apps'][number]['kind']
     | ShoemakerConfig['packages'][number]['kind']
     | 'theme';
-  // foldkit apps only.
+  // foldkit and effect-ui apps only.
   readonly rendering?: Rendering;
 }
 
@@ -32,7 +32,9 @@ export const workspaces = (ctx: GenContext): ReadonlyArray<Workspace> => [
     dir: `apps/${app.name}`,
     name: ctx.pkg(app.name),
     kind: app.kind,
-    ...(app.kind === 'foldkit' ? { rendering: renderingOf(app) } : {}),
+    ...(app.kind === 'foldkit' || app.kind === 'effect-ui'
+      ? { rendering: renderingOf(app) }
+      : {}),
   })),
   ...Arr.map(ctx.config.packages, (pkg) => ({
     dir: `packages/${pkg.name}`,

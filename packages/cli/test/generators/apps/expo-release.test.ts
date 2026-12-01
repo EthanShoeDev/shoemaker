@@ -161,3 +161,91 @@ describe('android dev shell', () => {
     ]);
   });
 });
+
+describe('effect-ui-native androidRelease and toolchain', () => {
+  const config = sampleConfig({
+    apps: [
+      {
+        name: 'native',
+        kind: 'effect-ui-native',
+        androidRelease: { package: 'dev.sample.native' },
+      },
+    ],
+    features: { changesets: true, agents: true, vscode: true },
+  });
+  const { files, aggregate, byPath, text, json } = render(config);
+
+  it('wraps the seed config in the release helper and builds the APK', () => {
+    assert.strictEqual(
+      byPath.get('apps/native/android-release.ts')?.strategy,
+      'owned',
+    );
+    assert.include(
+      text('apps/native/android-release.ts'),
+      "package: 'dev.sample.native'",
+    );
+    const appConfig = text('apps/native/app.config.ts');
+    assert.include(appConfig, 'export default withAndroidRelease(config);');
+    assert.include(appConfig, "scheme: 'native'");
+    assert.include(
+      record(json('apps/native/package.json').scripts)['build:apk'],
+      './gradlew assembleRelease',
+    );
+    assert.strictEqual(
+      record(json('package.json').scripts)['apk:native'],
+      'nix develop .#android --command varlock run -- bun run --cwd apps/native build:apk',
+    );
+  });
+
+  it('builds and attaches the signed APK in the release workflow', () => {
+    const workflow = text('.github/workflows/release.yml');
+    assert.include(workflow, 'android-native:');
+    assert.include(workflow, 'bun run --cwd apps/native build:apk');
+    assert.includeMembers(
+      Arr.map(aggregate.env, (v) => v.key),
+      [
+        'NATIVE_ANDROID_KEYSTORE_BASE64',
+        'NATIVE_ANDROID_KEYSTORE_PASSWORD',
+        'NATIVE_ANDROID_KEY_ALIAS',
+      ],
+    );
+  });
+
+  it('gets the Expo toolchain: android shell, bunfig, editor and tasks', () => {
+    assert.isTrue(byPath.has('nix/android.nix'));
+    assert.include(text('flake.nix'), 'android-nixpkgs');
+    assert.isTrue(byPath.has('bunfig.toml'));
+    assert.include(
+      record(json('.vscode/extensions.json')).recommendations,
+      'expo.vscode-expo-tools',
+    );
+    const tasks = record(record(json('apps/native/turbo.jsonc')).tasks);
+    assert.includeMembers(Rec.keys(tasks), ['ios', 'android']);
+  });
+
+  it.effect('emits TypeScript that parses', () => assertSourcesParse(files));
+});
+
+describe('two releasing apps', () => {
+  it('keep their identical release helpers out of jscpd', () => {
+    const app = (name: string, kind: 'expo' | 'effect-ui-native') => ({
+      name,
+      kind,
+      androidRelease: { package: `dev.sample.${name}` },
+    });
+    const features = { changesets: true, agents: true, vscode: true };
+    const two = render(
+      sampleConfig({
+        apps: [app('mobile', 'expo'), app('native', 'effect-ui-native')],
+        features,
+      }),
+    ).json('.jscpd.json');
+    for (const name of ['mobile', 'native']) {
+      assert.include(record(two).ignore, `**/apps/${name}/android-release.ts`);
+    }
+    const one = render(
+      sampleConfig({ apps: [app('mobile', 'expo')], features }),
+    ).json('.jscpd.json');
+    assert.notInclude(record(one).ignore, '**/apps/mobile/android-release.ts');
+  });
+});

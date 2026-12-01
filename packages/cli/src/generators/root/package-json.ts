@@ -1,10 +1,10 @@
 import { Array as Arr, Record as Rec, String as Str } from 'effect';
 
-import type { ShoemakerConfig } from '../../config/schema.ts';
-import type { Generator, Renderer } from '../../engine/types.ts';
+import { hasEffectUi, type ShoemakerConfig } from '../../config/schema.ts';
+import type { GenContext, Generator, Renderer } from '../../engine/types.ts';
 import { effectFamily } from '../../versions.ts';
 import { hasOpenspec, OPENSPEC_PACKAGE } from '../openspec/index.ts';
-import { catalogDeps, jsonMerge } from '../shared.ts';
+import { catalogDeps, hasApp, jsonMerge } from '../shared.ts';
 import { WORKSPACE_ROOTS } from './workspaces.ts';
 
 const BUN_VERSION = '1.4.5';
@@ -107,14 +107,9 @@ export const rootPackageJson: Generator = (ctx) => ({
       },
       scripts: scripts(ctx.config),
       devDependencies: catalogDeps(rootDevDependencies(ctx.config)),
-      // Transitive @effect/* caret ranges drift ahead of the exact effect
-      // pin, which effect-versions:check rejects.
-      overrides: Rec.fromEntries(
-        Arr.map(
-          Arr.sort(effectFamily, Str.Order),
-          (name) => [name, ctx.version('effect')] as const,
-        ),
-      ),
+      // Filled in, sorted, by rootCatalog, which sees every package the
+      // repo installs; the empty object keeps its place in the skeleton.
+      overrides: {},
       engines: { node: '^22.18.0 || ^24.0.0 || >=26.0.0' },
       // Turbo reads `devEngines` and will drop the top-level field in a
       // future major; tools that only know `packageManager` still read it.
@@ -126,6 +121,41 @@ export const rootPackageJson: Generator = (ctx) => ({
   ],
 });
 
+const isAlchemyPackage = (name: string) =>
+  name === 'alchemy' || Str.startsWith('@alchemy.run/')(name);
+
+// Sorted, as bun writes them back.
+// - Transitive @effect/* caret ranges drift ahead of the exact effect pin,
+//   which effect-versions:check rejects.
+// - Effect UI packages peer on `@effect/ui@^0.0.0` (devtools on
+//   `@effect/ui-kit` too), which npm can't serve, so the overrides keep those
+//   peers on the pinned snapshots.
+// - Alchemy packages depend on each other at their own preview builds, so
+//   every one the repo installs is held to the commit the catalog pins.
+const overrides = (ctx: GenContext, catalog: ReadonlyArray<string>) =>
+  Rec.fromEntries(
+    Arr.sortWith(
+      [
+        ...Arr.map(
+          effectFamily,
+          (name) => [name, ctx.version('effect')] as const,
+        ),
+        ...(hasEffectUi(ctx.config)
+          ? [['@effect/ui', ctx.version('@effect/ui')] as const]
+          : []),
+        ...(hasApp(ctx.config, 'effect-ui')
+          ? [['@effect/ui-kit', ctx.version('@effect/ui-kit')] as const]
+          : []),
+        ...Arr.map(
+          Arr.filter(catalog, isAlchemyPackage),
+          (name) => [name, ctx.version(name)] as const,
+        ),
+      ],
+      ([name]) => name,
+      Str.Order,
+    ),
+  );
+
 export const rootCatalog: Renderer = (ctx, aggregate) => [
   jsonMerge('package.json', {
     workspaces: {
@@ -136,5 +166,6 @@ export const rootCatalog: Renderer = (ctx, aggregate) => [
         ),
       ),
     },
+    overrides: overrides(ctx, aggregate.catalog),
   }),
 ];

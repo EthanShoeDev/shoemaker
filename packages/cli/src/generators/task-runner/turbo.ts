@@ -2,7 +2,7 @@ import { Array as Arr, pipe, Record as Rec, String as Str } from 'effect';
 
 import type { GeneratedFile, Renderer } from '../../engine/types.ts';
 import { workspaces } from '../root/workspaces.ts';
-import { hasApp, ownedJsonc } from '../shared.ts';
+import { hasExpoProject, ownedJsonc } from '../shared.ts';
 import { commented, type Jsonc } from './jsonc.ts';
 import type { TaskDef } from './model.ts';
 import { mergeTasks, taskKey } from './refs.ts';
@@ -124,7 +124,7 @@ export const turboRenderer: Renderer = (ctx, aggregate) => {
     ),
     globalEnv: readsEnv ? ['APP_ENV'] : undefined,
     globalDependencies: [
-      ...(hasApp(ctx.config, 'expo') ? ['bunfig.toml'] : []),
+      ...(hasExpoProject(ctx.config) ? ['bunfig.toml'] : []),
       'patches/**',
     ],
     tasks: commented(HEADER, tasksObject(ordered, taskKey)),

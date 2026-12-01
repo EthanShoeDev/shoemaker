@@ -15,9 +15,30 @@ they're the setup I use for my own repos.
 
 ## What you get
 
-- **Apps**: TanStack Start, Foldkit, Expo, Effect API and Effect CLI, plus
-  library packages. The Effect API's contract is its own package, so any app
-  can call it. A TanStack Start app can serve the API at `/api` and deploy it.
+- **Apps**: TanStack Start, Effect UI (web and mobile), Foldkit, Expo, Effect
+  API and Effect CLI, plus library packages. The Effect API's contract is its
+  own package, so any app can call it. A TanStack Start app can serve the API
+  at `/api` and deploy it.
+- **Effect UI**: [Effect UI](https://github.com/Effect-TS/ui) is the Effect
+  team's frontend framework, and the wizard offers it for new web apps ahead
+  of Foldkit (now legacy, still fully supported). It isn't on npm, so every
+  `@effect/ui*` package is a snapshot of one Effect UI commit that shoemaker
+  pins, and the root `package.json` overrides `@effect/ui` to it. The repo's
+  AGENTS.md sends coding agents to the guide that ships with the installed
+  snapshot (`node_modules/@effect/ui/AGENTS.md` in each app).
+  - `effect-ui` (web) takes the options a Foldkit app does. With the default
+    `rendering: 'ssr'`, `vite build` prerenders the paths
+    `src/entry.server.ts` lists into `dist/client` and emits a web handler
+    (`dist/server`, imported as `#server`) for every other path.
+    `rendering: 'spa'` renders only in the browser. `domain: 'example.com'`
+    is the origin pages prerender on and, on Cloudflare, the custom domain.
+  - `effect-ui-native` (mobile) is an Expo project whose entry is Effect
+    UI's (`@effect/ui-native`), so React Native renders with no React. It
+    runs in an Expo development client (not Expo Go), opens deep links on its
+    own scheme (`<name>://about`), and its Metro config pre-bundles release
+    builds with Vite. It gets everything an Expo app gets: the Android dev
+    shell, `ios`/`android` tasks and `androidRelease`. Its styles are plain
+    objects, so it takes no part in the shared theme.
 - **Foldkit rendering**: a Foldkit app server-renders by default. `vite build`
   prerenders the paths `src/entry.server.ts` lists, and the deployed host
   renders every other request with the same entry. `rendering: 'spa'` makes
@@ -63,26 +84,64 @@ they're the setup I use for my own repos.
   `.env`, `.env.local` or a stage's dotenv file (`.env.production.local`; not
   `.env.test`).
   The credential that opens the store comes from the environment, never a
-  file, even an encrypted one. Infisical's URL comes from `INFISICAL_DOMAIN`,
-  set on every machine, so no repo contains it.
+  file, even an encrypted one, with one exception: alchemy's profile, below.
+  Infisical's URL comes from `INFISICAL_DOMAIN`, set on every machine, so no
+  repo contains it.
+- **Alchemy reads Infisical itself**: with alchemy and a secrets manager,
+  `infra.infisicalProject` (the project's UUID; the wizard asks) names the
+  project, and the stacks load it through `@alchemy.run/infisical`
+  (`stacks/infisical.ts`, which sync rewrites). Stage `prod` reads
+  Infisical's `prod` environment, every other stage `dev`. The `infra:*`
+  scripts call alchemy directly, so varlock or secretspec serve only the
+  processes you run locally, from the same project. On your machine alchemy
+  logs in through your alchemy profile, set up once:
+
+  ```sh
+  alchemy profile edit --add Infisical --method universal-auth \
+    --set clientId=env:INFISICAL_CLIENT_ID \
+    --set clientSecret=env:INFISICAL_CLIENT_SECRET \
+    --set apiBaseUrl=env:INFISICAL_DOMAIN
+  ```
+
+  That keeps the client secret in `~/.alchemy` (mode 0600, outside every
+  repo). Before any login, every stack checks (`stacks/infisical-guard.ts`)
+  that it goes to `INFISICAL_DOMAIN`: a profile left without the API URL
+  would send the secret to Infisical's cloud. Values exported in your shell
+  win over Infisical's, and `--log-level debug` lists the keys each source
+  loaded. `doctor` (`alchemy-secrets`) fails while `infra.infisicalProject`
+  is unset, or on a Stack or credentials stack from an older shoemaker.
 - **Infra**: alchemy, deploying to Cloudflare or AWS, plus GitHub for repos
   and Actions secrets. The app Stack is the root `alchemy.run.ts`.
   `infra:deploy`, `infra:plan` and `infra:destroy` target stage `prod`, and
   `infra:dev` targets `dev`, instead of alchemy's per-user `live_$USER` and
   `dev_$USER`. `infra:deploy` doesn't ask to confirm (you ran it, so you meant
   it); `infra:destroy` still does. Any other stage is
-  `bun run alchemy deploy --stage <name>`. A Foldkit `domain` is bound as-is
-  only on `prod`; every other stage gets `<stage>.<domain>`
+  `bun run alchemy deploy --stage <name>`. A Foldkit or Effect UI `domain` is
+  bound as-is only on `prod`; every other stage gets `<stage>.<domain>`
   (`pr-42.example.com`), so a preview never takes production's hostname.
+  An Effect UI web app deploys as a static site that runs its own
+  `bun run build`. On Cloudflare, files in the build are served as they are,
+  and every other request goes to a Worker (`src/worker.ts`) over the build's
+  web handler, so unlisted pages still render; a SPA's misses get its app
+  shell. On AWS it is static only: on-demand rendering isn't wired there, so
+  an `ssr` app's unlisted paths are 404s.
 - **Deploys from GitHub Actions**: `infra.ci: { repository: 'owner/name' }`
   follows [alchemy's CI guide](https://alchemy.run/environments/ci/).
   - `stacks/github.ts` is the credentials stack. On Cloudflare it mints a
-    scoped account API token and writes `CLOUDFLARE_API_TOKEN` and
-    `CLOUDFLARE_ACCOUNT_ID` as Actions secrets. On AWS it creates GitHub's
-    OIDC provider and a role only this repository can assume, and writes
-    `AWS_ROLE_ARN` and `AWS_REGION` as Actions variables. It also copies
-    `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET` and `INFISICAL_DOMAIN`
-    from your environment into Actions secrets, so CI can read the app's
+    scoped account API token. With a secrets manager it writes the token and
+    the account ID into Infisical (`prod`, folder `/ci`, which you create
+    once), and only deploys in GitHub Actions read that folder; without one,
+    it writes them as the Actions secrets `CLOUDFLARE_API_TOKEN` and
+    `CLOUDFLARE_ACCOUNT_ID`. On AWS it creates GitHub's OIDC provider and a
+    role only this repository can assume, and writes `AWS_ROLE_ARN` and
+    `AWS_REGION` as Actions variables. With a secrets manager it also creates
+    the Infisical machine identity CI logs in as, with GitHub's OIDC token and
+    only the `viewer` role. It trusts any token whose `repository` claim is
+    this repository, which holds in either subject format GitHub issues.
+    The stack writes the identity's ID (`INFISICAL_IDENTITY_ID`) and
+    your `INFISICAL_DOMAIN` (as `INFISICAL_API_URL`) as Actions secrets. No
+    Infisical credential is stored in GitHub. Your own Infisical identity
+    needs rights in the project to manage machine identities and write
     secrets.
   - Run it from your machine with `bun run infra:github`, once and again to
     change the credentials; CI never runs it. Its profile needs a Cloudflare
@@ -107,9 +166,10 @@ they're the setup I use for my own repos.
   nothing lands in the home directory, where agents in every other project
   would load it. Leave `openspec` out of `features` (or `--extras`) for a repo
   that doesn't use it.
-- **Android**: with an Expo app, `nix develop .#android` adds the Android
-  SDK, NDK and JDK that its Gradle builds need, from nix, on NixOS too.
-- **Releases**: changesets. An Expo app with
+- **Android**: with an Expo or Effect UI native app, `nix develop .#android`
+  adds the Android SDK, NDK and JDK that its Gradle builds need, from nix, on
+  NixOS too.
+- **Releases**: changesets. An Expo or Effect UI native app with
   `androidRelease: { package: 'dev.example.app' }` ships each release as a
   GitHub Release with a signed APK, which
   [Obtainium](https://obtainium.imranr.dev) installs and keeps updated.
@@ -146,6 +206,13 @@ catches the rest of their families in `bun.lock`: every `@effect/*` package on
 the `effect` version, and every `@alchemy.run/*` and `@distilled.cloud/*`
 package on the version `alchemy` pins it to. `shoemaker check effect-versions
 --fix` moves the catalog pins that fell behind; run `bun install` after it.
+
+Alchemy comes from the [pkg.alchemy.run](https://pkg.alchemy.run) preview
+build of one alchemy `main` commit, not npm: the Infisical setup below needs
+APIs no release has yet. Root `overrides` hold every Alchemy package to that
+commit. A preview is deleted about a week after `main` moves on, and each
+weekly shoemaker release moves the pin. So before deploying a repo that sat
+idle, run `bunx shoemaker@latest sync` and `bun install`.
 
 ## Commands
 

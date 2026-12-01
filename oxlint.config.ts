@@ -60,8 +60,13 @@ export default defineConfig(
       },
       {
         // The e2e test packs every package with the repo scripts that publish
-        // them, so it reuses scripts/lib instead of a copy.
-        files: ['packages/cli/test/e2e.test.ts'],
+        // them, so it reuses scripts/lib instead of a copy; the Alchemy pin
+        // test covers update-versions' scripts/lib logic, which has no
+        // package of its own to test it in.
+        files: [
+          'packages/cli/test/e2e.test.ts',
+          'packages/cli/test/alchemy-pin.test.ts',
+        ],
         rules: {
           'import-boundaries/no-cross-package-relative-imports': 'off',
         },

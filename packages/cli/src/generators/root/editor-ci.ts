@@ -2,7 +2,14 @@ import { Array as Arr } from 'effect';
 
 import type { ShoemakerConfig } from '../../config/schema.ts';
 import type { Generator } from '../../engine/types.ts';
-import { hasApp, owned, ownedJsonc, seed, seedJson } from '../shared.ts';
+import {
+  hasApp,
+  hasExpoProject,
+  owned,
+  ownedJsonc,
+  seed,
+  seedJson,
+} from '../shared.ts';
 
 const vscodeSettings = (config: ShoemakerConfig) => ({
   'editor.formatOnSave': true,
@@ -46,7 +53,7 @@ const extensions = (config: ShoemakerConfig) => [
   ...(hasApp(config, 'tanstack-start')
     ? ['bradlc.vscode-tailwindcss', 'ms-playwright.playwright']
     : []),
-  ...(hasApp(config, 'expo') ? ['expo.vscode-expo-tools'] : []),
+  ...(hasExpoProject(config) ? ['expo.vscode-expo-tools'] : []),
   ...(config.taskRunner === 'nx'
     ? ['nrwl.angular-console']
     : ['vercel.turbo-vsc']),

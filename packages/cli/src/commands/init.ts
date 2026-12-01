@@ -28,6 +28,7 @@ import {
   type Infra,
   type InfraCi,
   type Package,
+  type SecretsManager,
   type StateStore,
   decodeConfig,
   defaultConfig,
@@ -42,26 +43,34 @@ import { renderFiles } from '../engine/sync.ts';
 import { PROVIDERS } from '../generators/infra/target.ts';
 import { fail, style } from './shared.ts';
 
-const APP_KINDS: ReadonlyArray<AppKind> = [
+// Effect UI is offered before Foldkit, which new web apps should no longer
+// start on.
+export const APP_KINDS: ReadonlyArray<AppKind> = [
   'tanstack-start',
+  'effect-ui',
   'foldkit',
   'expo',
+  'effect-ui-native',
   'effect-api',
   'effect-cli',
 ];
 
-const APP_DESCRIPTIONS: Readonly<Record<AppKind, string>> = {
+export const APP_DESCRIPTIONS: Readonly<Record<AppKind, string>> = {
   'tanstack-start': 'TanStack Start web app',
-  foldkit: 'Foldkit site',
-  expo: 'Expo mobile app',
+  'effect-ui': 'Effect UI web app',
+  foldkit: 'Foldkit site (legacy)',
+  expo: 'Expo mobile app (React)',
+  'effect-ui-native': 'Effect UI mobile app',
   'effect-api': 'Effect HTTP API',
   'effect-cli': 'Effect CLI',
 };
 
-const DEFAULT_APP_NAME: Readonly<Record<AppKind, string>> = {
+export const DEFAULT_APP_NAME: Readonly<Record<AppKind, string>> = {
   'tanstack-start': 'web',
+  'effect-ui': 'site',
   foldkit: 'site',
   expo: 'mobile',
+  'effect-ui-native': 'mobile',
   'effect-api': 'api',
   'effect-cli': 'cli',
 };
@@ -556,6 +565,12 @@ const config = {
     ),
     Flag.optional,
   ),
+  infisicalProject: Flag.String('infisical-project').pipe(
+    Flag.withDescription(
+      'UUID of the Infisical project the alchemy stacks read secrets from. Asked when alchemy and a secrets manager are on',
+    ),
+    Flag.optional,
+  ),
   previews: Flag.Boolean('previews').pipe(
     Flag.withDescription(
       'With --ci-deploy, deploy each pull request to its own pr-<n> stage (--no-previews for prod only)',
@@ -664,6 +679,30 @@ const withCiDeploy = Effect.fnUntraced(function* (
     : { ...infra, ci: answer };
 });
 
+// `--infisical-project` wins; otherwise asked when alchemy and a secrets
+// manager are on and prompting is. Blank leaves it for later (doctor says so).
+const withInfisicalProject = Effect.fnUntraced(function* (
+  input: InitInput,
+  infra: Infra,
+  secrets: SecretsManager,
+) {
+  if (infra.kind !== 'alchemy' || secrets === 'none') return infra;
+  const flagged = Option.map(input.infisicalProject, Str.trim);
+  const { canPrompt } = yield* TerminalCapabilities.TerminalCapabilities;
+  const prompted =
+    Option.isNone(flagged) && canPrompt
+      ? yield* Prompt.run(
+          Prompt.String({
+            message:
+              'Infisical project UUID for the alchemy stacks (blank to set later)',
+            default: '',
+          }),
+        ).pipe(Effect.catchTag('QuitError', () => fail('Cancelled')))
+      : '';
+  const answer = Option.getOrElse(flagged, () => Str.trim(prompted));
+  return answer === '' ? infra : { ...infra, infisicalProject: answer };
+});
+
 // `owner/name` of a GitHub remote (ssh or https), the repository a CI deploy
 // writes its credentials to.
 const GITHUB_REMOTE = /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/u;
@@ -768,6 +807,8 @@ export const runInit = Effect.fnUntraced(function* (input: InitInput) {
     input.alchemyProviders,
   );
   const ci = Option.getOrElse(input.ci, () => defaults.ci);
+  const secrets = Option.getOrElse(input.secrets, () => defaults.secrets);
+  const withProject = yield* withInfisicalProject(input, infra, secrets);
   const draft = {
     name,
     scope: Option.getOrElse(blankToNone(input.scope), () => name),
@@ -781,8 +822,8 @@ export const runInit = Effect.fnUntraced(function* (input: InitInput) {
         ? [...libraries, ...frontendPackages(apps, libraries)]
         : libraries,
     taskRunner: Option.getOrElse(input.taskRunner, () => defaults.taskRunner),
-    secrets: Option.getOrElse(input.secrets, () => defaults.secrets),
-    infra: yield* withCiDeploy(input, infra, ci, root),
+    secrets,
+    infra: yield* withCiDeploy(input, withProject, ci, root),
     ci,
     features: Option.getOrElse(input.extras, () => defaults.features),
     nixPackages: Option.getOrElse(

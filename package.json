@@ -6,9 +6,9 @@
       "packages/*"
     ],
     "catalog": {
-      "@alchemy.run/better-auth": "https://pkg.alchemy.run/@alchemy.run/better-auth/-/b3d5056d517897ef2d3975aa6c9915408c1a1bb5fa9d80a24ff0708ba4ee1a54.tgz",
-      "@alchemy.run/cloudflare": "https://pkg.alchemy.run/@alchemy.run/cloudflare/-/dd557836e0e46aa0d50ba0cdb0c3782ef3b2e8d3763b714d64971f9b7888256c.tgz",
-      "@alchemy.run/cloudflare-runtime": "https://pkg.alchemy.run/@alchemy.run/cloudflare-runtime/-/d7ad6892dd51de982c8e34ece950a1414fea51b697a97728f22ea9fd128507c9.tgz",
+      "@alchemy.run/better-auth": "https://pkg.alchemy.run/@alchemy.run/better-auth/-/6cf113aba09be2ec64d3088cda37d7efaf72947bf8d9657218c5c4d89b2e3c31.tgz",
+      "@alchemy.run/cloudflare": "https://pkg.alchemy.run/@alchemy.run/cloudflare/-/7184c539c6bfcb5d341d0cb2972289780c173e28f64d7335d0f6a7ddec1a08a2.tgz",
+      "@alchemy.run/cloudflare-runtime": "https://pkg.alchemy.run/@alchemy.run/cloudflare-runtime/-/52a4745b3d855fd3144d2ad463fbdd1d573167ece1d4d7999dc077055bb1c462.tgz",
       "@changesets/changelog-github": "^2.0.0",
       "@changesets/cli": "^3.1.0",
       "@cucumber/gherkin": "^43.0.0",
@@ -31,7 +31,7 @@
       "@sentry/cloudflare": "11.20.0",
       "@tanstack/eslint-plugin-query": "^5.108.4",
       "@types/node": "^26.6.11",
-      "alchemy": "https://pkg.alchemy.run/alchemy/-/65f8c01c7c1e4b51464bcdcb2223d80313233c9962230acbe4f8adc198c19902.tgz",
+      "alchemy": "https://pkg.alchemy.run/alchemy/-/814aa1d1818e193172f0d7944db21b85aa4af22cf5beb12e7053102b003feba9.tgz",
       "better-auth": "1.7.29",
       "bun-types": "^1.4.5",
       "effect": "4.1.7",

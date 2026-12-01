@@ -23,6 +23,8 @@ export const presets: Readonly<Record<string, ShoemakerConfig>> = {
       { name: 'web', kind: 'tanstack-start', api: 'api' },
       { name: 'api', kind: 'effect-api' },
       { name: 'edge', kind: 'effect-api', runtime: 'worker' },
+      // Server-rendered, with a domain: the Worker over the build's handler.
+      { name: 'site', kind: 'effect-ui', domain: 'sample.dev' },
     ],
     packages: [
       { name: 'core', kind: 'library' },
@@ -34,6 +36,9 @@ export const presets: Readonly<Record<string, ShoemakerConfig>> = {
       deploy: 'cloudflare',
       state: 'cloudflare',
       providers: ['cloudflare', 'github'],
+      // The full preset leaves it unset, so both forms of stacks/infisical.ts
+      // are typechecked.
+      infisicalProject: '00000000-0000-4000-8000-000000000000',
       // stacks/github.ts, the deploy workflow and pr-<n> previews.
       ci: { repository: 'EthanShoeDev/sample-web' },
     },
@@ -50,6 +55,12 @@ export const presets: Readonly<Record<string, ShoemakerConfig>> = {
       },
       { name: 'api', kind: 'effect-api' },
       { name: 'cli', kind: 'effect-cli' },
+      { name: 'app', kind: 'effect-ui', rendering: 'spa' },
+      {
+        name: 'native',
+        kind: 'effect-ui-native',
+        androidRelease: { package: 'dev.sample.native' },
+      },
     ],
     packages: [{ name: 'core', kind: 'library' }],
     taskRunner: 'nx',

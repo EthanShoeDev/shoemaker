@@ -4,7 +4,7 @@ import type { ShoemakerConfig } from '../../config/schema.ts';
 import type { Contribution, GenContext } from '../../engine/types.ts';
 import { owned } from '../shared.ts';
 import { alchemyCommand } from './alchemy.ts';
-import { INFISICAL_SECRETS } from './github-stack.ts';
+import { readsInfisical } from './infisical.ts';
 import { type CiDeploy, ciDeploy, PROD_STAGE, previewsOn } from './target.ts';
 
 // The deploy workflow from alchemy's CI guide, gated on CI: it runs when the
@@ -21,12 +21,16 @@ const RUN_STAGE = `${IS_PR} && format('pr-{0}', ${PR_NUMBER}) || '${PROD_STAGE}'
 
 // Credentials reach alchemy only as environment variables (with CI=true it
 // reads no profile), on the steps that need them rather than the whole job.
+// With a secrets manager the job holds only what opens Infisical: alchemy
+// logs in with GitHub's OIDC token as INFISICAL_IDENTITY_ID, and the Stack
+// loads the Cloudflare credentials from there (stacks/infisical.ts).
 const credentialsEnv = (config: ShoemakerConfig, deploy: CiDeploy) => {
+  const infisical = readsInfisical(config);
   const keys = [
-    ...(deploy.cloud === 'cloudflare'
+    ...(deploy.cloud === 'cloudflare' && !infisical
       ? ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID']
       : []),
-    ...(config.secrets === 'none' ? [] : INFISICAL_SECRETS),
+    ...(infisical ? ['INFISICAL_API_URL', 'INFISICAL_IDENTITY_ID'] : []),
   ];
   return Arr.join(
     [
@@ -39,6 +43,14 @@ const credentialsEnv = (config: ShoemakerConfig, deploy: CiDeploy) => {
   );
 };
 
+// \`check-env\` sees only the job's environment, not the Stack's secrets, so
+// with Infisical it checks what opens it (and GitHub's, and AWS's from the
+// role step), not the Cloudflare credentials Infisical holds.
+const preflight = (config: ShoemakerConfig, deploy: CiDeploy) =>
+  readsInfisical(config)
+    ? `alchemy provider check-env Infisical GitHub${deploy.cloud === 'aws' ? ' AWS' : ''}`
+    : 'alchemy provider check-env';
+
 // OIDC: GitHub Actions trades its token for the role stacks/github.ts made,
 // so no AWS key is stored.
 const awsSteps = (deploy: CiDeploy, gate: string) =>
@@ -50,35 +62,36 @@ const awsSteps = (deploy: CiDeploy, gate: string) =>
 `
     : '';
 
-const permissions = (deploy: CiDeploy, comments: boolean) =>
+// id-token: write lets a job request GitHub's OIDC token, which the AWS role
+// and the Infisical identity both log in with.
+const permissions = (
+  config: ShoemakerConfig,
+  deploy: CiDeploy,
+  comments: boolean,
+) =>
   Arr.join(
     [
       '    permissions:',
       '      contents: read',
       ...(comments ? ['      pull-requests: write'] : []),
-      ...(deploy.cloud === 'aws' ? ['      id-token: write'] : []),
+      ...(deploy.cloud === 'aws' || readsInfisical(config)
+        ? ['      id-token: write']
+        : []),
     ],
     '\n',
   );
 
-// The repo's CLIs (alchemy, varlock) for the plain shell steps after it.
+// The repo's CLI (alchemy) for the plain shell steps after it.
 const binPath = (
   gate: string,
 ) => `      - name: Put node_modules/.bin on PATH${gate}
         run: echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
 `;
 
-// The stage's secrets profile follows the stage: production for prod, the
-// development values for a preview.
-const deployCommand = (config: ShoemakerConfig, previews: boolean) =>
-  previews
-    ? `|
-          if [ "$STAGE" = ${PROD_STAGE} ]; then
-            ${alchemyCommand(config, 'deploy --yes', PROD_STAGE)}
-          else
-            ${alchemyCommand(config, 'deploy --yes', '"$STAGE"')}
-          fi`
-    : alchemyCommand(config, 'deploy --yes', PROD_STAGE);
+// The job's STAGE: prod, or a preview's pr-<n>. The Stack picks each stage's
+// Infisical environment itself.
+const deployCommand = (previews: boolean) =>
+  alchemyCommand('deploy --yes', previews ? '"$STAGE"' : PROD_STAGE);
 
 const deployJob = (config: ShoemakerConfig, deploy: CiDeploy) => {
   const previews = previewsOn(deploy.ci);
@@ -112,7 +125,7 @@ const deployJob = (config: ShoemakerConfig, deploy: CiDeploy) => {
       (${trigger})
     runs-on: ubuntu-latest
     timeout-minutes: 30
-${permissions(deploy, previews)}
+${permissions(config, deploy, previews)}
     # One deploy per stage at a time, and never cancelled partway.
     concurrency:
       group: deploy-${stage}
@@ -125,10 +138,10 @@ ${permissions(deploy, previews)}
           ref: \${{ ${RUN}.head_sha }}
 ${open}      - uses: ./.github/actions/setup${gate}
 ${binPath(gate)}${awsSteps(deploy, gate)}      - name: Check credentials${gate}
-        run: alchemy provider check-env
+        run: ${preflight(config, deploy)}
 ${env}
       - name: Deploy${gate}
-        run: ${deployCommand(config, previews)}
+        run: ${deployCommand(previews)}
 ${env}
 `;
 };
@@ -141,7 +154,7 @@ const cleanupJob = (config: ShoemakerConfig, deploy: CiDeploy) => `
       github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     timeout-minutes: 30
-${permissions(deploy, false)}
+${permissions(config, deploy, false)}
     concurrency:
       group: deploy-pr-\${{ github.event.number }}
       cancel-in-progress: false
@@ -160,7 +173,7 @@ ${permissions(deploy, false)}
           ref: \${{ github.event.pull_request.base.ref }}
       - uses: ./.github/actions/setup
 ${binPath('')}${awsSteps(deploy, '')}      - name: Destroy
-        run: ${alchemyCommand(config, 'destroy --yes', '"$STAGE"')}
+        run: ${alchemyCommand('destroy --yes', '"$STAGE"')}
 ${credentialsEnv(config, deploy)}
 `;
 

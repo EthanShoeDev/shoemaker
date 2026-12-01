@@ -32,12 +32,23 @@ instead of a codemod.
   `packages/cli/src/versions.ts` only; never emit `latest`.
   `bun run update:generated-versions` moves them to npm's latest (a weekly
   workflow opens that PR).
-- Until an Alchemy release includes `domain`'s newer API, this repo's root
-  catalog pins every Alchemy package to the `pkg.alchemy.run` preview build of
-  one `main` commit (`0cd4236`); `versions.ts` stays on npm. A preview expires
-  about a week after `main` moves past its commit, so if installs fail, re-pin
-  all of them to one newer commit (`https://pkg.alchemy.run/<name>/<sha>`
-  redirects to the tarball to pin). Move back to the release when it ships.
+- Every Alchemy package, in this repo's root catalog and in what generated
+  repos receive (`versions.ts`), comes from the `pkg.alchemy.run` preview
+  build of one alchemy `main` commit (`alchemyCommit` in `versions.ts`): no
+  npm release has `Infisical.ProjectIdentity`, `Infisical.Secret` or
+  `GitHub.Secrets` yet. A preview is deleted about a week after `main` moves
+  past its commit, so `update-versions` moves both to the newest commit with a
+  build for every pinned name. If installs fail with a 404, run it.
+  (`https://pkg.alchemy.run/<name>/<sha>` redirects to the tarball the root
+  catalog pins.) Move back to npm once a release ships those three APIs.
+- Effect UI isn't on npm. `versions.ts` pins every `@effect/ui*` package
+  (`ui`, `ui-devtools`, `ui-kit`, `ui-native`) to the pkg.pr.new snapshot of
+  one Effect-TS/ui commit (`effectUi`), and `update-versions` never moves it.
+  Move it by hand, for all of them at once, and prove the move with e2e
+  (`bun run test`). pkg.pr.new deletes a snapshot
+  six months after it was published, or sooner once it is a month old and
+  nobody downloaded it in the last month. If installs fail with a 404, re-pin
+  to a newer `main` commit.
 - Changesets are `patch` unless Ethan asks for `minor` or `major`.
 - Don't `git stash`, reset or commit without being asked.
 - Never run `infra:plan`/`deploy`/`destroy` in a generated sample: alchemy

@@ -4,8 +4,11 @@
 //   that uses it;
 // - the Effect family moves only when every member exists at the new version;
 // - Expo packages take the ranges the new Expo SDK pins
-//   (bundledNativeModules.json), as `expo install --fix` would.
-// Nothing moves backwards, and specs other than plain versions are left alone.
+//   (bundledNativeModules.json), as `expo install --fix` would;
+// - every Alchemy pin (versions.ts's `alchemyCommit` and the root catalog's
+//   tarballs) moves to alchemy `main`'s head, only once every pinned name has
+//   a preview build there.
+// Nothing moves backwards, and other non-npm specs are left alone.
 //
 //   bun scripts/update-versions.ts [--dry-run] [--changeset]
 //
@@ -18,6 +21,7 @@ import {
   FileSystem,
   Option,
   Path,
+  Predicate,
   Record as Rec,
   RegExp as Regex,
   Result,
@@ -28,14 +32,27 @@ import {
 import { Command, Flag } from 'effect/cli';
 import { HttpClient } from 'effect/http';
 
-import { effectFamily, versions } from '../packages/cli/src/versions.ts';
+import {
+  alchemyCommit,
+  effectFamily,
+  NPM_SPEC,
+  versions,
+} from '../packages/cli/src/versions.ts';
+import {
+  AlchemyMove,
+  isAlchemyPackage,
+  moveCatalog,
+  moveCommit,
+  planMove,
+  recentMainCommits,
+  resolvePreview,
+} from './lib/alchemy-pin.ts';
+import { readJsonObject, stringRecord } from './lib/json.ts';
 import { vendorOpenspecSkills } from './lib/openspec-skills.ts';
 import { onNpm, repoRoot } from './lib/packages.ts';
-import { runScript } from './lib/run.ts';
+import { run, runScript } from './lib/run.ts';
 
 const VERSIONS_FILE = 'packages/cli/src/versions.ts';
-
-const SPEC = /^([~^]?)(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/u;
 
 // Shared with web apps, which take npm's latest rather than Expo's pin.
 const NOT_FROM_EXPO = new Set(['react', 'react-dom']);
@@ -110,7 +127,7 @@ interface Change {
 }
 
 const targetSpec = (current: string, latest: string) => {
-  const spec = SPEC.exec(current);
+  const spec = NPM_SPEC.exec(current);
   if (spec === null) return undefined;
   const [, operator = '', version = ''] = spec;
   const newer = Result.map(
@@ -126,8 +143,13 @@ const proposeChanges = Effect.fnUntraced(function* (source: string) {
   const { literals, users, anchors } = constantsOf(source);
   const pinned: Readonly<Record<string, string>> = versions;
   // One lookup per literal entry and per constant (through its first user).
+  // Pins that are not npm versions (snapshot URLs) are never looked up: npm
+  // may not know the name at all.
   const lookups = [
-    ...Arr.filter(Rec.keys(pinned), (name) => !users.has(name)),
+    ...Arr.filter(
+      Rec.keys(pinned),
+      (name) => !users.has(name) && NPM_SPEC.test(pinned[name] ?? ''),
+    ),
     ...anchors.values(),
   ];
   const lookedUp = yield* Effect.forEach(
@@ -171,7 +193,7 @@ const proposeChanges = Effect.fnUntraced(function* (source: string) {
     Arr.findFirst(changes, (change) => change.name === 'const expoSdk'),
     { onNone: () => pinned.expo, onSome: (change) => change.to },
   );
-  const expoVersion = SPEC.exec(expoTo ?? '')?.[2];
+  const expoVersion = NPM_SPEC.exec(expoTo ?? '')?.[2];
   const expoPins =
     expoVersion === undefined
       ? {}
@@ -211,6 +233,38 @@ const applyChanges = (source: string, changes: ReadonlyArray<Change>) =>
     return Str.replace(pattern, `$1'${to}'${end}`)(text);
   });
 
+// The Alchemy pins, in versions.ts and the root catalog, at the newest recent
+// `main` commit with a preview build for every pinned name. Walking back stops
+// at the pinned commit: nothing moves backwards.
+const proposeAlchemyMove = Effect.fnUntraced(function* (
+  catalog: Readonly<Record<string, string>>,
+) {
+  const names = Arr.dedupe([
+    ...Arr.filter(Rec.keys(versions), isAlchemyPackage),
+    ...Arr.filter(Rec.keys(catalog), isAlchemyPackage),
+  ]);
+  const commits = yield* recentMainCommits;
+  let firstHeld: AlchemyMove | undefined;
+  for (const commit of commits) {
+    const resolved =
+      commit === alchemyCommit
+        ? []
+        : yield* Effect.forEach(
+            names,
+            (name) =>
+              Effect.map(
+                resolvePreview(name, commit),
+                (tarball) => [name, tarball] as const,
+              ),
+            { concurrency: 8 },
+          );
+    const plan = planMove(alchemyCommit, commit, resolved);
+    if (!AlchemyMove.$is('Held')(plan)) return plan;
+    firstHeld ??= plan;
+  }
+  return firstHeld ?? AlchemyMove.Current({ commit: alchemyCommit });
+});
+
 const changesetOf = (changes: ReadonlyArray<Change>) =>
   `---
 'shoemaker': patch
@@ -249,7 +303,27 @@ const updateVersions = Command.make(
     const root = yield* repoRoot;
     const file = path.join(root, VERSIONS_FILE);
     const source = yield* fs.readFileString(file);
-    const { changes, held } = yield* proposeChanges(source);
+    const { changes: npmChanges, held } = yield* proposeChanges(source);
+    const manifestFile = path.join(root, 'package.json');
+    const { workspaces } = yield* readJsonObject(manifestFile);
+    const catalog = stringRecord(
+      Predicate.hasProperty(workspaces, 'catalog')
+        ? workspaces.catalog
+        : undefined,
+    );
+    const move = yield* proposeAlchemyMove(catalog);
+    const moved = AlchemyMove.$is('Move')(move) ? move : undefined;
+    if (AlchemyMove.$is('Held')(move)) {
+      held.push(
+        `alchemy ${move.to}: no preview build for ${Arr.join(move.missing, ', ')}`,
+      );
+    }
+    const changes = [
+      ...npmChanges,
+      ...(moved === undefined
+        ? []
+        : [{ name: 'const alchemyCommit', from: alchemyCommit, to: moved.to }]),
+    ];
     for (const note of held) yield* Console.log(`held: ${note}`);
     if (changes.length === 0)
       return yield* Console.log('Every pin is on latest.');
@@ -257,7 +331,22 @@ const updateVersions = Command.make(
       yield* Console.log(`${name}: ${from} -> ${to}`);
     }
     if (dryRun) return;
-    yield* fs.writeFileString(file, applyChanges(source, changes));
+    const updated = applyChanges(source, npmChanges);
+    yield* fs.writeFileString(
+      file,
+      moved === undefined
+        ? updated
+        : moveCommit(updated, alchemyCommit, moved.to),
+    );
+    if (moved !== undefined) {
+      const manifest = yield* fs.readFileString(manifestFile);
+      yield* fs.writeFileString(
+        manifestFile,
+        moveCatalog(manifest, catalog, moved.tarballs),
+      );
+      // The root catalog moved, so the lockfile follows.
+      yield* run('bun', ['install', '--lockfile-only'], { cwd: root });
+    }
     const openspec = Arr.findFirst(
       changes,
       (change) => change.name === '@fission-ai/openspec',

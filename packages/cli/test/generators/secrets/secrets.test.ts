@@ -36,6 +36,10 @@ describe('varlock', () => {
   );
   const schema = text('.env.schema');
 
+  it('says an alchemy deploy reads the same project itself', () => {
+    assert.include(schema, 'stacks/infisical.ts');
+  });
+
   it('declares every aggregated var with its decorators', () => {
     assert.include(
       schema,
@@ -96,6 +100,10 @@ describe('secretspec', () => {
     withSecrets(preset('full'), 'secretspec'),
   );
   const toml = text('secretspec.toml');
+
+  it('says an alchemy deploy reads the same project itself', () => {
+    assert.include(toml, 'stacks/infisical.ts');
+  });
 
   it('declares every aggregated var in the default profile', () => {
     assert.include(toml, '[project]\nname = "sample-full"\nrevision = "1.0"');

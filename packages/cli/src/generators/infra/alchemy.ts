@@ -11,14 +11,9 @@ import type { Contribution, GenContext } from '../../engine/types.ts';
 import { pascalCase } from '../apps/common.ts';
 import { apiRuntimes, contractName } from '../apps/mount.ts';
 import type { EnvVar } from '../secrets/model.ts';
-import {
-  appEnvPrefix,
-  catalogDeps,
-  jsonMerge,
-  seed,
-  withSecrets,
-} from '../shared.ts';
+import { catalogDeps, jsonMerge, seed } from '../shared.ts';
 import type { TaskDef } from '../task-runner/model.ts';
+import { readsInfisical } from './infisical.ts';
 import {
   alchemyProviders,
   ciDeploy,
@@ -61,13 +56,18 @@ const providerCall = (provider: AlchemyProvider) =>
 // The Stack's `providers` value. Layer.mergeAll builds its layers in
 // parallel, and AWS's provides the ProfileStore the others need, so AWS goes
 // underneath them with provideMerge.
+// \`extra\` holds provider calls beyond the three clouds (\`Infisical.providers()\`).
 export const providersExpression = (
   providers: ReadonlyArray<AlchemyProvider>,
+  extra: ReadonlyArray<string> = [],
 ) => {
-  const rest = Arr.map(
-    Arr.filter(providers, (provider) => provider !== 'aws'),
-    providerCall,
-  );
+  const rest = [
+    ...Arr.map(
+      Arr.filter(providers, (provider) => provider !== 'aws'),
+      providerCall,
+    ),
+    ...extra,
+  ];
   const [only] = rest;
   const merged =
     rest.length > 1 ? `Layer.mergeAll(${Arr.join(rest, ', ')})` : only;
@@ -88,19 +88,78 @@ export const providersExpression = (
 // https://alchemy.run/aws/frontend/foldkit/
 type Website = (id: string, dir: string, app: App) => string;
 
+const anchored = (file: string) =>
+  `path.resolve(import.meta.dirname, '${file}')`;
+
+// One prop per line; a `//` entry is a comment above the next prop.
+const declaration = (
+  constructor: string,
+  id: string,
+  props: ReadonlyArray<string>,
+) =>
+  `${constructor}('${id}', {\n${Arr.join(
+    Arr.map(props, (prop) =>
+      Str.startsWith('//')(prop) ? `      ${prop}\n` : `      ${prop},\n`,
+    ),
+    '',
+  )}    })`;
+
 const website =
   (
     constructor: string,
     props: (app: App) => ReadonlyArray<string> = () => [],
   ): Website =>
   (id, dir, app) =>
-    `${constructor}('${id}', {\n${Arr.join(
-      Arr.map(
-        [`rootDir: path.resolve(import.meta.dirname, '${dir}')`, ...props(app)],
-        (prop) => `      ${prop},\n`,
-      ),
-      '',
-    )}    })`;
+    declaration(constructor, id, [`rootDir: ${anchored(dir)}`, ...props(app)]);
+
+const domainProp = (app: App) =>
+  app.domain === undefined ? [] : [`domain: host('${app.domain}')`];
+
+// An Effect UI app builds itself (`bun run build`); alchemy has no Effect UI
+// constructor, so the generic static site deploys the build. On Cloudflare
+// an ssr app's Worker (src/worker.ts) hands every request no built file
+// answers to the build's web handler, and a SPA's misses get the app shell.
+// https://alchemy.run/cloudflare/frontend/static-site/
+const effectUiCloudflare: Website = (id, dir, app) =>
+  declaration(
+    'Cloudflare.Website.StaticSite',
+    id,
+    renderingOf(app) === 'ssr'
+      ? [
+          `cwd: ${anchored(dir)}`,
+          "command: 'bun run build'",
+          "outdir: 'dist/client'",
+          `main: ${anchored(`${dir}/src/worker.ts`)}`,
+          ...domainProp(app),
+        ]
+      : [
+          `cwd: ${anchored(dir)}`,
+          "command: 'bun run build'",
+          "outdir: 'dist'",
+          "assets: { notFoundHandling: 'single-page-application' }",
+          ...domainProp(app),
+        ],
+  );
+
+// https://alchemy.run/aws/frontend/static-site/
+const effectUiAws: Website = (id, dir, app) =>
+  declaration(
+    'AWS.Website.StaticSite',
+    id,
+    renderingOf(app) === 'ssr'
+      ? [
+          `path: ${anchored(dir)}`,
+          "build: { command: 'bun run build', output: 'dist/client' }",
+          '// The prerendered pages only: on-demand rendering (dist/server) is',
+          '// not wired on AWS, so a path the build did not list is a 404.',
+          "errorPage: '404.html'",
+        ]
+      : [
+          `path: ${anchored(dir)}`,
+          "build: { command: 'bun run build', output: 'dist' }",
+          'spa: true',
+        ],
+  );
 
 // Cloudflare reads the rendering from Foldkit's build; AWS defaults to a
 // client-only deploy, so a server build has to say so. A domain string binds
@@ -111,12 +170,12 @@ const websites: Readonly<Record<Cloud, Partial<Record<App['kind'], Website>>>> =
   {
     cloudflare: {
       'tanstack-start': website('Cloudflare.Website.Vite'),
-      foldkit: website('Cloudflare.Website.Foldkit', (app) =>
-        app.domain === undefined ? [] : [`domain: host('${app.domain}')`],
-      ),
+      'effect-ui': effectUiCloudflare,
+      foldkit: website('Cloudflare.Website.Foldkit', domainProp),
     },
     aws: {
       'tanstack-start': website('AWS.Website.TanStackStart'),
+      'effect-ui': effectUiAws,
       foldkit: website('AWS.Website.Foldkit', (app) =>
         renderingOf(app) === 'ssr' ? ["output: 'server'"] : [],
       ),
@@ -175,7 +234,9 @@ const bindsDomain = (config: ShoemakerConfig, list: ReadonlyArray<Deployed>) =>
   deployTarget(config) === 'cloudflare' &&
   Arr.some(
     list,
-    ({ app }) => app.kind === 'foldkit' && app.domain !== undefined,
+    ({ app }) =>
+      (app.kind === 'foldkit' || app.kind === 'effect-ui') &&
+      app.domain !== undefined,
   );
 
 // A preview deploy keeps one comment on its pull request listing the stage's
@@ -206,6 +267,7 @@ const runSource = (config: ShoemakerConfig, state: StateStore) => {
     deployment !== undefined && previewsOn(deployment.ci) && list.length > 0;
   const domain = bindsDomain(config, list);
   const needsStage = comment || domain;
+  const infisical = readsInfisical(config);
   const effectImports = [
     'Effect',
     ...(providers.length === 1 ? [] : ['Layer']),
@@ -226,6 +288,9 @@ const runSource = (config: ShoemakerConfig, state: StateStore) => {
       ({ app }) =>
         `import ${pascalCase(app.name)} from './apps/${app.name}/src/worker.ts';`,
     ),
+    ...(infisical
+      ? ["import { stageSecrets } from './stacks/infisical.ts';"]
+      : []),
   ];
   const statements = [
     ...(hasWebsite ? ['    const path = yield* Path.Path;'] : []),
@@ -250,12 +315,18 @@ const runSource = (config: ShoemakerConfig, state: StateStore) => {
 
 // The repo's app Stack. \`infra:dev\` runs it locally as stage dev,
 // \`infra:deploy\` deploys stage prod. Paths are anchored to this file because
-// alchemy resolves relative paths from where it runs.
+// alchemy resolves relative paths from where it runs.${
+    infisical
+      ? `
+// Its \`Config\` values come from Infisical (stacks/infisical.ts, which also
+// says how to log in once).`
+      : ''
+  }
 export default Alchemy.Stack(
   '${config.name}',
   {
     providers: ${providersExpression(providers)},
-    state: ${stateExpression(state)},
+    state: ${stateExpression(state)},${infisical ? '\n    secrets: stageSecrets,' : ''}
   },
   ${program},
 );
@@ -284,40 +355,26 @@ const env: ReadonlyArray<EnvVar> = [
   },
 ];
 
-// knip reads commands after `varlock run --` but not after `secretspec run
-// --`, so under secretspec the alchemy CLI goes through a plain `alchemy`
-// script, which keeps the root alchemy (and its Bun peer) visibly used.
-// Varlock wraps non-wrangler deploy tools like alchemy in `varlock run`:
-// https://varlock.dev/integrations/cloudflare/#non-wrangler-deploy-tools-alchemysstpulumi
-// `infra:dev` runs the Stack locally (AWS needs Docker):
+// The scripts call alchemy directly: the Stack loads its own secrets
+// (stacks/infisical.ts), so no secrets manager wraps it.
+// \`infra:dev\` runs the Stack locally (AWS needs Docker):
 // https://alchemy.run/cli/dev/
 // https://alchemy.run/cloudflare/local-development/
 // https://alchemy.run/aws/local-development/
 // Stages are fixed rather than alchemy's per-user live_$USER / dev_$USER:
-// `prod` is the stage CI deploys too, so there is one production whichever
-// machine deployed last. A deploy you ran is one you meant (`--yes`); a
+// \`prod\` is the stage CI deploys too, so there is one production whichever
+// machine deployed last. A deploy you ran is one you meant (\`--yes\`); a
 // destroy still asks.
 // https://alchemy.run/environments/stages/
-export const alchemyCommand = (
-  config: ShoemakerConfig,
-  args: string,
-  stage: string,
-) => {
-  const profile = stage === PROD_STAGE ? 'production' : 'development';
-  const command =
-    config.secrets === 'secretspec'
-      ? `bun run alchemy ${args}`
-      : `alchemy ${args}`;
-  return `${appEnvPrefix(config, profile)}${withSecrets(config, `${command} --stage ${stage}`, profile)}`;
-};
+export const alchemyCommand = (args: string, stage: string) =>
+  `alchemy ${args} --stage ${stage}`;
 
-const infraScripts = (config: ShoemakerConfig) => ({
-  ...(config.secrets === 'secretspec' ? { alchemy: 'alchemy' } : {}),
-  'infra:dev': alchemyCommand(config, 'dev', DEV_STAGE),
-  'infra:plan': alchemyCommand(config, 'plan', PROD_STAGE),
-  'infra:deploy': alchemyCommand(config, 'deploy --yes', PROD_STAGE),
-  'infra:destroy': alchemyCommand(config, 'destroy', PROD_STAGE),
-});
+const infraScripts = {
+  'infra:dev': alchemyCommand('dev', DEV_STAGE),
+  'infra:plan': alchemyCommand('plan', PROD_STAGE),
+  'infra:deploy': alchemyCommand('deploy --yes', PROD_STAGE),
+  'infra:destroy': alchemyCommand('destroy', PROD_STAGE),
+};
 
 // The root typecheck and lint read alchemy.run.ts, which imports each
 // Worker's source and, through it, the API's contract, so those sources are
@@ -345,9 +402,11 @@ export const alchemyInfra = (ctx: GenContext): Contribution => {
   const { config } = ctx;
   if (config.infra.kind !== 'alchemy') return {};
   const { state } = config.infra;
-  const hasWebsite = Arr.some(
+  // A static site deploys its own build; every other website needs the
+  // framework builders.
+  const buildsFramework = Arr.some(
     deployed(config),
-    (entry) => entry.kind === 'website',
+    (entry) => entry.kind === 'website' && entry.app.kind !== 'effect-ui',
   );
   // The CLI runs from the root, so alchemy.run.ts's imports (and alchemy's
   // Bun runtime peer) are root dependencies.
@@ -361,13 +420,14 @@ export const alchemyInfra = (ctx: GenContext): Contribution => {
     ),
     // Optional alchemy peer that builds framework sites (Vite, TanStack Start,
     // Foldkit) for deployment.
-    ...(hasWebsite ? ['@alchemy.run/frontend-frameworks'] : []),
+    ...(buildsFramework ? ['@alchemy.run/frontend-frameworks'] : []),
+    ...(readsInfisical(config) ? ['@alchemy.run/infisical'] : []),
   ];
   return {
     files: [
       seed('alchemy.run.ts', runSource(config, state)),
       jsonMerge('package.json', {
-        scripts: infraScripts(config),
+        scripts: infraScripts,
         devDependencies: catalogDeps(devDependencies),
       }),
     ],

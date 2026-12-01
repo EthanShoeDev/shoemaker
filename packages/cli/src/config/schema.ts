@@ -7,12 +7,30 @@ import { Array as Arr, Option, Schema } from 'effect';
 
 export const AppKind = Schema.Literals([
   'tanstack-start',
+  'effect-ui',
   'foldkit',
   'expo',
+  'effect-ui-native',
   'effect-api',
   'effect-cli',
 ]);
 export type AppKind = typeof AppKind.Type;
+
+// Apps that are Expo projects: the Android toolchain, Metro's install
+// settings, the Expo editor extension and Android releases key on these.
+// React-only wiring (expo-router, Uniwind, the lint `react` flag) stays on
+// `expo`.
+export const EXPO_KINDS: ReadonlyArray<AppKind> = ['expo', 'effect-ui-native'];
+export const isExpoKind = (kind: AppKind) => EXPO_KINDS.includes(kind);
+
+// Apps on Effect UI, which every one pins to the same snapshot commit.
+export const EFFECT_UI_KINDS: ReadonlyArray<AppKind> = [
+  'effect-ui',
+  'effect-ui-native',
+];
+
+// Apps that choose how they render and take a domain.
+const RENDERED_KINDS: ReadonlySet<AppKind> = new Set(['foldkit', 'effect-ui']);
 
 // `frontend` is client code shared by the repo's frontends: the API's
 // endpoints as Effect atoms, with no React and no UI.
@@ -63,7 +81,7 @@ export const AndroidRelease = Schema.Struct({
 });
 export type AndroidRelease = typeof AndroidRelease.Type;
 
-// foldkit only. `ssr` (the default) builds a server entry that prerenders the
+// foldkit and effect-ui only. `ssr` (the default) builds a server entry that prerenders the
 // paths it lists at build time and renders every other request on the host;
 // `spa` renders only in the browser, from index.html.
 export const Rendering = Schema.Literals(['ssr', 'spa']);
@@ -86,11 +104,12 @@ export const App = Schema.Struct({
   // tanstack-start only: the effect-api app this site serves at /api. The
   // site then deploys the API too; the API app keeps its standalone server.
   api: Schema.optionalKey(KebabName),
-  // expo only: every changesets release of the app becomes a GitHub Release
-  // carrying a signed APK, the feed Obtainium installs and updates from.
+  // expo and effect-ui-native only: every changesets release of the app
+  // becomes a GitHub Release carrying a signed APK, the feed Obtainium
+  // installs and updates from.
   androidRelease: Schema.optionalKey(AndroidRelease),
   rendering: Schema.optionalKey(Rendering),
-  // foldkit only: where the site is served. Prerendering builds each page's
+  // foldkit and effect-ui only: where the site is served. Prerendering builds each page's
   // Request.url on this origin, and a Cloudflare deploy binds the domain.
   domain: Schema.optionalKey(Hostname),
   runtime: Schema.optionalKey(ApiRuntime),
@@ -98,6 +117,9 @@ export const App = Schema.Struct({
 export type App = typeof App.Type;
 
 export const renderingOf = (app: App) => app.rendering ?? 'ssr';
+
+export const hasEffectUi = (config: { readonly apps: ReadonlyArray<App> }) =>
+  Arr.some(config.apps, (app) => EFFECT_UI_KINDS.includes(app.kind));
 
 export const Package = Schema.Struct({
   name: KebabName,
@@ -126,6 +148,11 @@ export const InfraCi = Schema.Struct({
 });
 export type InfraCi = typeof InfraCi.Type;
 
+// The Infisical project the stacks read their secrets from (and, with
+// `ci`, write the CI identity and Cloudflare credentials to), by UUID:
+// Infisical.ProjectIdentity and Infisical.Secret take nothing else.
+const InfisicalProject = Schema.String.check(Schema.isUUID());
+
 export const Infra = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('none') }),
   Schema.Struct({
@@ -133,6 +160,7 @@ export const Infra = Schema.Union([
     deploy: DeployTarget,
     state: StateStore,
     providers: AlchemyProvider.pipe(Schema.Array, Schema.optionalKey),
+    infisicalProject: Schema.optionalKey(InfisicalProject),
     ci: Schema.optionalKey(InfraCi),
   }),
 ]);
@@ -234,8 +262,10 @@ const frontendProblem = (config: typeof ShoemakerConfigFields.Type) => {
 };
 
 // Apps that render UI and so style with Tailwind.
+// An effect-ui-native app styles with plain objects, so it is not one.
 export const UI_APP_KINDS: ReadonlyArray<AppKind> = [
   'tanstack-start',
+  'effect-ui',
   'foldkit',
   'expo',
 ];
@@ -256,13 +286,13 @@ const themeProblem = (config: typeof ShoemakerConfigFields.Type) =>
     ? `${THEME_PACKAGE} is reserved for the design tokens the repo's UI apps share`
     : undefined;
 
-// Why an app can't ship Android releases: it is not an Expo app, or the
+// Why an app can't ship Android releases: it is not an Expo project, or the
 // repo has no changesets to version it or no GitHub Actions to build it.
 const androidReleaseProblem = (config: typeof ShoemakerConfigFields.Type) => {
   for (const app of config.apps) {
     if (app.androidRelease === undefined) continue;
-    if (app.kind !== 'expo')
-      return `apps.${app.name}.androidRelease: only an expo app ships Android releases`;
+    if (!isExpoKind(app.kind))
+      return `apps.${app.name}.androidRelease: only an expo or effect-ui-native app ships Android releases`;
     if (!config.features.changesets)
       return `apps.${app.name}.androidRelease: needs features.changesets, which versions and tags each release`;
     if (config.ci !== 'github')
@@ -271,16 +301,16 @@ const androidReleaseProblem = (config: typeof ShoemakerConfigFields.Type) => {
   return undefined;
 };
 
-// Why an app's kind-specific option does not apply: rendering or domain on a
-// non-foldkit app, runtime on a non-effect-api app, or a Worker-only API that
+// Why an app's kind-specific option does not apply: rendering or domain on
+// an app that is neither foldkit nor effect-ui, runtime on a non-effect-api app, or a Worker-only API that
 // nothing deploys as a Worker.
 const appOptionProblem = (config: typeof ShoemakerConfigFields.Type) => {
   for (const app of config.apps) {
-    if (app.kind !== 'foldkit') {
+    if (!RENDERED_KINDS.has(app.kind)) {
       if (app.rendering !== undefined)
-        return `apps.${app.name}.rendering: only a foldkit app chooses how it renders`;
+        return `apps.${app.name}.rendering: only a foldkit or effect-ui app chooses how it renders`;
       if (app.domain !== undefined)
-        return `apps.${app.name}.domain: only a foldkit app takes a domain`;
+        return `apps.${app.name}.domain: only a foldkit or effect-ui app takes a domain`;
     }
     if (app.runtime === undefined) continue;
     if (app.kind !== 'effect-api')
