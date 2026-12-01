@@ -64,6 +64,15 @@ const refuseUnsafe = (options: BetterAuthOptions) => {
   }
 };
 
+// Named and exported, so a project that exports its plugin can name its type
+// instead of reaching into Better Auth's internals: Better Auth's own `admin()`
+// fails declaration emit under Bun's isolated install (TS2883, zod's `$strip`),
+// the class of https://github.com/better-auth/better-auth/issues/10556.
+export type AdminPlugin<
+  Ac extends AdminOptions['ac'],
+  Roles extends AdminOptions['roles'],
+> = AdminPluginBrand & ReturnType<typeof admin<GuardedOptions<Ac, Roles>>>;
+
 // Better Auth's admin plugin as the core needs it: an impersonation lasts an
 // hour whatever the cookies and the project's hooks say, its admin routes
 // answer 404 even without `authHandler`, and options that would bypass a check
@@ -75,7 +84,7 @@ export const adminPlugin = <
 >(
   access: PluginAccess<Ac, Roles>,
   options: Pick<AdminOptions, 'bannedUserMessage' | 'schema'> = {},
-): AdminPluginBrand & ReturnType<typeof admin<GuardedOptions<Ac, Roles>>> => {
+): AdminPlugin<Ac, Roles> => {
   // Named, not spread: only the type would keep out the rest.
   const plugin = admin<GuardedOptions<Ac, Roles>>({
     bannedUserMessage: options.bannedUserMessage,

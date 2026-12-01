@@ -1,4 +1,8 @@
-import { createAccessControl, type Role } from 'better-auth/plugins/access';
+import {
+  type AccessControl,
+  createAccessControl,
+  type Role,
+} from 'better-auth/plugins/access';
 import { defaultStatements } from 'better-auth/plugins/admin/access';
 import {
   Array as Arr,
@@ -93,7 +97,12 @@ export const defineAccess = <
     ...Arr.map(options.products ?? [], (product) => product.statements),
     options.statements ?? {},
   ]);
-  const ac = createAccessControl(merged as Merged & typeof merged);
+  // Named, so the published declaration says `AccessControl<...>`: written
+  // out as an object type, a consumer's TypeScript can't match it to Better
+  // Auth's `AdminOptions['ac']` (its generic `newRole` fails structurally).
+  const ac: AccessControl<Merged & typeof merged> = createAccessControl(
+    merged as Merged & typeof merged,
+  );
 
   const declared: Readonly<Record<string, Partials>> = options.roles ?? {};
   const everything = Rec.map(merged, (actions, resource) =>
