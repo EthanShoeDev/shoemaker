@@ -28,7 +28,7 @@ None. `product-composition` (in `add-admin-core`, not yet archived) asks product
 ## Impact
 
 - **Package**: new `packages/board`, published as `shoemaker-board` in the products' changesets group, beside `shoemaker-admin` and `shoemaker-edgehog`.
-- **New pins**: `@alchemy.run/domain` and the Alchemy packages it needs, at the preview build of PR 3506, because npm's newest (`2.0.0-beta.87`) lacks its Api. They are used only by this package and are peers, so nothing else in the repo or in generated repos moves off `beta.87` (design.md, decision 4). `foldkit` and Vite are build-only.
+- **New pins**: `@alchemy.run/domain`, at the same `main` preview the repo already pins Alchemy to, because npm's newest (`2.0.0-beta.87`) lacks its Api. The package is published once an Alchemy release has it (design.md, decision 4). `foldkit` and Vite are build-only.
 - **Generated repos**: unchanged. `versions.ts` and generators are untouched.
 - **Licences**: the example is Apache-2.0; the package keeps its notice in `THIRD_PARTY_NOTICES`.
 - **Other repos**: bim-as-code adopts it in its own checkout. Its deploy is Ethan's to run.

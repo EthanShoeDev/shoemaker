@@ -4,7 +4,7 @@ Tasks marked **[bim-as-code]** happen in `~/bim-as-code`'s own checkout. Tasks m
 
 ## 1. Package and pins
 
-- [ ] 1.1 Add the `alchemy-preview` named catalog with the tarballs bim-as-code pins, and scaffold `packages/board` (manifest, subpaths, tsdown, turbo, vitest, `THIRD_PARTY_NOTICES`) using it; verify `bun install` resolves `beta.87` for `shoemaker-admin` and `shoemaker-edgehog`, the preview for `shoemaker-board`, and both of those packages' tests still pass. If they don't, switch to design.md decision 4's fallback and record why there.
+- [ ] 1.1 Add `@alchemy.run/domain` to the root catalog at the commit the other Alchemy packages are pinned to, and scaffold `packages/board` (manifest, subpaths, tsdown, turbo, vitest, `THIRD_PARTY_NOTICES`); verify `bun install` resolves one copy of every Alchemy package.
 - [ ] 1.2 Add `shoemaker-board` to the products' changesets `fixed` group and to knip's workspaces; verify `bunx changeset status` and `bunx knip` accept it.
 
 ## 2. Model and server

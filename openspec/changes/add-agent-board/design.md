@@ -64,11 +64,11 @@ The web app is built when the package is packed, with Foldkit and Vite as devDep
 
 *Alternatives.* `Cloudflare.Website.Foldkit` with `rootDir` inside `node_modules`: it builds from the host's install and needs Foldkit there. Exporting the Foldkit program for the host to build: every host maintains an app folder.
 
-### 4. The Alchemy preview is pinned for this package only
+### 4. Built against Alchemy's `main`, published against its release
 
-The root catalog stays on `beta.87`. A named Bun catalog, `alchemy-preview`, pins `@alchemy.run/domain`, `alchemy` and `@alchemy.run/cloudflare` to the tarballs bim-as-code uses, and only `packages/board` uses it. The published package lists them as peers with ranges a preview satisfies, and the README tells hosts to override them to the same tarballs until a release includes PR 3506. Generated repos and `versions.ts` don't change: a tarball URL must never reach a generated repo, and no generator emits the board yet.
+The whole repo already pins Alchemy to the preview build of one `main` commit (see AGENTS.md), so `packages/board` adds `@alchemy.run/domain` from the same commit to the root catalog. The board is ported from the example's commit (`02e682f`) to that `main`, which has since changed `domain` (for example, `Domain.verify` is gone).
 
-The first task proves that two versions of `alchemy` can coexist in the workspace without breaking `shoemaker-admin` and `shoemaker-edgehog` tests. If they can't, the fallback is to keep the package out of the workspace install (its own `bun install` in `packages/board`, run by its turbo tasks) rather than move the whole repo onto a preview.
+The package is published only once an Alchemy release includes that API. Its peers then name the release, and no host needs overrides. Generated repos and `versions.ts` don't change: a tarball URL must never reach a generated repo, and no generator emits the board yet.
 
 ### 5. Limits on commands, not on events
 
@@ -98,7 +98,7 @@ The example's story tests (in memory), the server's agent tests (MCP and CLI aga
 
 ## Risks / Trade-offs
 
-- [Preview tarballs on `pkg.alchemy.run` can expire] → bim-as-code already depends on them. The README names the commit, and moving to a release is a version bump plus deleting the override. Until then hosts are told the board is a trial.
+- [A `main` preview expires about a week after `main` moves past it] → Only this repo depends on it, never a published package; re-pin to a newer commit when installs fail (AGENTS.md), and move to the release when it ships.
 - [Upstream changes the example before merging] → File names and headers match upstream. The package follows a merged version in a later patch.
 - [A changed logical id or model name silently starts an empty board] → The pinned-names test, and a changeset warning on any change to those names.
 - [Anyone with the token can use any name] → Documented, and it's the reason for the seam. Agents are told to use unique names, and the skill already warns.

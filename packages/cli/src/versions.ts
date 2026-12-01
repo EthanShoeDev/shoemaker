@@ -91,7 +91,7 @@ export const versions = {
   oxlint,
   '@oxlint/plugins': oxlint,
   'oxlint-tsgolint': '7.0.2009',
-  oxfmt: '0.80.0',
+  oxfmt: '0.81.0',
   knip: '^6.49.0',
   jscpd: '^5.4.3',
   '@tanstack/eslint-plugin-query': '^5.108.4',
@@ -152,9 +152,9 @@ export const versions = {
   'raf-effect-atom': '~0.3.3',
 
   // foldkit (pre-1.0: pin minor)
-  foldkit: '~0.171.0',
+  foldkit: '~0.171.1',
   '@foldkit/vite-plugin': '~0.29.1',
-  '@foldkit/devtools': '~0.171.0',
+  '@foldkit/devtools': '~0.171.1',
 
   // Expo family: let `expo install --fix` own the exact RN-side versions.
   expo: expoSdk,

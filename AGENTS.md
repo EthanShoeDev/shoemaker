@@ -32,6 +32,12 @@ instead of a codemod.
   `packages/cli/src/versions.ts` only; never emit `latest`.
   `bun run update:generated-versions` moves them to npm's latest (a weekly
   workflow opens that PR).
+- Until an Alchemy release includes `domain`'s newer API, this repo's root
+  catalog pins every Alchemy package to the `pkg.alchemy.run` preview build of
+  one `main` commit (`0cd4236`); `versions.ts` stays on npm. A preview expires
+  about a week after `main` moves past its commit, so if installs fail, re-pin
+  all of them to one newer commit (`https://pkg.alchemy.run/<name>/<sha>`
+  redirects to the tarball to pin). Move back to the release when it ships.
 - Changesets are `patch` unless Ethan asks for `minor` or `major`.
 - Don't `git stash`, reset or commit without being asked.
 - Never run `infra:plan`/`deploy`/`destroy` in a generated sample: alchemy
