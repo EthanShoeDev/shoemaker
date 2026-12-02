@@ -108,6 +108,7 @@
         "//#knip:check",
         "//#catalog:check",
         "//#effect-versions:check",
+        "//#actions-secrets:check",
         "//#nix:fmt:check"
       ]
     },
@@ -119,17 +120,18 @@
         "//#jscpd:check",
         "//#knip:fix:danger",
         "//#catalog:fix",
+        "//#actions-secrets:check",
         "//#nix:fmt:fix"
       ]
     },
     "//#typecheck": {
-      "inputs": ["*.ts", "scripts/**", "tsconfig.json"]
+      "inputs": ["*.ts", "scripts/**", "stacks/**", "tsconfig.json"]
     },
     "//#oxlint:check": {
-      "inputs": ["*.ts", "scripts/**"]
+      "inputs": ["*.ts", "scripts/**", "stacks/**"]
     },
     "//#oxlint:fix": {
-      "inputs": ["*.ts", "scripts/**"],
+      "inputs": ["*.ts", "scripts/**", "stacks/**"],
       "cache": false
     },
     "//#oxfmt:check": {},
@@ -151,6 +153,9 @@
     },
     "//#effect-versions:check": {
       "inputs": ["bun.lock"]
+    },
+    "//#actions-secrets:check": {
+      "inputs": [".github/workflows/**", "stacks/actions-secrets.ts"]
     },
     "//#nix:fmt:check": {
       "inputs": ["flake.nix", "flake.lock"]

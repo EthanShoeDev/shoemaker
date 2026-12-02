@@ -40,11 +40,15 @@ The root `infra:deploy`, `infra:plan` and `infra:destroy` scripts SHALL target s
 - **THEN** sync writes no `stacks/github.ts`, no deploy workflow and no `infra:github` script
 
 ### Requirement: Credentials stack for Cloudflare
-With `infra.ci` and deploy target `cloudflare`, sync SHALL write a starter `stacks/github.ts`. It mints an account API token scoped to the permission groups alchemy's CI guide lists, and writes it and the account ID as the Actions secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+With `infra.ci` and deploy target `cloudflare`, sync SHALL write a starter `stacks/github.ts`. It mints an account API token scoped to the permission groups alchemy's CI guide lists. With a secrets manager, it writes the token and the account ID as `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` into the Infisical project's `prod` environment, folder `/ci`. Without one, it writes them as Actions secrets of the same names.
 
 #### Scenario: Cloudflare credentials stack
-- **WHEN** sync generates a Cloudflare repo with `infra.ci`
-- **THEN** `stacks/github.ts` declares the token and both secrets on the configured repository, and the repo typechecks
+- **WHEN** sync generates a Cloudflare repo with `infra.ci` and varlock
+- **THEN** `stacks/github.ts` declares the token and writes both values into Infisical `prod` `/ci`, declares no Cloudflare Actions secret, and the repo typechecks
+
+#### Scenario: No secrets manager
+- **WHEN** sync generates a Cloudflare repo with `infra.ci` and `secrets: 'none'`
+- **THEN** `stacks/github.ts` writes `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as Actions secrets on the configured repository
 
 ### Requirement: Credentials stack for AWS
 With `infra.ci` and deploy target `aws`, the starter `stacks/github.ts` SHALL create GitHub's OIDC identity provider and a role that only the configured repository's workflows can assume. It writes the role ARN and region as the Actions variables `AWS_ROLE_ARN` and `AWS_REGION`.
@@ -53,12 +57,16 @@ With `infra.ci` and deploy target `aws`, the starter `stacks/github.ts` SHALL cr
 - **WHEN** sync generates an AWS repo with `infra.ci`
 - **THEN** `stacks/github.ts` declares the OIDC provider, a role whose trust is limited to `repo:<owner>/<name>:*`, and both variables, and the repo typechecks
 
-### Requirement: Credentials stack forwards the secrets-store credential
-When the repo uses a secrets manager, the credentials stack SHALL copy `INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET` and `INFISICAL_DOMAIN` from the deploying developer's environment into Actions secrets of the same names. No value SHALL be written into the repo. The stack SHALL fail before changing anything if one is unset.
+### Requirement: Credentials stack creates the CI Infisical identity
+With `infra.ci` and a secrets manager, the credentials stack SHALL create an Infisical machine identity in the configured project. The identity SHALL have only the `viewer` role and OIDC auth that trusts GitHub's tokens from the configured repository's workflows. The stack SHALL write its ID as `INFISICAL_IDENTITY_ID`, and `INFISICAL_DOMAIN` from the developer's environment as `INFISICAL_API_URL`, both as Actions secrets. It SHALL NOT write any Infisical client credential.
 
-#### Scenario: Missing credential
-- **WHEN** a developer runs `bun run infra:github` without `INFISICAL_CLIENT_SECRET` set
-- **THEN** the deploy fails naming the missing variable, and no secret is written
+#### Scenario: Credentials stack deployed
+- **WHEN** a developer with `INFISICAL_DOMAIN` set runs `bun run infra:github`
+- **THEN** Infisical has an identity trusting only this repository's workflows, and the repository has the secrets `INFISICAL_IDENTITY_ID` and `INFISICAL_API_URL` and no `INFISICAL_CLIENT_ID` or `INFISICAL_CLIENT_SECRET`
+
+#### Scenario: Domain unset
+- **WHEN** a developer runs `bun run infra:github` without `INFISICAL_DOMAIN` set
+- **THEN** the deploy fails naming the missing variable, before any resource changes
 
 ### Requirement: The credentials stack deploys from a workstation at a fixed stage
 `bun run infra:github` SHALL deploy `stacks/github.ts` at stage `prod`, without a second confirmation, using the developer's alchemy profile. The deploy workflow SHALL NOT run it.
@@ -109,8 +117,30 @@ A custom domain configured on an app SHALL be bound as-is only on stage `prod`. 
 - **THEN** it is served on `pr-42.sample.dev`, and `sample.dev` stays bound to production
 
 ### Requirement: CI credentials come from the environment only
-The deploy workflow SHALL pass credentials to alchemy only through environment variables, from Actions secrets, variables and OIDC. It SHALL check that each registered provider's credentials are present before deploying.
+The deploy workflow SHALL hand alchemy its credentials only through environment variables (Actions secrets, variables and OIDC) and, with a secrets manager, through the Infisical environment those unlock. Before deploying, it SHALL check that the credentials it passes as variables are present: Infisical's (with a secrets manager), GitHub's, and the cloud's when they are not loaded from Infisical.
 
 #### Scenario: Missing secret fails early
-- **WHEN** `CLOUDFLARE_API_TOKEN` is not set on the repository
+- **WHEN** `INFISICAL_IDENTITY_ID` is not set on a repository with a secrets manager
 - **THEN** the deploy job fails at the preflight check with the missing variable named, before any resource changes
+
+#### Scenario: Cloudflare credentials from Infisical
+- **WHEN** a Cloudflare repo with a secrets manager deploys from CI
+- **THEN** the preflight does not ask for `CLOUDFLARE_API_TOKEN`, and alchemy reads it from Infisical `prod` `/ci`
+
+### Requirement: Every Alchemy package comes from one main commit
+The versions shoemaker emits SHALL pin `alchemy` and every `@alchemy.run/*` package to the pkg.alchemy.run preview build of one alchemy `main` commit. A generated repo SHALL override each of them to that build. The version updater SHALL move all of them, together, to `main`'s newest commit.
+
+#### Scenario: One copy installed
+- **WHEN** a generated repo with alchemy infra installs its dependencies
+- **THEN** every `alchemy` / `@alchemy.run/*` package in its lockfile resolves to the same commit's preview build, once
+
+#### Scenario: Weekly update
+- **WHEN** the version updater runs after alchemy `main` has moved
+- **THEN** every Alchemy pin moves to the new commit's builds, and none stays behind
+
+### Requirement: Deploy jobs request an OIDC token
+When the repo uses a secrets manager, every deploy and cleanup job SHALL have `id-token: write`, whatever the cloud.
+
+#### Scenario: Cloudflare deploy job
+- **WHEN** sync generates the deploy workflow for a Cloudflare repo using varlock
+- **THEN** the deploy and cleanup jobs' permissions include `id-token: write`

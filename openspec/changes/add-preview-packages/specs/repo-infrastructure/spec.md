@@ -18,11 +18,15 @@ Every secret the workflows read SHALL be declared in the GitHub stack, which set
 - **THEN** a check in CI fails and names it
 
 ### Requirement: No secret value is in the repository
-No secret value or Infisical address SHALL be written in the repository. Deploying SHALL read secrets from Infisical through the environment's credentials.
+No secret value or Infisical address SHALL be written in the repository. Deploying SHALL read secrets from Infisical through alchemy's Infisical login, held in the developer's alchemy profile outside the repository, and only from the instance in `INFISICAL_DOMAIN`.
 
-#### Scenario: Deploy without Infisical credentials
-- **WHEN** a stack is deployed without the Infisical credentials in the environment
-- **THEN** it fails before changing anything, naming the missing variables
+#### Scenario: Deploy without the Infisical domain
+- **WHEN** a stack is deployed without `INFISICAL_DOMAIN` set
+- **THEN** it fails before sending anything or changing anything, naming the variable
+
+#### Scenario: Profile pointing elsewhere
+- **WHEN** a stack is deployed while the alchemy profile's Infisical login points at another host or at Infisical's cloud
+- **THEN** it fails before sending anything, naming the profile command that fixes it
 
 ### Requirement: Stacks deploy only to the personal account
 Each stack SHALL refuse to run with any Cloudflare credentials but the personal account's.

@@ -16,7 +16,7 @@ This repo:
 - Bun only. Publishable packages are every workspace package not marked private (`scripts/lib/packages.ts`). Each swaps `publishConfig.exports` in on `prepack` (`scripts/publish-manifest.ts`), and several use `catalog:` specs, which only Bun resolves from the root `package.json`. `scripts/lib/pack-local.ts` already builds and packs them all with `bun pm pack` for the e2e test.
 - A full set packs to about 0.9 MB (the CLI 0.52 MB, the largest). `main` took 55 commits in November.
 - CI's only secret is `RELEASE_TOKEN`, a fine-grained personal access token for the release and update-versions workflows. GitHub has no API to create one, so `@alchemy.run/github` can store it as an Actions secret but not mint it.
-- No Alchemy stack, `.env.schema` or varlock yet. The root tsconfig, `oxlint:check` script, knip entries and root task inputs cover `*.ts` and `scripts/**` only.
+- No Alchemy stack yet. Generated repos' stacks read Infisical through `@alchemy.run/infisical` behind a guard that refuses any host but `INFISICAL_DOMAIN` (`packages/cli/src/generators/infra/infisical.ts`, spec `alchemy-secrets`). The root tsconfig, `oxlint:check` script, knip entries and root task inputs cover `*.ts` and `scripts/**` only.
 
 ## Goals / Non-Goals
 
@@ -55,13 +55,15 @@ A fork pull request's workflow file can be anything, so the registry's own check
 - `alchemy.run.ts`: the registry, stage `prod`.
 - `stacks/github.ts`: Actions secrets of `EthanShoeDev/shoemaker`, and the `PKG_REGISTRY_READY` variable, stage `prod`. The secret names live in `stacks/actions-secrets.ts`, which the stack and the check both import; importing the stack itself would run the account guard.
 
-Both call `refuseOtherAccounts()` from `alchemy.account.ts`, the same guard bim-as-code uses (personal profile only), and keep state with `Cloudflare.state()`. Scripts: `infra:plan` and `infra:deploy` for the registry, `infra:github` for the GitHub stack, each through `varlock run` at stage `prod`. No workflow deploys either: the registry changes rarely, and CI would need a Cloudflare token for nothing else.
+Both call `refuseOtherAccounts()` from `alchemy.account.ts`, the same guard bim-as-code uses (personal profile only), and keep state with `Cloudflare.state()`. Scripts: `infra:plan` and `infra:deploy` for the registry, `infra:github` for the GitHub stack, each running alchemy directly at stage `prod`. No workflow deploys either: the registry changes rarely, and CI would need a Cloudflare token for nothing else.
 
 `scripts/check-actions-secrets.ts` compares every `secrets.<NAME>` in `.github/workflows` (less `GITHUB_TOKEN`) with that list, and runs in `lint:check:root` (spec "Actions secrets are declared in code").
 
-### 5. Secrets from Infisical
+### 5. Secrets from Infisical, read by alchemy
 
-`.env.schema` declares `GH_APP_ID`, `GH_APP_PRIVATE_KEY` and `RELEASE_TOKEN` as sensitive, filled by `@varlock/infisical-plugin` from a `shoemaker` project in Ethan's Infisical, with the site from `$INFISICAL_DOMAIN` and the identity from `INFISICAL_CLIENT_ID`/`INFISICAL_CLIENT_SECRET` in the environment. Nothing is fetched without `INFISICAL_DOMAIN`, so the identity is never sent to Infisical's cloud. The project id is not a secret and goes in the schema. The App credentials reach the Worker only as its bindings; CI never sees them.
+Both stacks read `GH_APP_ID`, `GH_APP_PRIVATE_KEY` and `RELEASE_TOKEN` through `Config`, from a `shoemaker` project in Ethan's Infisical, environment `prod`, the way generated repos' stacks do: `Infisical.Secrets` from `@alchemy.run/infisical`, with alchemy logging in from the developer's alchemy profile. The first `secrets` entry is `stacks/infisical-guard.ts`, the generator's guard, which fails before anything is sent unless the profile's Infisical API URL is `INFISICAL_DOMAIN`. A test holds it to the generator's `guardSource`, so a fix there reaches this repo. `stacks/infisical.ts` names the project (its id is not a secret) and the sources. No `.env.schema` and no varlock: the `infra:*` scripts run alchemy directly, and nothing in the repo holds a credential or the instance's address. The App credentials reach the Worker only as its bindings; CI never sees them.
+
+*Alternative.* varlock with `@varlock/infisical-plugin` and the identity in the shell, as first planned: a second way to reach Infisical beside the one generated repos use.
 
 ### 6. Standing cost
 
@@ -84,14 +86,14 @@ The root tsconfig includes `stacks/**/*.ts`, the root `oxlint:check`/`oxlint:fix
 
 - [The registry runs Alchemy `main`'s preview while the repo pins it] → It deploys from the pinned commit like the rest. Moving to the release is the same catalog change as for every other Alchemy package.
 - [Peers rewritten to content URLs] → A project must take `shoemaker-admin` and `shoemaker-edgehog` from the same commit. The README says to pin all `shoemaker-*` packages together.
-- [`shoemaker sync` in a repo pinned to previews] → `sync` may write npm ranges back over `shoemaker-*` specs. Pinning through root `overrides`, which `sync` leaves alone, is verified in tasks before the README recommends it.
+- [`shoemaker sync` in a repo pinned to previews] → Checked on a generated `minimal` sample (task 4.2). A `shoemaker-*` catalog entry changed to a preview URL is drift: `sync --check` fails, and `sync` will not overwrite it without `--force`. The same pins in root `overrides` survive `sync` and pass `sync --check` and `doctor`, because `sync` merges the root `package.json` and writes no `shoemaker-*` override. So the README pins through `overrides` and leaves the catalog's npm ranges as they are.
 - [`bun pm pack` output is not byte-stable] → The script repacks; a test packs twice and compares bytes.
 - [The GitHub App's key leaks] → It can only write check runs and comments and read Actions on this one repository. Rotate it in Infisical and redeploy.
 
 ## Migration Plan
 
 1. Merge with both stacks undeployed; nothing runs yet. The preview workflow fails until the registry exists, so it starts with `if: vars.PKG_REGISTRY_READY == 'true'`, a variable the GitHub stack sets, and is skipped until then.
-2. Ethan: create the GitHub App and install it on `EthanShoeDev/shoemaker`; create the Infisical project with `GH_APP_ID`, `GH_APP_PRIVATE_KEY` and `RELEASE_TOKEN`; require approval for outside contributors' workflows.
+2. Ethan: create the GitHub App and install it on `EthanShoeDev/shoemaker`; create the Infisical project with `GH_APP_ID`, `GH_APP_PRIVATE_KEY` and `RELEASE_TOKEN`, and give the alchemy profile's machine identity read access to it; require approval for outside contributors' workflows.
 3. Ethan: `bun run infra:deploy`, then `bun run infra:github`. The next push to `main` publishes.
 4. Rollback: `infra:destroy` removes the registry; projects pinned to it fail to install until they move back to npm versions.
 

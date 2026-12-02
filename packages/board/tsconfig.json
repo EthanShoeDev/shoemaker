@@ -1,0 +1,15 @@
+{
+  "extends": "shoemaker-typescript-config/tsconfig.base.json",
+  // The web app (web/) runs in a browser, and the server's tests
+  // build fetch requests with DOM types.
+  "compilerOptions": { "lib": ["ES2024", "DOM"] },
+  "include": [
+    "src/**/*",
+    "test/**/*",
+    "domain/**/*.ts",
+    "server/**/*.ts",
+    "cli/**/*.ts",
+    "web/**/*.ts",
+    "*.ts"
+  ]
+}

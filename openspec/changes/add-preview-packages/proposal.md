@@ -10,7 +10,7 @@ That registry is this repo's first cloud resource. Its other infrastructure, the
 
 - **A preview registry**, Alchemy's `PkgRegistry`, deployed by this repo's first Alchemy stack (`alchemy.run.ts`) at `shoemaker-pkg.ethanshoe.dev`. Only this repository's Actions runs can publish. A build lives a week; `main`'s latest build never expires.
 - **A preview workflow.** Every push to `main` publishes every publishable package. Every pull request publishes the packages it changes and their dependents, and comments the install links. Packing uses Bun, as the npm release does, because `pkg pack` runs pnpm; `pkg publish` does the rest.
-- **A GitHub stack** (`stacks/github.ts`) that declares this repository's Actions secrets, `RELEASE_TOKEN` first, from Infisical.
+- **A GitHub stack** (`stacks/github.ts`) that declares this repository's Actions secrets, `RELEASE_TOKEN` first, from Infisical. Both stacks read Infisical as generated repos' stacks do: through `@alchemy.run/infisical` and the alchemy profile, behind the generator's host guard.
 - **Root tooling covers `stacks/`**: typecheck, lint, knip and task inputs, as generated repos already have.
 - **README**: how to depend on a preview build of `main` or of a pull request, and how to deploy the two stacks.
 
@@ -29,8 +29,8 @@ None.
 
 ## Impact
 
-- **New files**: `alchemy.run.ts`, `alchemy.account.ts`, `stacks/github.ts`, `.env.schema`, `.github/workflows/preview.yml`, `scripts/pack-preview.ts`.
-- **New pins**: `@alchemy.run/pkg` and `@alchemy.run/github` at the Alchemy `main` commit the repo already pins; `varlock` and `@varlock/infisical-plugin`. None reaches generated repos: `versions.ts` is unchanged.
+- **New files**: `alchemy.run.ts`, `alchemy.account.ts`, `stacks/github.ts`, `stacks/actions-secrets.ts`, `stacks/infisical.ts`, `stacks/infisical-guard.ts`, `.github/workflows/preview.yml`, `scripts/pack-preview.ts`, `scripts/check-actions-secrets.ts`.
+- **New pins**: `@alchemy.run/pkg`, `@alchemy.run/github` and `@alchemy.run/infisical` at the Alchemy `main` commit the repo already pins. None reaches generated repos: `versions.ts` is unchanged.
 - **Standing cost**: one Worker, an R2 bucket, a D1 database and a KV namespace on the personal Cloudflare account, with an hourly cleanup. At this repo's size, all of it within the included amounts of the account's Workers plan (design.md, decision 6).
-- **Manual, once, by Ethan**: create a GitHub App, put its id and key and `RELEASE_TOKEN` in Infisical, require approval for fork pull request workflows, and deploy both stacks. Agents never deploy.
+- **Manual, once, by Ethan**: create a GitHub App, put its id and key and `RELEASE_TOKEN` in Infisical, let the alchemy profile's identity read that project, require approval for fork pull request workflows, and deploy both stacks. Agents never deploy.
 - **Other repos**: none change. They opt in by pinning a preview.

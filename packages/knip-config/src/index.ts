@@ -23,6 +23,8 @@ export const sharedIgnore = [
   '**/generated/**',
   // Reference repos cloned for agents to read (gitignored).
   '.external/**',
+  // Scratch space (gitignored), often holding clones of other repos.
+  '**/tmp/**',
   // Agent skill bundles are not project code.
   '.agents/**',
   '.claude/**',

@@ -9,6 +9,7 @@
     "**/generated/**",
     "**/*.gen.*",
     "**/vendor/**",
+    "packages/board/{domain,server,cli,web}/**",
     "**/docs/**",
     "**/mnt/**",
     ".external/**",

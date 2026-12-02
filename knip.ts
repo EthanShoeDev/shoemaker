@@ -10,11 +10,17 @@ export default defineKnipConfig({
   ],
   workspaces: {
     '.': {
-      // Root scripts run by path from package.json, turbo and CI.
-      entry: ['*.ts', 'scripts/**/*.ts'],
+      // Root scripts run by path from package.json, turbo and CI, and the
+      // GitHub stack alchemy deploys by path (`infra:github`).
+      entry: ['*.ts', 'scripts/**/*.ts', 'stacks/github.ts'],
       // scripts/publish-package.ts spawns the pinned npm for trusted
       // publishing; knip does not see binaries run from child processes.
       ignoreDependencies: ['npm'],
+    },
+    'packages/board': {
+      // Loaded by path: the app's Worker (Board's `main` for it), and the web
+      // app's entry and build config (the package's `build` script).
+      entry: ['web/src/entry.ts', 'web/src/worker.ts', 'web/vite.config.ts'],
     },
     // Not imported: pinned so installs of the published package resolve
     // @effect/platform-bun's `^` range to the same version as `effect`.

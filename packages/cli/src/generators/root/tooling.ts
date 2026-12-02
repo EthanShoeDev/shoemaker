@@ -321,6 +321,7 @@ const jscpdIgnore = [
   '**/.github/**',
   '**/.changeset/**',
   '**/.external/**',
+  '**/tmp/**',
   '**/README.md',
   '**/AGENTS.md',
   '**/CLAUDE.md',
@@ -370,9 +371,13 @@ export const rootTsconfig: Generator = () => ({
   // Every TypeScript file outside the workspace packages, in any folder
   // (tool configs, alchemy stacks, scripts). Each package has its own
   // tsconfig; node_modules and dot-folders are skipped by the compiler.
+  // tsc ignores .gitignore, so its other ignored folders are excluded here.
   "include": ["**/*"],
   "exclude": [${Arr.join(
-    Arr.map(WORKSPACE_ROOTS, (root) => `"${root}"`),
+    Arr.map(
+      [...WORKSPACE_ROOTS, 'tmp', 'dist', 'coverage'],
+      (root) => `"${root}"`,
+    ),
     ', ',
   )}]
 }

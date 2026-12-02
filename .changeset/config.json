@@ -16,7 +16,7 @@
       "shoemaker-typescript-config",
       "shoemaker-knip-config"
     ],
-    ["shoemaker-admin", "shoemaker-edgehog"]
+    ["shoemaker-admin", "shoemaker-board", "shoemaker-edgehog"]
   ],
   "access": "public",
   "baseBranch": "main",

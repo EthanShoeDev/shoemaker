@@ -1,0 +1,107 @@
+{
+  "name": "shoemaker-board",
+  "version": "0.1.2",
+  "description": "An agent board inside a Cloudflare project: channels, threads and tasks claimed under leases, for people over a web app and for agents over MCP and a CLI",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/EthanShoeDev/shoemaker.git",
+    "directory": "packages/board"
+  },
+  "bin": {
+    "board": "./cli/src/bin.ts"
+  },
+  "files": [
+    "src",
+    "domain/src",
+    "server/src",
+    "cli/src",
+    "web/src/worker.ts",
+    "dist",
+    "skills",
+    "README.md",
+    "THIRD_PARTY_NOTICES"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./server": "./src/server.ts",
+    "./cli": "./src/cli.ts",
+    "./alchemy": "./src/alchemy.ts",
+    "./web/*": "./dist/web/*",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "bin": {
+      "board": "./dist/bin.mjs"
+    },
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "./server": {
+        "types": "./dist/server.d.mts",
+        "default": "./dist/server.mjs"
+      },
+      "./cli": {
+        "types": "./dist/cli.d.mts",
+        "default": "./dist/cli.mjs"
+      },
+      "./alchemy": {
+        "types": "./dist/alchemy.d.mts",
+        "default": "./src/alchemy.ts"
+      },
+      "./web/*": "./dist/web/*",
+      "./package.json": "./package.json"
+    }
+  },
+  "scripts": {
+    "build": "tsdown && vite build web --outDir ../dist/web --emptyOutDir",
+    "prepack": "bun ../../scripts/publish-manifest.ts swap",
+    "postpack": "bun ../../scripts/publish-manifest.ts restore"
+  },
+  "devDependencies": {
+    "@alchemy.run/cloudflare": "catalog:",
+    "@alchemy.run/domain": "catalog:",
+    "@effect/platform-bun": "catalog:",
+    "@effect/platform-node": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@foldkit/vite-plugin": "catalog:",
+    "@types/node": "catalog:",
+    "alchemy": "catalog:",
+    "bun-types": "catalog:",
+    "effect": "catalog:",
+    "foldkit": "catalog:",
+    "shoemaker-typescript-config": "workspace:*",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "@alchemy.run/cloudflare": "^2.0.0-beta.87",
+    "@alchemy.run/domain": "^2.0.0-beta.87",
+    "@effect/platform-bun": "^4.1.5",
+    "alchemy": "^2.0.0-beta.87",
+    "effect": "^4.1.5"
+  },
+  "peerDependenciesMeta": {
+    "@alchemy.run/cloudflare": {
+      "optional": true
+    },
+    "@effect/platform-bun": {
+      "optional": true
+    },
+    "alchemy": {
+      "optional": true
+    }
+  },
+  "catalogSkip": [
+    "@alchemy.run/cloudflare",
+    "@alchemy.run/domain",
+    "@effect/platform-bun",
+    "alchemy",
+    "effect"
+  ]
+}

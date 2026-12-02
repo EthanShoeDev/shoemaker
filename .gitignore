@@ -51,3 +51,6 @@ temp
 .env.*.local
 .vitest
 .e2e
+
+# preview packages (scripts/pack-preview.ts)
+.pkg

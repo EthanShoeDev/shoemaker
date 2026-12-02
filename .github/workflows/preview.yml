@@ -1,0 +1,50 @@
+name: Preview packages
+
+# Publishes installable builds of every package to the preview registry
+# (alchemy.run.ts) on every push to main and every pull request. The job
+# proves it is the run it claims to be by uploading the manifest as an
+# artifact of its own run, which only an action's runtime token can do; the
+# registry reads it back through the GitHub API. No secrets, so fork pull
+# requests run it the same way (after approval for outside contributors).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: preview-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  TURBO_TELEMETRY_DISABLED: 1
+
+jobs:
+  publish:
+    name: Publish preview packages
+    # Skipped until stacks/github.ts sets it, after the registry is deployed.
+    if: vars.PKG_REGISTRY_READY == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The pull request's head, not the merge commit: the registry tags
+          # the run's head commit and refuses a manifest naming another.
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: ./.github/actions/setup
+      - name: Pack
+        id: pack
+        run: bun run pack:preview
+      - name: Vouch for the manifest
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.pack.outputs.artifact-name }}
+          path: .pkg/pkg-manifest.json
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 1
+      - name: Publish
+        run: bunx pkg publish --dir .pkg --registry "${{ steps.pack.outputs.registry }}"

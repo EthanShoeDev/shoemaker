@@ -23,7 +23,7 @@ Tasks marked **[Foldkit project]** happen in that repo's own checkout, never in 
 - [x] 3.3 `promoteAdmins` keeping other roles, and `/alchemy` Actions for it and migrations; verify merged roles, letter case, an unknown email, an empty list, and that each Action's input changes with its list and database, with typecheck and tests only
 - [x] 3.4 Package README, the root README's products section, and a changeset with numbered adoption steps and the list of behavior changes; verify a fresh reader can follow them
 
-- [ ] 3.5 **[Ethan]** Publish `shoemaker-admin` once by hand and trust `release.yml` for it, as `scripts/release.ts` describes
+- [x] 3.5 **[Ethan]** Publish `shoemaker-admin` once by hand and trust `release.yml` for it, as `scripts/release.ts` describes
 
 ## 4. Adoption
 

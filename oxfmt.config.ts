@@ -8,6 +8,8 @@ export default defineConfig(
       '.external/**',
       // OpenSpec's own layout.
       'openspec/**',
+      // Alchemy's board example, vendored as written (packages/board/README.md).
+      'packages/board/{domain,server,cli,web}/**',
     ],
   }),
 );

@@ -10,6 +10,10 @@ export default defineConfig(
       // The vendored anti-slop plugin (packages/oxlint-plugins/src/vendor/anti-slop/UPSTREAM.md)
       // is linted upstream; its own rules flag the patterns it is written with.
       'packages/oxlint-plugins/src/vendor/**',
+      // Alchemy's board example, vendored as written so upstream changes copy
+      // over (packages/board/README.md). The package's own src/ and test/ are
+      // held to these rules.
+      'packages/board/{domain,server,cli,web}/**',
     ],
     overrides: [
       {
@@ -59,13 +63,28 @@ export default defineConfig(
         },
       },
       {
+        // Alchemy Domain's `Story.then` is a story step, not a Promise: the
+        // promise rules read `Story.then(ref, event)` as a promise chain.
+        files: ['packages/board/test/**/*.story.test.ts'],
+        rules: {
+          'promise/prefer-catch': 'off',
+          'promise/valid-params': 'off',
+          'unicorn/prefer-top-level-await': 'off',
+        },
+      },
+      {
         // The e2e test packs every package with the repo scripts that publish
-        // them, so it reuses scripts/lib instead of a copy; the Alchemy pin
-        // test covers update-versions' scripts/lib logic, which has no
-        // package of its own to test it in.
+        // them, so it, its preview checks and the board install check reuse
+        // scripts/lib instead of a copy; the Alchemy pin test covers
+        // update-versions' scripts/lib logic, and the stacks test this repo's
+        // own stacks and their check: none has a package of its own to test
+        // it in.
         files: [
           'packages/cli/test/e2e.test.ts',
           'packages/cli/test/alchemy-pin.test.ts',
+          'packages/cli/test/preview-builds.ts',
+          'packages/cli/test/board-install.ts',
+          'packages/cli/test/repo-stacks.test.ts',
         ],
         rules: {
           'import-boundaries/no-cross-package-relative-imports': 'off',

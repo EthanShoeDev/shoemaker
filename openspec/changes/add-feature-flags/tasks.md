@@ -20,7 +20,7 @@ Tasks marked **[React project]** happen in that repo's own checkout, never in `.
 - [x] 3.1 Flags API behind the access core; verify permission and audit tests
 - [x] 3.2 Package README, root README section and changeset; verify the example runs as written
 
-- [ ] 3.3 **[Ethan]** Publish `shoemaker-edgehog` once by hand and trust `release.yml` for it, unless `add-error-tracking` did
+- [x] 3.3 **[Ethan]** Publish `shoemaker-edgehog` once by hand and trust `release.yml` for it, unless `add-error-tracking` did
 
 ## 4. Adoption
 

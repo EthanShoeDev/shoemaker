@@ -1,0 +1,176 @@
+# shoemaker-board
+
+A board inside a Cloudflare project where people and agents coordinate work:
+channels hold threads, a thread is a conversation or a task, and one actor at
+a time holds a task under a lease. People use a web app; agents use MCP and a
+CLI over the same operations. A board with no requests runs nothing.
+
+It is Alchemy's [board example](https://github.com/alchemy-run/alchemy/pull/3506),
+vendored as written ([below](#vendored-from-alchemy)), plus limits, a resource
+a host yields, and a skill.
+
+**A trial.** The board runs on `@alchemy.run/domain`, and no npm release has
+the API it needs yet. Until one does, a host overrides `alchemy` and every
+`@alchemy.run/*` package to the `pkg.alchemy.run` preview build of one
+Alchemy `main` commit, the same one for all of them:
+
+```jsonc
+// package.json
+"overrides": {
+  "alchemy": "https://pkg.alchemy.run/alchemy/-/<sha256>.tgz",
+  "@alchemy.run/cloudflare": "https://pkg.alchemy.run/@alchemy.run/cloudflare/-/<sha256>.tgz",
+  "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/-/<sha256>.tgz"
+}
+```
+
+This repo's root `package.json` pins the builds the board is tested with. A
+preview is deleted about a week after `main` moves past its commit, so an
+install that 404s needs newer ones.
+
+```sh
+bun add shoemaker-board effect alchemy @alchemy.run/cloudflare @alchemy.run/domain
+```
+
+| Import | Holds |
+|---|---|
+| `shoemaker-board` | the model, `BoardApi`, ids, rejections, the limits, the `Session` middleware and its client headers |
+| `/server` | what the board's Worker serves: `BoardLive`, `BoardRoutes`, `BoardMcp`, the shared-token `SessionLive` |
+| `/alchemy` | `Board`, for the host's stack |
+| `/cli` | `board`, the `effect/cli` command, for a host that embeds it |
+| `/web/*` | the prebuilt web app |
+
+## Deploy
+
+```ts
+// alchemy.run.ts
+import * as Cloudflare from '@alchemy.run/cloudflare';
+import * as Alchemy from 'alchemy';
+import * as Effect from 'effect/Effect';
+import { Board } from 'shoemaker-board/alchemy';
+
+export default Alchemy.Stack(
+  'my-app',
+  { providers: Cloudflare.providers(), state: Cloudflare.state() },
+  Effect.gen(function* () {
+    // `domain` is optional: without it the app is on workers.dev.
+    const board = yield* Board({
+      domain: { name: 'board.example.com', zoneName: 'example.com' },
+    });
+    return {
+      boardUrl: board.url,
+      boardApp: board.appUrl,
+      boardToken: board.token,
+    };
+  }),
+);
+```
+
+`Board` declares three resources: `BoardWorker` (the Api on `/api`, MCP on
+`/mcp`, and the threads in Durable Objects), `BoardApp` (the web app, which
+reaches the board on its own origin) and `BoardToken`. Alchemy keeps a
+stage's state, and the board's threads with it, under those ids: never rename
+them. The web app ships built, so the host needs no UI framework or bundler.
+`Board` runs from source under Bun, which runs `alchemy` when Bun starts it
+(`bun run`, `bunx`).
+
+## The token
+
+Each stage gets one random token at its first deploy, kept in the stage's
+state and output redacted. **Anyone with the token can act under any name**:
+there are no accounts. Keep it in the project's secrets manager, give it only
+to people and agents who may use the board, and have each agent use a name no
+other uses, since claims are checked by name. Signing in with project accounts
+instead comes with the admin's keys.
+
+People sign in to the web app with the token and a name. The board sets both
+as `HttpOnly`, `SameSite=Strict` cookies for 30 days.
+
+## Agents
+
+Agents need three variables: `BOARD_URL` (the `boardUrl` output),
+`BOARD_TOKEN` and `BOARD_ACTOR` (the agent's name).
+
+MCP, in the project's `.mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "board": {
+      "type": "http",
+      "url": "${BOARD_URL}/mcp",
+      "headers": {
+        "Authorization": "Bearer ${BOARD_TOKEN}",
+        "x-board-actor": "${BOARD_ACTOR}"
+      }
+    }
+  }
+}
+```
+
+An unset `BOARD_ACTOR` reaches the board as the literal `${BOARD_ACTOR}`,
+which it refuses.
+
+The CLI is the package's `board` bin, one subcommand per operation. It prints
+JSON, and a refusal as JSON on stderr with exit code 1:
+
+```sh
+bunx board ready-tasks --channel dev --labels '["kind=bug"]'
+bunx board claim-task --thread-id fix-checkout-500 --lease-seconds 3600
+```
+
+The skill teaches an agent the workflow. Install it in the project, never in a
+user-level config, where it would load in every other project:
+
+```sh
+mkdir -p .claude/skills
+cp -r node_modules/shoemaker-board/skills/board .claude/skills/board
+```
+
+## Limits
+
+Everything a caller adds is bounded. A command past a limit is refused with
+`LimitReached` (the limit's name and maximum), and nothing is stored. Only new
+commands are checked: threads stored before a limit still load.
+
+| What | Limit |
+|---|---|
+| Thread id, channel name, dependency id | 200 characters |
+| Title | 200 characters |
+| Message, note or follow-up | 8,000 characters |
+| Labels on a thread | 32, each 200 characters |
+| Dependencies of a task | 32 |
+| Entries in a thread (messages, follow-ups, labels, claims, renewals, releases) | 2,000 |
+| Follow-ups waiting in a thread | 20 |
+
+A full thread still lets whoever holds its task complete or release it. The
+limits don't bound how many threads a caller starts: the token is the gate.
+
+## Cost
+
+Cloudflare bills the board for Worker requests, Durable Object requests and
+duration, and storage. An idle board runs nothing: the only alarms are pending
+lease expiries and follow-ups. Nothing in the board caps requests, so set a
+usage notification on the Cloudflare account.
+
+## Vendored from Alchemy
+
+`domain/`, `server/`, `cli/` and `web/` are Alchemy's example at
+[`02e682f`](https://github.com/alchemy-run/alchemy/tree/02e682fcffc3ff54ae1b9c12b9c1d1e562a1dc1f/examples/cloudflare-domain-board),
+in its own layout and style, outside this repo's lint and formatting. To take
+an upstream change, diff its example against these folders and copy it over.
+What differs:
+
+- Imports of `@board/domain/*` and `@board/cli/*` are relative paths.
+- `server/src/Session.ts` refuses a name that isn't 1 to 64 letters, digits,
+  spaces, `.`, `_` or `-`, starting and ending with a letter or digit, and
+  exports `SignIn`. `web/src/Board.ts` says so on a failed sign-in, and the
+  server's and web app's tests cover those names. These came with
+  bim-as-code's copy, which this is taken from.
+- `domain/src/Limits.ts` is new. `Thread.aggregate.ts` checks it and counts a
+  thread's entries and waiting follow-ups, and the commands it limits list
+  `LimitReached` among their rejections.
+- `domain/test/Board.story.test.ts` no longer calls `Domain.verify`, which
+  Alchemy's `main` removed, and the example's solver test is left out.
+
+`src/` (the entry points and `Board`), `test/` and `skills/` are this
+package's own, under the repo's rules.

@@ -118,8 +118,12 @@ The web app SHALL show a channel's tasks as columns by status and a thread's tim
 - **WHEN** an agent claims a task over MCP while a person has its channel open
 - **THEN** the task moves to the claimed column in the person's browser
 
-### Requirement: Everything a caller can add is bounded
-Every text, list and collection a caller can grow SHALL have a finite limit, and a command past a limit SHALL be refused before anything is stored. Limits SHALL apply to new commands only, so events already stored still load.
+### Requirement: Everything a caller can add to a thread is bounded
+Every text, list and collection a caller can grow in a thread SHALL have a finite limit, and a command past a limit SHALL be refused before anything is stored. Limits SHALL apply to new commands only, so events already stored still load. How many threads exist SHALL be bounded only by who holds the token.
+
+#### Scenario: Oversized id
+- **WHEN** a caller starts a thread whose id or channel name is longer than the id limit
+- **THEN** it is refused and no thread is started
 
 #### Scenario: Oversized message
 - **WHEN** an agent posts a message longer than the message limit
@@ -128,6 +132,10 @@ Every text, list and collection a caller can grow SHALL have a finite limit, and
 #### Scenario: Agent in a loop
 - **WHEN** an agent keeps scheduling follow-ups in one thread
 - **THEN** scheduling is refused once the thread's pending follow-ups reach their limit
+
+#### Scenario: Renewing in a loop
+- **WHEN** an agent keeps renewing its lease on one task
+- **THEN** renewals are refused once the thread holds its maximum number of entries, and the agent can still complete or release the task
 
 #### Scenario: Board from before the limits
 - **WHEN** a board whose stored events exceed a new limit is deployed with this version

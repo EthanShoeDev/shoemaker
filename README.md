@@ -245,6 +245,45 @@ generates their wiring yet.
 |---|---|
 | [`shoemaker-admin`](packages/admin/README.md) | The core of an admin panel, without UI: access checks, the audit log, and what admins do to users, over Effect and Better Auth. |
 | [`shoemaker-edgehog`](packages/edgehog/README.md) | Feature flags through OpenFeature, defined in the admin and evaluated in process. Error tracking is being built. |
+| [`shoemaker-board`](packages/board/README.md) | A board in a Cloudflare project where people and agents claim and hand on work, over a web app, MCP and a CLI. Alchemy's board example, vendored; a trial on Alchemy preview builds. |
+
+## Preview builds
+
+Every push to `main` and every pull request publishes installable builds of
+every package to `https://shoemaker-pkg.ethanshoe.dev`, without an npm
+release. `https://shoemaker-pkg.ethanshoe.dev/<package>/<tag>` redirects to a
+build, where `<tag>` is a commit SHA, a short SHA, `branch:main`, `pr:<number>`
+or `pr:<number>:<short-sha>`. A pull request lists its links in a comment.
+
+The redirect's target, `/<package>/-/<sha256>.tgz`, is the build's content
+address: it never points at other bytes, so pin that, not the tag. Resolve it
+for each `shoemaker-*` package your repo installs, from the same tag:
+
+```sh
+curl -sI https://shoemaker-pkg.ethanshoe.dev/shoemaker-admin/pr:42 | grep -i '^location'
+# location: /shoemaker-admin/-/<sha256>.tgz
+```
+
+Then pin them all in the root `package.json`'s `overrides`, and `bun install`:
+
+```jsonc
+"overrides": {
+  "shoemaker-admin": "https://shoemaker-pkg.ethanshoe.dev/shoemaker-admin/-/<sha256>.tgz",
+  "shoemaker-edgehog": "https://shoemaker-pkg.ethanshoe.dev/shoemaker-edgehog/-/<sha256>.tgz"
+}
+```
+
+- **Pin every `shoemaker-*` package from one tag.** Packages of one
+  publication depend on each other's builds (`shoemaker-edgehog`'s peer on
+  `shoemaker-admin`, the CLI on `shoemaker-oxfmt-config`), so mixing commits
+  installs two copies.
+- **Use `overrides`, not the catalog.** `sync` leaves root `overrides` alone,
+  but owns the catalog's `shoemaker-*` ranges: a preview URL there is drift
+  that `sync --check` reports. Delete the overrides to go back to npm.
+- **Builds expire.** A pull request's builds last while it is open and a week
+  after it closes. A build of `main` lasts a week after a newer push, and the
+  newest build of `main` never expires. A fork's pull request gets only
+  `pr:<number>:<short-sha>`. A tarball over 10 MB is refused.
 
 ## Contributing
 
@@ -257,3 +296,48 @@ bunx turbo run lint:check '//#lint:check:root'
 
 To release, add a changeset (`bun run changeset`) and merge the "version
 packages" PR it opens.
+
+`bun run pack:preview` builds and packs what the preview workflow publishes
+into `.pkg/`, to inspect it locally.
+
+### This repo's infrastructure
+
+Two Alchemy stacks, deployed by hand at stage `prod` and never from CI:
+
+- `alchemy.run.ts`, the preview registry: a Worker, an R2 bucket, a D1
+  database and a KV namespace on the personal Cloudflare account, all within
+  the Workers plan's included amounts at this repo's size.
+- `stacks/github.ts`, this repository's Actions secrets (`RELEASE_TOKEN`) and
+  the `PKG_REGISTRY_READY` variable that turns the preview workflow on.
+
+Both read `GH_APP_ID`, `GH_APP_PRIVATE_KEY` and `RELEASE_TOKEN` from the
+`shoemaker` project in Infisical, environment `prod`, as generated repos do,
+and refuse any alchemy profile but `personal`. Every secret a workflow reads is
+listed in `stacks/actions-secrets.ts`; `bun run actions-secrets:check`, part of
+the root checks, fails on one that isn't.
+
+Once:
+
+1. Create a GitHub App with Checks and Pull requests write and Actions read,
+   and install it on this repository.
+2. In Infisical, create the `shoemaker` project with those three secrets in
+   `prod`, give the alchemy profile's machine identity read access, and put
+   the project's UUID in `INFISICAL_PROJECT` in `stacks/infisical.ts`.
+3. With `INFISICAL_DOMAIN` set in the shell, add the logins to the `personal`
+   profile: Cloudflare (personal account), GitHub
+   (`alchemy profile edit --profile personal --add GitHub --config stacks/github.ts`),
+   and Infisical (the command in `stacks/infisical.ts`).
+4. In the repository's Actions settings, require approval for workflow runs
+   from all outside collaborators.
+
+Then deploy the registry before the secrets, since the variable turns the
+workflow on:
+
+```sh
+bun run infra:plan     # what the registry deploy would change
+bun run infra:deploy
+bun run infra:github   # again whenever a value changes in Infisical
+```
+
+`bun run infra:destroy` removes the registry; repos pinned to its builds fail
+to install until they go back to npm versions.

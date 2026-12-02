@@ -1,5 +1,6 @@
 import { BunRuntime, BunServices } from '@effect/platform-bun';
 import { Array as Arr, Effect, Schema, Stream, String as Str } from 'effect';
+import { Digest } from 'effect/crypto';
 import { FetchHttpClient, HttpClient } from 'effect/http';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 
@@ -96,12 +97,20 @@ export const runInherit = Effect.fnUntraced(function* (
   }
 });
 
-// Entry point for every script: Bun's platform services plus a fetch-backed
-// HttpClient, then runMain.
+// Entry point for every script: Bun's platform services, a fetch-backed
+// HttpClient and Web Crypto digests, then runMain.
 export const runScript = <A, E>(
-  program: Effect.Effect<A, E, BunServices.BunServices | HttpClient.HttpClient>,
+  program: Effect.Effect<
+    A,
+    E,
+    BunServices.BunServices | HttpClient.HttpClient | Digest.Digest
+  >,
 ) =>
   program.pipe(
-    Effect.provide([BunServices.layer, FetchHttpClient.layer]),
+    Effect.provide([
+      BunServices.layer,
+      FetchHttpClient.layer,
+      Digest.layerWebCrypto,
+    ]),
     BunRuntime.runMain,
   );

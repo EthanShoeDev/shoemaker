@@ -10,8 +10,9 @@ What comes after the open changes. Nothing here is specified yet: each entry bec
 | 2 | `extend-admin-users` | 1 | the React project |
 | 3 | `add-error-tracking` | 1 | the Foldkit project: one email for a real failure, inside known limits |
 | 4 | `add-feature-flags` | 1 (2 to adopt in the React project) | one real flag |
+| 5 | `add-agent-board` | | bim-as-code's board, on the package |
 
-2, 3 and 4 are independent after 1, except that 4's adoption needs 2. Archive 1 before 2, because 2 adds to a capability that 1 creates.
+2, 3 and 4 are independent after 1, except that 4's adoption needs 2. 5 is independent of all of them. Archive 1 before 2, because 2 adds to a capability that 1 creates.
 
 ## The first full plan
 
@@ -82,6 +83,15 @@ Keys that belong to a user, MCP and a CLI for issues.
 - The Foldkit project already has keys and OAuth for its customers, and a ban does not end those. If it needs that sooner, "A ban stops every credential" moves ahead of the rest.
 - A key has its own rate, so an agent in a loop can't run up reads.
 - Considered and refused: one shared token with a self-declared name.
+- The board (`add-agent-board`) runs on exactly that for now, behind its `Session` middleware, as its interim default. Once keys exist, it is the first transport to accept them (below).
+
+### The board's identity
+
+`shoemaker-board` signs callers in with one shared token per stage and a self-declared name. Next for it: a `Session` over the admin's access core, so a key's owner is the actor and a ban reaches the board, and `Board` taking it in place of the token.
+
+- Specs: `agent-board` "The identity check can be replaced" in use; `product-composition` "Products share the host's admin auth" met. `MODIFIED`: "A shared token identifies callers for now" becomes the fallback for hosts without the admin.
+- Needs Agents' keys. The web app signs in through the host's admin session instead of `/api/session`.
+- The board's code is Alchemy's example vendored as written; the new `Session` lives in the package's own `src/`, so the vendored folders stay as upstream has them.
 
 ### Errors from browsers and mobile (was step 7)
 
@@ -109,8 +119,8 @@ Source maps, resolve in a release, archive, merge and split, filters, spikes and
 - **Deeper analytics and experiments** (was step 10): funnels, retention, exposures, experiments, PostHog flags, telling clients of changes. Specs: the rest of `product-analytics` and `feature-flags`. Open: how significance is judged, and which push mechanism, since standing connections cost money on Durable Objects.
 - **Replay** (was step 11): recording, playback with its own permission and audited viewing, context beside errors. Specs: `session-replay`, `error-tracking` "Context beside the error". `MODIFIED`: "Data expires" covers blobs; "A missing choice fails before requests are served" gains a missing blob store. The largest data of all: sampling on by default, and limits on sessions, chunks, bytes and object writes a day. Maple's recorder masks every input by default and keeps a buffer that is sent only on an error (`docs/browser-sdk.md`, `packages/browser-session`).
 - **Larger backends** (was step 12): Iceberg, ClickHouse, moving between them. Specs: the rest of `telemetry-storage`. Open: whether DuckDB runs in a Worker or a Container. Maple swaps Tinybird, ClickHouse and chDB behind one driver, all one SQL dialect, and refuses any query whose top-level filter lacks the tenant (`packages/query-engine/src/execution/`).
-- **Issue tracker** (was step 13): a second product, where people and agents claim work. Here `domain` fits, since a claim needs one place that decides. Specs: `issue-tracker`, `product-composition` "Products link by reference".
-  - Starts from Alchemy's [Board](https://github.com/alchemy-run/alchemy/pull/3506) (Apache-2.0, read at [`02e682f`](https://github.com/alchemy-run/alchemy/tree/02e682fcffc3ff54ae1b9c12b9c1d1e562a1dc1f/examples/cloudflare-domain-board)), which needs an Alchemy newer than beta.87. Nothing earlier may depend on it.
+- **Issue tracker** (was step 13): a second product, that plans work for people: projects, priorities, cycles and history. Here `domain` fits, since a claim needs one place that decides. Specs: `issue-tracker`, `product-composition` "Products link by reference".
+  - It is not the board (`shoemaker-board`), which is a chat where agents and people claim and hand on work. An issue may link to board threads by id, as a reference the board doesn't need to know about, so either can be used without the other.
   - `domain` RPC needs its own adapter over the access core. `MODIFIED`: "Products share the host's admin auth" gains an RPC call.
   - [`cloudflare-ai-issues`](https://github.com/alchemy-run/alchemy/tree/7cf8e82ebf/examples/cloudflare-ai-issues) is a reference for agents that work on an issue. Agents that trigger agents need a limit on depth and on runs.
   - Open: whether it works offline. Claims never do.

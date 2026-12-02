@@ -12,7 +12,9 @@ import { repoRoot } from '../../../scripts/lib/packages.ts';
 import { run } from '../../../scripts/lib/run.ts';
 import { renderConfigFile } from '../src/config/render.ts';
 import { isExpoKind } from '../src/config/schema.ts';
+import { boardInstallTests } from './board-install.ts';
 import { presets } from './presets.ts';
+import { previewBuildTests } from './preview-builds.ts';
 
 // Proves generated repos work through the real CLI path, against locally
 // packed packages: write shoemaker.config.ts -> `shoemaker sync` -> bun
@@ -48,6 +50,12 @@ beforeAll(
     }).pipe(Effect.provide(BunServices.layer)),
   PACK_TIMEOUT,
 );
+
+// Preview builds (scripts/pack-preview.ts) from the tarballs packed above.
+previewBuildTests(layout);
+
+// shoemaker-board installed into a host, from the tarball packed above.
+boardInstallTests(layout);
 
 const checkPreset = Effect.fnUntraced(function* (name: string) {
   const fs = yield* FileSystem.FileSystem;

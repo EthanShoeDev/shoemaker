@@ -36,7 +36,7 @@ Tasks marked **[Foldkit project]** happen in that repo's own checkout, never in 
 
 - [ ] 5.1 Cloudflare helpers (Durable Object, its own D1, queue with finite retries, cleanup trigger, and an ingest Worker with a CPU limit and no `workers.dev` address), the exported edge rule, and a Bun ingest server; verify with a test of the collector in the Durable Object, and typecheck
 - [ ] 5.2 Package README, root README section and changeset, with the limits, the worst case, what code can't bound, and the account settings to add; verify both examples typecheck as written
-- [ ] 5.3 **[Ethan]** Publish `shoemaker-edgehog` once by hand and trust `release.yml` for it, unless `add-feature-flags` did
+- [x] 5.3 **[Ethan]** Publish `shoemaker-edgehog` once by hand and trust `release.yml` for it, unless `add-feature-flags` did
 
 ## 6. Adoption
 

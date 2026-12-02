@@ -58,7 +58,10 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
   it('typechecks and lints every root folder, leaving packages to themselves', () => {
     const tsconfig = text('tsconfig.json');
     assert.include(tsconfig, '"include": ["**/*"]');
-    assert.include(tsconfig, '"exclude": ["apps", "packages"]');
+    assert.include(
+      tsconfig,
+      '"exclude": ["apps", "packages", "tmp", "dist", "coverage"]',
+    );
     const scripts = record(json('package.json').scripts);
     for (const name of ['oxlint:check', 'oxlint:fix']) {
       const script = stringOf(scripts[name]);

@@ -1,0 +1,328 @@
+// Preview builds for the registry at PREVIEW_REGISTRY (Alchemy's
+// @alchemy.run/pkg). `pkg pack` packs with pnpm, so this repo packs with Bun,
+// as its npm releases do, and then does what `pkg pack` does after packing:
+// rewrite dependencies on other packages of this repo to their content URLs,
+// repack reproducibly, and describe the result in a manifest `pkg publish`
+// reads.
+import { gunzipSync, gzipSync } from 'node:zlib';
+
+import {
+  MANIFEST_FILE,
+  ManifestJson,
+  type ManifestPackage,
+} from '@alchemy.run/pkg/Manifest';
+import { manifestArtifactName, tarballUrl } from '@alchemy.run/pkg/Protocol';
+import {
+  Array as Arr,
+  DateTime,
+  Effect,
+  FileSystem,
+  Option,
+  Order,
+  Path,
+  Predicate,
+  Record as Rec,
+  Schema,
+  String as Str,
+} from 'effect';
+import { Digest } from 'effect/crypto';
+import { packTar, type ParsedTarEntryWithData, unpackTar } from 'modern-tar';
+
+import { renderJson } from '../../packages/cli/src/engine/json.ts';
+import { packLocal } from './pack-local.ts';
+import { publishablePackages, repoRoot } from './packages.ts';
+import { run } from './run.ts';
+
+export const PREVIEW_REGISTRY = 'https://shoemaker-pkg.ethanshoe.dev';
+
+// The install comment's one group: every package here is a shoemaker one.
+const GROUP = { name: 'shoemaker', collapsed: false };
+
+// The sections a consumer installs. devDependencies are never installed from
+// a tarball, so they keep the versions `bun pm pack` resolved.
+const INSTALLED = [
+  'dependencies',
+  'peerDependencies',
+  'optionalDependencies',
+] as const;
+
+const MANIFEST_ENTRY = 'package/package.json';
+
+class PreviewPackError extends Schema.TaggedError<
+  PreviewPackError,
+  { readonly brand: unique symbol }
+>()('PreviewPackError', { message: Schema.String }) {}
+
+const PackageJson = Schema.fromJsonString(
+  Schema.Record(Schema.String, Schema.Unknown),
+);
+
+// A raw tarball from `bun pm pack`, and the package directory it came from.
+interface RawTarball {
+  readonly dir: string;
+  readonly file: string;
+}
+
+// `@scope/name` -> `scope+name.tgz`, as `pkg pack` names its files.
+const tarballFile = (name: string) =>
+  `${Str.replace('/', '+')(Str.replace(/^@/u, '')(name))}.tgz`;
+
+// Callers provide Digest (Digest.layerWebCrypto).
+const sha256 = (bytes: Uint8Array) =>
+  Effect.flatMap(Digest.Digest, (digest) =>
+    digest.digestHex(Digest.sha256, bytes),
+  );
+
+const unpack = (bytes: Uint8Array) =>
+  Effect.promise(() => unpackTar(gunzipSync(bytes)));
+
+const manifestOf = Effect.fnUntraced(function* (
+  file: string,
+  entries: ReadonlyArray<ParsedTarEntryWithData>,
+) {
+  const data = Option.flatMap(
+    Arr.findFirst(entries, (entry) => entry.header.name === MANIFEST_ENTRY),
+    (entry) => Option.fromNullishOr(entry.data),
+  );
+  if (Option.isNone(data)) {
+    return yield* PreviewPackError.make({
+      message: `${file} has no ${MANIFEST_ENTRY}`,
+    });
+  }
+  return yield* Schema.decodeEffect(PackageJson)(
+    new TextDecoder().decode(data.value),
+  );
+});
+
+const installedNames = (manifest: Record<string, unknown>) =>
+  Arr.flatMap(INSTALLED, (section) => {
+    const deps = manifest[section];
+    return Predicate.isObject(deps) ? Rec.keys(deps) : [];
+  });
+
+// Points every installed dependency found in `links` at its URL. Key order is
+// kept: it is part of the tarball's bytes.
+const rewriteDependencies = (
+  manifest: Record<string, unknown>,
+  links: ReadonlyMap<string, string>,
+) => {
+  const rewritten = { ...manifest };
+  for (const section of INSTALLED) {
+    const deps = manifest[section];
+    if (!Predicate.isObject(deps)) continue;
+    rewritten[section] = Rec.map(deps, (spec, name) => links.get(name) ?? spec);
+  }
+  return rewritten;
+};
+
+// Files keep only whether they are executable; times and owners are fixed,
+// entries sorted, and gzip's level set, so the same files give the same
+// bytes.
+const EPOCH = DateTime.toDateUtc(DateTime.makeUnsafe(0));
+
+// oxlint-disable-next-line no-bitwise -- a tar mode is a bit field: any execute bit set
+const executable = (mode: number) => (mode & 0o111) !== 0;
+
+const normalized = (entry: ParsedTarEntryWithData, data: Uint8Array) => ({
+  header: {
+    name: entry.header.name,
+    size: data.byteLength,
+    mode: executable(entry.header.mode ?? 0) ? 0o755 : 0o644,
+    type: entry.header.type ?? 'file',
+    mtime: EPOCH,
+    uid: 0,
+    gid: 0,
+    uname: '',
+    gname: '',
+  },
+  data,
+});
+
+const byEntryName = Order.mapInput(
+  Str.Order,
+  (entry: ParsedTarEntryWithData) => entry.header.name,
+);
+
+const repack = Effect.fnUntraced(function* (
+  file: string,
+  raw: Uint8Array,
+  links: ReadonlyMap<string, string>,
+) {
+  const entries = yield* unpack(raw);
+  const manifest = yield* manifestOf(file, entries);
+  const rewritten = yield* renderJson(rewriteDependencies(manifest, links));
+  const files = Arr.map(Arr.sort(entries, byEntryName), (entry) =>
+    normalized(
+      entry,
+      entry.header.name === MANIFEST_ENTRY
+        ? new TextEncoder().encode(rewritten)
+        : (entry.data ?? new Uint8Array()),
+    ),
+  );
+  const tar = yield* Effect.promise(() => packTar(files));
+  return gzipSync(tar, { level: 9 });
+});
+
+// Packages grouped so each comes after the packages it installs: a tarball
+// links to its dependencies' hashes, so they are packed first.
+const dependencyLevels = Effect.fnUntraced(function* (
+  graph: ReadonlyMap<string, ReadonlyArray<string>>,
+) {
+  const levels: Array<ReadonlyArray<string>> = [];
+  const done = new Set<string>();
+  const names = [...graph.keys()];
+  while (done.size < graph.size) {
+    const pending = Arr.filter(names, (name) => !done.has(name));
+    const ready = Arr.sort(
+      Arr.filter(pending, (name) =>
+        Arr.every(graph.get(name) ?? [], (dep) => done.has(dep)),
+      ),
+      Str.Order,
+    );
+    if (Arr.isArrayEmpty(ready)) {
+      return yield* PreviewPackError.make({
+        message: `Dependency cycle among ${Arr.join(pending, ', ')}`,
+      });
+    }
+    for (const name of ready) done.add(name);
+    levels.push(ready);
+  }
+  return levels;
+});
+
+const readRaw = Effect.fnUntraced(function* (raw: RawTarball) {
+  const fs = yield* FileSystem.FileSystem;
+  const bytes = yield* fs.readFile(raw.file);
+  const entries = yield* unpack(bytes);
+  const manifest = yield* manifestOf(raw.file, entries);
+  return {
+    ...raw,
+    bytes,
+    name: String(manifest.name),
+    version: String(manifest.version),
+    deps: installedNames(manifest),
+  };
+});
+
+// Repacks raw `bun pm pack` tarballs into `outDir` for `registry`, in
+// dependency order, and describes each, sorted by name.
+export const repackAll = Effect.fnUntraced(function* (
+  raws: ReadonlyArray<RawTarball>,
+  registry: string,
+  outDir: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const read = yield* Effect.forEach(raws, readRaw, {
+    concurrency: 'unbounded',
+  });
+  const byName = new Map(Arr.map(read, (pkg) => [pkg.name, pkg] as const));
+  const graph = new Map(
+    Arr.map(
+      read,
+      (pkg) =>
+        [
+          pkg.name,
+          Arr.filter(pkg.deps, (dep) => dep !== pkg.name && byName.has(dep)),
+        ] as const,
+    ),
+  );
+  const levels = yield* dependencyLevels(graph);
+  const links = new Map<string, string>();
+  const described: Array<ManifestPackage> = [];
+  for (const level of levels) {
+    const inLevel = Arr.getSomes(
+      Arr.map(level, (name) => Option.fromNullishOr(byName.get(name))),
+    );
+    const packed = yield* Effect.forEach(
+      inLevel,
+      (pkg) =>
+        Effect.gen(function* () {
+          const file = tarballFile(pkg.name);
+          const bytes = yield* repack(pkg.file, pkg.bytes, links);
+          yield* fs.writeFile(path.join(outDir, file), bytes);
+          const hash = yield* sha256(bytes);
+          return {
+            name: pkg.name,
+            version: pkg.version,
+            dir: pkg.dir,
+            group: GROUP.name,
+            file,
+            sha256: hash,
+            size: bytes.byteLength,
+          };
+        }),
+      { concurrency: 'unbounded' },
+    );
+    for (const entry of packed) {
+      links.set(entry.name, tarballUrl(registry, entry.name, entry.sha256));
+      described.push(entry);
+    }
+  }
+  return Arr.sort(
+    described,
+    Order.mapInput(Str.Order, (entry: ManifestPackage) => entry.name),
+  );
+});
+
+// The manifest `pkg publish` reads, validated by its own schema, and the
+// name of the artifact the workflow uploads it under.
+export const previewManifest = Effect.fnUntraced(function* (
+  packages: ReadonlyArray<ManifestPackage>,
+  registry: string,
+  head: string,
+) {
+  const json = yield* Schema.encodeEffect(ManifestJson)({
+    version: 1,
+    groups: [GROUP],
+    registry: Str.replace(/\/+$/u, '')(registry),
+    head,
+    packages,
+  });
+  const text = `${json}\n`;
+  const hash = yield* sha256(new TextEncoder().encode(text));
+  return { text, artifact: manifestArtifactName(hash) };
+});
+
+// The tarballs `packLocal` wrote (name -> `file:` URL), with the directory
+// each package lives in.
+export const rawTarballs = Effect.fnUntraced(function* (
+  files: Record<string, string>,
+) {
+  const path = yield* Path.Path;
+  const root = yield* repoRoot;
+  const packages = yield* publishablePackages;
+  return Arr.getSomes(
+    Arr.map(packages, (pkg) =>
+      Option.map(Rec.get(files, pkg.name), (url) => ({
+        dir: path.relative(root, pkg.cwd),
+        file: Str.replace(/^file:/u, '')(url),
+      })),
+    ),
+  );
+});
+
+// Builds and packs every publishable package into `outDir` (replaced
+// wholesale), with `pkg-manifest.json` for HEAD.
+export const packPreview = Effect.fnUntraced(function* (
+  outDir: string,
+  registry: string,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const root = yield* repoRoot;
+  const headLine = yield* run('git', ['rev-parse', 'HEAD'], { cwd: root });
+  const raw = yield* fs.makeTempDirectoryScoped({ prefix: 'pack-preview-' });
+  const packed = yield* packLocal(raw);
+  const raws = yield* rawTarballs(packed);
+  yield* fs.remove(outDir, { recursive: true, force: true });
+  yield* fs.makeDirectory(outDir, { recursive: true });
+  const packages = yield* repackAll(raws, registry, outDir);
+  const manifest = yield* previewManifest(
+    packages,
+    registry,
+    Str.trim(headLine),
+  );
+  yield* fs.writeFileString(path.join(outDir, MANIFEST_FILE), manifest.text);
+  return { packages, artifact: manifest.artifact };
+});
