@@ -36,7 +36,7 @@ Each stack SHALL refuse to run with any Cloudflare credentials but the personal 
 - **THEN** it throws before reading or creating any state
 
 ### Requirement: Stacks are deployed by hand
-The registry and GitHub stacks SHALL be deployed from a workstation by a person, at stage `prod`. No workflow SHALL deploy them.
+The Infisical project, registry and GitHub stacks SHALL be deployed from a workstation by a person, at stage `prod`. No workflow SHALL deploy them.
 
 #### Scenario: Merge to main
 - **WHEN** a change to a stack is merged
