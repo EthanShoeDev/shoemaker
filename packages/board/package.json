@@ -28,6 +28,7 @@
     "./server": "./src/server.ts",
     "./cli": "./src/cli.ts",
     "./alchemy": "./src/alchemy.ts",
+    "./client": "./src/client.ts",
     "./web/*": "./dist/web/*",
     "./package.json": "./package.json"
   },
@@ -51,6 +52,10 @@
       "./alchemy": {
         "types": "./dist/alchemy.d.mts",
         "default": "./src/alchemy.ts"
+      },
+      "./client": {
+        "types": "./dist/client.d.mts",
+        "default": "./src/client.ts"
       },
       "./web/*": "./dist/web/*",
       "./package.json": "./package.json"

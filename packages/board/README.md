@@ -35,7 +35,8 @@ bun add shoemaker-board effect alchemy @alchemy.run/cloudflare @alchemy.run/doma
 |---|---|
 | `shoemaker-board` | the model, `BoardApi`, ids, rejections, the limits, the `Session` middleware and its client headers |
 | `/server` | what the board's Worker serves: `BoardLive`, `BoardRoutes`, `BoardMcp`, the shared-token `SessionLive` |
-| `/alchemy` | `Board`, for the host's stack |
+| `/alchemy` | `Board` for the host's stack, and its parts: `BoardWorker`, `BoardWorkerLive`, `BoardApp`, `boardToken` |
+| `/client` | layers for `BoardApi.Client` signed in as one actor, for the host's own Worker or program |
 | `/cli` | `board`, the `effect/cli` command, for a host that embeds it |
 | `/web/*` | the prebuilt web app |
 
@@ -44,13 +45,23 @@ bun add shoemaker-board effect alchemy @alchemy.run/cloudflare @alchemy.run/doma
 ```ts
 // alchemy.run.ts
 import * as Cloudflare from '@alchemy.run/cloudflare';
+import * as DomainCloudflare from '@alchemy.run/domain/Cloudflare';
 import * as Alchemy from 'alchemy';
 import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
 import { Board } from 'shoemaker-board/alchemy';
 
 export default Alchemy.Stack(
   'my-app',
-  { providers: Cloudflare.providers(), state: Cloudflare.state() },
+  {
+    // The board's threads are a Domain model on Durable Objects, whose
+    // deploy needs Domain's providers next to Cloudflare's.
+    providers: Layer.mergeAll(
+      Cloudflare.providers(),
+      DomainCloudflare.providers(),
+    ),
+    state: Cloudflare.state(),
+  },
   Effect.gen(function* () {
     // `domain` is optional: without it the app is on workers.dev.
     const board = yield* Board({
@@ -72,6 +83,105 @@ stage's state, and the board's threads with it, under those ids: never rename
 them. The web app ships built, so the host needs no UI framework or bundler.
 `Board` runs from source under Bun, which runs `alchemy` when Bun starts it
 (`bun run`, `bunx`).
+
+### From its parts
+
+`Board` is three parts, and `/alchemy` exports each for a host that wants
+them on their own: `BoardWorker` (a tag) with its implementation
+`BoardWorkerLive`, `BoardApp`, and `boardToken`. `Board` provides
+`BoardWorkerLive` itself; a stack that yields the parts provides it. A board
+without its web app is the Worker and the token:
+
+```ts
+// stacks/board.ts
+import * as Cloudflare from '@alchemy.run/cloudflare';
+import * as DomainCloudflare from '@alchemy.run/domain/Cloudflare';
+import * as Alchemy from 'alchemy';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import {
+  boardToken,
+  BoardWorker,
+  BoardWorkerLive,
+} from 'shoemaker-board/alchemy';
+
+import Api from '../src/api.ts';
+
+// The board's Worker and token without its web app, and the Api above.
+export default Alchemy.Stack(
+  'my-app',
+  {
+    providers: Layer.mergeAll(
+      Cloudflare.providers(),
+      DomainCloudflare.providers(),
+    ),
+    state: Cloudflare.state(),
+  },
+  Effect.gen(function* () {
+    const board = yield* BoardWorker;
+    const token = yield* boardToken;
+    const api = yield* Api;
+    return { boardUrl: board.url, boardToken: token.text, apiUrl: api.url };
+  }).pipe(Effect.provide(BoardWorkerLive)),
+);
+```
+
+## From your own Worker
+
+A Worker in the same stack acts on the board through `/client`:
+`BoardClient.layerBinding` gives it `BoardApi.Client`, signed in as one actor
+over a service binding, with the stage's token (`BoardTokenLive`). Every call
+gets the checks and refusals any caller gets, such as `LimitReached`. This is
+the `Api` the stack above yields:
+
+```ts
+// src/api.ts
+import * as Cloudflare from '@alchemy.run/cloudflare';
+import * as Effect from 'effect/Effect';
+import * as HttpServerResponse from 'effect/http/HttpServerResponse';
+import * as Layer from 'effect/Layer';
+import { BoardApi, ChannelId, ThreadId } from 'shoemaker-board';
+import * as BoardClient from 'shoemaker-board/client';
+
+// The host's own Worker, acting on the board as `site-agent`.
+export default class Api extends Cloudflare.Worker<Api>()(
+  'Api',
+  { main: import.meta.url },
+  Effect.gen(function* () {
+    const board = yield* BoardApi.Client;
+    return {
+      fetch: Effect.gen(function* () {
+        yield* board.StartThread(
+          {
+            threadId: ThreadId.make('gap-curved-wall'),
+            channel: ChannelId.make('engine-gaps'),
+            title: 'Curved walls',
+            text: 'The solver has no curved walls yet.',
+          },
+          { consistency: 'strong' },
+        );
+        return HttpServerResponse.text('Filed');
+      }).pipe(Effect.orDie),
+    };
+  }).pipe(
+    Effect.provide(
+      BoardClient.layerBinding({ actor: 'site-agent' }).pipe(
+        Layer.provide(BoardClient.BoardTokenLive),
+      ),
+    ),
+  ),
+) {}
+```
+
+It binds `BoardWorker`'s tag, never the board's implementation. Binding a
+Worker runs what it is given, and the board's implementation would look for
+the board's Durable Objects in the Api's env, find none, and fail every
+request to the Api. To keep that implementation out of the Api's bundle too,
+add `build: { pure: { packages: ['shoemaker-board'] } }` to its props.
+
+Anywhere else (a script, a test, another cloud), `BoardClient.layer(url, {
+token, actor })` gives the same client over the board's `/api`, through the
+`HttpClient` you provide.
 
 ## The token
 
@@ -169,6 +279,10 @@ What differs:
 - `domain/src/Limits.ts` is new. `Thread.aggregate.ts` checks it and counts a
   thread's entries and waiting follow-ups, and the commands it limits list
   `LimitReached` among their rejections.
+- `server/src/BoardWorker.ts` declares `BoardWorker` as a tag, with its
+  implementation as the default export (`BoardWorker.make(...)`), so another
+  Worker can bind the board without running it. The example's one class
+  holds both, and binding it from another Worker runs the board there.
 - `domain/test/Board.story.test.ts` no longer calls `Domain.verify`, which
   Alchemy's `main` removed, and the example's solver test is left out.
 

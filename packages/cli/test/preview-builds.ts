@@ -56,7 +56,7 @@ const INSTALLED = [
  * so the Worker it deploys names its own file as `main`.
  */
 const FROM_SOURCE: Readonly<Record<string, ReadonlyArray<string>>> = {
-  'shoemaker-board': ['./src/alchemy.ts'],
+  'shoemaker-board': ['./src/alchemy.ts', './src/client.ts'],
 };
 
 const PackageJson = Schema.fromJsonString(

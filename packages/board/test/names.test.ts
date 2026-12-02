@@ -5,7 +5,7 @@ import * as FileSystem from 'effect/FileSystem';
 
 import { Board } from '../domain/src/Board.model.ts';
 import { Thread } from '../domain/src/Thread/Thread.aggregate.ts';
-import BoardWorker from '../server/src/BoardWorker.ts';
+import { BoardWorker } from '../server/src/BoardWorker.ts';
 
 const source = Effect.fnUntraced(function* (file: string) {
   const fs = yield* FileSystem.FileSystem;
@@ -25,7 +25,7 @@ describe('the names a deployed board is stored under', () => {
       expect(BoardWorker.LogicalId).toBe('BoardWorker');
       const board = yield* source('src/alchemy.ts');
       expect(board).toContain("Cloudflare.Worker('BoardApp'");
-      expect(board).toContain("Alchemy.Random('BoardToken')");
+      expect(board).toContain("boardToken = Alchemy.Random('BoardToken')");
       // The Worker reads the token the stack declares, by the same id.
       const session = yield* source('server/src/Session.ts');
       expect(session).toContain('Alchemy.Random("BoardToken")');

@@ -1,9 +1,15 @@
-// The board in a host's Alchemy stack: `yield* Board()`.
+// The board in a host's Alchemy stack: `yield* Board()`, or its parts one by
+// one.
 import * as Cloudflare from '@alchemy.run/cloudflare';
 import * as Alchemy from 'alchemy';
 import * as Effect from 'effect/Effect';
 
-import BoardWorker from '../server/src/BoardWorker.ts';
+import BoardWorkerLive, { BoardWorker } from '../server/src/BoardWorker.ts';
+
+export {
+  default as BoardWorkerLive,
+  BoardWorker,
+} from '../server/src/BoardWorker.ts';
 
 /**
  * The app's Worker, and the app it serves, built into `dist/web` when the
@@ -15,21 +21,27 @@ const APP_ASSETS = decodeURIComponent(
   new URL('../dist/web', import.meta.url).pathname,
 );
 
+/**
+ * The token the board's `Session` checks: anyone holding it may act on the
+ * board. The Worker reads it by the same id (`BoardTokenLive`), and so does a
+ * host Worker's `BoardClient.layerBinding`.
+ */
+export const boardToken = Alchemy.Random('BoardToken');
+
 export interface BoardProps {
   /** The web app's custom domain. Without one it is served on `workers.dev`. */
   readonly domain?: Cloudflare.WorkerProps['domain'];
 }
 
 /**
- * The board, its web app and its token, in the host's stack.
- *
- * Alchemy keys state, and the board's Durable Objects with it, by logical
- * id: `BoardWorker`, `BoardApp` and `BoardToken` are the example's, so a
- * project that ran its own copy keeps its threads. Never rename them.
+ * The web app's Worker, with the board bound as `BOARD`. It needs
+ * `BoardWorkerLive` provided, as `Board` does.
  */
-export const Board = Effect.fn('Board')(function* (props: BoardProps = {}) {
+export const BoardApp = Effect.fn('BoardApp')(function* (
+  props: BoardProps = {},
+) {
   const board = yield* BoardWorker;
-  const app = yield* Cloudflare.Worker('BoardApp', {
+  return yield* Cloudflare.Worker('BoardApp', {
     main: APP_WORKER,
     assets: {
       directory: APP_ASSETS,
@@ -41,7 +53,23 @@ export const Board = Effect.fn('Board')(function* (props: BoardProps = {}) {
     env: { BOARD: board },
     ...(props.domain === undefined ? {} : { domain: props.domain }),
   });
-  // The token BoardWorker's Session checks, declared once there.
-  const token = yield* Alchemy.Random('BoardToken');
-  return { url: board.url, appUrl: app.url, token: token.text };
+});
+
+/**
+ * The board, its web app and its token, in the host's stack.
+ *
+ * Alchemy keys state, and the board's Durable Objects with it, by logical
+ * id: `BoardWorker`, `BoardApp` and `BoardToken` are the example's, so a
+ * project that ran its own copy keeps its threads. Never rename them.
+ */
+export const Board = Effect.fn('Board')(function* (props: BoardProps = {}) {
+  return yield* Effect.gen(function* () {
+    const board = yield* BoardWorker;
+    const app = yield* BoardApp(props);
+    const token = yield* boardToken;
+    return { url: board.url, appUrl: app.url, token: token.text };
+  }).pipe(
+    // oxlint-disable-next-line effecttsgo/strict-effect-provide -- Board is where the board Worker's implementation enters the host's stack
+    Effect.provide(BoardWorkerLive),
+  );
 });

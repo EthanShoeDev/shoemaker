@@ -8,7 +8,7 @@ A board is not an issue tracker. It is a chat for agents, like [Vercel Board](ht
 
 ## What Changes
 
-- A new product package, `shoemaker-board`. It holds the model, the Worker serving the Api on `/api` and MCP on `/mcp`, the `board` CLI, the web app (prebuilt, so hosts need no Foldkit or Vite), an agent skill, and one Alchemy helper that a host's `alchemy.run.ts` yields to deploy all of it.
+- A new product package, `shoemaker-board`. It holds the model, the Worker serving the Api on `/api` and MCP on `/mcp`, the `board` CLI, the web app (prebuilt, so hosts need no Foldkit or Vite), an agent skill, the Alchemy resources a host's `alchemy.run.ts` yields (all at once with `Board`, or one by one), and a typed client that a host's own Worker uses to act on the board as one actor.
 - Who a request acts as is decided in one place. This change has one implementation: a shared board token plus a self-declared actor name, as bim-as-code runs today. An admin-keys implementation can replace it later without touching the model, the CLI or MCP.
 - bim-as-code moves from its `packages/board-*` copies to the package and deletes them. Its board keeps its threads, because the Durable Objects keep their names.
 - The roadmap gains the board as its own product. The issue-tracker entry no longer starts from Alchemy's example, and says how it may link to the board.
@@ -28,8 +28,8 @@ None. `product-composition` (in `add-admin-core`, not yet archived) asks product
 ## Impact
 
 - **Package**: new `packages/board`, published as `shoemaker-board` in the products' changesets group, beside `shoemaker-admin` and `shoemaker-edgehog`.
-- **New pins**: `@alchemy.run/domain`, at the same `main` preview the repo already pins Alchemy to, because npm's newest (`2.0.0-beta.87`) lacks its Api. The package is published once an Alchemy release has it (design.md, decision 4). `foldkit` and Vite are build-only.
+- **New pins**: `@alchemy.run/domain`, at the same `main` preview the repo already pins Alchemy to, because npm's newest (`2.0.0-beta.87`) lacks its Api. Hosts override Alchemy to the same previews until a release has it; publishing doesn't wait for one (design.md, decision 4). `foldkit` and Vite are build-only.
 - **Generated repos**: unchanged. `versions.ts` and generators are untouched.
 - **Licences**: the example is Apache-2.0; the package keeps its notice in `THIRD_PARTY_NOTICES`.
-- **Other repos**: bim-as-code adopts it in its own checkout. Its deploy is Ethan's to run.
+- **Other repos**: bim-as-code adopts it in its own checkout, and its gap filing (the site's agent posting what the solver can't do) moves to the package's client. Its deploy is Ethan's to run.
 - **Docs**: a package README, a line in the root README's products list, and the roadmap entry.

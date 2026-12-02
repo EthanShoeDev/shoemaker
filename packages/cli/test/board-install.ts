@@ -4,7 +4,6 @@ import {
   Array as Arr,
   Effect,
   FileSystem,
-  Option,
   Path,
   Predicate,
   Record as Rec,
@@ -38,23 +37,33 @@ const PEERS = [
 const SHIPPED = [
   'package/dist/web/index.html',
   'package/dist/alchemy.d.mts',
+  'package/dist/client.d.mts',
   'package/src/alchemy.ts',
+  'package/src/client.ts',
   'package/server/src/BoardWorker.ts',
   'package/web/src/worker.ts',
   'package/skills/board/SKILL.md',
 ];
 
-/** The README's stack example: the one ```ts block that is `alchemy.run.ts`. */
-const readmeStack = Effect.fnUntraced(function* (readme: string) {
+/**
+ * The README's files: each ```ts block whose first line is `// <path>`, by
+ * that path. A host copies them as they are, so they must typecheck together.
+ */
+const readmeFiles = Effect.fnUntraced(function* (readme: string) {
   const blocks = Arr.map(
-    Array.from(Str.matchAll(/```ts\n([\s\S]*?)```/gu)(readme)),
-    (match) => match[1] ?? '',
+    Array.from(Str.matchAll(/```ts\n\/\/ (\S+\.ts)\n[\s\S]*?```/gu)(readme)),
+    (match) => [match[1] ?? '', Str.slice(6, -3)(match[0])] as const,
   );
-  const stack = Arr.findFirst(blocks, Str.startsWith('// alchemy.run.ts\n'));
-  return yield* Option.match(stack, {
-    onNone: () => Effect.die('README.md has no alchemy.run.ts example'),
-    onSome: Effect.succeed,
-  });
+  const paths = Arr.map(blocks, ([file]) => file);
+  if (Arr.dedupe(paths).length !== paths.length) {
+    return yield* Effect.die(
+      `README.md names a file twice: ${Arr.join(paths, ', ')}`,
+    );
+  }
+  if (!Arr.contains(paths, 'alchemy.run.ts')) {
+    return yield* Effect.die('README.md has no alchemy.run.ts example');
+  }
+  return blocks;
 });
 
 /** The root catalog: `workspaces.catalog` in package.json. */
@@ -75,7 +84,7 @@ export const boardInstallTests = (
 ) =>
   describe('shoemaker-board in a host', () => {
     it.effect(
-      'installs without Foldkit or Vite, and its README stack typechecks',
+      'installs without Foldkit or Vite, and its README files typecheck',
       () =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
@@ -124,15 +133,21 @@ export const boardInstallTests = (
               lib: ['ES2024'],
               types: ['bun-types'],
               skipLibCheck: true,
+              // As Bun's own tsconfig: the README imports files by their `.ts` path.
+              allowImportingTsExtensions: true,
               noEmit: true,
             },
-            include: ['alchemy.run.ts'],
+            include: ['**/*.ts'],
+            exclude: ['node_modules'],
           });
           const readme = yield* fs.readFileString(
             path.join(root, 'packages/board/README.md'),
           );
-          const stack = yield* readmeStack(readme);
-          yield* fs.writeFileString(path.join(dir, 'alchemy.run.ts'), stack);
+          for (const [file, text] of yield* readmeFiles(readme)) {
+            const target = path.join(dir, file);
+            yield* fs.makeDirectory(path.dirname(target), { recursive: true });
+            yield* fs.writeFileString(target, text);
+          }
 
           yield* run('bun', ['install'], { cwd: dir });
           for (const name of ['foldkit', 'vite', '@foldkit/vite-plugin']) {

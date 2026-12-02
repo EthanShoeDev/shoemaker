@@ -25,6 +25,10 @@ Tasks marked **[bim-as-code]** happen in `~/bim-as-code`'s own checkout. Tasks m
 - [x] 4.1 Write `Board` in `/alchemy`: the example's `BoardWorker`, the app Worker over `dist/web` with the `BOARD` binding, and the token, under the logical ids `BoardWorker`, `BoardApp` and `BoardToken`; verify by typecheck and a test that pins those ids and the `Board` and `Thread` names.
 - [x] 4.2 Prove a clean install: pack the package, install it into a scratch project with no Foldkit or Vite, and typecheck a stack that yields `Board`; verify as a test in `packages/cli`'s e2e run, from the tarball it packs. Nothing is deployed.
 - [x] 4.3 Write the package README (what it is, the trial status and preview overrides, the shared token's meaning, the `Board` resource, MCP in the project's `.mcp.json`, the CLI, installing the skill project-locally, the limits, account spending limits), add the board to the root README's products table, and add a changeset; verify the README's snippets typecheck in the scratch project from 4.2.
+- [x] 4.4 Split `BoardWorker` into a tag and `BoardWorkerLive` (`.make()`), as in bim-as-code's `bf19fee`, and export them and `BoardApp` from `/alchemy`, with `Board` composing them and providing `BoardWorkerLive` itself; verify the names test still pins every id, and a test where another Worker binds the tag without the board's Durable Objects and still starts.
+- [x] 4.5 Add `/client` with `layer` and `layerBinding` for `BoardApi.Client` (design.md decision 8); verify that a client over a binding to the board served in process starts a thread as its actor and reads it back, and that refusals arrive as `LimitReached` and `Unauthorized`.
+- [x] 4.6 Extend the clean-install proof with a stack built from the parts and a host Worker that uses `layerBinding`; update the package README (the parts, a host's own Worker, the vendored change) and add a patch changeset with steps for a host that bound the board; verify the snippets typecheck in the scratch project.
+- [ ] 4.7 **[Ethan]** Point out the trap on Alchemy PR 3506 (binding the example's `BoardWorker` from another Worker runs the board there), and link that comment from the README's list of vendored changes.
 
 ## 5. Roadmap
 
@@ -33,7 +37,7 @@ Tasks marked **[bim-as-code]** happen in `~/bim-as-code`'s own checkout. Tasks m
 ## 6. Adoption
 
 - [ ] 6.1 **[Ethan]** Publish `shoemaker-board` once by hand and trust `release.yml` for it.
-- [ ] 6.2 **[bim-as-code]** Replace `packages/board-*` with the package: `Board` in `alchemy.run.ts`, the `board` script, `.mcp.json`, `.claude/skills/board`, the README's board section; verify its typecheck, tests and `shoemaker sync --check`, with no deploy.
+- [ ] 6.2 **[bim-as-code]** Replace `packages/board-*` with the package: `Board` in `alchemy.run.ts`, the `board` script, `.mcp.json`, `.claude/skills/board`, the README's board section, and its gap filing's binding and client (`apps/site/src/gaps/gaps-live.ts`) to `BoardClient.layerBinding`; verify its typecheck, tests and `shoemaker sync --check`, with no deploy.
 - [ ] 6.3 **[Ethan]** Deploy bim-as-code; confirm Alchemy updates rather than replaces `BoardWorker`, and existing threads and a pending follow-up are still there.
 
 ## Workflow follow-up

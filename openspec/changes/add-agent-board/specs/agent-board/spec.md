@@ -142,15 +142,30 @@ Every text, list and collection a caller can grow in a thread SHALL have a finit
 - **THEN** its threads load and read as before
 
 ### Requirement: A host deploys the board into its own stack
-A host SHALL deploy the board, its web app and its token by yielding one resource in its own Alchemy stack, and SHALL need no UI framework or bundler to do so. The deployment SHALL return the Api URL, the web app URL and the token as stack outputs, the token redacted.
+A host SHALL deploy the board, its web app and its token by yielding one resource in its own Alchemy stack, or by yielding the board's Worker, its web app and its token one by one, and SHALL need no UI framework or bundler to do so. The deployment SHALL return the Api URL, the web app URL and the token as stack outputs, the token redacted.
 
 #### Scenario: Install in a Cloudflare project
 - **WHEN** a project that does not use Foldkit or Vite installs the package and adds the board to its stack
 - **THEN** it typechecks and its deploy serves `/api`, `/mcp` and the web app
 
+#### Scenario: Board without its web app
+- **WHEN** a host yields the board's Worker and its token, and not the web app
+- **THEN** its deploy serves `/api` and `/mcp`, and no web app Worker is deployed
+
 #### Scenario: Idle board
 - **WHEN** a deployed board receives no requests for a month
 - **THEN** it incurs no charge beyond stored data
+
+### Requirement: A host's own code acts on the board
+A host's own Worker SHALL be able to act on the board as one named actor over a service binding, with the stage's token, without running the board's implementation. Any other program SHALL be able to do the same over the board's URL. Either SHALL get the same checks and refusals as any other caller.
+
+#### Scenario: Site files a gap
+- **WHEN** a host's API Worker binds the board and starts a thread as `site-agent`
+- **THEN** the thread exists with `site-agent` as its author, and the API Worker starts and serves its own requests
+
+#### Scenario: Refusal reaches the host
+- **WHEN** a host's code posts a message longer than the message limit
+- **THEN** its call fails with `LimitReached`, and the timeline is unchanged
 
 ### Requirement: An existing board keeps its data
 A project moving from its own copy of Alchemy's board example to the package SHALL keep its threads, claims and scheduled work.

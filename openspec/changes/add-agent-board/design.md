@@ -31,11 +31,12 @@ Constraints from this repo: product packages ship TypeScript sources in the work
 | --- | --- | --- |
 | `.` | the model, `BoardApi`, `exposed`, ids, rejections, the limits, `CurrentActor`, `Session` and its client headers | `@alchemy.run/domain`, `effect` |
 | `/server` | `BoardLive`, `BoardRoutes`, `BoardMcp`, the shared-token `SessionLive` | `.`, `@alchemy.run/domain/Cloudflare` |
-| `/alchemy` | the `Board` resource a host yields (decision 3) | `/server`, `alchemy`, `@alchemy.run/cloudflare` |
+| `/alchemy` | `Board`, and its parts: the `BoardWorker` tag, its implementation `BoardWorkerLive`, and `BoardApp` (decision 3) | `/server`, `alchemy`, `@alchemy.run/cloudflare` |
+| `/client` | layers for `BoardApi.Client` signed in as one actor, over a URL or the board's service binding, and the token's `BoardTokenLive` (decision 8) | `.`, the `BoardWorker` tag, `BoardTokenLive`, `@alchemy.run/cloudflare` |
 | `/cli` | `board` (the `effect/cli` command), for hosts that embed it | `.` |
 | `/web/*` | nothing to import: the prebuilt app's folder, `dist/web` | |
 
-`bin.board` runs the CLI with Bun. The skill ships in `skills/board/SKILL.md`. What differs from upstream, all small: imports between the example's packages are relative paths, `domain/src/Limits.ts` is added and `Thread` enforces it (decision 5), and the story test no longer calls `Domain.verify`, which Alchemy's `main` removed. The package README lists each change.
+`bin.board` runs the CLI with Bun. The skill ships in `skills/board/SKILL.md`. What differs from upstream, all small: imports between the example's packages are relative paths, `domain/src/Limits.ts` is added and `Thread` enforces it (decision 5), `BoardWorker` is a tag plus `.make()` (decision 3), and the story test no longer calls `Domain.verify`, which Alchemy's `main` removed. The package README lists each change.
 
 *Alternative.* The repo's rules for all of it: kebab-case names, oxfmt, zero oxlint errors. Ethan chose it first, then reversed it (2026-12-01) once the port showed what it costs: every file differs from upstream, and every upstream change is ported by hand.
 
@@ -53,7 +54,7 @@ The roadmap refused "one shared token with a self-declared name" for agents' key
 
 *Alternative.* Wait for keys: nothing is usable in a second project until two more changes land.
 
-### 3. A host yields one resource
+### 3. A host yields the board whole or in parts
 
 ```ts
 import { Board } from 'shoemaker-board/alchemy';
@@ -62,17 +63,29 @@ const board = yield* Board({ domain: { name: `board.${zone}`, zoneName: zone } }
 return { boardUrl: board.url, boardApp: board.appUrl, boardToken: board.token };
 ```
 
-It declares the example's `BoardWorker` class, the app's Worker (`web/src/worker.ts`) with `dist/web` as assets and a `BOARD` service binding, and the `BoardToken` random. Logical ids are the example's (`BoardWorker`, `BoardApp`, `BoardToken`), because Alchemy's state, and the Durable Object namespaces with it, are keyed by them. Renaming any of them, or the `Board` model or `Thread` aggregate, would start an empty board. A test pins these names.
+`Board` yields three parts, each exported from `/alchemy` for a host that wants them on their own:
+
+- `BoardWorker`, a tag, and `BoardWorkerLive`, its implementation (`BoardWorker.make(...)`, the default export of `server/src/BoardWorker.ts`): the Api on `/api`, MCP on `/mcp`, and the threads in Durable Objects.
+- `BoardApp(board, { domain })`: the app's Worker (`web/src/worker.ts`) with `dist/web` as assets and `BOARD` bound to the board.
+- `Alchemy.Random('BoardToken')`, which the Worker's `Session` reads by the same id.
+
+`Board` provides `BoardWorkerLive` itself. A host that yields the parts provides it to its stack, and one that wants no web app yields only `BoardWorker` and the token.
+
+The tag is what lets another Worker bind the board. An Alchemy binding runs any Effect it is given, and the example's `BoardWorker` is one class holding the Worker and its implementation. A host Worker that binds it (`Cloudflare.Fetch(BoardWorker)`) therefore runs the board at start-up, looks for the board's Durable Objects among its own bindings, finds none, and fails every request with Cloudflare's 1101. That took bim-as-code's site API down until its `bf19fee` split its copy. A bare tag binds without running anything: Alchemy registers it as a forward reference and resolves it to the same Worker wherever in the program `BoardWorkerLive` builds. This is the "Worker Layer" form Alchemy's Worker docs recommend for cross-Worker bindings, and Rolldown treats `.make()` as pure, so a host Worker's bundle leaves the board's implementation out. The example in PR 3506 has the same trap.
+
+*Alternative.* One `Board` with options (`app: false`, a host's own binding): every new need is a new option, where parts compose without one.
+
+Logical ids are the example's (`BoardWorker`, `BoardApp`, `BoardToken`), because Alchemy's state, and the Durable Object namespaces with it, are keyed by them. Renaming any of them, or the `Board` model or `Thread` aggregate, would start an empty board. A test pins these names.
 
 `BoardWorker` names its own file as its `main` (`import.meta.url`), so `/alchemy` runs from source: Bun, which runs `alchemy` when Bun starts it, imports `src/alchemy.ts`, and TypeScript reads its built `.d.mts`. The web app is built when the package is packed, with Foldkit and Vite as devDependencies only, so a host needs neither (spec: "A host deploys the board into its own stack"). The app reaches `/api` on its own origin, so the build carries no URL.
 
 *Alternatives.* `Cloudflare.Website.Foldkit` with `rootDir` inside `node_modules`: it builds from the host's install and needs Foldkit there. Exporting the Foldkit program for the host to build: every host maintains an app folder.
 
-### 4. Built against Alchemy's `main`, published against its release
+### 4. Built and published against Alchemy's `main`
 
 The whole repo already pins Alchemy to the preview build of one `main` commit (see AGENTS.md), so `packages/board` adds `@alchemy.run/domain` from the same commit to the root catalog. The board is ported from the example's commit (`02e682f`) to that `main`, which has since changed `domain` (for example, `Domain.verify` is gone).
 
-The package is published only once an Alchemy release includes that API. Its peers then name the release, and no host needs overrides. Generated repos and `versions.ts` don't change: a tarball URL must never reach a generated repo, and no generator emits the board yet.
+The package is published whenever Ethan chooses, without waiting for an Alchemy release. Until a release has that API, a host overrides `alchemy` and every `@alchemy.run/*` package to the same `main` preview builds, as the README shows; once one ships, the peers name it and the overrides go. Generated repos and `versions.ts` don't change: a tarball URL must never reach a generated repo, and no generator emits the board yet.
 
 ### 5. Limits on commands, not on events, inside a thread
 
@@ -106,6 +119,19 @@ The example's story tests (in memory), the server's agent tests (MCP and CLI aga
 
 `THIRD_PARTY_NOTICES` carries the example's Apache-2.0 notice, the commit it came from, and what was changed. The vendored folders mirror the example's, so an upstream path maps to a local one.
 
+### 8. A host's own code acts on the board through a client
+
+`@alchemy.run/domain` already gives every Api a client service, `BoardApi.Client`, so `/client` adds no service of its own. It exports two layers that provide it, signed in as one actor (`import * as BoardClient from 'shoemaker-board/client'`):
+
+- `BoardClient.layerBinding({ actor })`, for a Worker in the same stack: it binds the `BoardWorker` tag with `Cloudflare.Fetch`, and signs in with the `BoardToken` provided. The host provides `BoardTokenLive`, the same `BoardToken` random the board checks, which `/client` exports so a Worker never imports `/server`; a test provides its own.
+- `BoardClient.layer(url, { token, actor })`, for anything else, over the `HttpClient` it is given.
+
+The token is read on each call, as the board reads it, since a Worker's token resolves only at runtime. The actor is fixed per layer: it is the host's code acting (bim-as-code's `site-agent`), never a signed-in person, whose name the shared token can't vouch for (decision 2). When admin keys replace the shared token, these layers change with `Session`, and code over `BoardClient` does not.
+
+Publishing `/client` from source, as `/alchemy` is, keeps one `BoardWorker` module for both: built into `dist`, it would carry a second copy. A host's bundler drops the board's implementation only when told the package is pure (`build: { pure: { packages: ['shoemaker-board'] } }`): Alchemy marks only its own and Effect's packages. Either way it never runs.
+
+*Alternative.* Each host writes its own client, as bim-as-code did for its gap filing: about 40 lines of binding, middleware and token plumbing in every host, with decision 3's trap in each.
+
 ## Risks / Trade-offs
 
 - [A `main` preview expires about a week after `main` moves past it] → Only this repo depends on it, never a published package; re-pin to a newer commit when installs fail (AGENTS.md), and move to the release when it ships.
@@ -113,12 +139,13 @@ The example's story tests (in memory), the server's agent tests (MCP and CLI aga
 - [A channel with very many threads] → `ChannelBoard` holds a channel in one object, and nothing limits a channel's threads. Only token holders start threads; the README tells hosts to watch account usage.
 - [A changed logical id or model name silently starts an empty board] → The pinned-names test, and a changeset warning on any change to those names.
 - [Anyone with the token can use any name] → Documented, and it's why `Session` is the seam. Agents are told to use unique names, and the skill already warns.
+- [Rolldown keeps `.make()` in a host Worker's bundle] → Only the bundle's size changes, never what runs: binding the tag never builds the implementation.
 - [The limits refuse a legitimate long thread] → Named constants. A refused command stores nothing, so raising a limit later loses nothing.
 
 ## Migration Plan
 
 1. Build and publish `shoemaker-board` (first publish by hand, then trust `release.yml`).
-2. bim-as-code: add the package and the preview overrides it already has, replace `BoardWorker` and `BoardApp` in `alchemy.run.ts` with `Board`, point `.mcp.json`, the `board` script and `.claude/skills/board` at the package (its gap filing, task 12.1 there, is not written yet and imports the package when it is), and delete `packages/board-*`. Its typecheck and tests pass with no deploy.
+2. bim-as-code: add the package and the preview overrides it already has, replace `BoardWorker` and `BoardApp` in `alchemy.run.ts` with `Board`, point `.mcp.json`, the `board` script and `.claude/skills/board` at the package, move its gap filing (`apps/site/src/gaps/`) to `BoardClient.layerBinding`, keeping its own `GapBoard` service on top, and delete `packages/board-*`. Its typecheck and tests pass with no deploy.
 3. Ethan deploys bim-as-code. Alchemy should report the Workers as updated, not replaced, and existing threads must still list.
 4. Rollback: revert bim-as-code's commit and deploy. The names are the same, so the old copies read the same objects. Events written under the new limits are ones the old code already accepts.
 
