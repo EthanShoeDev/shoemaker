@@ -62,11 +62,14 @@ export const lintFlags = (config: ShoemakerConfig) => {
   };
 };
 
-// Tailwind v4 entry of the first TanStack Start app; oxfmt sorts classes
-// against it.
+const TAILWIND_WEB_APPS = new Set(['tanstack-start', 'effect-ui', 'foldkit']);
+
+// Tailwind v4 entry of the first web app; oxfmt sorts classes against it. It
+// matches plain calls only (`cn(…)`), so Effect UI's `h.div.class(…)` and
+// Foldkit's `h.Class(…)` stay unsorted.
 export const tailwindStylesheet = (config: ShoemakerConfig) =>
   pipe(
-    Arr.findFirst(config.apps, (a) => a.kind === 'tanstack-start'),
+    Arr.findFirst(config.apps, (a) => TAILWIND_WEB_APPS.has(a.kind)),
     Option.map((app) => `./apps/${app.name}/src/styles.css`),
     Option.getOrUndefined,
   );

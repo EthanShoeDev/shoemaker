@@ -219,7 +219,8 @@ restore it with `--force`.
 
 Sync moves only the dependency pins it manages. `bun run effect-versions:check`
 catches the rest of their families in `bun.lock`: every `@effect/*` package on
-the `effect` version, and every `@alchemy.run/*` and `@distilled.cloud/*`
+the `effect` version (but tsgo, the language service and the Effect UI
+snapshots, which release on their own), and every `@alchemy.run/*` and `@distilled.cloud/*`
 package on the version `alchemy` pins it to. `shoemaker check effect-versions
 --fix` moves the catalog pins that fell behind; run `bun install` after it.
 

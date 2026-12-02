@@ -30,8 +30,9 @@ import {
 // drift lives in transitive resolutions nobody declares.
 
 // Not on the lockstep release train (matched by prefix: tsgo ships one
-// platform binary package per target).
-const NOT_LOCKSTEP = ['@effect/tsgo', '@effect/language-service'];
+// platform binary package per target; Effect UI is a pkg.pr.new snapshot of
+// its own repo).
+const NOT_LOCKSTEP = ['@effect/tsgo', '@effect/language-service', '@effect/ui'];
 
 const isLockstep = (name: string) =>
   (name === 'effect' || Str.startsWith('@effect/')(name)) &&

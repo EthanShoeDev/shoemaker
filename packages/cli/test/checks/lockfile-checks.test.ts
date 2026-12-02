@@ -52,6 +52,24 @@ describe('effect-versions check', () => {
     }),
   );
 
+  it.effect('leaves the Effect UI snapshots out, whatever their SHA', () =>
+    Effect.gen(function* () {
+      const snapshot = (name: string) =>
+        `${name}@https://pkg.pr.new/Effect-TS/ui/${name}@4a1b2c3`;
+      const result = yield* effectVersionsCheck.run(
+        makeMemoryRepo({
+          'bun.lock': lock({
+            effect: 'effect@4.0.6',
+            '@effect/ui': snapshot('@effect/ui'),
+            '@effect/ui-kit': snapshot('@effect/ui-kit'),
+          }),
+        }),
+      );
+      assert.isTrue(result.ok, result.report);
+      assert.notInclude(result.report, '@effect/ui');
+    }),
+  );
+
   it.effect('passes without a lockfile', () =>
     Effect.gen(function* () {
       assert.isTrue((yield* effectVersionsCheck.run(makeMemoryRepo({}))).ok);

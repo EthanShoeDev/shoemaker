@@ -35,11 +35,12 @@ export const readLockResolutions = Effect.fnUntraced(function* (repo: Repo) {
       );
 });
 
-// `@scope/name@1.2.3` -> name + version; the version follows the LAST `@`.
+// `@scope/name@1.2.3` -> name + version. The name ends at the first `@` past
+// the scope's: a URL version (pkg.pr.new, pkg.alchemy.run) has `@`s of its own.
 export const splitResolved = (resolved: string) =>
   pipe(
-    Str.lastIndexOf('@')(resolved),
-    Option.filter((at) => at > 0),
+    Str.indexOf('@')(Str.slice(1)(resolved)),
+    Option.map((at) => at + 1),
     Option.map((at) => ({
       name: Str.slice(0, at)(resolved),
       version: Str.slice(at + 1)(resolved),

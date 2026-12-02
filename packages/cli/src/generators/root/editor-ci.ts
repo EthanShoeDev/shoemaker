@@ -10,6 +10,7 @@ import {
   seed,
   seedJson,
 } from '../shared.ts';
+import { tailwindStylesheet } from './tooling.ts';
 
 const vscodeSettings = (config: ShoemakerConfig) => ({
   'editor.formatOnSave': true,
@@ -50,9 +51,10 @@ const extensions = (config: ShoemakerConfig) => [
   'effectful-tech.effect-vscode',
   'vitest.explorer',
   'oven.bun-vscode',
-  ...(hasApp(config, 'tanstack-start')
-    ? ['bradlc.vscode-tailwindcss', 'ms-playwright.playwright']
-    : []),
+  ...(tailwindStylesheet(config) === undefined
+    ? []
+    : ['bradlc.vscode-tailwindcss']),
+  ...(hasApp(config, 'tanstack-start') ? ['ms-playwright.playwright'] : []),
   ...(hasExpoProject(config) ? ['expo.vscode-expo-tools'] : []),
   ...(config.taskRunner === 'nx'
     ? ['nrwl.angular-console']

@@ -367,6 +367,26 @@ describe('Effect UI apps', () => {
     assert.notProperty(foldkit, '@effect/ui');
   });
 
+  it('sort Tailwind classes against the first web app stylesheet', () => {
+    for (const kind of ['effect-ui', 'foldkit'] as const) {
+      const rendered = render(withApps([{ name: 'site', kind }]));
+      assert.include(
+        rendered.text('oxfmt.config.ts'),
+        "tailwindStylesheet: './apps/site/src/styles.css'",
+        kind,
+      );
+      assert.include(
+        rendered.json('.vscode/extensions.json').recommendations,
+        'bradlc.vscode-tailwindcss',
+        kind,
+      );
+    }
+    const native = render(
+      withApps([{ name: 'app', kind: 'effect-ui-native' }]),
+    );
+    assert.notInclude(native.text('oxfmt.config.ts'), 'tailwindStylesheet');
+  });
+
   it('carry their rendering in the workspace list', () => {
     const config = withApps([
       { name: 'site', kind: 'effect-ui' },
