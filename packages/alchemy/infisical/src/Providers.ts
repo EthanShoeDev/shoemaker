@@ -5,6 +5,7 @@ import * as FetchHttpClient from "effect/http/FetchHttpClient";
 import * as Layer from "effect/Layer";
 import { InfisicalAuth } from "@alchemy.run/infisical/AuthProvider";
 import * as Credentials from "@alchemy.run/infisical/Credentials";
+import { Folder, FolderProvider } from "./Folder.ts";
 import { Project, ProjectProvider } from "./Project.ts";
 
 // Upstream's collection is keyed "Infisical"; two collections under one key
@@ -17,8 +18,8 @@ export type ProviderRequirements = Layer.Services<ReturnType<typeof providers>>;
 
 /** Infisical resource providers, logging in as `@alchemy.run/infisical` does. */
 export const providers = () =>
-  Layer.effect(Providers, Provider.collection([Project])).pipe(
-    Layer.provide(ProjectProvider()),
+  Layer.effect(Providers, Provider.collection([Project, Folder])).pipe(
+    Layer.provide(Layer.mergeAll(ProjectProvider(), FolderProvider())),
     Layer.provideMerge(Credentials.fromAuthProvider()),
     Layer.provideMerge(FetchHttpClient.layer),
     Layer.provideMerge(InfisicalAuth),

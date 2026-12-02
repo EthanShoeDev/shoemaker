@@ -624,7 +624,15 @@ describe('credentials stack', () => {
       assert.include(stack, "Infisical.Secret('CiCloudflareApiToken'");
       assert.include(stack, "name: 'CLOUDFLARE_API_TOKEN'");
       assert.include(stack, "name: 'CLOUDFLARE_ACCOUNT_ID'");
-      assert.include(stack, "path: '/ci'");
+      // The stack makes the folder before writing to it.
+      const [beforeSecrets] = Str.split(stack, 'Infisical.Secret(');
+      assert.include(
+        beforeSecrets,
+        "const ciFolder = yield* ShoemakerInfisical.Folder('CiFolder', {",
+      );
+      assert.include(beforeSecrets, "name: 'ci',");
+      assert.include(stack, 'path: ciFolder.secretPath,');
+      assert.notInclude(stack, "path: '/ci'");
       assert.notInclude(stack, 'GitHub.Secret(');
       assert.notInclude(stack, 'AWS');
       yield* assertSourcesParse(files);
@@ -650,6 +658,7 @@ describe('credentials stack', () => {
       // OIDC: no AWS key is ever written to GitHub.
       assert.notInclude(stack, 'AWS_ACCESS_KEY_ID');
       assert.notInclude(stack, 'Cloudflare');
+      assert.notInclude(stack, 'ShoemakerInfisical.Folder(');
       yield* assertSourcesParse(files);
     }),
   );
@@ -720,11 +729,16 @@ describe('credentials stack', () => {
         const byId = stackFor('178d6d14-d2ba-467d-9f5f-b1a4773d36c2');
         const used = byId.text('stacks/github.ts');
         assert.include(used, 'const project = yield* infisicalProject;');
-        assert.notInclude(used, 'shoemaker-alchemy');
-        assert.notInclude(
+        assert.notInclude(used, 'ShoemakerInfisical.Project(');
+        // The /ci folder still comes from shoemaker-alchemy.
+        assert.include(used, "ShoemakerInfisical.Folder('CiFolder'");
+        assert.include(used, 'ShoemakerInfisical.providers()');
+        assert.includeMembers(
           Rec.keys(record(byId.json('package.json').devDependencies)),
-          'shoemaker-alchemy',
+          ['shoemaker-alchemy', '@distilled.cloud/infisical'],
         );
+        yield* assertSourcesParse(byId.files);
+        assertCatalogComplete(byId.contribution);
       }),
   );
 

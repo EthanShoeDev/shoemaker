@@ -7,7 +7,7 @@ once upstream ships it.
 
 | Import | Stands in for | Resources | Upstream issue |
 |---|---|---|---|
-| `shoemaker-alchemy/infisical` | `@alchemy.run/infisical` | `Project` | [#2206](https://github.com/alchemy-run/alchemy/issues/2206) |
+| `shoemaker-alchemy/infisical` | `@alchemy.run/infisical` | `Project`, `Folder` | [#2206](https://github.com/alchemy-run/alchemy/issues/2206) |
 
 **On Alchemy preview builds.** Like the repo, this package runs on the
 `pkg.alchemy.run` build of one Alchemy `main` commit. A host overrides
@@ -56,6 +56,32 @@ project. The other stacks name the project by
 its slug: `Infisical.Secrets({ project: 'my-app', environment: 'prod' })`.
 That needs a machine identity's login, which the alchemy profile's
 universal-auth is. The identity that creates the project becomes its admin.
+
+Upstream's `Infisical.Secret` writes only into a folder that exists. This
+package's `Infisical.Folder` creates one; pass its `secretPath` as the
+secret's `path`, so the secret is written after the folder:
+
+```ts
+import * as Infisical from '@alchemy.run/infisical';
+import * as ShoemakerInfisical from 'shoemaker-alchemy/infisical';
+
+const folder = yield* ShoemakerInfisical.Folder('Ci', {
+  project: project.id,
+  environment: 'prod',
+  name: 'ci',
+});
+yield* Infisical.Secret('ApiToken', {
+  project: project.id,
+  environment: 'prod',
+  path: folder.secretPath, // '/ci'
+  name: 'API_TOKEN',
+  value: token.value,
+});
+```
+
+Renaming a folder keeps what is in it; another project, environment or
+parent `path` replaces it, and deleting it deletes everything in it. A folder
+already at the path that the stack didn't make needs `--adopt`.
 
 ## How the code is kept
 

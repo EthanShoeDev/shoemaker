@@ -1,30 +1,30 @@
-import { fromApiKey } from '@distilled.cloud/infisical/Credentials';
 import { assert, describe, it } from '@effect/vitest';
 import { Unowned } from 'alchemy/AdoptPolicy';
-import * as Provider from 'alchemy/Provider';
-import { noopSession } from 'alchemy/Report';
 import {
   Array as Arr,
   Effect,
   Layer,
   Option,
-  Predicate,
-  Redacted,
   Schema,
   String as Str,
 } from 'effect';
-import { HttpClient, HttpClientResponse } from 'effect/http';
 
 import {
   type Project,
   type ProjectProps,
   ProjectProvider,
 } from '../infisical/src/index.ts';
+import {
+  fakeApi,
+  lifecycleFor,
+  notFound,
+  providerOf,
+  type Request,
+  writes,
+} from './fake-infisical.ts';
 
-// Infisical's project API, in memory, behind the generated SDK the provider
-// calls, so every request and response goes through its schemas.
+// Infisical's project API, in memory.
 
-const API = 'https://infisical.test';
 const ORG = 'org-1';
 
 interface Stored {
@@ -36,16 +36,6 @@ interface Stored {
   hasDeleteProtection: boolean;
   deleted: boolean;
 }
-
-interface Sent {
-  readonly method: string;
-  readonly path: string;
-  readonly body: unknown;
-}
-
-const Body = Schema.fromJsonString(
-  Schema.Record(Schema.String, Schema.Unknown),
-);
 
 const CreateBody = Schema.Struct({
   projectName: Schema.String,
@@ -78,15 +68,8 @@ const wire = (project: Stored) => ({
   deletedEnvironments: [],
 });
 
-const notFound = () =>
-  Response.json(
-    { statusCode: 404, message: 'Project not found', error: 'NotFound' },
-    { status: 404 },
-  );
-
 const makeInfisical = () => {
   const projects = new Map<string, Stored>();
-  const sent: Array<Sent> = [];
   let next = 0;
 
   const live = (id: string) => {
@@ -94,11 +77,7 @@ const makeInfisical = () => {
     return project === undefined || project.deleted ? undefined : project;
   };
 
-  const route = Effect.fnUntraced(function* (
-    method: string,
-    path: string,
-    body: Readonly<Record<string, unknown>>,
-  ) {
+  const route = Effect.fnUntraced(function* ({ method, path, body }: Request) {
     const segments = Str.split(path, '/');
     const id = segments[4] ?? '';
     if (method === 'POST' && path === '/api/v1/projects') {
@@ -127,12 +106,12 @@ const makeInfisical = () => {
         ({ slug, deleted }) => slug === segments[5] && !deleted,
       );
       return Option.match(project, {
-        onNone: notFound,
+        onNone: () => notFound('Project not found'),
         onSome: (found) => Response.json(wire(found)),
       });
     }
     const project = live(id);
-    if (project === undefined) return notFound();
+    if (project === undefined) return notFound('Project not found');
     if (method === 'GET') return Response.json({ project: wire(project) });
     if (method === 'PATCH') {
       const update = yield* Schema.decodeEffect(UpdateBody)(body);
@@ -153,50 +132,14 @@ const makeInfisical = () => {
     return Response.json({ project: wire(project) });
   });
 
-  const client = HttpClient.make((request, url) =>
-    Effect.gen(function* () {
-      const text = Predicate.isTagged(request.body, 'Uint8Array')
-        ? new TextDecoder().decode(request.body.body)
-        : '';
-      const body = yield* Schema.decodeEffect(Body)(text === '' ? '{}' : text);
-      const path = url.pathname;
-      sent.push({ method: request.method, path, body });
-      const response = yield* route(request.method, path, body);
-      return HttpClientResponse.fromWeb(request, response);
-    }).pipe(Effect.orDie),
-  );
-
-  const layer = ProjectProvider().pipe(
-    Layer.provideMerge(
-      Layer.mergeAll(
-        fromApiKey({ apiKey: Redacted.make('token'), apiBaseUrl: API }),
-        Layer.succeed(HttpClient.HttpClient, client),
-      ),
-    ),
-  );
-  return { projects, sent, layer };
+  const api = fakeApi(route);
+  const layer = ProjectProvider().pipe(Layer.provideMerge(api.layer));
+  return { projects, sent: api.sent, layer };
 };
 
-const hasDiffAndRead = <S extends { diff?: unknown; read?: unknown }>(
-  service: S,
-): service is S & Required<Pick<S, 'diff' | 'read'>> =>
-  service.diff !== undefined && service.read !== undefined;
+const provider = providerOf<Project>('Infisical.Project');
 
-const provider = Effect.gen(function* () {
-  const projects = yield* Provider.Provider<Project>('Infisical.Project');
-  if (!hasDiffAndRead(projects)) {
-    return yield* Effect.die('Infisical.Project has no diff or read');
-  }
-  return projects;
-});
-
-const lifecycle = {
-  id: 'Secrets',
-  fqn: 'shoemaker/prod/Secrets',
-  instanceId: 'instance-1',
-  session: noopSession,
-  bindings: [],
-};
+const lifecycle = lifecycleFor('Secrets');
 
 const PROPS: ProjectProps = { slug: 'shoemaker', deleteProtection: true };
 
@@ -209,9 +152,6 @@ const created = Effect.gen(function* () {
     output: undefined,
   });
 });
-
-const writes = (sent: ReadonlyArray<Sent>) =>
-  Arr.filter(sent, ({ method }) => method !== 'GET');
 
 describe('Infisical.Project', () => {
   it.effect('creates a secrets project at the slug, named by it', () => {

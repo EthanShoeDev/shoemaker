@@ -145,7 +145,7 @@ export const versions = {
   ),
   '@alchemy.run/infisical': alchemyPreview('@alchemy.run/infisical'),
   // The SDK @alchemy.run/infisical pins, at the same commit:
-  // shoemaker-alchemy's Infisical.Project imports it.
+  // shoemaker-alchemy's Infisical resources import it.
   '@distilled.cloud/infisical': alchemyPreview('@distilled.cloud/infisical'),
 
   // React / web

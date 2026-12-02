@@ -66,20 +66,26 @@ const infisicalStatements = `    const ci = yield* Infisical.ProjectIdentity('Ci
 
 // The token and account ID go where CI reads them: Infisical's prod /ci
 // folder (stacks/infisical.ts loads it only in GitHub Actions), or Actions
-// secrets without a secrets manager.
+// secrets without a secrets manager. Alchemy has no folder resource yet
+// (alchemy-run/alchemy#2206); shoemaker-alchemy's stands in until it does.
 const cloudflareCredentials = (infisical: boolean) =>
   infisical
-    ? `    yield* Infisical.Secret('CiCloudflareApiToken', {
+    ? `    const ciFolder = yield* ShoemakerInfisical.Folder('CiFolder', {
       project,
       environment: '${PROD_STAGE}',
-      path: '/ci',
+      name: 'ci',
+    });
+    yield* Infisical.Secret('CiCloudflareApiToken', {
+      project,
+      environment: '${PROD_STAGE}',
+      path: ciFolder.secretPath,
       name: 'CLOUDFLARE_API_TOKEN',
       value: token.value,
     });
     yield* Infisical.Secret('CiCloudflareAccountId', {
       project,
       environment: '${PROD_STAGE}',
-      path: '/ci',
+      path: ciFolder.secretPath,
       name: 'CLOUDFLARE_ACCOUNT_ID',
       value: Redacted.make(accountId),
     });`
@@ -174,7 +180,15 @@ const createsProject = (config: ShoemakerConfig) =>
     isInfisicalProjectId(config.infra.infisicalProject)
   );
 
-const PROJECT_PACKAGES = ['shoemaker-alchemy', '@distilled.cloud/infisical'];
+// The project, or the /ci folder Cloudflare's credentials go in.
+const usesShoemakerInfisical = (config: ShoemakerConfig, deploy: CiDeploy) =>
+  createsProject(config) ||
+  (readsInfisical(config) && deploy.cloud === 'cloudflare');
+
+const SHOEMAKER_INFISICAL_PACKAGES = [
+  'shoemaker-alchemy',
+  '@distilled.cloud/infisical',
+];
 
 const readProject = (creates: boolean) =>
   creates
@@ -210,6 +224,7 @@ export const githubStackSource = (
   const state = PROVIDER[deploy.state];
   const infisical = readsInfisical(config);
   const creates = createsProject(config);
+  const shoemakerInfisical = usesShoemakerInfisical(config, deploy);
   const imports = Arr.dedupe([
     `import * as ${cloud.name} from '${cloud.pkg}';`,
     `import * as ${state.name} from '${state.pkg}';`,
@@ -218,7 +233,7 @@ export const githubStackSource = (
       ? ["import * as Infisical from '@alchemy.run/infisical';"]
       : []),
     "import * as Alchemy from 'alchemy';",
-    ...(creates
+    ...(shoemakerInfisical
       ? ["import * as ShoemakerInfisical from 'shoemaker-alchemy/infisical';"]
       : []),
   ]);
@@ -267,7 +282,7 @@ export default Alchemy.Stack(
       [deploy.cloud, 'github'],
       [
         ...(infisical ? ['Infisical.providers()'] : []),
-        ...(creates ? ['ShoemakerInfisical.providers()'] : []),
+        ...(shoemakerInfisical ? ['ShoemakerInfisical.providers()'] : []),
       ],
     )},
     state: ${state.name}.state(),${infisical ? '\n    // Checks the Infisical login goes to INFISICAL_DOMAIN.\n    secrets: [infisicalGuard],' : ''}
@@ -288,7 +303,9 @@ export const githubStack = (ctx: GenContext): Contribution => {
     PROVIDER[deploy.state].pkg,
     '@alchemy.run/github',
     ...(readsInfisical(ctx.config) ? ['@alchemy.run/infisical'] : []),
-    ...(createsProject(ctx.config) ? PROJECT_PACKAGES : []),
+    ...(usesShoemakerInfisical(ctx.config, deploy)
+      ? SHOEMAKER_INFISICAL_PACKAGES
+      : []),
   ]);
   return {
     files: [

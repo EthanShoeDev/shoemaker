@@ -144,8 +144,9 @@ they're the setup I use for my own repos.
   its own workflow; the deploy workflow comes only with `ci: 'github'`.
   - `stacks/github.ts` is the credentials stack. On Cloudflare it mints a
     scoped account API token. With a secrets manager it writes the token and
-    the account ID into Infisical (`prod`, folder `/ci`, which you create
-    once), and only deploys in GitHub Actions read that folder; without one,
+    the account ID into Infisical (`prod`, folder `/ci`, which the stack
+    creates with `Infisical.Folder`), and only deploys in GitHub Actions read
+    that folder; without one,
     it writes them as the Actions secrets `CLOUDFLARE_API_TOKEN` and
     `CLOUDFLARE_ACCOUNT_ID`. On AWS it creates GitHub's OIDC provider and a
     role only this repository can assume, and writes `AWS_ROLE_ARN` and
@@ -269,7 +270,7 @@ generates their wiring yet.
 [`shoemaker-alchemy`](packages/alchemy/README.md) holds Alchemy resources
 upstream doesn't ship yet, each written as upstream would and linked to its
 upstream issue, to be deleted once upstream ships it. Today:
-`Infisical.Project`.
+`Infisical.Project` and `Infisical.Folder`.
 
 ## Preview builds
 

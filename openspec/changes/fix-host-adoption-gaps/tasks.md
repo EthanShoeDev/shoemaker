@@ -16,6 +16,11 @@
 
 - [x] 4.1 Update the README's infra, CI deploy and Alchemy pin sections, and add a patch changeset with steps for a repo that worked around these by hand; verify `bunx turbo run lint:check` and `bunx turbo run test` pass.
 
+## 5. The /ci folder
+
+- [x] 5.1 Add `Infisical.Folder` to `shoemaker-alchemy/infisical` (create, rename, delete, unowned unless the generation being replaced) with tests against a fake of Infisical's folder API, and declare `/ci` in the Cloudflare `stacks/github.ts` before the two secrets, whose `path` is its `secretPath`; verify with the alchemy package tests and the credentials stack generator tests, by slug and by UUID.
+- [x] 5.2 Update the READMEs and `UPSTREAM.md`, and add a patch changeset with steps for a repo that made `/ci` by hand.
+
 ## Workflow follow-up
 
 - Archive the change once released.
