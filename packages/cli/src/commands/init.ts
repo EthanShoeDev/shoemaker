@@ -567,7 +567,7 @@ const config = {
   ),
   infisicalProject: Flag.String('infisical-project').pipe(
     Flag.withDescription(
-      'UUID of the Infisical project the alchemy stacks read secrets from. Asked when alchemy and a secrets manager are on',
+      "Slug of the Infisical project the alchemy stacks read secrets from, which stacks/github.ts creates (or a hand-made project's UUID). Asked when alchemy and a secrets manager are on",
     ),
     Flag.optional,
   ),
@@ -680,11 +680,13 @@ const withCiDeploy = Effect.fnUntraced(function* (
 });
 
 // `--infisical-project` wins; otherwise asked when alchemy and a secrets
-// manager are on and prompting is. Blank leaves it for later (doctor says so).
+// manager are on and prompting is, offering the repo's name as the slug.
+// Blank leaves it for later (doctor says so).
 const withInfisicalProject = Effect.fnUntraced(function* (
   input: InitInput,
   infra: Infra,
   secrets: SecretsManager,
+  name: string,
 ) {
   if (infra.kind !== 'alchemy' || secrets === 'none') return infra;
   const flagged = Option.map(input.infisicalProject, Str.trim);
@@ -694,8 +696,8 @@ const withInfisicalProject = Effect.fnUntraced(function* (
       ? yield* Prompt.run(
           Prompt.String({
             message:
-              'Infisical project UUID for the alchemy stacks (blank to set later)',
-            default: '',
+              "Infisical project slug for the alchemy stacks; stacks/github.ts creates it (or a hand-made project's UUID; blank to set later)",
+            default: name,
           }),
         ).pipe(Effect.catchTag('QuitError', () => fail('Cancelled')))
       : '';
@@ -808,7 +810,7 @@ export const runInit = Effect.fnUntraced(function* (input: InitInput) {
   );
   const ci = Option.getOrElse(input.ci, () => defaults.ci);
   const secrets = Option.getOrElse(input.secrets, () => defaults.secrets);
-  const withProject = yield* withInfisicalProject(input, infra, secrets);
+  const withProject = yield* withInfisicalProject(input, infra, secrets, name);
   const draft = {
     name,
     scope: Option.getOrElse(blankToNone(input.scope), () => name),

@@ -149,9 +149,16 @@ export const InfraCi = Schema.Struct({
 export type InfraCi = typeof InfraCi.Type;
 
 // The Infisical project the stacks read their secrets from (and, with
-// `ci`, write the CI identity and Cloudflare credentials to), by UUID:
-// Infisical.ProjectIdentity and Infisical.Secret take nothing else.
-const InfisicalProject = Schema.String.check(Schema.isUUID());
+// `ci`, write the CI identity and Cloudflare credentials to). By slug,
+// stacks/github.ts creates the project at it; a project made by hand is
+// named by its UUID, which Infisical.ProjectIdentity and Infisical.Secret
+// need, so stacks/github.ts uses it as is. A UUID is read as one.
+const InfisicalProjectId = Schema.String.check(Schema.isUUID());
+const InfisicalProject = Schema.Union([
+  InfisicalProjectId,
+  Schema.String.check(Schema.isPattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u)),
+]);
+export const isInfisicalProjectId = Schema.is(InfisicalProjectId);
 
 export const Infra = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('none') }),

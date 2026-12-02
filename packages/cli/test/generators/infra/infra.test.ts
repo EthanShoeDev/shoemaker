@@ -1,5 +1,11 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect, Option, String as Str } from 'effect';
+import {
+  Array as Arr,
+  Effect,
+  Option,
+  Record as Rec,
+  String as Str,
+} from 'effect';
 
 import type {
   AlchemyProvider,
@@ -634,6 +640,59 @@ describe('credentials stack', () => {
     assert.include(before, 'yield* infisicalProject');
     assert.include(before, "Config.Redacted('INFISICAL_DOMAIN')");
   });
+
+  it.effect(
+    'creates the Infisical project at its slug, or uses a hand-made one by UUID',
+    () =>
+      Effect.gen(function* () {
+        const stackFor = (infisicalProject: string) =>
+          contribute(
+            githubStack,
+            sampleConfig({
+              apps,
+              infra: {
+                kind: 'alchemy',
+                deploy: 'cloudflare',
+                state: 'cloudflare',
+                infisicalProject,
+                ci: { repository: 'EthanShoeDev/sample' },
+              },
+            }),
+          );
+        const bySlug = stackFor('sample');
+        const created = bySlug.text('stacks/github.ts');
+        assert.include(
+          created,
+          "import * as ShoemakerInfisical from 'shoemaker-alchemy/infisical';",
+        );
+        assert.include(created, 'ShoemakerInfisical.providers()');
+        assert.include(created, 'deleteProtection: true');
+        // The CI identity and /ci secrets go into the project it created.
+        const [beforeIdentity] = Str.split(
+          created,
+          "Infisical.ProjectIdentity('CiIdentity'",
+        );
+        assert.include(
+          beforeIdentity,
+          "const { id: project } = yield* ShoemakerInfisical.Project('Project', {",
+        );
+        assert.includeMembers(
+          Rec.keys(record(bySlug.json('package.json').devDependencies)),
+          ['shoemaker-alchemy', '@distilled.cloud/infisical'],
+        );
+        yield* assertSourcesParse(bySlug.files);
+        assertCatalogComplete(bySlug.contribution);
+
+        const byId = stackFor('178d6d14-d2ba-467d-9f5f-b1a4773d36c2');
+        const used = byId.text('stacks/github.ts');
+        assert.include(used, 'const project = yield* infisicalProject;');
+        assert.notInclude(used, 'shoemaker-alchemy');
+        assert.notInclude(
+          Rec.keys(record(byId.json('package.json').devDependencies)),
+          'shoemaker-alchemy',
+        );
+      }),
+  );
 
   it('keeps Cloudflare credentials in Actions secrets without a secrets manager', () => {
     const plain = contribute(

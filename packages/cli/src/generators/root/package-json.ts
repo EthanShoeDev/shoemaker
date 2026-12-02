@@ -122,7 +122,9 @@ export const rootPackageJson: Generator = (ctx) => ({
 });
 
 const isAlchemyPackage = (name: string) =>
-  name === 'alchemy' || Str.startsWith('@alchemy.run/')(name);
+  name === 'alchemy' ||
+  Str.startsWith('@alchemy.run/')(name) ||
+  Str.startsWith('@distilled.cloud/')(name);
 
 // Sorted, as bun writes them back.
 // - Transitive @effect/* caret ranges drift ahead of the exact effect pin,
@@ -131,7 +133,8 @@ const isAlchemyPackage = (name: string) =>
 //   `@effect/ui-kit` too), which npm can't serve, so the overrides keep those
 //   peers on the pinned snapshots.
 // - Alchemy packages depend on each other at their own preview builds, so
-//   every one the repo installs is held to the commit the catalog pins.
+//   every one the repo installs is held to the commit the catalog pins,
+//   with the @distilled.cloud SDKs they pin.
 const overrides = (ctx: GenContext, catalog: ReadonlyArray<string>) =>
   Rec.fromEntries(
     Arr.sortWith(

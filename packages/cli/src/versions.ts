@@ -38,6 +38,7 @@ export const shoemakerFamily = [
   'shoemaker-oxfmt-config',
   'shoemaker-typescript-config',
   'shoemaker-knip-config',
+  'shoemaker-alchemy',
 ] as const;
 
 // Every runtime package Effect-TS/effect-smol publishes in lockstep with
@@ -84,6 +85,7 @@ export const versions = {
   'shoemaker-oxfmt-config': shoemaker,
   'shoemaker-typescript-config': shoemaker,
   'shoemaker-knip-config': shoemaker,
+  'shoemaker-alchemy': shoemaker,
 
   // Effect family: exact pins, all on the same version
   // (effect-versions check enforces it in bun.lock).
@@ -142,6 +144,9 @@ export const versions = {
     '@alchemy.run/frontend-frameworks',
   ),
   '@alchemy.run/infisical': alchemyPreview('@alchemy.run/infisical'),
+  // The SDK @alchemy.run/infisical pins, at the same commit:
+  // shoemaker-alchemy's Infisical.Project imports it.
+  '@distilled.cloud/infisical': alchemyPreview('@distilled.cloud/infisical'),
 
   // React / web
   react: '^19.3.1',

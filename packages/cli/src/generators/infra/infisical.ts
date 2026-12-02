@@ -128,9 +128,11 @@ export const infisicalGuard = ConfigProvider.layer(
 const projectSource = (project: string | undefined) =>
   project === undefined
     ? `// infra.infisicalProject in shoemaker.config.ts is unset: set it to the
-// project's UUID and run \`shoemaker sync\`.
+// project's slug (or a hand-made project's UUID) and run \`shoemaker sync\`.
 export const INFISICAL_PROJECT: string | undefined = undefined;`
-    : `export const INFISICAL_PROJECT: string | undefined = '${project}';`;
+    : `// The project's slug or UUID. Infisical resolves a slug for machine
+// identities, which CI's OIDC login and the profile's universal-auth are.
+export const INFISICAL_PROJECT: string | undefined = '${project}';`;
 
 // The Cloudflare credentials stacks/github.ts mints live in prod's /ci folder,
 // read only in GitHub Actions: locally they would override the profile.
@@ -190,7 +192,7 @@ export class MissingInfisicalProject extends Schema.TaggedError<
 const missing = () =>
   MissingInfisicalProject.make({
     message:
-      'Set infra.infisicalProject in shoemaker.config.ts to the Infisical project UUID, then run \`shoemaker sync\`.',
+      'Set infra.infisicalProject in shoemaker.config.ts to the Infisical project slug, then run \`shoemaker sync\`.',
   });
 
 ${ci ? projectEffect : ''}

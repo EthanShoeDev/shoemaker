@@ -1,6 +1,9 @@
 import { Array as Arr, String as Str } from 'effect';
 
-import type { ShoemakerConfig } from '../../config/schema.ts';
+import {
+  isInfisicalProjectId,
+  type ShoemakerConfig,
+} from '../../config/schema.ts';
 import type { Contribution, GenContext } from '../../engine/types.ts';
 import { catalogDeps, jsonMerge, seed } from '../shared.ts';
 import { alchemyCommand, providersExpression } from './alchemy.ts';
@@ -159,6 +162,39 @@ const awsBody = (
     });
 ${infisical ? infisicalStatements : ''}    return { roleArn: role.roleArn };`;
 
+// With a secrets manager, the stack creates the repo's Infisical project at
+// its slug, unless the config names a hand-made project by UUID. Alchemy has
+// no project resource yet (alchemy-run/alchemy#2206); shoemaker-alchemy's
+// stands in until it does.
+const createsProject = (config: ShoemakerConfig) =>
+  readsInfisical(config) &&
+  !(
+    config.infra.kind === 'alchemy' &&
+    config.infra.infisicalProject !== undefined &&
+    isInfisicalProjectId(config.infra.infisicalProject)
+  );
+
+const PROJECT_PACKAGES = ['shoemaker-alchemy', '@distilled.cloud/infisical'];
+
+const readProject = (creates: boolean) =>
+  creates
+    ? `    // Read before anything changes, so a missing one fails first.
+    const slug = yield* infisicalProject;
+    const infisicalUrl = yield* Config.Redacted('INFISICAL_DOMAIN');
+    // The project every stack reads its secrets from, at the configured
+    // slug. Delete protection keeps \`alchemy destroy\` from taking every
+    // secret with it. The profile's identity creates it and becomes its
+    // admin, so it needs permission to create projects.
+    const { id: project } = yield* ShoemakerInfisical.Project('Project', {
+      slug,
+      deleteProtection: true,
+    });
+`
+    : `    // Read before anything changes, so a missing one fails first.
+    const project = yield* infisicalProject;
+    const infisicalUrl = yield* Config.Redacted('INFISICAL_DOMAIN');
+`;
+
 const PROVIDER = {
   cloudflare: { name: 'Cloudflare', pkg: '@alchemy.run/cloudflare' },
   aws: { name: 'AWS', pkg: '@alchemy.run/aws' },
@@ -173,6 +209,7 @@ export const githubStackSource = (
   const cloud = PROVIDER[deploy.cloud];
   const state = PROVIDER[deploy.state];
   const infisical = readsInfisical(config);
+  const creates = createsProject(config);
   const imports = Arr.dedupe([
     `import * as ${cloud.name} from '${cloud.pkg}';`,
     `import * as ${state.name} from '${state.pkg}';`,
@@ -181,6 +218,9 @@ export const githubStackSource = (
       ? ["import * as Infisical from '@alchemy.run/infisical';"]
       : []),
     "import * as Alchemy from 'alchemy';",
+    ...(creates
+      ? ["import * as ShoemakerInfisical from 'shoemaker-alchemy/infisical';"]
+      : []),
   ]);
   const effect = [
     ...(infisical ? ['Config'] : []),
@@ -225,19 +265,15 @@ export default Alchemy.Stack(
   {
     providers: ${providersExpression(
       [deploy.cloud, 'github'],
-      infisical ? ['Infisical.providers()'] : [],
+      [
+        ...(infisical ? ['Infisical.providers()'] : []),
+        ...(creates ? ['ShoemakerInfisical.providers()'] : []),
+      ],
     )},
     state: ${state.name}.state(),${infisical ? '\n    // Checks the Infisical login goes to INFISICAL_DOMAIN.\n    secrets: [infisicalGuard],' : ''}
   },
   Effect.gen(function* () {
-${
-  infisical
-    ? `    // Read before anything changes, so a missing one fails first.
-    const project = yield* infisicalProject;
-    const infisicalUrl = yield* Config.Redacted('INFISICAL_DOMAIN');
-`
-    : ''
-}${deploy.cloud === 'cloudflare' ? cloudflareBody(infisical) : awsBody(infisical)}
+${infisical ? readProject(creates) : ''}${deploy.cloud === 'cloudflare' ? cloudflareBody(infisical) : awsBody(infisical)}
   }),
 );
 `;
@@ -252,6 +288,7 @@ export const githubStack = (ctx: GenContext): Contribution => {
     PROVIDER[deploy.state].pkg,
     '@alchemy.run/github',
     ...(readsInfisical(ctx.config) ? ['@alchemy.run/infisical'] : []),
+    ...(createsProject(ctx.config) ? PROJECT_PACKAGES : []),
   ]);
   return {
     files: [

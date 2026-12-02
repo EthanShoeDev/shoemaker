@@ -88,8 +88,9 @@ they're the setup I use for my own repos.
   Infisical's URL comes from `INFISICAL_DOMAIN`, set on every machine, so no
   repo contains it.
 - **Alchemy reads Infisical itself**: with alchemy and a secrets manager,
-  `infra.infisicalProject` (the project's UUID; the wizard asks) names the
-  project, and the stacks load it through `@alchemy.run/infisical`
+  `infra.infisicalProject` (the project's slug, the repo's name unless you
+  answer otherwise; the wizard asks) names the project, and the stacks load
+  it through `@alchemy.run/infisical`
   (`stacks/infisical.ts`, which sync rewrites). Stage `prod` reads
   Infisical's `prod` environment, every other stage `dev`. The `infra:*`
   scripts call alchemy directly, so varlock or secretspec serve only the
@@ -110,6 +111,15 @@ they're the setup I use for my own repos.
   win over Infisical's, and `--log-level debug` lists the keys each source
   loaded. `doctor` (`alchemy-secrets`) fails while `infra.infisicalProject`
   is unset, or on a Stack or credentials stack from an older shoemaker.
+- **The Infisical project is created by the credentials stack**: with a CI
+  deploy, `stacks/github.ts` (`bun run infra:github`, run before the first
+  `infra:deploy`) creates the project at its slug with `Infisical.Project`
+  from [`shoemaker-alchemy`](packages/alchemy/README.md), with delete
+  protection on, and the CI identity in it. Your profile's Infisical
+  identity needs permission to create projects, and becomes the project's
+  admin. A project you made by hand stays yours: set `infra.infisicalProject`
+  to its UUID and the stack uses it as is. Without a CI deploy there is no
+  credentials stack, so create the project by hand.
 - **Infra**: alchemy, deploying to Cloudflare or AWS, plus GitHub for repos
   and Actions secrets. The app Stack is the root `alchemy.run.ts`.
   `infra:deploy`, `infra:plan` and `infra:destroy` target stage `prod`, and

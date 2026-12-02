@@ -42,7 +42,7 @@ export const alchemySecrets: DoctorCheck = {
       findings.push(
         fail('infra.infisicalProject is unset', {
           path: 'shoemaker.config.ts',
-          fix: "set infra.infisicalProject to the Infisical project's UUID, then run `shoemaker sync`",
+          fix: "set infra.infisicalProject to the Infisical project's slug, then run `shoemaker sync`",
         }),
       );
     }

@@ -182,19 +182,21 @@ describe('shoemaker.config.ts', () => {
     assert.strictEqual(hasTheme({ ...full, apps }), shared);
   });
 
-  it.effect('rejects an Infisical project that is not a UUID', () =>
+  it.effect('takes an Infisical project slug or UUID, and nothing else', () =>
     Effect.gen(function* () {
-      const error = yield* Effect.flip(
+      const withProject = (infisicalProject: string) =>
         roundTrip({
           ...full,
           infra: {
             kind: 'alchemy',
             deploy: 'aws',
             state: 'local',
-            infisicalProject: 'listening',
+            infisicalProject,
           },
-        }),
-      );
+        });
+      yield* withProject('listening');
+      yield* withProject('00000000-0000-4000-8000-000000000000');
+      const error = yield* Effect.flip(withProject('Listening App'));
       assert.include(error.message, 'infisicalProject');
     }).pipe(Effect.provide(BunServices.layer)),
   );
