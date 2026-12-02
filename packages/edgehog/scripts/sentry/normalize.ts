@@ -29,9 +29,9 @@ export const normalizer = () => {
         '$10.5',
       ),
       withIds,
-      Str.replaceAll(/\b1[6-9]\d{8}\.\d+\b/gu, '1700000000.5'),
+      // A time that falls on a whole second is written without a fraction.
+      Str.replaceAll(/\b1[6-9]\d{8}(?:\.\d+)?\b/gu, '1700000000.5'),
       Str.replaceAll(/\b1[6-9]\d{11}\b/gu, '1700000000500'),
-      Str.replaceAll(/\b1[6-9]\d{8}\b/gu, '1700000000'),
       Str.replaceAll(
         /\b20\d\d-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z/gu,
         '2023-11-14T22:13:20.500Z',

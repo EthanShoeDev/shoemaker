@@ -17,6 +17,7 @@ import {
   Order,
   Path,
   Predicate,
+  Queue,
   Record as Rec,
   Result,
   Schedule,
@@ -33,9 +34,8 @@ import { KEY, scenarios, type Scenario } from './sentry/scenarios.ts';
 
 const PROJECT = '1';
 const READY_ATTEMPTS = 200;
-// After the last thing a scenario sends. The slowest flush waits two seconds.
-const QUIET = '700 millis';
-const SETTLE = '2500 millis';
+// Cloudflare's limit for `waitUntil`, which the SDK's flushes stay below.
+const FINISHING = '30 seconds';
 
 interface Sent {
   readonly method: string;
@@ -71,16 +71,24 @@ const bundle = Effect.gen(function* () {
   return yield* Effect.promise(() => output.text());
 });
 
-const answering = (scenario: Scenario, received: Array<Sent>) =>
+// What a scenario sent, and how many requests are still being read.
+interface Inbox {
+  readonly sent: Array<Sent>;
+  reading: number;
+}
+
+const answering = (scenario: Scenario, inbox: Inbox) =>
   Effect.fnUntraced(function* (request: Request) {
     const body = yield* Effect.promise(() => request.arrayBuffer());
     const url = new URL(request.url);
-    received.push({
+    inbox.sent.push({
       method: request.method,
       url: `https://${request.headers.get('host') ?? ''}${url.pathname}${url.search}`,
       headers: Rec.fromEntries([...request.headers]),
       body: new Uint8Array(body),
     });
+    // A read that never ends leaves this up, and the recording Unfinished.
+    inbox.reading -= 1;
     const { answer } = scenario;
     if (answer === 'hang') return yield* Effect.never;
     if (answer === undefined || Predicate.isString(answer)) {
@@ -89,18 +97,22 @@ const answering = (scenario: Scenario, received: Array<Sent>) =>
     return new Response('{}', answer);
   });
 
-const serve = (socket: string, scenario: Scenario, received: Array<Sent>) => {
-  const answer = answering(scenario, received);
-  return Effect.acquireRelease(
-    Effect.sync(() =>
-      Bun.serve({
-        unix: socket,
-        fetch: (request) =>
-          Effect.runPromise(answer(request), { signal: request.signal }),
-      }),
-    ),
+const listen = (
+  socket: string,
+  fetch: (request: Request) => Promise<Response>,
+) =>
+  Effect.acquireRelease(
+    Effect.sync(() => Bun.serve({ unix: socket, fetch })),
     (server) => Effect.promise(() => server.stop(true)),
   );
+
+const serve = (socket: string, scenario: Scenario, inbox: Inbox) => {
+  const answer = answering(scenario, inbox);
+  return listen(socket, (request) => {
+    // Before the body is read, so nothing arrives unseen.
+    inbox.reading += 1;
+    return Effect.runPromise(answer(request), { signal: request.signal });
+  });
 };
 
 interface Place {
@@ -108,13 +120,17 @@ interface Place {
   readonly scenario: Scenario;
   readonly listens: string;
   readonly ingest: string;
+  // Where the Worker says the SDK is done with a request.
+  readonly done: string;
 }
 
 const quoted = (text: string) => `"${text}"`;
 
-const serviceOf = ({ name, scenario, ingest }: Place) => `
+const serviceOf = ({ name, scenario, ingest, done }: Place) => `
     ( name = "ingest-${name}",
       external = ( address = "unix:${ingest}", http = () ) ),
+    ( name = "done-${name}",
+      external = ( address = "unix:${done}", http = () ) ),
     ( name = "${name}",
       worker = (
         modules = [ ( name = "worker.js", esModule = embed "worker.js" ) ],
@@ -122,6 +138,7 @@ const serviceOf = ({ name, scenario, ingest }: Place) => `
         bindings = [
           ( name = "SCENARIO", text = "${name}" ),
           ( name = "DSN", text = "https://${KEY}@ingest.test/${PROJECT}" ),
+          ( name = "DONE", service = "done-${name}" ),
           ${scenario.serviceBinding === true ? `( name = "INGEST", service = "ingest-${name}" ),` : ''}
         ],
         globalOutbound = "${scenario.serviceBinding === true ? 'nowhere' : `ingest-${name}`}" ) ),`;
@@ -197,26 +214,37 @@ const toFixture = (sent: Sent, normalize: (text: string) => string) => {
   };
 };
 
-// Until nothing more arrives.
-const settled = (received: ReadonlyArray<Sent>) =>
-  Effect.gen(function* () {
-    let before = -1;
-    while (before !== received.length) {
-      before = received.length;
-      yield* Effect.sleep(QUIET);
-    }
-  });
+class Unfinished extends Schema.TaggedError<
+  Unfinished,
+  { readonly brand: unique symbol }
+>()('Unfinished', { scenario: Schema.String }) {
+  override get message() {
+    return `The SDK was not done with a request of ${this.scenario} within ${FINISHING}.`;
+  }
+}
 
-const recordOne = (place: Place, received: Array<Sent>) =>
+// Every request the Worker made is answered or hangs once the SDK is done,
+// but it can still be on its way in.
+const allRead = (inbox: Inbox) =>
+  Effect.suspend(() =>
+    inbox.reading === 0 ? Effect.void : Effect.fail('reading' as const),
+  ).pipe(Effect.retry({ schedule: Schedule.spaced('10 millis') }));
+
+const recordOne = (place: Place, inbox: Inbox, done: Queue.Dequeue<void>) =>
   Effect.gen(function* () {
     const normalize = normalizer();
     const steps: Array<unknown> = [];
     for (const request of place.scenario.requests ?? [{}]) {
-      const before = received.length;
+      const before = inbox.sent.length;
       const answer = yield* call(place, request);
-      yield* settled(received);
-      if (place.scenario.answer === 'hang') yield* Effect.sleep(SETTLE);
-      const sent = inOrder(Arr.drop(received, before));
+      yield* Queue.take(done).pipe(
+        Effect.andThen(allRead(inbox)),
+        Effect.timeoutOrElse({
+          duration: FINISHING,
+          orElse: () => Unfinished.make({ scenario: place.name }),
+        }),
+      );
+      const sent = inOrder(Arr.drop(inbox.sent, before));
       steps.push({
         request: { method: 'GET', path: '/', ...request },
         worker: { status: answer.status, says: normalize(answer.text) },
@@ -237,15 +265,19 @@ const recordAll = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const dir = yield* fs.makeTempDirectoryScoped({ prefix: 'sentry' });
-  const received = Rec.map(scenarios, () => Arr.empty<Sent>());
-  const places = Arr.map(
+  const places = yield* Effect.forEach(
     Rec.toEntries(scenarios),
-    ([name, scenario], index) => ({
-      name,
-      scenario,
-      listens: path.join(dir, `l${index}`),
-      ingest: path.join(dir, `i${index}`),
-    }),
+    ([name, scenario], index) =>
+      Effect.map(Queue.unbounded<void>(), (finished) => ({
+        name,
+        scenario,
+        listens: path.join(dir, `l${index}`),
+        ingest: path.join(dir, `i${index}`),
+        done: path.join(dir, `d${index}`),
+        inbox: { sent: Arr.empty<Sent>(), reading: 0 },
+        finished,
+      })),
+    { concurrency: 1 },
   );
   const source = yield* bundle;
   yield* fs.writeFileString(path.join(dir, 'worker.js'), source);
@@ -253,7 +285,16 @@ const recordAll = Effect.gen(function* () {
   yield* fs.writeFileString(file, config(places));
   yield* Effect.forEach(
     Arr.filter(places, (place) => place.scenario.answer !== 'unreachable'),
-    (place) => serve(place.ingest, place.scenario, received[place.name] ?? []),
+    (place) => serve(place.ingest, place.scenario, place.inbox),
+    { concurrency: 1 },
+  );
+  yield* Effect.forEach(
+    places,
+    (place) =>
+      listen(place.done, () => {
+        Queue.offerUnsafe(place.finished, undefined);
+        return Promise.resolve(new Response(null));
+      }),
     { concurrency: 1 },
   );
   const spawned = yield* ChildProcess.make(workerd, ['serve', file], {
@@ -277,7 +318,7 @@ const recordAll = Effect.gen(function* () {
     places,
     (place) =>
       Effect.map(
-        recordOne(place, received[place.name] ?? []),
+        recordOne(place, place.inbox, place.finished),
         (fixture) => [place.name, fixture] as const,
       ),
     { concurrency: 8 },

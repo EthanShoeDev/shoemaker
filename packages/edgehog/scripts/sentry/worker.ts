@@ -2,12 +2,15 @@
 // of its own, since the SDK keeps one client for each, and is named by a
 // binding.
 import * as Sentry from '@sentry/cloudflare';
+import { Effect, Function } from 'effect';
 
 interface Env {
   readonly SCENARIO: string;
   readonly DSN: string;
   // Where a scenario reaches ingest through a service binding.
   readonly INGEST?: { readonly fetch: typeof fetch };
+  // Told when the SDK is done with a request.
+  readonly DONE: { readonly fetch: typeof fetch };
 }
 
 const failure = (message: string) => new Error(message);
@@ -213,15 +216,73 @@ const extraOptions: Readonly<Record<string, (env: Env) => Options>> = {
         },
 };
 
-const handler = {
-  fetch: (request: Request, env: Env) => {
+interface Context {
+  waitUntil: (promise: Promise<unknown>) => void;
+}
+
+const handler: {
+  readonly fetch: (
+    request: Request,
+    env: Env,
+    ctx: Context,
+  ) => Promise<Response>;
+} = {
+  fetch: (request, env) => {
     const act = behaviors[env.SCENARIO] ?? scenarios[env.SCENARIO];
     const said = act?.(request) ?? 'no such scenario';
     return Promise.resolve(said).then((text) => new Response(text));
   },
 };
 
-export default Sentry.withSentry(
+const sentried = Sentry.withSentry(
   (env: Env) => ({ dsn: env.DSN, ...extraOptions[env.SCENARIO]?.(env) }),
   handler,
 );
+
+// Until it is kept or broken.
+const outcome = (promise: Promise<unknown>) =>
+  Effect.promise(() => promise.catch(Function.constVoid));
+
+// Everything the SDK sends after the response is kept alive with `waitUntil`,
+// so once every promise given to it has settled the SDK is done. The SDK wraps
+// `waitUntil` the same way.
+const watched = (ctx: Context) => {
+  const given: Array<Promise<unknown>> = [];
+  const original = ctx.waitUntil.bind(ctx);
+  ctx.waitUntil = (promise) => {
+    given.push(promise);
+    original(promise);
+  };
+  // A settled promise can give `waitUntil` another before the next task.
+  const settled = Effect.gen(function* () {
+    let seen = -1;
+    while (seen !== given.length) {
+      seen = given.length;
+      yield* Effect.forEach(given, outcome, {
+        concurrency: 'unbounded',
+        discard: true,
+      });
+      // oxlint-disable-next-line effecttsgo/effect-sleep-zero-to-yield-now -- a timer waits for the next task; yieldNow may not
+      yield* Effect.sleep(0);
+    }
+  });
+  return { original, settled };
+};
+
+export default {
+  fetch: (request: Request, env: Env, ctx: Context) => {
+    const { original, settled } = watched(ctx);
+    const response = sentried.fetch(request, env, ctx);
+    original(
+      Effect.runPromise(
+        outcome(Promise.resolve(response)).pipe(
+          Effect.andThen(settled),
+          Effect.andThen(
+            Effect.promise(() => env.DONE.fetch('http://done.test/')),
+          ),
+        ),
+      ),
+    );
+    return response;
+  },
+};

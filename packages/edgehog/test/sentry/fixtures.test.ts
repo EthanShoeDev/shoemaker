@@ -71,8 +71,7 @@ it.layer(NodeServices.layer)('the Sentry SDK', (it) => {
         );
         assert.strictEqual(Number(code), 0, output);
       }).pipe(Effect.scoped),
-    // Retried once: it waits for a silence, which a busy machine can fake.
-    { timeout: RECORDING_TIMEOUT, retry: 1 },
+    RECORDING_TIMEOUT,
   );
 
   describe('after an answer', () => {
