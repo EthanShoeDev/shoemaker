@@ -115,6 +115,9 @@ const configLines = (config: ShoemakerConfig): ReadonlyArray<Line> => [
           ...(config.infra.infisicalProject === undefined
             ? []
             : [prop('infisicalProject', config.infra.infisicalProject)]),
+          ...(config.infra.profile === undefined
+            ? []
+            : [prop('profile', config.infra.profile)]),
           ...(config.infra.ci === undefined
             ? []
             : [

@@ -80,11 +80,21 @@ describe('shoemaker.config.ts', () => {
           kind: 'alchemy',
           deploy: 'cloudflare',
           state: 'cloudflare',
+          profile: 'work',
           ci: { repository: 'EthanShoeDev/listening', previews: false },
         },
       };
       const loaded = yield* roundTrip(deployed);
       assert.deepStrictEqual(loaded, deployed);
+      // A repo with its own CI keeps the credentials stack.
+      const ownCi: ShoemakerConfig = {
+        ...deployed,
+        apps: [],
+        packages: [],
+        ci: 'none',
+      };
+      const ownCiLoaded = yield* roundTrip(ownCi);
+      assert.deepStrictEqual(ownCiLoaded, ownCi);
       const text = renderConfigFile(deployed);
       const formatted = yield* formatContent(CONFIG_PATH, text);
       assert.strictEqual(formatted, text);
@@ -92,13 +102,6 @@ describe('shoemaker.config.ts', () => {
   );
 
   it.effect.each([
-    [
-      'without GitHub Actions',
-      'cloudflare',
-      'cloudflare',
-      'none',
-      "needs ci: 'github'",
-    ],
     [
       'with nothing to deploy',
       'none',

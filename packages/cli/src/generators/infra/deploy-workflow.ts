@@ -207,6 +207,8 @@ jobs:
 ${deployJob(config, deploy)}${previews ? cleanupJob(config, deploy) : ''}`;
 };
 
+// It runs on the setup action `ci: 'github'` writes; a repo with its own CI
+// deploys from its own workflow, with what stacks/github.ts writes.
 export const deployWorkflowGenerator = (ctx: GenContext): Contribution => {
   const deploy = ciDeploy(ctx.config);
   return deploy === undefined || ctx.config.ci !== 'github'

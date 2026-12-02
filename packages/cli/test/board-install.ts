@@ -7,6 +7,7 @@ import {
   Path,
   Predicate,
   Record as Rec,
+  Result,
   String as Str,
 } from 'effect';
 
@@ -66,6 +67,83 @@ const readmeFiles = Effect.fnUntraced(function* (readme: string) {
   return blocks;
 });
 
+/**
+ * A host module that shares the board's client between its routes. Emitted
+ * alone, as an app package is, its declarations name the board's types only
+ * through `/client`, the one subpath it imports.
+ */
+const SHARED_CLIENT = `import * as Layer from 'effect/Layer';
+import * as BoardClient from 'shoemaker-board/client';
+
+export const BoardBinding = BoardClient.layerBinding({ actor: 'site-agent' });
+export const SignedIn = BoardBinding.pipe(
+  Layer.provide(BoardClient.BoardTokenLive),
+);
+`;
+
+/** `[name, local]` for each item of an `import { … }` or `export { … }`. */
+const specifiers = (list: string) =>
+  Arr.map(
+    Arr.filter(Arr.map(Str.split(list, ','), Str.trim), Str.isNonEmpty),
+    (item) => {
+      const [name, local] = Str.split(Str.replace(/^type /u, '')(item), ' as ');
+      return [name, local ?? name] as const;
+    },
+  );
+
+const listed = (pattern: RegExp, text: string) =>
+  Arr.flatMap(Array.from(Str.matchAll(pattern)(text)), (match) =>
+    specifiers(match[1] ?? ''),
+  );
+
+/**
+ * Why a host emitting declarations for code built from the board would fail
+ * with TS2883: a type declared in a shared chunk that no subpath maps. Each
+ * subpath's declarations must export what they import from a chunk, so a host
+ * file that imports the subpath names those types through it, and each chunk
+ * must export all it declares, so some subpath can.
+ */
+const unnameable = Effect.fnUntraced(function* (pkg: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const manifest = yield* readJsonObject(path.join(pkg, 'package.json'));
+  const entries = Arr.filterMap(
+    Rec.values(Predicate.isObject(manifest.exports) ? manifest.exports : {}),
+    (target) =>
+      Predicate.hasProperty(target, 'types') && Predicate.isString(target.types)
+        ? Result.succeed(path.normalize(path.join(pkg, target.types)))
+        : Result.failVoid,
+  );
+  const dist = path.join(pkg, 'dist');
+  const listing = yield* fs.readDirectory(dist);
+  const files = Arr.filter(listing, Str.endsWith('.d.mts'));
+  const problems: Array<string> = [];
+  for (const file of files) {
+    const text = yield* fs.readFileString(path.join(dist, file));
+    const exported = Arr.map(
+      listed(/export \{([^}]*)\}/gu, text),
+      ([name]) => name,
+    );
+    if (Arr.contains(entries, path.join(dist, file))) {
+      for (const [, local] of listed(/import \{([^}]*)\} from "\.\//gu, text)) {
+        if (!Arr.contains(exported, local)) {
+          problems.push(`${file} uses ${local} without exporting it`);
+        }
+      }
+    } else {
+      for (const match of Str.matchAll(
+        /^(?:declare )?(?:class|interface|type|const|function) ([\w$]+)/gmu,
+      )(text)) {
+        const name = match[1] ?? '';
+        if (!Str.endsWith('_base')(name) && !Arr.contains(exported, name)) {
+          problems.push(`${file} declares ${name} without exporting it`);
+        }
+      }
+    }
+  }
+  return problems;
+});
+
 /** The root catalog: `workspaces.catalog` in package.json. */
 const catalogOf = Effect.fnUntraced(function* (manifestPath: string) {
   const manifest = yield* readJsonObject(manifestPath);
@@ -84,7 +162,7 @@ export const boardInstallTests = (
 ) =>
   describe('shoemaker-board in a host', () => {
     it.effect(
-      'installs without Foldkit or Vite, and its README files typecheck',
+      'installs without Foldkit or Vite, its README files typecheck, and a host can emit declarations from it',
       () =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
@@ -138,7 +216,24 @@ export const boardInstallTests = (
               noEmit: true,
             },
             include: ['**/*.ts'],
-            exclude: ['node_modules'],
+            exclude: ['node_modules', 'emit'],
+          });
+          yield* fs.makeDirectory(path.join(dir, 'shared'));
+          yield* fs.writeFileString(
+            path.join(dir, 'shared/board.ts'),
+            SHARED_CLIENT,
+          );
+          yield* writeJson(path.join(dir, 'tsconfig.emit.json'), {
+            extends: './tsconfig.json',
+            compilerOptions: {
+              noEmit: false,
+              declaration: true,
+              emitDeclarationOnly: true,
+              rootDir: 'shared',
+              outDir: 'emit',
+            },
+            include: [],
+            files: ['shared/board.ts'],
           });
           const readme = yield* fs.readFileString(
             path.join(root, 'packages/board/README.md'),
@@ -157,6 +252,11 @@ export const boardInstallTests = (
             assert.isFalse(installed, `${name} is installed`);
           }
           yield* run('bunx', ['tsc', '--noEmit'], { cwd: dir });
+          const problems = yield* unnameable(
+            path.join(dir, 'node_modules', BOARD),
+          );
+          assert.deepStrictEqual(problems, []);
+          yield* run('bunx', ['tsc', '-p', 'tsconfig.emit.json'], { cwd: dir });
         }).pipe(Effect.provide(BunServices.layer)),
       300_000,
     );

@@ -125,7 +125,10 @@ they're the setup I use for my own repos.
   `infra:deploy`, `infra:plan` and `infra:destroy` target stage `prod`, and
   `infra:dev` targets `dev`, instead of alchemy's per-user `live_$USER` and
   `dev_$USER`. `infra:deploy` doesn't ask to confirm (you ran it, so you meant
-  it); `infra:destroy` still does. Any other stage is
+  it); `infra:destroy` still does. Set `infra.profile` to run them, and
+  `infra:github`, under that alchemy profile (`--profile`) instead of your
+  default one. A `.env` file can't choose it: alchemy reads
+  `ALCHEMY_PROFILE` only from your shell. Any other stage is
   `bun run alchemy deploy --stage <name>`. A Foldkit or Effect UI `domain` is
   bound as-is only on `prod`; every other stage gets `<stage>.<domain>`
   (`pr-42.example.com`), so a preview never takes production's hostname.
@@ -136,7 +139,9 @@ they're the setup I use for my own repos.
   shell. On AWS it is static only: on-demand rendering isn't wired there, so
   an `ssr` app's unlisted paths are 404s.
 - **Deploys from GitHub Actions**: `infra.ci: { repository: 'owner/name' }`
-  follows [alchemy's CI guide](https://alchemy.run/environments/ci/).
+  follows [alchemy's CI guide](https://alchemy.run/environments/ci/). A repo
+  with its own CI (`ci: 'none'`) gets the credentials stack and deploys from
+  its own workflow; the deploy workflow comes only with `ci: 'github'`.
   - `stacks/github.ts` is the credentials stack. On Cloudflare it mints a
     scoped account API token. With a secrets manager it writes the token and
     the account ID into Infisical (`prod`, folder `/ci`, which you create
@@ -159,7 +164,7 @@ they're the setup I use for my own repos.
     login can't create tokens. Its GitHub access comes from
     `alchemy profile edit --add GitHub` and `gh auth login` with the `repo`
     scope (add `workflow` if GitHub refuses to write the secrets).
-  - `.github/workflows/deploy.yml` deploys `prod` once CI passes on the
+  - With `ci: 'github'`, `.github/workflows/deploy.yml` deploys `prod` once CI passes on the
     default branch, without cancelling a deploy partway. With
     `previews` (on by default), a pull request from the same repository also
     deploys `pr-<number>`, keeps one comment on the pull request with its
@@ -219,8 +224,10 @@ package on the version `alchemy` pins it to. `shoemaker check effect-versions
 
 Alchemy comes from the [pkg.alchemy.run](https://pkg.alchemy.run) preview
 build of one alchemy `main` commit, not npm: the Infisical setup below needs
-APIs no release has yet. Root `overrides` hold every Alchemy package to that
-commit. A preview is deleted about a week after `main` moves on, and each
+APIs no release has yet. The root catalog and `overrides` hold every Alchemy
+package the repo installs to that commit, including ones you add yourself
+(`@alchemy.run/sql`, a `@distilled.cloud` SDK), so bun never installs two
+builds of one. A preview is deleted about a week after `main` moves on, and each
 weekly shoemaker release moves the pin. So before deploying a repo that sat
 idle, run `bunx shoemaker@latest sync` and `bun install`.
 

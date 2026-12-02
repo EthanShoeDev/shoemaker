@@ -334,6 +334,9 @@ export default Alchemy.Stack(
 };
 
 // Credentials come from alchemy profiles, so no provider credential vars.
+// The profile itself is no env var here: alchemy reads ALCHEMY_PROFILE only
+// from the shell, never a .env file, while the stack declares `secrets`, so
+// `infra.profile` puts it on the scripts instead.
 // https://alchemy.run/environments/stages/
 // https://alchemy.run/environments/profiles/
 const env: ReadonlyArray<EnvVar> = [
@@ -341,14 +344,6 @@ const env: ReadonlyArray<EnvVar> = [
     key: 'ALCHEMY_STAGE',
     description:
       'Alchemy stage for the plain `alchemy` CLI (the infra:* scripts pass --stage)',
-    required: false,
-    sensitive: false,
-    tags: ['infra'],
-  },
-  {
-    key: 'ALCHEMY_PROFILE',
-    description:
-      'Alchemy profile whose credentials deploy (`alchemy profile edit`)',
     required: false,
     sensitive: false,
     tags: ['infra'],
@@ -369,12 +364,24 @@ const env: ReadonlyArray<EnvVar> = [
 export const alchemyCommand = (args: string, stage: string) =>
   `alchemy ${args} --stage ${stage}`;
 
-const infraScripts = {
-  'infra:dev': alchemyCommand('dev', DEV_STAGE),
-  'infra:plan': alchemyCommand('plan', PROD_STAGE),
-  'infra:deploy': alchemyCommand('deploy --yes', PROD_STAGE),
-  'infra:destroy': alchemyCommand('destroy', PROD_STAGE),
-};
+// What a workstation runs: with `infra.profile`, under that alchemy profile.
+// CI logs in from the environment and has no profiles, so its commands
+// (alchemyCommand) never name one.
+export const workstationCommand = (
+  config: ShoemakerConfig,
+  args: string,
+  stage: string,
+) =>
+  config.infra.kind === 'alchemy' && config.infra.profile !== undefined
+    ? `${alchemyCommand(args, stage)} --profile ${config.infra.profile}`
+    : alchemyCommand(args, stage);
+
+const infraScripts = (config: ShoemakerConfig) => ({
+  'infra:dev': workstationCommand(config, 'dev', DEV_STAGE),
+  'infra:plan': workstationCommand(config, 'plan', PROD_STAGE),
+  'infra:deploy': workstationCommand(config, 'deploy --yes', PROD_STAGE),
+  'infra:destroy': workstationCommand(config, 'destroy', PROD_STAGE),
+});
 
 // The root typecheck and lint read alchemy.run.ts, which imports each
 // Worker's source and, through it, the API's contract, so those sources are
@@ -427,7 +434,7 @@ export const alchemyInfra = (ctx: GenContext): Contribution => {
     files: [
       seed('alchemy.run.ts', runSource(config, state)),
       jsonMerge('package.json', {
-        scripts: infraScripts,
+        scripts: infraScripts(config),
         devDependencies: catalogDeps(devDependencies),
       }),
     ],

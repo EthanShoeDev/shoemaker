@@ -29,6 +29,7 @@ Tasks marked **[bim-as-code]** happen in `~/bim-as-code`'s own checkout. Tasks m
 - [x] 4.5 Add `/client` with `layer` and `layerBinding` for `BoardApi.Client` (design.md decision 8); verify that a client over a binding to the board served in process starts a thread as its actor and reads it back, and that refusals arrive as `LimitReached` and `Unauthorized`.
 - [x] 4.6 Extend the clean-install proof with a stack built from the parts and a host Worker that uses `layerBinding`; update the package README (the parts, a host's own Worker, the vendored change) and add a patch changeset with steps for a host that bound the board; verify the snippets typecheck in the scratch project.
 - [ ] 4.7 **[Ethan]** Point out the trap on Alchemy PR 3506 (binding the example's `BoardWorker` from another Worker runs the board there), and link that comment from the README's list of vendored changes.
+- [x] 4.8 Make every type in the package's declarations nameable by a host (bim-as-code hit TS2883 exporting a `layerBinding` layer): each subpath exports the types its signatures use from shared chunks (`BoardWorker` from `/client`, `Session` from `/server`), and `/` exports `LIMITS`, `Limit` and `LimitReached`; verify in the clean-install proof with a check over the installed declarations and a host module, importing only `/client`, emitted alone.
 
 ## 5. Roadmap
 

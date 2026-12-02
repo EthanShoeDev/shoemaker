@@ -13,6 +13,11 @@ The board comes in parts, and a host's own Worker can act on it.
   binding, and `layer(url, { token, actor })` for anything else.
 - The README's stack adds `DomainCloudflare.providers()`. Without it, the
   board's first deploy fails: no provider handles `Cloudflare.Domain.Backfill`.
+- A host can emit declarations for code built from the board. Each subpath
+  now exports the types its own signatures name: `/client` exports
+  `BoardWorker`, `/server` exports `Session`, and `shoemaker-board` exports
+  `LIMITS`, `Limit` and `LimitReached`. Before, a host module that exported
+  a `layerBinding` layer failed with TS2883.
 
 Binding `BoardWorker` from another Worker used to run the whole board inside
 that Worker, which found none of the board's Durable Objects and failed
@@ -29,5 +34,7 @@ A host that copied the board and binds it from its own Worker:
 3. If the stack yields `BoardWorker` itself, import `BoardWorker` and
    `BoardWorkerLive` from `shoemaker-board/alchemy` and provide
    `BoardWorkerLive` to the stack. With `Board()`, nothing changes.
-4. Typecheck and test. Deploy, and check that Alchemy updates `BoardWorker`
+4. If a module spells out a board layer's type only to get around TS2883,
+   delete the annotation and let it be inferred.
+5. Typecheck and test. Deploy, and check that Alchemy updates `BoardWorker`
    rather than replacing it, and that the Worker's requests succeed.

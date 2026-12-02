@@ -1,4 +1,4 @@
-import { Record as Rec } from 'effect';
+import { Record as Rec, String as Str } from 'effect';
 
 import { cliVersion } from './engine/meta.ts';
 
@@ -213,7 +213,19 @@ const pinned: Readonly<Record<string, string>> = versions;
 export const isDependency = (name: string): name is Dependency =>
   Rec.has(pinned, name);
 
+// alchemy and its @alchemy.run packages, with the @distilled.cloud SDKs they
+// pin: every one of them comes from the preview build of `alchemyCommit`.
+export const isAlchemyPackage = (name: string) =>
+  name === 'alchemy' ||
+  Str.startsWith('@alchemy.run/')(name) ||
+  Str.startsWith('@distilled.cloud/')(name);
+
 export const versionOf = (name: string): string => {
+  // An Alchemy package a repo added itself (its own `@alchemy.run/sql`) is
+  // held to the same build as those pinned here: pkg.alchemy.run builds every
+  // package at each commit.
+  if (!isDependency(name) && isAlchemyPackage(name))
+    return alchemyPreview(name);
   if (!isDependency(name)) {
     throw new Error(
       `No pinned version for "${name}". Add it to packages/cli/src/versions.ts.`,

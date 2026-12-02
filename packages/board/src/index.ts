@@ -7,6 +7,7 @@ export * from '../domain/src/Channel/Channel.id.ts';
 export * from '../domain/src/Channel/ChannelBoard.view.ts';
 export * from '../domain/src/CurrentActor.context.ts';
 export * from '../domain/src/Labels.ts';
+export { LIMITS, LimitReached, type Limit } from '../domain/src/Limits.ts';
 export * from '../domain/src/Session.middleware.ts';
 export * from '../domain/src/Task/AwaitTask.command.ts';
 export * from '../domain/src/Task/ClaimTask.command.ts';

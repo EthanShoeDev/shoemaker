@@ -28,7 +28,7 @@ import {
   contribute,
   sampleConfig,
 } from '../apps/helpers.ts';
-import { record, textOf } from '../files.ts';
+import { record, stringOf, textOf } from '../files.ts';
 
 const apps: ReadonlyArray<App> = [
   { name: 'web', kind: 'tanstack-start' },
@@ -97,7 +97,7 @@ describe.each(combos)(
     it('leaves credentials to alchemy profiles and gitignores local state', () => {
       assert.deepStrictEqual(
         Arr.map(contribution.env ?? [], (v) => v.key),
-        ['ALCHEMY_STAGE', 'ALCHEMY_PROFILE'],
+        ['ALCHEMY_STAGE'],
       );
       assert.include(contribution.gitignore ?? [], '.alchemy/');
     });
@@ -105,6 +105,40 @@ describe.each(combos)(
     it.effect('emits TypeScript that parses', () => assertSourcesParse(files));
   },
 );
+
+describe('infra under a named alchemy profile', () => {
+  const config = sampleConfig({
+    apps,
+    infra: {
+      kind: 'alchemy',
+      deploy: 'cloudflare',
+      state: 'cloudflare',
+      profile: 'work',
+      ci: { repository: 'EthanShoeDev/sample' },
+    },
+  });
+
+  it('runs every workstation script under it, and no CI command', () => {
+    const scripts = {
+      ...record(contribute(alchemyInfra, config).json('package.json').scripts),
+      ...record(contribute(githubStack, config).json('package.json').scripts),
+    };
+    for (const name of [
+      'infra:dev',
+      'infra:plan',
+      'infra:deploy',
+      'infra:destroy',
+      'infra:github',
+    ]) {
+      assert.match(stringOf(scripts[name]), / --profile work$/u, name);
+    }
+    const deploy = contribute(deployWorkflowGenerator, config).text(
+      '.github/workflows/deploy.yml',
+    );
+    assert.include(deploy, 'alchemy deploy --yes --stage');
+    assert.notInclude(deploy, '--profile');
+  });
+});
 
 describe('infra without a secrets manager', () => {
   const config = sampleConfig({
@@ -814,6 +848,15 @@ describe('deploy workflow', () => {
     );
     assert.deepStrictEqual(files, []);
     assert.include(infraGenerators, deployWorkflowGenerator);
+  });
+
+  it('leaves a repo with its own CI the credentials, not the workflow', () => {
+    const ownCi = generate(withCi('cloudflare', { ci: 'none' }));
+    const paths = Arr.map(ownCi.files, (file) => file.path);
+    assert.include(paths, 'stacks/github.ts');
+    assert.include(paths, 'stacks/infisical.ts');
+    assert.notInclude(paths, '.github/workflows/deploy.yml');
+    assert.notInclude(paths, '.github/workflows/ci.yml');
   });
 });
 

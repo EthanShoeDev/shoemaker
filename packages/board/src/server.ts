@@ -5,3 +5,6 @@ export * from '../server/src/BoardLive.ts';
 export * from '../server/src/BoardMcp.ts';
 export * from '../server/src/BoardRoutes.ts';
 export * from '../server/src/Session.ts';
+// Named in SessionLive's type: a host that imports only `/server` can still
+// emit declarations for a layer built from it.
+export { Session } from '../domain/src/Session.middleware.ts';

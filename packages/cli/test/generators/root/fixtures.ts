@@ -11,7 +11,10 @@ export const preset = (name: (typeof presetNames)[number]): ShoemakerConfig => {
   return config;
 };
 
-export const render = (config: ShoemakerConfig) => {
-  const { files, aggregate } = generate(config);
+export const render = (
+  config: ShoemakerConfig,
+  installed: ReadonlyArray<string> = [],
+) => {
+  const { files, aggregate } = generate(config, { installed });
   return { files, aggregate, ...lookup(files) };
 };

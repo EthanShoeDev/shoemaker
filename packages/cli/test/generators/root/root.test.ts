@@ -17,7 +17,7 @@ import type { FileStrategy } from '../../../src/engine/types.ts';
 import { alchemyProviders } from '../../../src/generators/infra/target.ts';
 import { CLOUDFLARE_OBSERVABILITY_MCP } from '../../../src/generators/root/mcp.ts';
 import { workspaces } from '../../../src/generators/root/workspaces.ts';
-import { effectFamily, versions } from '../../../src/versions.ts';
+import { effectFamily, versionOf, versions } from '../../../src/versions.ts';
 import { jsonOf, record, stringOf, textOf } from '../files.ts';
 import { preset, presetNames, render } from './fixtures.ts';
 
@@ -186,6 +186,22 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
     }
     const names = Rec.keys(overrides);
     assert.deepStrictEqual(names, Arr.sort(names, Str.Order));
+  });
+
+  it('holds an Alchemy package the repo added itself to the same build', () => {
+    const added = render(config, [
+      '@alchemy.run/sql',
+      '@distilled.cloud/cloudflare',
+      'zod',
+    ]).json('package.json');
+    const overrides = record(added.overrides);
+    const catalog = record(record(added.workspaces).catalog);
+    for (const dep of ['@alchemy.run/sql', '@distilled.cloud/cloudflare']) {
+      assert.strictEqual(overrides[dep], versionOf(dep), dep);
+      assert.strictEqual(catalog[dep], versionOf(dep), dep);
+      assert.match(stringOf(overrides[dep]), /^https:\/\/pkg\.alchemy\.run\//u);
+    }
+    assert.isUndefined(overrides.zod);
   });
 
   it('balances every managed region', () => {

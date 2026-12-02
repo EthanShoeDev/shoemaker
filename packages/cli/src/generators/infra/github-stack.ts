@@ -6,7 +6,7 @@ import {
 } from '../../config/schema.ts';
 import type { Contribution, GenContext } from '../../engine/types.ts';
 import { catalogDeps, jsonMerge, seed } from '../shared.ts';
-import { alchemyCommand, providersExpression } from './alchemy.ts';
+import { providersExpression, workstationCommand } from './alchemy.ts';
 import { readsInfisical } from './infisical.ts';
 import { type CiDeploy, ciDeploy, PROD_STAGE } from './target.ts';
 
@@ -295,7 +295,8 @@ export const githubStack = (ctx: GenContext): Contribution => {
       seed(GITHUB_STACK, githubStackSource(ctx.config, deploy)),
       jsonMerge('package.json', {
         scripts: {
-          'infra:github': alchemyCommand(
+          'infra:github': workstationCommand(
+            ctx.config,
             `deploy --config ${GITHUB_STACK} --yes`,
             PROD_STAGE,
           ),

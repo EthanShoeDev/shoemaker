@@ -137,10 +137,11 @@ const GitHubRepository = Schema.String.check(
 );
 
 // Deploy from GitHub Actions, as alchemy's CI guide does: stacks/github.ts
-// writes the repository's deploy credentials, and a workflow deploys `prod`
-// after CI passes on the default branch. `previews` (default on) also
-// deploys each pull request to its own `pr-<n>` stage and destroys it when
-// the pull request closes.
+// writes the repository's deploy credentials. With `ci: 'github'`, a
+// workflow deploys `prod` after CI passes on the default branch, and
+// `previews` (default on) also deploys each pull request to its own `pr-<n>`
+// stage and destroys it when the pull request closes. Without it, the repo's
+// own workflows deploy with those credentials.
 // https://alchemy.run/environments/ci/
 export const InfraCi = Schema.Struct({
   repository: GitHubRepository,
@@ -160,6 +161,13 @@ const InfisicalProject = Schema.Union([
 ]);
 export const isInfisicalProjectId = Schema.is(InfisicalProjectId);
 
+// The alchemy profile the `infra:*` scripts deploy with (`--profile`), for
+// a machine whose default profile is another account's. Alchemy reads
+// ALCHEMY_PROFILE only from the shell, so a .env file can't choose it.
+const AlchemyProfile = Schema.String.check(
+  Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]*$/u),
+);
+
 export const Infra = Schema.Union([
   Schema.Struct({ kind: Schema.Literal('none') }),
   Schema.Struct({
@@ -168,6 +176,7 @@ export const Infra = Schema.Union([
     state: StateStore,
     providers: AlchemyProvider.pipe(Schema.Array, Schema.optionalKey),
     infisicalProject: Schema.optionalKey(InfisicalProject),
+    profile: Schema.optionalKey(AlchemyProfile),
     ci: Schema.optionalKey(InfraCi),
   }),
 ]);
@@ -331,13 +340,11 @@ const appOptionProblem = (config: typeof ShoemakerConfigFields.Type) => {
   return undefined;
 };
 
-// Why CI deploys can't run: no GitHub Actions, nothing to deploy, or state
-// only this machine can read.
+// Why CI deploys can't run: nothing to deploy, or state only this machine
+// can read.
 const infraCiProblem = (config: typeof ShoemakerConfigFields.Type) => {
   if (config.infra.kind !== 'alchemy' || config.infra.ci === undefined)
     return undefined;
-  if (config.ci !== 'github')
-    return "infra.ci: needs ci: 'github', whose Actions run the deploys";
   if (config.infra.deploy === 'none')
     return "infra.ci: needs infra.deploy 'cloudflare' or 'aws'";
   if (config.infra.state === 'local')

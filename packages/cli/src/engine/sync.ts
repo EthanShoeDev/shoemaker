@@ -1,5 +1,15 @@
-import { Config, Context, Effect, FileSystem, Option, Schema } from 'effect';
+import {
+  Array as Arr,
+  Config,
+  Context,
+  Effect,
+  FileSystem,
+  Option,
+  Record as Rec,
+  Schema,
+} from 'effect';
 
+import { allDeps, allManifests, readWorkspace } from '../checks/workspace.ts';
 import type { ShoemakerConfig } from '../config/schema.ts';
 import { generate } from './generate.ts';
 import { readLock } from './lock.ts';
@@ -44,15 +54,16 @@ export const versionOverrides = Effect.gen(function* () {
 
 export const renderFiles = Effect.fnUntraced(function* (
   config: ShoemakerConfig,
+  installed: ReadonlyArray<string> = [],
 ) {
   const run = yield* Generate;
   const overrides = yield* versionOverrides;
   return yield* Effect.try({
     try: () =>
-      run(
-        config,
-        overrides === undefined ? {} : { versionOverrides: overrides },
-      ).files,
+      run(config, {
+        installed,
+        ...(overrides === undefined ? {} : { versionOverrides: overrides }),
+      }).files,
     catch: (cause) =>
       GenerateError.make({
         message: cause instanceof Error ? cause.message : String(cause),
@@ -68,7 +79,16 @@ export const planRepo = Effect.fnUntraced(function* (
 ) {
   const repo = yield* makeRepo(root);
   const lock = yield* readLock(repo);
-  const files = yield* renderFiles(config);
+  const workspace = yield* readWorkspace(repo);
+  const installed =
+    workspace === undefined
+      ? []
+      : Arr.dedupe(
+          Arr.flatMap(allManifests(workspace), (manifest) =>
+            Rec.keys(allDeps(manifest.pkg)),
+          ),
+        );
+  const files = yield* renderFiles(config, installed);
   const plan = yield* makePlan(repo, files, lock, options);
   return { repo, lock, plan };
 });

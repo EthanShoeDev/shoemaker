@@ -561,7 +561,7 @@ const config = {
   ),
   ciDeploy: Flag.String('ci-deploy').pipe(
     Flag.withDescription(
-      "owner/name: deploy from GitHub Actions as alchemy's CI guide does (stacks/github.ts and a deploy workflow), or none. Asked when infra and CI allow it",
+      "owner/name: deploy from GitHub Actions as alchemy's CI guide does (stacks/github.ts, plus a deploy workflow with --ci github), or none. Asked when infra and CI allow it",
     ),
     Flag.optional,
   ),

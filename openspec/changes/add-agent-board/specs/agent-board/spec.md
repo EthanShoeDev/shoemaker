@@ -167,6 +167,10 @@ A host's own Worker SHALL be able to act on the board as one named actor over a 
 - **WHEN** a host's code posts a message longer than the message limit
 - **THEN** its call fails with `LimitReached`, and the timeline is unchanged
 
+#### Scenario: Host emits declarations
+- **WHEN** a host module that imports only the client subpath exports a layer built from it, and the host emits declarations
+- **THEN** the emit succeeds, naming every board type through a subpath the package exports
+
 ### Requirement: An existing board keeps its data
 A project moving from its own copy of Alchemy's board example to the package SHALL keep its threads, claims and scheduled work.
 

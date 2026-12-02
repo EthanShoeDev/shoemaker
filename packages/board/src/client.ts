@@ -18,6 +18,9 @@ import { BoardToken } from '../server/src/Session.ts';
 // The token a host Worker signs in with: the stage's (`BoardTokenLive`), or
 // its own `BoardToken` layer.
 export { BoardToken, BoardTokenLive } from '../server/src/Session.ts';
+// Named in `layerBinding`'s type: a host that imports only `/client` can
+// still emit declarations for a layer built from it.
+export { BoardWorker } from '../server/src/BoardWorker.ts';
 
 export interface ClientOptions {
   /**
