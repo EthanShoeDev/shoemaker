@@ -61,7 +61,7 @@ Both call `refuseOtherAccounts()` from `alchemy.account.ts`, the same guard bim-
 
 ### 5. Secrets from Infisical, read by alchemy
 
-Both stacks read `GH_APP_ID`, `GH_APP_PRIVATE_KEY` and `RELEASE_TOKEN` through `Config`, from a `shoemaker` project in Ethan's Infisical, environment `prod`, the way generated repos' stacks do: `Infisical.Secrets` from `@alchemy.run/infisical`, with alchemy logging in from the developer's alchemy profile. The first `secrets` entry is `stacks/infisical-guard.ts`, the generator's guard, which fails before anything is sent unless the profile's Infisical API URL is `INFISICAL_DOMAIN`. A test holds it to the generator's `guardSource`, so a fix there reaches this repo. `stacks/infisical.ts` names the project (its id is not a secret) and the sources. No `.env.schema` and no varlock: the `infra:*` scripts run alchemy directly, and nothing in the repo holds a credential or the instance's address. The App credentials reach the Worker only as its bindings; CI never sees them.
+Both stacks read `GH_APP_ID`, `GH_APP_PRIVATE_KEY` and `RELEASE_TOKEN` through `Config`, from a `shoemaker` project in Ethan's Infisical, environment `prod`, the way generated repos' stacks do: `Infisical.Secrets` from `@alchemy.run/infisical`, with alchemy logging in from the developer's alchemy profile. The first `secrets` entry is `stacks/infisical-guard.ts`, the generator's guard, which fails before anything is sent unless the profile's Infisical API URL is `INFISICAL_DOMAIN`. A test holds it to the generator's `guardSource`, so a fix there reaches this repo. `stacks/infisical.ts` names the project by its slug, `shoemaker`, and the sources. A third stack, `stacks/infisical-project.ts` (`bun run infra:infisical`, deployed first), creates the project with `shoemaker-alchemy`'s `Infisical.Project` (Alchemy has none yet: alchemy-run/alchemy#2206); its creator, the profile's identity, becomes the project's admin, so nobody grants access by hand. No `.env.schema` and no varlock: the `infra:*` scripts run alchemy directly, and nothing in the repo holds a credential or the instance's address. The App credentials reach the Worker only as its bindings; CI never sees them.
 
 *Alternative.* varlock with `@varlock/infisical-plugin` and the identity in the shell, as first planned: a second way to reach Infisical beside the one generated repos use.
 
@@ -93,7 +93,7 @@ The root tsconfig includes `stacks/**/*.ts`, the root `oxlint:check`/`oxlint:fix
 ## Migration Plan
 
 1. Merge with both stacks undeployed; nothing runs yet. The preview workflow fails until the registry exists, so it starts with `if: vars.PKG_REGISTRY_READY == 'true'`, a variable the GitHub stack sets, and is skipped until then.
-2. Ethan: create the GitHub App and install it on `EthanShoeDev/shoemaker`; create the Infisical project with `GH_APP_ID`, `GH_APP_PRIVATE_KEY` and `RELEASE_TOKEN`, and give the alchemy profile's machine identity read access to it; require approval for outside contributors' workflows.
+2. Ethan: create the GitHub App and install it on `EthanShoeDev/shoemaker`; `bun run infra:infisical`, then add `GH_APP_ID`, `GH_APP_PRIVATE_KEY` and `RELEASE_TOKEN` to the project's `prod`; require approval for outside contributors' workflows.
 3. Ethan: `bun run infra:deploy`, then `bun run infra:github`. The next push to `main` publishes.
 4. Rollback: `infra:destroy` removes the registry; projects pinned to it fail to install until they move back to npm versions.
 

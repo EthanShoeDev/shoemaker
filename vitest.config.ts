@@ -6,6 +6,7 @@ export default defineConfig({
   test: {
     projects: [
       'packages/admin',
+      'packages/alchemy',
       'packages/board',
       'packages/cli',
       'packages/edgehog',

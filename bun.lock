@@ -67,11 +67,34 @@
         "better-auth",
       ],
     },
+    "packages/alchemy": {
+      "name": "shoemaker-alchemy",
+      "version": "0.0.0",
+      "devDependencies": {
+        "@alchemy.run/infisical": "catalog:",
+        "@distilled.cloud/infisical": "catalog:",
+        "@effect/vitest": "catalog:",
+        "@types/node": "catalog:",
+        "alchemy": "catalog:",
+        "bun-types": "catalog:",
+        "effect": "catalog:",
+        "shoemaker-typescript-config": "workspace:*",
+        "tsdown": "catalog:",
+        "typescript": "catalog:",
+        "vitest": "catalog:",
+      },
+      "peerDependencies": {
+        "@alchemy.run/infisical": "^2.0.0-beta.87",
+        "@distilled.cloud/infisical": "^1.0.0-rc.21",
+        "alchemy": "^2.0.0-beta.87",
+        "effect": "^4.1.7",
+      },
+    },
     "packages/board": {
       "name": "shoemaker-board",
       "version": "0.1.2",
       "bin": {
-        "board": "./example/cli/src/bin.ts",
+        "board": "./cli/src/bin.ts",
       },
       "devDependencies": {
         "@alchemy.run/cloudflare": "catalog:",
@@ -304,6 +327,7 @@
     "@changesets/cli": "^3.1.0",
     "@cucumber/gherkin": "^43.0.0",
     "@cucumber/messages": "^35.0.0",
+    "@distilled.cloud/infisical": "https://pkg.alchemy.run/@distilled.cloud/infisical/-/e15711de9961c4a04ba84423f7233ad011871d91a3d99f2d0ecf90b867cc52b7.tgz",
     "@effect/language-service": "^0.87.5",
     "@effect/platform-bun": "4.1.7",
     "@effect/platform-node": "4.1.7",
@@ -1381,6 +1405,8 @@
     "shoemaker": ["shoemaker@workspace:packages/cli"],
 
     "shoemaker-admin": ["shoemaker-admin@workspace:packages/admin"],
+
+    "shoemaker-alchemy": ["shoemaker-alchemy@workspace:packages/alchemy"],
 
     "shoemaker-board": ["shoemaker-board@workspace:packages/board"],
 

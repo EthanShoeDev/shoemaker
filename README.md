@@ -247,6 +247,13 @@ generates their wiring yet.
 | [`shoemaker-edgehog`](packages/edgehog/README.md) | Feature flags through OpenFeature, defined in the admin and evaluated in process. Error tracking is being built. |
 | [`shoemaker-board`](packages/board/README.md) | A board in a Cloudflare project where people and agents claim and hand on work, over a web app, MCP and a CLI. Alchemy's board example, vendored; a trial on Alchemy preview builds. |
 
+## Alchemy resources
+
+[`shoemaker-alchemy`](packages/alchemy/README.md) holds Alchemy resources
+upstream doesn't ship yet, each written as upstream would and linked to its
+upstream issue, to be deleted once upstream ships it. Today:
+`Infisical.Project`.
+
 ## Preview builds
 
 Every push to `main` and every pull request publishes installable builds of
@@ -302,17 +309,19 @@ into `.pkg/`, to inspect it locally.
 
 ### This repo's infrastructure
 
-Two Alchemy stacks, deployed by hand at stage `prod` and never from CI:
+Three Alchemy stacks, deployed by hand at stage `prod` and never from CI:
 
+- `stacks/infisical-project.ts`, the `shoemaker` Infisical project the other
+  two read their secrets from, with delete protection on.
 - `alchemy.run.ts`, the preview registry: a Worker, an R2 bucket, a D1
   database and a KV namespace on the personal Cloudflare account, all within
   the Workers plan's included amounts at this repo's size.
 - `stacks/github.ts`, this repository's Actions secrets (`RELEASE_TOKEN`) and
   the `PKG_REGISTRY_READY` variable that turns the preview workflow on.
 
-Both read `GH_APP_ID`, `GH_APP_PRIVATE_KEY` and `RELEASE_TOKEN` from the
-`shoemaker` project in Infisical, environment `prod`, as generated repos do,
-and refuse any alchemy profile but `personal`. Every secret a workflow reads is
+The last two read `GH_APP_ID`, `GH_APP_PRIVATE_KEY` and `RELEASE_TOKEN` from
+the `shoemaker` project in Infisical, environment `prod`, by its slug. All
+three refuse any alchemy profile but `personal`. Every secret a workflow reads is
 listed in `stacks/actions-secrets.ts`; `bun run actions-secrets:check`, part of
 the root checks, fails on one that isn't.
 
@@ -320,13 +329,13 @@ Once:
 
 1. Create a GitHub App with Checks and Pull requests write and Actions read,
    and install it on this repository.
-2. In Infisical, create the `shoemaker` project with those three secrets in
-   `prod`, give the alchemy profile's machine identity read access, and put
-   the project's UUID in `INFISICAL_PROJECT` in `stacks/infisical.ts`.
-3. With `INFISICAL_DOMAIN` set in the shell, add the logins to the `personal`
+2. With `INFISICAL_DOMAIN` set in the shell, add the logins to the `personal`
    profile: Cloudflare (personal account), GitHub
    (`alchemy profile edit --profile personal --add GitHub --config stacks/github.ts`),
-   and Infisical (the command in `stacks/infisical.ts`).
+   and Infisical (the command in `stacks/infisical.ts`). The Infisical
+   identity needs permission to create projects in its organization.
+3. `bun run infra:infisical` creates the project. The profile's identity
+   becomes the project's admin. Add the three secrets to its `prod` environment.
 4. In the repository's Actions settings, require approval for workflow runs
    from all outside collaborators.
 

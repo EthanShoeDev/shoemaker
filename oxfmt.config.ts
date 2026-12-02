@@ -10,6 +10,8 @@ export default defineConfig(
       'openspec/**',
       // Alchemy's board example, vendored as written (packages/board/README.md).
       'packages/board/{domain,server,cli,web}/**',
+      // Alchemy resources in upstream's style (packages/alchemy/README.md).
+      'packages/alchemy/*/src/**',
     ],
   }),
 );

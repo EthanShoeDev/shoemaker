@@ -1,0 +1,28 @@
+import { CredentialsStoreLive } from "alchemy/Auth/Credentials";
+import { ProfileStoreLive } from "alchemy/Auth/Profile";
+import * as Provider from "alchemy/Provider";
+import * as FetchHttpClient from "effect/http/FetchHttpClient";
+import * as Layer from "effect/Layer";
+import { InfisicalAuth } from "@alchemy.run/infisical/AuthProvider";
+import * as Credentials from "@alchemy.run/infisical/Credentials";
+import { Project, ProjectProvider } from "./Project.ts";
+
+// Upstream's collection is keyed "Infisical"; two collections under one key
+// would shadow each other, and a stack merges both.
+export class Providers extends Provider.ProviderCollection<Providers>()(
+  "shoemaker-alchemy/Infisical",
+) {}
+
+export type ProviderRequirements = Layer.Services<ReturnType<typeof providers>>;
+
+/** Infisical resource providers, logging in as `@alchemy.run/infisical` does. */
+export const providers = () =>
+  Layer.effect(Providers, Provider.collection([Project])).pipe(
+    Layer.provide(ProjectProvider()),
+    Layer.provideMerge(Credentials.fromAuthProvider()),
+    Layer.provideMerge(FetchHttpClient.layer),
+    Layer.provideMerge(InfisicalAuth),
+    Layer.provideMerge(ProfileStoreLive),
+    Layer.provideMerge(CredentialsStoreLive),
+    Layer.orDie,
+  );

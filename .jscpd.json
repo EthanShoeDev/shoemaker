@@ -10,6 +10,7 @@
     "**/*.gen.*",
     "**/vendor/**",
     "packages/board/{domain,server,cli,web}/**",
+    "packages/alchemy/*/src/**",
     "**/docs/**",
     "**/mnt/**",
     ".external/**",

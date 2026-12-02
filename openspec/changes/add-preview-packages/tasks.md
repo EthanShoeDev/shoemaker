@@ -28,7 +28,7 @@ Tasks marked **[Ethan]** are manual, or deploy, which agents never do. Every oth
 
 ## 5. Going live
 
-- [ ] 5.1 **[Ethan]** Create the GitHub App (`checks: write`, `pull_requests: write`, `actions: read`) and install it on `EthanShoeDev/shoemaker`; create the `shoemaker` Infisical project with `GH_APP_ID`, `GH_APP_PRIVATE_KEY` and `RELEASE_TOKEN`, readable by the alchemy profile's identity; put its id in `stacks/infisical.ts`; set "Require approval for all outside collaborators" for fork pull request workflows.
+- [x] 5.1 **[Ethan]** Create the GitHub App (`checks: write`, `pull_requests: write`, `actions: read`) and install it on `EthanShoeDev/shoemaker`; `bun run infra:infisical` (the `shoemaker` Infisical project, from `shoemaker-alchemy`'s `Infisical.Project`; the profile's identity needs permission to create projects), then add `GH_APP_ID`, `GH_APP_PRIVATE_KEY` and `RELEASE_TOKEN` to its `prod`; set "Require approval for all outside collaborators" for fork pull request workflows.
 - [ ] 5.2 **[Ethan]** `bun run infra:deploy`, then `bun run infra:github`; confirm the next push to `main` publishes and `https://shoemaker-pkg.ethanshoe.dev/shoemaker-admin/branch:main` resolves.
 - [ ] 5.3 **[Ethan]** Open a pull request; confirm the install comment and that a scratch project installs its `pr:<n>` build.
 

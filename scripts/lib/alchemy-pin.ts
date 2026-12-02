@@ -15,8 +15,12 @@ import { FetchHttpClient, HttpClient } from 'effect/http';
 // preview is deleted about a week after `main` moves past it, so both move to
 // `main`'s head together, and only when every pinned name has a build there.
 
+// Alchemy's previews also publish the `@distilled.cloud/*` SDKs its packages
+// pin, at the same commit; shoemaker-alchemy imports one directly.
 export const isAlchemyPackage = (name: string) =>
-  name === 'alchemy' || Str.startsWith('@alchemy.run/')(name);
+  name === 'alchemy' ||
+  Str.startsWith('@alchemy.run/')(name) ||
+  Str.startsWith('@distilled.cloud/')(name);
 
 const PREVIEW_HOST = 'https://pkg.alchemy.run';
 

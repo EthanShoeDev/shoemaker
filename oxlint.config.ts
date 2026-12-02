@@ -14,6 +14,10 @@ export default defineConfig(
       // over (packages/board/README.md). The package's own src/ and test/ are
       // held to these rules.
       'packages/board/{domain,server,cli,web}/**',
+      // Alchemy resources written in upstream's style, so each can be offered
+      // upstream as it is (packages/alchemy/README.md). The package's test/ is
+      // held to these rules.
+      'packages/alchemy/*/src/**',
     ],
     overrides: [
       {
@@ -59,6 +63,15 @@ export default defineConfig(
         ],
         rules: {
           // Reaching into packages/cli/src is the point: it uses unpublished code.
+          'import-boundaries/no-cross-package-relative-imports': 'off',
+        },
+      },
+      {
+        // The root may depend only on config and tooling packages (doctor's
+        // monorepo-layout check), so the Infisical project's stack imports
+        // shoemaker-alchemy's source by path, as the scripts reach the CLI's.
+        files: ['stacks/infisical-project.ts'],
+        rules: {
           'import-boundaries/no-cross-package-relative-imports': 'off',
         },
       },
