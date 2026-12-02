@@ -1,5 +1,15 @@
 # shoemaker-oxfmt-config
 
+## 0.2.13
+
+### Patch Changes
+
+- [`79d0b67`](https://github.com/EthanShoeDev/shoemaker/commit/79d0b6766d9b4e5e917a5fbcc110b5bab20667da) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - `tmp/` stays out of every check. The root `tsconfig.json` excludes `tmp`,
+  `dist` and `coverage`: `tsc` doesn't read `.gitignore`, so the root
+  `typecheck` was type-checking clones left in `tmp/`. oxlint, oxfmt, knip and
+  jscpd now ignore `**/tmp/**` explicitly instead of only through `.gitignore`.
+  `shoemaker sync` rewrites `tsconfig.json` and `.jscpd.json`.
+
 ## 0.2.12
 
 No changes in this release.

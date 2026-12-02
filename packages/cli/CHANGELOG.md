@@ -1,5 +1,155 @@
 # shoemaker
 
+## 0.2.13
+
+### Patch Changes
+
+- [`8ffe21c`](https://github.com/EthanShoeDev/shoemaker/commit/8ffe21cbe44165fb994386b54b7c310395e89f08) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Alchemy stacks read Infisical themselves, through `@alchemy.run/infisical`,
+  and GitHub no longer holds an Infisical credential.
+  
+  - Every Alchemy package now comes from the pkg.alchemy.run preview build of one
+    alchemy `main` commit (`970583f`), not npm: the stacks need
+    `Infisical.ProjectIdentity`, `Infisical.Secret` and `GitHub.Secrets`, which
+    no release has yet. Root `overrides` hold each one to that build, and the
+    weekly version update moves them. A preview is deleted about a week after
+    `main` moves on, so sync a repo that sat idle before deploying it.
+  - With alchemy and a secrets manager, the new `infra.infisicalProject` (the
+    Infisical project's UUID; `init` asks, or `--infisical-project`) is written
+    to the owned `stacks/infisical.ts`. `alchemy.run.ts` takes
+    `secrets: stageSecrets` from it: stage `prod` reads Infisical's `prod`
+    environment, every other stage `dev`. `stacks/infisical-guard.ts` refuses
+    any Infisical login that would not reach `INFISICAL_DOMAIN`.
+  - The `infra:*` scripts call alchemy directly, no longer inside `varlock run` or
+    `secretspec run`, and the secretspec-only `alchemy` script is gone.
+  - On a workstation alchemy logs in through your alchemy profile:
+    `alchemy profile edit --add Infisical --method universal-auth --set clientId=env:INFISICAL_CLIENT_ID --set clientSecret=env:INFISICAL_CLIENT_SECRET --set apiBaseUrl=env:INFISICAL_DOMAIN`.
+  - With `infra.ci`, `stacks/github.ts` creates the Infisical identity CI logs
+    in as with GitHub's OIDC token (`viewer`, bound to this repository), and
+    writes `INFISICAL_IDENTITY_ID` and `INFISICAL_API_URL` as Actions secrets.
+    On Cloudflare, it writes the deploy token and account ID into Infisical
+    (`prod`, folder `/ci`) instead of GitHub. `deploy.yml` passes only those two
+    secrets, requests `id-token: write`, and checks only Infisical's and GitHub's
+    credentials before deploying.
+  - `doctor` (`alchemy-secrets`) reports a repo that hasn't moved.
+  
+  `sync` rewrites `stacks/infisical.ts`, `stacks/infisical-guard.ts`, the
+  scripts, the root overrides and `deploy.yml`, but never `alchemy.run.ts` or
+  `stacks/github.ts`. Synced alone, deploys would run without their secrets,
+  and CI would expect secrets nothing has written yet. In a repo with alchemy
+  and a secrets manager, a coding agent does the rest, in this order. Steps
+  marked **user** need the user's Infisical and GitHub access: ask, and wait.
+  
+  1. **User**: create (or pick) the repo's Infisical project, and add the
+     Infisical login to the alchemy profile with the command above. Run
+     `alchemy profile show` and check that the Infisical entry's `apiBaseUrl`
+     is the self-hosted instance. Do not print or write the URL anywhere. With
+     `infra.ci`, the user's own Infisical identity also needs project rights to
+     manage machine identities and write secrets.
+  2. **User** (with `infra.ci` on Cloudflare): create the folder `/ci` in the
+     project's `prod` environment.
+  3. Add `infisicalProject: '<project uuid>'` under `infra` in
+     `shoemaker.config.ts`, then run `bunx shoemaker@latest sync` and
+     `bun install`.
+  4. Before committing, edit the two seeds:
+     1. In `alchemy.run.ts`, import `stageSecrets` from `./stacks/infisical.ts`
+        and add `secrets: stageSecrets,` to the Stack's options, after `state`.
+     2. With `infra.ci`, copy `stacks/github.ts` aside, then run
+        `bunx shoemaker@latest sync --force stacks/github.ts` to regenerate it.
+        Carry over from the copy anything the repo added by hand, and keep the
+        stack name and the cloud resources' logical IDs (`DeployToken`,
+        `GitHubOidc`, `GitHubActionsRole`) so their state carries over.
+  5. Run the repo's lint, typecheck and `bunx shoemaker doctor`; `alchemy-secrets`
+     must pass.
+  6. **User**: run `bun run infra:plan` to see that the Stack loads its secrets.
+     With `infra.ci`, run `bun run infra:github` **before pushing**. It creates
+     the CI identity, its two Actions secrets and the `/ci` values. It also
+     deletes the Actions secrets the old stack wrote and the new one doesn't
+     (`INFISICAL_CLIENT_ID`, `INFISICAL_CLIENT_SECRET`, `INFISICAL_DOMAIN`, and on
+     Cloudflare with a secrets manager `CLOUDFLARE_API_TOKEN` and
+     `CLOUDFLARE_ACCOUNT_ID`). Until the next step lands, the old `deploy.yml`
+     can't deploy.
+  7. Commit and push, and watch the first deploy. Then check the repository's
+     Actions secrets: any of those names that's still there was added by hand
+     and can be deleted.
+  
+  To go back, revert the commit and run `bun run infra:github` again from the
+  reverted tree.
+
+- [`982e3d2`](https://github.com/EthanShoeDev/shoemaker/commit/982e3d23126fe8286f13011534d54bdf009f1fe5) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - New package: `shoemaker-alchemy`, Alchemy resources upstream doesn't ship
+  yet, each written as upstream would and deleted once it does. First:
+  `Infisical.Project` from `shoemaker-alchemy/infisical`
+  ([alchemy-run/alchemy#2206](https://github.com/alchemy-run/alchemy/issues/2206)).
+  It is released with the CLI and the config packages, at their version.
+  
+  Generated repos with a CI deploy now create their Infisical project:
+  `stacks/github.ts` makes it at `infra.infisicalProject`'s slug, with delete
+  protection on, before the CI identity. `infra.infisicalProject` takes a slug
+  (the wizard offers the repo's name) or, as before, a UUID; with a UUID the
+  stack uses that project as is. The profile's Infisical identity needs
+  permission to create projects, and becomes the new project's admin.
+  
+  Existing repos keep working unchanged: their config names a UUID. To let
+  `stacks/github.ts` own an existing project instead:
+  
+  1. In Infisical, open the project's settings and copy its slug.
+  2. Set `infra.infisicalProject` in `shoemaker.config.ts` to that slug, then
+     run `bun run shoemaker:sync` and `bun install`. Sync adds
+     `shoemaker-alchemy` and `@distilled.cloud/infisical` to `package.json`.
+  3. In `stacks/github.ts` (sync never rewrites it):
+     - add `import * as ShoemakerInfisical from 'shoemaker-alchemy/infisical';`;
+     - add `ShoemakerInfisical.providers()` to the `Layer.mergeAll(...)` in
+       `providers`;
+     - replace `const project = yield* infisicalProject;` with
+       `const slug = yield* infisicalProject;`, and after the line reading
+       `INFISICAL_DOMAIN` add:
+  
+       ```ts
+       const { id: project } = yield* ShoemakerInfisical.Project('Project', {
+         slug,
+         deleteProtection: true,
+       });
+       ```
+  4. Deploy it once with `bun run infra:github --adopt`: the project already
+     exists, and Infisical projects carry no owner tag, so alchemy asks before
+     taking it over. Later deploys need no flag.
+
+- [`8ffe21c`](https://github.com/EthanShoeDev/shoemaker/commit/8ffe21cbe44165fb994386b54b7c310395e89f08) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Two new app kinds on [Effect UI](https://github.com/Effect-TS/ui), the Effect
+  team's frontend framework:
+  
+  - `effect-ui`: a web app on `@effect/ui/html`. It takes `rendering` and
+    `domain` as a Foldkit app does. With `ssr` (the default), `vite build`
+    prerenders the server entry's paths and emits a web handler. On Cloudflare a
+    Worker serves that handler behind the built files, and on AWS the site is
+    static.
+  - `effect-ui-native`: an iOS and Android app on `@effect/ui-native`, an Expo
+    dev-client project that renders with no React. It gets everything an `expo`
+    app does, `androidRelease` included.
+  
+  Effect UI isn't on npm. Every `@effect/ui*` package is a pkg.pr.new snapshot
+  of one commit, and the root `package.json` overrides `@effect/ui` (and
+  `@effect/ui-kit`, devtools' peer) to it. The wizard now lists Effect UI before
+  Foldkit, which it calls legacy. `adopt` and `doctor` know both kinds, and
+  `shoemaker-oxlint-config` gains an `effectUi` flag.
+  
+  Existing repos change only when they add one of these apps. One exception: a
+  repo with two apps that ship Android releases now keeps their identical
+  `android-release.ts` helpers out of jscpd.
+
+- [`79d0b67`](https://github.com/EthanShoeDev/shoemaker/commit/79d0b6766d9b4e5e917a5fbcc110b5bab20667da) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - `tmp/` stays out of every check. The root `tsconfig.json` excludes `tmp`,
+  `dist` and `coverage`: `tsc` doesn't read `.gitignore`, so the root
+  `typecheck` was type-checking clones left in `tmp/`. oxlint, oxfmt, knip and
+  jscpd now ignore `**/tmp/**` explicitly instead of only through `.gitignore`.
+  `shoemaker sync` rewrites `tsconfig.json` and `.jscpd.json`.
+
+- [`79d0b67`](https://github.com/EthanShoeDev/shoemaker/commit/79d0b6766d9b4e5e917a5fbcc110b5bab20667da) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Preview builds: every push to `main` and every pull request now publishes
+  installable builds of every `shoemaker-*` package to
+  `https://shoemaker-pkg.ethanshoe.dev`, so a repo can try a change before it is
+  released. Pin each package's content URL in the root `overrides`, all from one
+  tag; the README's "Preview builds" section shows how. Nothing changes in npm
+  releases or in what `sync` writes.
+- Updated dependencies [[`79d0b67`](https://github.com/EthanShoeDev/shoemaker/commit/79d0b6766d9b4e5e917a5fbcc110b5bab20667da)]:
+  - shoemaker-oxfmt-config@0.2.13
+
 ## 0.2.12
 
 ### Patch Changes
