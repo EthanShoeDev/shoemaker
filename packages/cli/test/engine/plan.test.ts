@@ -337,3 +337,104 @@ describe('plan', () => {
       }),
   );
 });
+
+describe('an app changes kind', () => {
+  const seed = (path: string, content: string) => file(path, content, 'seed');
+  // What the old kind (foldkit) wrote, as the lock recorded it.
+  const foldkitLock = Effect.gen(function* () {
+    const lock = yield* lockOf([
+      [seed('apps/site/styles.txt', 'foldkit styles\n'), 'foldkit styles\n'],
+      [seed('apps/site/readme.txt', 'foldkit readme\n'), 'foldkit readme\n'],
+      [seed('apps/site/deleted.txt', 'foldkit\n'), 'foldkit\n'],
+      [seed('apps/site/main.txt', 'foldkit main\n'), 'foldkit main\n'],
+      [seed('apps/site/edited-main.txt', 'foldkit\n'), 'foldkit\n'],
+      [seed('apps/other/keep.txt', 'other\n'), 'other\n'],
+    ]);
+    return { ...lock, apps: { site: 'foldkit', other: 'foldkit' } };
+  });
+  // What the new kind (effect-ui) generates.
+  const effectUi = [
+    seed('apps/site/styles.txt', 'effect-ui styles\n'),
+    seed('apps/site/readme.txt', 'effect-ui readme\n'),
+    seed('apps/site/deleted.txt', 'effect-ui\n'),
+    seed('apps/other/keep.txt', 'other v2\n'),
+  ];
+  const disk = {
+    'apps/site/styles.txt': 'foldkit styles\n',
+    'apps/site/readme.txt': 'foldkit readme, edited\n',
+    'apps/site/main.txt': 'foldkit main\n',
+    'apps/site/edited-main.txt': 'foldkit, edited\n',
+    'apps/other/keep.txt': 'other\n',
+  };
+  const apps = { site: 'effect-ui', other: 'foldkit' };
+
+  it.effect('replaces untouched starter files and keeps edited ones', () =>
+    Effect.gen(function* () {
+      const lock = yield* foldkitLock;
+      const plan = yield* makePlan(makeMemoryRepo(disk), effectUi, lock, {
+        apps,
+      });
+      assert.deepStrictEqual(plan.kindChanges, [
+        { app: 'site', from: 'foldkit', to: 'effect-ui' },
+      ]);
+      assert.deepStrictEqual(actions(plan), {
+        'apps/site/styles.txt': 'update',
+        'apps/site/readme.txt': 'conflict',
+        // Deleted under the old kind: the new kind's version is written.
+        'apps/site/deleted.txt': 'create',
+        // An app that kept its kind keeps its starter files.
+        'apps/other/keep.txt': 'skip',
+      });
+      assert.deepStrictEqual(plan.removed, ['apps/site/main.txt']);
+      assert.deepStrictEqual(plan.orphans, ['apps/site/edited-main.txt']);
+    }),
+  );
+
+  it.effect('--force takes the new kind for edited starter files', () =>
+    Effect.gen(function* () {
+      const lock = yield* foldkitLock;
+      const plan = yield* makePlan(makeMemoryRepo(disk), effectUi, lock, {
+        apps,
+        force: ['apps/site/**'],
+      });
+      assert.strictEqual(actionOf(plan, 'apps/site/readme.txt'), 'update');
+    }),
+  );
+
+  it.effect('the lock keeps the old kind until no file is blocked', () =>
+    Effect.gen(function* () {
+      const lock = yield* foldkitLock;
+      const blocked = yield* makePlan(makeMemoryRepo(disk), effectUi, lock, {
+        apps,
+      });
+      const pending = yield* nextLock(lock, blocked, '0.0.0');
+      assert.deepStrictEqual(pending.apps, {
+        site: 'foldkit',
+        other: 'foldkit',
+      });
+      const forced = yield* makePlan(makeMemoryRepo(disk), effectUi, lock, {
+        apps,
+        force: ['**'],
+      });
+      const done = yield* nextLock(lock, forced, '0.0.0');
+      assert.deepStrictEqual(done.apps, apps);
+      assert.notProperty(done.files, 'apps/site/main.txt');
+    }),
+  );
+
+  it.effect(
+    'an older lock without kinds sees no change, then records them',
+    () =>
+      Effect.gen(function* () {
+        const { apps: _, ...old } = yield* foldkitLock;
+        const plan = yield* makePlan(makeMemoryRepo(disk), effectUi, old, {
+          apps,
+        });
+        assert.deepStrictEqual(plan.kindChanges, []);
+        assert.deepStrictEqual(plan.removed, []);
+        assert.strictEqual(actionOf(plan, 'apps/site/styles.txt'), 'skip');
+        const next = yield* nextLock(old, plan, '0.0.0');
+        assert.deepStrictEqual(next.apps, apps);
+      }),
+  );
+});

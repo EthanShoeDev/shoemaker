@@ -6,7 +6,7 @@ import type { ShoemakerConfig } from '../config/schema.ts';
 import { applyPlan, ensureCleanTree, writeLock } from '../engine/apply.ts';
 import { LOCK_PATH, renderLock } from '../engine/lock.ts';
 import { cliVersion } from '../engine/meta.ts';
-import { isBlocked, isWrite, nextLock } from '../engine/plan.ts';
+import { changesDisk, isBlocked, nextLock } from '../engine/plan.ts';
 import { renderDiffs, renderSummary } from '../engine/report.ts';
 import { planRepo } from '../engine/sync.ts';
 import { cwdFlag, fail, resolveRoot, style } from './shared.ts';
@@ -39,7 +39,7 @@ export const runSync = Effect.fnUntraced(function* (options: SyncOptions) {
     const diffs = renderDiffs(plan, s, verbose);
     if (diffs !== '') yield* Console.log(`\n${diffs}`);
   } else {
-    if (Arr.some(plan.files, isWrite) && !options.allowDirty) {
+    if (changesDisk(plan) && !options.allowDirty) {
       yield* ensureCleanTree(options.root);
     }
     yield* applyPlan(options.root, plan);
@@ -57,7 +57,7 @@ export const runSync = Effect.fnUntraced(function* (options: SyncOptions) {
     );
     return yield* fail('unresolved conflicts');
   }
-  if (options.check === true && Arr.some(plan.files, isWrite)) {
+  if (options.check === true && changesDisk(plan)) {
     return yield* fail(
       'repo has drifted from shoemaker.config.ts; run `shoemaker sync`',
     );

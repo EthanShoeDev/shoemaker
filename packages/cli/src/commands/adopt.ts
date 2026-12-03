@@ -1,9 +1,10 @@
-import { Console, Effect } from 'effect';
+import { Array as Arr, Console, Effect } from 'effect';
 import { Argument, Command, Flag } from 'effect/cli';
 
 import { inferConfig } from '../adopt/infer.ts';
 import { CONFIG_PATH, configExists } from '../config/load.ts';
 import { renderConfigFile } from '../config/render.ts';
+import { ignoredSources } from '../doctor/ignored-sources.ts';
 import { writeFile } from '../engine/apply.ts';
 import { makeRepo } from '../engine/repo-live.ts';
 import { fail, resolveRoot, style } from './shared.ts';
@@ -35,6 +36,15 @@ export const runAdopt = Effect.fnUntraced(function* (input: {
     force: [],
     allowDirty: true,
   }).pipe(Effect.catchTag('CommandFailed', () => Effect.void));
+  // Ignored clones outside .external/ break the root typecheck and lint
+  // here, and only here, once the generated configs land.
+  const sources = yield* ignoredSources.run(repo);
+  const ignored = Arr.filter(sources, (f) => !f.ok);
+  for (const finding of ignored) {
+    yield* Console.log(
+      `\n${s.yellow('!')} ${finding.message}\n  ${s.dim('fix:')} ${finding.fix ?? ''}`,
+    );
+  }
   yield* Console.log(
     `\nNext: edit ${CONFIG_PATH} until the plan looks right, then \`shoemaker sync --force '<glob>'\` to take generated versions of untracked files.`,
   );

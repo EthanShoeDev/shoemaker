@@ -89,7 +89,8 @@ export const writeLock = Effect.fnUntraced(function* (
   yield* writeFile(root, LOCK_PATH, text);
 });
 
-// Writes every create/update in the plan. The caller writes the lock.
+// Writes every create/update in the plan and deletes what it removes. The
+// caller writes the lock.
 export const applyPlan = Effect.fnUntraced(function* (
   root: string,
   plan: Plan,
@@ -100,4 +101,5 @@ export const applyPlan = Effect.fnUntraced(function* (
     yield* writeFile(root, file.path, file.after);
     if (file.executable) yield* fs.chmod(path.join(root, file.path), 0o755);
   }
+  for (const file of plan.removed) yield* removeFile(root, file);
 });

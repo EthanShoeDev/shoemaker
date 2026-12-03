@@ -9,10 +9,9 @@ once upstream ships it.
 |---|---|---|---|
 | `shoemaker-alchemy/infisical` | `@alchemy.run/infisical` | `Project`, `Folder` | [#2206](https://github.com/alchemy-run/alchemy/issues/2206) |
 
-**On Alchemy preview builds.** Like the repo, this package runs on the
-`pkg.alchemy.run` build of one Alchemy `main` commit. A host overrides
-`alchemy`, every `@alchemy.run/*` package, and the `@distilled.cloud/*` SDKs
-they use to that commit's builds, all from the same commit; this repo's root
+**On Alchemy versions.** Alchemy releases every package at one version and
+its `@distilled.cloud/*` SDKs at one of theirs. A host keeps `alchemy`, every
+`@alchemy.run/*` package and those SDKs on one release; this repo's root
 `package.json` pins the ones the package is tested with.
 
 ```sh

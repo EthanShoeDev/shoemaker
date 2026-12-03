@@ -147,24 +147,27 @@ const openspec = `## OpenSpec
   \`openspec update\`, and never with \`--scope global\`. Without the dev shell,
   run the CLI as \`bun run openspec\`.`;
 
-// The guide ships inside @effect/ui, matched to the installed snapshot. Bun's
-// isolated linker installs it under each app, not at the root.
+// Effect UI ships in `effect`, and so does its guide: `effect`'s AGENTS.md
+// links one per topic, matched to the installed version. Bun's isolated
+// linker installs `effect` under each app, so each app's copy is named.
 const effectUi = (config: ShoemakerConfig) => {
   const guides = Arr.map(
     Arr.filter(config.apps, (app) => EFFECT_UI_KINDS.includes(app.kind)),
-    (app) => `  - \`apps/${app.name}/node_modules/@effect/ui/AGENTS.md\``,
+    (app) => `  - \`apps/${app.name}/node_modules/effect/AGENTS.md\``,
   );
   return `## Effect UI
 
-- Before writing Effect UI code, read the guide that ships with the installed
-  \`@effect/ui\`, \`node_modules/@effect/ui/AGENTS.md\` in an Effect UI app:
+- Effect UI is \`effect/ui\` (\`effect/ui/html\`, \`effect/ui/kit\`, ...),
+  inside \`effect\`. Before writing Effect UI code, read "Building user
+  interfaces with \`effect/ui\`" in the installed \`effect\`'s AGENTS.md and
+  the topic guides it links:
 ${Arr.join(guides, '\n')}
 
-  It matches the installed commit; docs online and what you remember may
+  They match the installed version; docs online and what you remember may
   describe another one.
-- Every \`@effect/ui*\` package is a snapshot of one Effect UI commit, which
-  shoemaker pins. Never change one alone: \`bun run shoemaker:sync\` moves
-  them together.`;
+- \`@effect/ui-native\` and \`@effect/ui-devtools\` release with \`effect\`, at
+  its version. Never move one alone: \`bun run shoemaker:sync\` moves the
+  family together.`;
 };
 
 const agentsMd = (config: ShoemakerConfig) => `# AGENTS.md

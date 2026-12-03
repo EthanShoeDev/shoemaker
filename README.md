@@ -19,13 +19,13 @@ they're the setup I use for my own repos.
   API and Effect CLI, plus library packages. The Effect API's contract is its
   own package, so any app can call it. A TanStack Start app can serve the API
   at `/api` and deploy it.
-- **Effect UI**: [Effect UI](https://github.com/Effect-TS/ui) is the Effect
-  team's frontend framework, and the wizard offers it for new web apps ahead
-  of Foldkit (now legacy, still fully supported). It isn't on npm, so every
-  `@effect/ui*` package is a snapshot of one Effect UI commit that shoemaker
-  pins, and the root `package.json` overrides `@effect/ui` to it. The repo's
-  AGENTS.md sends coding agents to the guide that ships with the installed
-  snapshot (`node_modules/@effect/ui/AGENTS.md` in each app).
+- **Effect UI**: Effect UI (`effect/ui`) is the Effect team's frontend
+  framework, shipped inside `effect` since 4.2, and the wizard offers it for
+  new web apps ahead of Foldkit (now legacy, still fully supported).
+  `@effect/ui-native` and `@effect/ui-devtools` release with `effect`, at
+  its version. The repo's AGENTS.md sends coding agents to the guide that
+  ships with the installed `effect` (`node_modules/effect/AGENTS.md` in each
+  app, and the topic guides it links).
   - `effect-ui` (web) takes the options a Foldkit app does. With the default
     `rendering: 'ssr'`, `vite build` prerenders the paths
     `src/entry.server.ts` lists into `dist/client` and emits a web handler
@@ -69,7 +69,11 @@ they're the setup I use for my own repos.
   `packages/` (`stacks/`, `scripts/`), and each package's takes its whole
   folder but its build output, so a new folder needs no config.
   `bun run ts-coverage:check` (`shoemaker check ts-coverage`) fails on any
-  tracked `.ts`/`.tsx`/`.mts`/`.cts` file no tsconfig includes.
+  tracked `.ts`/`.tsx`/`.mts`/`.cts` file no tsconfig includes. tsc doesn't
+  read `.gitignore`, so reference clones go in `.external/`, a dot-folder
+  the compiler and oxlint skip. A gitignored clone anywhere else is
+  typechecked and linted on your machine only, where CI never sees it, and
+  `shoemaker doctor` (and `adopt`) names the folder to move.
 - **Task runner**: turbo or nx
 - **Secrets**: varlock or secretspec. In `.env.schema`, the lines between
   shoemaker's header and the `# ---` divider belong to the repo: varlock
@@ -143,7 +147,12 @@ they're the setup I use for my own repos.
   with its own CI (`ci: 'none'`) gets the credentials stack and deploys from
   its own workflow; the deploy workflow comes only with `ci: 'github'`.
   - `stacks/github.ts` is the credentials stack. On Cloudflare it mints a
-    scoped account API token. With a secrets manager it writes the token and
+    scoped account API token. A comment marks which permission groups every
+    deploy needs (Workers Scripts, Account Settings, Secrets Store, Workers
+    Tail) and which only hand-added KV, R2, D1, Queues or Pages resources
+    need. When an app has a `domain`, the token also gets Zone Read, Workers
+    Routes Write and DNS Write on the account's zones, so CI can attach the
+    custom domain. With a secrets manager it writes the token and
     the account ID into Infisical (`prod`, folder `/ci`, which the stack
     creates with `Infisical.Folder`), and only deploys in GitHub Actions read
     that folder; without one,
@@ -160,9 +169,13 @@ they're the setup I use for my own repos.
     needs rights in the project to manage machine identities and write
     secrets.
   - Run it from your machine with `bun run infra:github`, once and again to
-    change the credentials; CI never runs it. Its profile needs a Cloudflare
-    API token with API Tokens Write, or the Global API Key: Cloudflare's OAuth
-    login can't create tokens. Its GitHub access comes from
+    change the credentials; CI never runs it. Its profile's Cloudflare login
+    must be able to create tokens: OAuth with the "Account API Token
+    Provisioning" scope (All Scopes, or Custom Scopes with it ticked; Basic
+    Scopes leave it out), or an API token with API Tokens Write. If minting
+    the token fails with "Unauthorized to access requested resource",
+    re-authorize with `bunx alchemy profile edit --reconfigure Cloudflare`.
+    Its GitHub access comes from
     `alchemy profile edit --add GitHub` and `gh auth login` with the `repo`
     scope (add `workflow` if GitHub refuses to write the secrets).
   - With `ci: 'github'`, `.github/workflows/deploy.yml` deploys `prod` once CI passes on the
@@ -217,21 +230,28 @@ skipped from then on. A file shoemaker owns is a conflict until you either add
 its path to `unmanaged` in `shoemaker.config.ts`, which keeps it yours, or
 restore it with `--force`.
 
+Change an app's `kind` (Foldkit to Effect UI, say) and sync swaps its starter
+files for the new kind's. The lock records each app's kind. Starter files
+nobody edited are replaced, deleted ones are written again, and the old
+kind's untouched files the new kind doesn't have are removed. Edited ones
+are conflicts that `--force` replaces. Until the conflicts are resolved,
+the lock keeps the old kind, so every sync reports them again. `shoemaker doctor`
+flags a kind change that hasn't been synced yet.
+
 Sync moves only the dependency pins it manages. `bun run effect-versions:check`
 catches the rest of their families in `bun.lock`: every `@effect/*` package on
-the `effect` version (but tsgo, the language service and the Effect UI
-snapshots, which release on their own), and every `@alchemy.run/*` and `@distilled.cloud/*`
+the `effect` version (but tsgo and the language service, which release on
+their own), and every `@alchemy.run/*` and `@distilled.cloud/*`
 package on the version `alchemy` pins it to. `shoemaker check effect-versions
 --fix` moves the catalog pins that fell behind; run `bun install` after it.
 
-Alchemy comes from the [pkg.alchemy.run](https://pkg.alchemy.run) preview
-build of one alchemy `main` commit, not npm: the Infisical setup below needs
-APIs no release has yet. The root catalog and `overrides` hold every Alchemy
-package the repo installs to that commit, including ones you add yourself
-(`@alchemy.run/sql`, a `@distilled.cloud` SDK), so bun never installs two
-builds of one. A preview is deleted about a week after `main` moves on, and each
-weekly shoemaker release moves the pin. So before deploying a repo that sat
-idle, run `bunx shoemaker@latest sync` and `bun install`.
+Alchemy releases every package at one version, and pins the
+`@distilled.cloud` SDKs it uses at one version of theirs. The root catalog
+and `overrides` hold every Alchemy package the repo installs to those
+versions, including ones you add yourself (`@alchemy.run/sql`, a
+`@distilled.cloud` SDK), so bun never installs two copies of one. Alchemy
+is in beta and each release peers on one `effect` minor, so shoemaker moves
+the two together.
 
 ## Commands
 
@@ -264,7 +284,7 @@ generates their wiring yet.
 |---|---|
 | [`shoemaker-admin`](packages/admin/README.md) | The core of an admin panel, without UI: access checks, the audit log, and what admins do to users, over Effect and Better Auth. |
 | [`shoemaker-edgehog`](packages/edgehog/README.md) | Feature flags through OpenFeature, defined in the admin and evaluated in process. Error tracking is being built. |
-| [`shoemaker-board`](packages/board/README.md) | A board in a Cloudflare project where people and agents claim and hand on work, over a web app, MCP and a CLI. Alchemy's board example, vendored; a trial on Alchemy preview builds. |
+| [`shoemaker-board`](packages/board/README.md) | A board in a Cloudflare project where people and agents claim and hand on work, over a web app, MCP and a CLI. Alchemy's board example, vendored. |
 
 ## Alchemy resources
 

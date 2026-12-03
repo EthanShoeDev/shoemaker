@@ -230,8 +230,8 @@ export const shoemakerPresetParts = (options: ShoemakerPresetOptions) => {
     effectUi && {
       name: 'shoemaker/effect-ui',
       rules: {
-        // Effect UI marks its whole API experimental until it is on npm, so
-        // the rule would flag every line of an Effect UI app.
+        // Effect UI marks every module unstable, so the rule would flag
+        // every line of an Effect UI app.
         'effecttsgo/experimental-api-usage': 'off',
         // Effect UI names a module after the component it exports (`App.ts`).
         'unicorn/filename-case': [

@@ -230,10 +230,12 @@ const stateExpression = (state: StateStore) =>
 const HOST = `    const host = (domain: string) =>
       stage === '${PROD_STAGE}' ? domain : \`\${Str.replaceAll('_', '-')(stage)}.\${domain}\`;`;
 
-const bindsDomain = (config: ShoemakerConfig, list: ReadonlyArray<Deployed>) =>
+// Whether the Stack binds a custom domain: a Cloudflare Foldkit or Effect UI
+// app with `domain`.
+export const bindsDomain = (config: ShoemakerConfig) =>
   deployTarget(config) === 'cloudflare' &&
   Arr.some(
-    list,
+    deployed(config),
     ({ app }) =>
       (app.kind === 'foldkit' || app.kind === 'effect-ui') &&
       app.domain !== undefined,
@@ -265,7 +267,7 @@ const runSource = (config: ShoemakerConfig, state: StateStore) => {
   const deployment = ciDeploy(config);
   const comment =
     deployment !== undefined && previewsOn(deployment.ci) && list.length > 0;
-  const domain = bindsDomain(config, list);
+  const domain = bindsDomain(config);
   const needsStage = comment || domain;
   const infisical = readsInfisical(config);
   const effectImports = [

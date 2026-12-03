@@ -41,6 +41,25 @@ export const runDoctor = Effect.fnUntraced(function* (directory: string) {
   if (yield* configExists(root)) {
     const config = yield* loadConfig(root);
     const { plan } = yield* planRepo(root, config);
+    const kinds = Arr.map(plan.kindChanges, ({ app, from, to }): Finding => ({
+      ok: false,
+      message: `apps/${app} is ${to} in shoemaker.config.ts but ${from} in shoemaker.lock.jsonc`,
+      path: `apps/${app}`,
+      fix: "run `shoemaker sync`: it replaces the old kind's starter files nobody edited and reports the edited ones",
+    }));
+    failures += kinds.length;
+    if (kinds.length > 0) {
+      yield* Console.log(
+        s.bold('app-kinds') +
+          s.dim(' - Each app has the kind it was last synced as'),
+      );
+      yield* Console.log(
+        Arr.join(
+          Arr.map(kinds, (f) => renderFinding(f, s)),
+          '\n',
+        ),
+      );
+    }
     yield* Console.log(`\n${s.bold('sync plan')}\n${renderSummary(plan, s)}`);
   }
 

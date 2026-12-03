@@ -16,7 +16,8 @@ export const effectUiServerEntry: DoctorCheck = {
     let rendered = 0;
     for (const path of configs) {
       const source = (yield* repo.read(path)) ?? '';
-      if (!Str.includes('@effect/ui/html/HtmlServerVite')(source)) continue;
+      if (!/['"](?:@effect|effect)\/ui\/html\/HtmlServerVite['"]/u.test(source))
+        continue;
       rendered += 1;
       const dir = Str.replace(/\/vite\.config\.ts$/u, '')(path);
       if (!(yield* repo.exists(`${dir}/src/entry.server.ts`))) {

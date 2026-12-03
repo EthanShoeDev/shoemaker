@@ -6,7 +6,11 @@ import {
 } from '../../config/schema.ts';
 import type { Contribution, GenContext } from '../../engine/types.ts';
 import { catalogDeps, jsonMerge, seed } from '../shared.ts';
-import { providersExpression, workstationCommand } from './alchemy.ts';
+import {
+  bindsDomain,
+  providersExpression,
+  workstationCommand,
+} from './alchemy.ts';
 import { readsInfisical } from './infisical.ts';
 import { type CiDeploy, ciDeploy, PROD_STAGE } from './target.ts';
 
@@ -17,19 +21,31 @@ import { type CiDeploy, ciDeploy, PROD_STAGE } from './target.ts';
 // https://alchemy.run/aws/tutorial/part-5/
 export const GITHUB_STACK = 'stacks/github.ts';
 
-// The permission groups alchemy's CI guide grants the deploy token. Secrets
-// Store Write is there because Cloudflare.state() binds its token from the
-// account's Secrets Store on each run.
-const CLOUDFLARE_PERMISSIONS = [
+// The permission groups alchemy's CI guide grants the deploy token, split by
+// who needs them. Every deploy needs the first: Secrets Store Write because
+// Cloudflare.state() binds its token from the account's Secrets Store on
+// each run. The rest serve only resources of their kind.
+const CLOUDFLARE_DEPLOY_PERMISSIONS = [
   'Workers Scripts Write',
+  'Account Settings Write',
+  'Secrets Store Write',
+  'Workers Tail Read',
+];
+const CLOUDFLARE_RESOURCE_PERMISSIONS = [
   'Workers KV Storage Write',
   'Workers R2 Storage Write',
   'D1 Write',
   'Queues Write',
   'Pages Write',
-  'Account Settings Write',
-  'Secrets Store Write',
-  'Workers Tail Read',
+];
+
+// A Worker's custom domain: alchemy finds the zone by name and attaches the
+// hostname, which writes its DNS record. Account-owned tokens must nest zone
+// resources under the account.
+const CLOUDFLARE_DOMAIN_PERMISSIONS = [
+  'Zone Read',
+  'Workers Routes Write',
+  'DNS Write',
 ];
 
 const quoted = (values: ReadonlyArray<string>) =>
@@ -102,19 +118,39 @@ const cloudflareCredentials = (infisical: boolean) =>
       value: Redacted.make(accountId),
     });`;
 
+const domainPolicy = `
+        // The apps' custom domains, on every zone of the account. Replace
+        // \`zone.*\` with \`zone.<zone id>\` to limit it to one zone.
+        {
+          effect: 'allow',
+          permissionGroups: [${quoted(CLOUDFLARE_DOMAIN_PERMISSIONS)}],
+          resources: {
+            [\`com.cloudflare.api.account.\${accountId}\`]: {
+              'com.cloudflare.api.account.zone.*': '*',
+            },
+          },
+        },`;
+
 const cloudflareBody = (
   infisical: boolean,
+  domain: boolean,
 ) => `    const { accountId } = yield* yield* Cloudflare.CloudflareEnvironment;
-    // Drop groups this repo doesn't use; a missing one fails the first CI
-    // deploy with a permission error.
     const token = yield* Cloudflare.ApiToken.AccountApiToken('DeployToken', {
       accountId,
       policies: [
         {
           effect: 'allow',
-          permissionGroups: [${quoted(CLOUDFLARE_PERMISSIONS)}],
+          permissionGroups: [
+            // Every deploy: the Workers, account settings, the state store's
+            // Secrets Store token and log tailing.
+            ${quoted(CLOUDFLARE_DEPLOY_PERMISSIONS)},
+            // Only resources of these kinds added to the Stack by hand: drop
+            // the ones it doesn't have. A missing one fails the first CI
+            // deploy with a permission error.
+            ${quoted(CLOUDFLARE_RESOURCE_PERMISSIONS)},
+          ],
           resources: { [\`com.cloudflare.api.account.\${accountId}\`]: '*' },
-        },
+        },${domain ? domainPolicy : ''}
       ],
     });
 ${cloudflareCredentials(infisical)}
@@ -261,8 +297,12 @@ import { infisicalGuard } from './infisical-guard.ts';
 // \`gh auth login\` with the \`repo\` scope).${
     deploy.cloud === 'cloudflare'
       ? `
-// The profile's Cloudflare login must be an API token with API Tokens Write
-// (or the Global API Key): Cloudflare's OAuth scopes can't mint tokens.`
+// The profile's Cloudflare login must be able to create API tokens: OAuth
+// with the "Account API Token Provisioning" scope (All Scopes, or Custom
+// Scopes with it ticked; Basic Scopes leave it out), or an API token with
+// API Tokens Write. Without it, DeployToken fails with "Unauthorized to
+// access requested resource": re-authorize with
+// \`bunx alchemy profile edit --reconfigure Cloudflare\`.`
       : `
 // The profile's AWS login needs IAM rights to create the OIDC provider and
 // role.`
@@ -288,7 +328,7 @@ export default Alchemy.Stack(
     state: ${state.name}.state(),${infisical ? '\n    // Checks the Infisical login goes to INFISICAL_DOMAIN.\n    secrets: [infisicalGuard],' : ''}
   },
   Effect.gen(function* () {
-${infisical ? readProject(creates) : ''}${deploy.cloud === 'cloudflare' ? cloudflareBody(infisical) : awsBody(infisical)}
+${infisical ? readProject(creates) : ''}${deploy.cloud === 'cloudflare' ? cloudflareBody(infisical, bindsDomain(config)) : awsBody(infisical)}
   }),
 );
 `;

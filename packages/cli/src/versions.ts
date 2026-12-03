@@ -8,23 +8,15 @@ import { cliVersion } from './engine/meta.ts';
 // as one edit. `bun run update:generated-versions` moves every pin here to
 // npm's latest.
 
-const effect = '4.1.7';
+const effect = '4.2.0';
 const oxlint = '1.95.0';
-// Alchemy comes from the pkg.alchemy.run preview build of one `main` commit:
-// Infisical.ProjectIdentity, Infisical.Secret and GitHub.Secrets are on no
-// npm release yet. A preview is deleted about a week after `main` moves past
-// it, so update-versions moves this commit (and the root catalog's) weekly.
-export const alchemyCommit = '970583f';
-const alchemyPreview = (name: string) =>
-  `https://pkg.alchemy.run/${name}/${alchemyCommit}`;
+// Alchemy releases every package at one version, and its packages pin the
+// @distilled.cloud SDKs at one version of theirs. Exact pins: a beta moves
+// APIs between releases.
+const alchemy = '2.0.0-beta.88';
+const distilled = '1.0.0-rc.23';
 const tanstackRouter = '^1.170.46';
 const expoSdk = '~58.1.0';
-// Effect UI is not on npm: every Effect-TS/ui `main` commit publishes its
-// packages to pkg.pr.new. All of them come from this one commit, which moves
-// by hand (update-versions leaves URLs alone), with e2e proving each move.
-const effectUi = '9a74c82';
-const effectUiSnapshot = (name: string) =>
-  `https://pkg.pr.new/Effect-TS/ui/${name}@${effectUi}`;
 // Changesets releases the shoemaker packages as one fixed group, so the CLI's
 // own version is theirs. On 0.x a caret only admits patches, so a literal here
 // fell behind the first minor release.
@@ -74,6 +66,8 @@ export const effectFamily = [
   '@effect/sql-sqlite-node',
   '@effect/sql-sqlite-react-native',
   '@effect/sql-sqlite-wasm',
+  '@effect/ui-devtools',
+  '@effect/ui-native',
   '@effect/vitest',
 ] as const;
 
@@ -135,18 +129,16 @@ export const versions = {
   '@varlock/cloudflare-integration': '^1.6.4',
   '@varlock/effect-plugin': '^0.1.0',
 
-  // Infra: every Alchemy package from one `main` preview commit.
-  alchemy: alchemyPreview('alchemy'),
-  '@alchemy.run/cloudflare': alchemyPreview('@alchemy.run/cloudflare'),
-  '@alchemy.run/aws': alchemyPreview('@alchemy.run/aws'),
-  '@alchemy.run/github': alchemyPreview('@alchemy.run/github'),
-  '@alchemy.run/frontend-frameworks': alchemyPreview(
-    '@alchemy.run/frontend-frameworks',
-  ),
-  '@alchemy.run/infisical': alchemyPreview('@alchemy.run/infisical'),
-  // The SDK @alchemy.run/infisical pins, at the same commit:
-  // shoemaker-alchemy's Infisical resources import it.
-  '@distilled.cloud/infisical': alchemyPreview('@distilled.cloud/infisical'),
+  // Infra: every Alchemy package at one release.
+  alchemy,
+  '@alchemy.run/cloudflare': alchemy,
+  '@alchemy.run/aws': alchemy,
+  '@alchemy.run/github': alchemy,
+  '@alchemy.run/frontend-frameworks': alchemy,
+  '@alchemy.run/infisical': alchemy,
+  // The SDK @alchemy.run/infisical pins: shoemaker-alchemy's Infisical
+  // resources import it.
+  '@distilled.cloud/infisical': distilled,
 
   // React / web
   react: '^19.3.1',
@@ -171,13 +163,10 @@ export const versions = {
   // Pre-1.0: pin minor.
   'raf-effect-atom': '~0.3.3',
 
-  // Effect UI: snapshots of one commit, never npm.
-  '@effect/ui': effectUiSnapshot('@effect/ui'),
-  '@effect/ui-devtools': effectUiSnapshot('@effect/ui-devtools'),
-  '@effect/ui-native': effectUiSnapshot('@effect/ui-native'),
-  // Only a peer of @effect/ui-devtools (its overlay), reached through the
-  // root override: apps don't depend on it.
-  '@effect/ui-kit': effectUiSnapshot('@effect/ui-kit'),
+  // Effect UI ships in `effect` (effect/ui, effect/ui/kit); its devtools and
+  // native renderer release with it.
+  '@effect/ui-devtools': effect,
+  '@effect/ui-native': effect,
   // @effect/ui-native's Node tests (NativeVitest) strip React Native's Flow
   // and JSX with these.
   'flow-remove-types': '^2.343.0',
@@ -203,7 +192,7 @@ export const versions = {
 } as const;
 
 // A pin update-versions can move: exact, `^` or `~`, with an optional
-// prerelease. Anything else (a snapshot URL) stays where it is.
+// prerelease. Anything else stays where it is.
 export const NPM_SPEC = /^([~^]?)(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$/u;
 
 export type Dependency = keyof typeof versions;
@@ -214,7 +203,7 @@ export const isDependency = (name: string): name is Dependency =>
   Rec.has(pinned, name);
 
 // alchemy and its @alchemy.run packages, with the @distilled.cloud SDKs they
-// pin: every one of them comes from the preview build of `alchemyCommit`.
+// pin: each family releases at one version.
 export const isAlchemyPackage = (name: string) =>
   name === 'alchemy' ||
   Str.startsWith('@alchemy.run/')(name) ||
@@ -222,10 +211,9 @@ export const isAlchemyPackage = (name: string) =>
 
 export const versionOf = (name: string): string => {
   // An Alchemy package a repo added itself (its own `@alchemy.run/sql`) is
-  // held to the same build as those pinned here: pkg.alchemy.run builds every
-  // package at each commit.
+  // held to the same release as those pinned here.
   if (!isDependency(name) && isAlchemyPackage(name))
-    return alchemyPreview(name);
+    return Str.startsWith('@distilled.cloud/')(name) ? distilled : alchemy;
   if (!isDependency(name)) {
     throw new Error(
       `No pinned version for "${name}". Add it to packages/cli/src/versions.ts.`,

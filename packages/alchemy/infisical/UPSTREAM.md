@@ -7,8 +7,8 @@ Upstream issue: [alchemy-run/alchemy#2206](https://github.com/alchemy-run/alchem
 ("Later: `Folder`, `Secret`, and machine identity plus project
 membership").
 
-Written against Alchemy `main` at `970583f` (the commit this repo pins,
-`alchemyCommit` in `packages/cli/src/versions.ts`), after
+Written against Alchemy `main` at `970583f` (released in `2.0.0-beta.88`,
+which `packages/cli/src/versions.ts` pins), after
 `packages/infisical/src/ProjectIdentity.ts` and `Secret.ts` there (whose
 `path` doc says "The folder must already exist"), over the
 `@distilled.cloud/infisical` build that commit publishes. `src/` would sit in

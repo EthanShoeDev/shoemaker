@@ -644,6 +644,61 @@ describe('credentials stack', () => {
     }),
   );
 
+  it('says which Cloudflare login can mint the token', () => {
+    const stack = contribute(githubStack, withCi('cloudflare')).text(
+      'stacks/github.ts',
+    );
+    assert.include(stack, '"Account API Token Provisioning"');
+    assert.include(stack, 'API Tokens Write');
+    assert.include(stack, 'bunx alchemy profile edit --reconfigure Cloudflare');
+    assert.notInclude(stack, "can't mint");
+  });
+
+  it('grants zone permissions only when an app binds a domain', () => {
+    const plain = contribute(githubStack, withCi('cloudflare')).text(
+      'stacks/github.ts',
+    );
+    assert.notInclude(plain, "'Zone Read'");
+    assert.notInclude(plain, 'com.cloudflare.api.account.zone.*');
+    for (const kind of ['foldkit', 'effect-ui'] as const) {
+      const stack = contribute(
+        githubStack,
+        withCi('cloudflare', {
+          apps: [{ name: 'site', kind, domain: 'sample.dev' }],
+        }),
+      ).text('stacks/github.ts');
+      assert.include(
+        stack,
+        "permissionGroups: ['Zone Read', 'Workers Routes Write', 'DNS Write']",
+      );
+      assert.include(stack, "'com.cloudflare.api.account.zone.*': '*'");
+    }
+  });
+
+  it('marks which token groups only hand-added resources need', () => {
+    const stack = contribute(githubStack, withCi('cloudflare')).text(
+      'stacks/github.ts',
+    );
+    const [always, byHand] = Str.split(stack, 'added to the Stack by hand');
+    for (const group of [
+      'Workers Scripts Write',
+      'Account Settings Write',
+      'Secrets Store Write',
+      'Workers Tail Read',
+    ])
+      assert.include(always, `'${group}'`);
+    for (const group of [
+      'Workers KV Storage Write',
+      'Workers R2 Storage Write',
+      'D1 Write',
+      'Queues Write',
+      'Pages Write',
+    ]) {
+      assert.notInclude(always, `'${group}'`);
+      assert.include(byHand, `'${group}'`);
+    }
+  });
+
   it.effect('trusts only this repository through GitHub OIDC on AWS', () =>
     Effect.gen(function* () {
       const { files, text } = contribute(githubStack, withCi('aws'));

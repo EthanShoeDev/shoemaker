@@ -1,0 +1,58 @@
+# Spec Delta
+
+## Purpose
+
+How sync treats the starter files it writes once and hands over to the repo: when it leaves them alone, and when it may replace or remove them because the app they were written for changed kind.
+
+## ADDED Requirements
+
+### Requirement: The lock records each app's kind
+Sync SHALL record in `shoemaker.lock.jsonc` the kind of every app it generated, keyed by app name. A lock without kinds (written by an older shoemaker) SHALL still parse, and the next sync SHALL add them.
+
+#### Scenario: Kinds recorded
+- **WHEN** sync generates a repo with `{ name: 'site', kind: 'effect-ui' }`
+- **THEN** the lock records `site` as `effect-ui`
+
+#### Scenario: An older lock
+- **WHEN** sync runs in a repo whose lock has no app kinds
+- **THEN** it treats no app as changed kind and writes every app's kind into the lock
+
+### Requirement: Starter files are never rewritten while the kind stays
+Sync SHALL NOT rewrite or recreate an app's starter files while the app keeps the kind recorded in the lock, whether the user edited or deleted them.
+
+#### Scenario: Edited starter survives
+- **WHEN** a developer edits `apps/site/src/styles.css` and runs `shoemaker sync` without changing the app's kind
+- **THEN** the file keeps the developer's content
+
+### Requirement: A kind change replaces untouched starter files
+When an app's kind in the config differs from the kind in the lock, sync SHALL replace each of that app's starter files whose content still matches the lock's fingerprint with the new kind's version. It SHALL write the new kind's starter files that are missing, even ones the lock recorded as written before. It SHALL remove the old kind's untouched starter files the new kind does not generate.
+
+#### Scenario: Foldkit to Effect UI
+- **WHEN** `website` changes from `foldkit` to `effect-ui` and nobody edited its `src/entry.server.ts`, `src/styles.css` or `README.md`
+- **THEN** sync writes the Effect UI versions of all three and the lock records `website` as `effect-ui`
+
+#### Scenario: A deleted starter file comes back
+- **WHEN** the developer had deleted a Foldkit starter file at a path the Effect UI kind also generates, then changes the kind
+- **THEN** sync writes the Effect UI version instead of skipping it as deleted by the user
+
+#### Scenario: An old-kind file the new kind lacks
+- **WHEN** the old kind wrote an untouched starter file at a path the new kind does not generate
+- **THEN** sync removes it and its lock entry
+
+### Requirement: A kind change keeps edited starter files
+During a kind change, sync SHALL NOT overwrite or remove a starter file whose content differs from the lock's fingerprint. It SHALL report a file the new kind generates as a conflict, which `--force` replaces. It SHALL report an old-kind file the new kind does not generate as left in place.
+
+#### Scenario: Edited file at a shared path
+- **WHEN** the developer edited `src/styles.css` before changing the app's kind
+- **THEN** sync reports `apps/<app>/src/styles.css` as a conflict naming the kind change, and `sync --force` replaces it
+
+#### Scenario: Edited file only the old kind had
+- **WHEN** the developer edited a starter file the new kind does not generate
+- **THEN** sync leaves it on disk and reports it as no longer generated
+
+### Requirement: Doctor flags an unsynced kind change
+Doctor SHALL report each app whose kind in the config differs from the kind in the lock, and SHALL say to run `shoemaker sync`.
+
+#### Scenario: Kind changed, not synced
+- **WHEN** the config sets `website` to `effect-ui` and the lock still records `foldkit`
+- **THEN** doctor reports the mismatch for `website` and tells the developer to run `shoemaker sync`

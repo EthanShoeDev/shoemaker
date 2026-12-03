@@ -9,23 +9,18 @@ It is Alchemy's [board example](https://github.com/alchemy-run/alchemy/pull/3506
 vendored as written ([below](#vendored-from-alchemy)), plus limits, a resource
 a host yields, and a skill.
 
-**A trial.** The board runs on `@alchemy.run/domain`, and no npm release has
-the API it needs yet. Until one does, a host overrides `alchemy` and every
-`@alchemy.run/*` package to the `pkg.alchemy.run` preview build of one
-Alchemy `main` commit, the same one for all of them:
+The board runs on `@alchemy.run/domain`. A host keeps `alchemy` and every
+`@alchemy.run/*` package on the same release; this repo's root
+`package.json` pins the one the board is tested with:
 
 ```jsonc
 // package.json
 "overrides": {
-  "alchemy": "https://pkg.alchemy.run/alchemy/-/<sha256>.tgz",
-  "@alchemy.run/cloudflare": "https://pkg.alchemy.run/@alchemy.run/cloudflare/-/<sha256>.tgz",
-  "@alchemy.run/domain": "https://pkg.alchemy.run/@alchemy.run/domain/-/<sha256>.tgz"
+  "alchemy": "2.0.0-beta.88",
+  "@alchemy.run/cloudflare": "2.0.0-beta.88",
+  "@alchemy.run/domain": "2.0.0-beta.88"
 }
 ```
-
-This repo's root `package.json` pins the builds the board is tested with. A
-preview is deleted about a week after `main` moves past its commit, so an
-install that 404s needs newer ones.
 
 ```sh
 bun add shoemaker-board effect alchemy @alchemy.run/cloudflare @alchemy.run/domain

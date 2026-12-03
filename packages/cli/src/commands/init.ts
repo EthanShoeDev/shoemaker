@@ -39,7 +39,7 @@ import { makePlan, nextLock } from '../engine/plan.ts';
 import { runCapture, runInherit } from '../engine/process.ts';
 import { makeRepo } from '../engine/repo-live.ts';
 import { renderSummary } from '../engine/report.ts';
-import { renderFiles } from '../engine/sync.ts';
+import { appKinds, renderFiles } from '../engine/sync.ts';
 import { PROVIDERS } from '../generators/infra/target.ts';
 import { fail, style } from './shared.ts';
 
@@ -843,6 +843,7 @@ export const runInit = Effect.fnUntraced(function* (input: InitInput) {
   const repo = yield* makeRepo(root);
   const plan = yield* makePlan(repo, files, undefined, {
     force: input.force ? ['**'] : [],
+    apps: appKinds(shoemakerConfig),
   });
   yield* applyPlan(root, plan);
   yield* writeFile(root, CONFIG_PATH, renderConfigFile(shoemakerConfig));

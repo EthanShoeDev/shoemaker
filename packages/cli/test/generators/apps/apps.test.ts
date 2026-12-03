@@ -517,7 +517,7 @@ describe('kind specifics', () => {
     });
     assert.include(
       record(json('apps/site/tsconfig.json').compilerOptions).types,
-      '@effect/ui/html/HtmlServerViteDocument',
+      'effect/ui/html/HtmlServerViteDocument',
     );
     // The handler test reads the build.
     const tests = pipe(
@@ -564,12 +564,17 @@ describe('kind specifics', () => {
     );
   });
 
-  it('effect-ui pins @effect/ui and never ui-kit', () => {
-    const { json } = allApps(
+  it('effect-ui takes Effect UI from effect, and never a snapshot', () => {
+    const { json, text } = allApps(
       sampleConfig({ apps: [{ name: 'site', kind: 'effect-ui' }] }),
     );
     const manifest = json('apps/site/package.json');
-    assert.property(record(manifest.dependencies), '@effect/ui');
+    assert.property(record(manifest.dependencies), 'effect');
+    assert.notProperty(record(manifest.dependencies), '@effect/ui');
+    assert.include(
+      text('apps/site/src/entry.server.ts'),
+      "'virtual:effect/ui/document'",
+    );
     assert.property(record(manifest.devDependencies), '@effect/ui-devtools');
     assert.notProperty(record(manifest.dependencies), '@effect/ui-kit');
     assert.notProperty(record(manifest.devDependencies), '@effect/ui-kit');

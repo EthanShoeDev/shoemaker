@@ -127,16 +127,20 @@ The deploy workflow SHALL hand alchemy its credentials only through environment 
 - **WHEN** a Cloudflare repo with a secrets manager deploys from CI
 - **THEN** the preflight does not ask for `CLOUDFLARE_API_TOKEN`, and alchemy reads it from Infisical `prod` `/ci`
 
-### Requirement: Every Alchemy package comes from one main commit
-The versions shoemaker emits SHALL pin `alchemy` and every `@alchemy.run/*` package to the pkg.alchemy.run preview build of one alchemy `main` commit. A generated repo SHALL override each of them to that build. The version updater SHALL move all of them, together, to `main`'s newest commit.
+### Requirement: Every Alchemy package comes from one release
+The versions shoemaker emits SHALL pin `alchemy` and every `@alchemy.run/*` package to one npm release, and the `@distilled.cloud/*` SDKs they use to the one release of theirs that Alchemy pins. A generated repo SHALL hold each one it installs to those versions in its root catalog and `overrides`, whether a generator installs it or the repo added it. The version updater SHALL move each family together.
 
 #### Scenario: One copy installed
 - **WHEN** a generated repo with alchemy infra installs its dependencies
-- **THEN** every `alchemy` / `@alchemy.run/*` package in its lockfile resolves to the same commit's preview build, once
+- **THEN** every `alchemy` / `@alchemy.run/*` package in its lockfile resolves to the same release, once
+
+#### Scenario: A package the repo added
+- **WHEN** a workspace package depends on `@alchemy.run/sql`, which no generator installs, and the repo syncs
+- **THEN** the root catalog and `overrides` hold `@alchemy.run/sql` to the same release as `alchemy`
 
 #### Scenario: Weekly update
-- **WHEN** the version updater runs after alchemy `main` has moved
-- **THEN** every Alchemy pin moves to the new commit's builds, and none stays behind
+- **WHEN** the version updater runs after Alchemy publishes a release
+- **THEN** every Alchemy pin moves to it, and none stays behind
 
 ### Requirement: Deploy jobs request an OIDC token
 When the repo uses a secrets manager, every deploy and cleanup job SHALL have `id-token: write`, whatever the cloud.

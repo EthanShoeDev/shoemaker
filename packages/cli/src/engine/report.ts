@@ -77,7 +77,11 @@ export const renderSummary = (
   style: Style,
   options: { readonly verbose?: boolean } = {},
 ) => {
-  const lines: Array<string> = [];
+  const lines: Array<string> = Arr.map(
+    plan.kindChanges,
+    ({ app, from, to }) =>
+      `  ${style.yellow('kind     ')} ${app}${style.dim(` - ${from} to ${to}: starter files nobody edited are replaced`)}`,
+  );
   for (const action of ORDER) {
     const quiet = action === 'unchanged' || action === 'skip';
     const shown = Arr.filter(
@@ -95,6 +99,11 @@ export const renderSummary = (
       lines.push(`  ${label(action, style)} ${file.path}${note}${reason}`);
     }
   }
+  for (const removed of plan.removed) {
+    lines.push(
+      `  ${style.red('remove   ')} ${removed}${style.dim(" - the app's old kind wrote it; untouched")}`,
+    );
+  }
   for (const orphan of plan.orphans) {
     lines.push(
       `  ${style.dim('orphan   ')} ${orphan}${style.dim(' - no longer generated; left in place')}`,
@@ -102,10 +111,13 @@ export const renderSummary = (
   }
   const counts = countActions(plan);
   const totals = Arr.join(
-    Arr.map(
-      Arr.filter(ORDER, (action) => counts[action] > 0),
-      (action) => `${counts[action]} ${action}`,
-    ),
+    [
+      ...Arr.map(
+        Arr.filter(ORDER, (action) => counts[action] > 0),
+        (action) => `${counts[action]} ${action}`,
+      ),
+      ...(plan.removed.length > 0 ? [`${plan.removed.length} remove`] : []),
+    ],
     ', ',
   );
   lines.push(totals === '' ? 'Nothing to sync.' : totals);

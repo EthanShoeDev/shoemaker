@@ -88,13 +88,11 @@ export default defineConfig(
       {
         // The e2e test packs every package with the repo scripts that publish
         // them, so it, its preview checks and the board install check reuse
-        // scripts/lib instead of a copy; the Alchemy pin test covers
-        // update-versions' scripts/lib logic, and the stacks test this repo's
-        // own stacks and their check: none has a package of its own to test
-        // it in.
+        // scripts/lib instead of a copy, and the stacks test this repo's own
+        // stacks and their check: none has a package of its own to test it
+        // in.
         files: [
           'packages/cli/test/e2e.test.ts',
-          'packages/cli/test/alchemy-pin.test.ts',
           'packages/cli/test/preview-builds.ts',
           'packages/cli/test/board-install.ts',
           'packages/cli/test/repo-stacks.test.ts',

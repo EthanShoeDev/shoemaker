@@ -27,6 +27,9 @@ export type LockEntry = typeof LockEntry.Type;
 
 export const Lock = Schema.Struct({
   cliVersion: Schema.String,
+  // Each app's kind when shoemaker last wrote it, so a kind change can
+  // replace the old kind's untouched starter files. Older locks lack it.
+  apps: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   files: Schema.Record(Schema.String, LockEntry),
 });
 export type Lock = typeof Lock.Type;
@@ -55,17 +58,21 @@ export const parseLock = Effect.fnUntraced(function* (text: string) {
 
 const byPath = Order.mapInput(
   Order.String,
-  ([path]: readonly [string, LockEntry]) => path,
+  ([path]: readonly [string, unknown]) => path,
 );
 
 const LockText = Schema.fromJsonString(Lock, { space: 2 });
 
-// Files sorted by path so the lock diffs cleanly.
+const sorted = <A>(record: Readonly<Record<string, A>>) =>
+  Rec.fromEntries(Arr.sort(Rec.toEntries(record), byPath));
+
+// Apps and files sorted by name so the lock diffs cleanly.
 export const renderLock = (lock: Lock) =>
   Effect.map(
     Schema.encodeEffect(LockText)({
-      ...lock,
-      files: Rec.fromEntries(Arr.sort(Rec.toEntries(lock.files), byPath)),
+      cliVersion: lock.cliVersion,
+      ...(lock.apps === undefined ? {} : { apps: sorted(lock.apps) }),
+      files: sorted(lock.files),
     }),
     (text) => `${text}\n`,
   );

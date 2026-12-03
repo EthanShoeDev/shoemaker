@@ -5,10 +5,9 @@
 // - the Effect family moves only when every member exists at the new version;
 // - Expo packages take the ranges the new Expo SDK pins
 //   (bundledNativeModules.json), as `expo install --fix` would;
-// - every Alchemy pin (versions.ts's `alchemyCommit` and the root catalog's
-//   tarballs) moves to alchemy `main`'s head, only once every pinned name has
-//   a preview build there.
-// Nothing moves backwards, and other non-npm specs are left alone.
+// - the Alchemy and @distilled.cloud constants move with their packages, and
+//   the root catalog's pins of those families follow them.
+// Nothing moves backwards, and non-npm specs are left alone.
 //
 //   bun scripts/update-versions.ts [--dry-run] [--changeset]
 //
@@ -33,20 +32,11 @@ import { Command, Flag } from 'effect/cli';
 import { HttpClient } from 'effect/http';
 
 import {
-  alchemyCommit,
   effectFamily,
+  isAlchemyPackage,
   NPM_SPEC,
   versions,
 } from '../packages/cli/src/versions.ts';
-import {
-  AlchemyMove,
-  isAlchemyPackage,
-  moveCatalog,
-  moveCommit,
-  planMove,
-  recentMainCommits,
-  resolvePreview,
-} from './lib/alchemy-pin.ts';
 import { readJsonObject, stringRecord } from './lib/json.ts';
 import { vendorOpenspecSkills } from './lib/openspec-skills.ts';
 import { onNpm, repoRoot } from './lib/packages.ts';
@@ -233,37 +223,25 @@ const applyChanges = (source: string, changes: ReadonlyArray<Change>) =>
     return Str.replace(pattern, `$1'${to}'${end}`)(text);
   });
 
-// The Alchemy pins, in versions.ts and the root catalog, at the newest recent
-// `main` commit with a preview build for every pinned name. Walking back stops
-// at the pinned commit: nothing moves backwards.
-const proposeAlchemyMove = Effect.fnUntraced(function* (
+// The root package.json text with each Alchemy catalog pin moved to its
+// family's new version; everything else stays byte for byte.
+const alchemyCatalog = (
+  text: string,
   catalog: Readonly<Record<string, string>>,
-) {
-  const names = Arr.dedupe([
-    ...Arr.filter(Rec.keys(versions), isAlchemyPackage),
-    ...Arr.filter(Rec.keys(catalog), isAlchemyPackage),
-  ]);
-  const commits = yield* recentMainCommits;
-  let firstHeld: AlchemyMove | undefined;
-  for (const commit of commits) {
-    const resolved =
-      commit === alchemyCommit
-        ? []
-        : yield* Effect.forEach(
-            names,
-            (name) =>
-              Effect.map(
-                resolvePreview(name, commit),
-                (tarball) => [name, tarball] as const,
-              ),
-            { concurrency: 8 },
-          );
-    const plan = planMove(alchemyCommit, commit, resolved);
-    if (!AlchemyMove.$is('Held')(plan)) return plan;
-    firstHeld ??= plan;
-  }
-  return firstHeld ?? AlchemyMove.Current({ commit: alchemyCommit });
-});
+  moved: {
+    readonly alchemy: string | undefined;
+    readonly distilled: string | undefined;
+  },
+) =>
+  Arr.reduce(Rec.toEntries(catalog), text, (acc, [name, from]) => {
+    if (!isAlchemyPackage(name)) return acc;
+    const to = Str.startsWith('@distilled.cloud/')(name)
+      ? moved.distilled
+      : moved.alchemy;
+    return to === undefined || to === from
+      ? acc
+      : Str.replace(`"${name}": "${from}"`, `"${name}": "${to}"`)(acc);
+  });
 
 const changesetOf = (changes: ReadonlyArray<Change>) =>
   `---
@@ -303,27 +281,7 @@ const updateVersions = Command.make(
     const root = yield* repoRoot;
     const file = path.join(root, VERSIONS_FILE);
     const source = yield* fs.readFileString(file);
-    const { changes: npmChanges, held } = yield* proposeChanges(source);
-    const manifestFile = path.join(root, 'package.json');
-    const { workspaces } = yield* readJsonObject(manifestFile);
-    const catalog = stringRecord(
-      Predicate.hasProperty(workspaces, 'catalog')
-        ? workspaces.catalog
-        : undefined,
-    );
-    const move = yield* proposeAlchemyMove(catalog);
-    const moved = AlchemyMove.$is('Move')(move) ? move : undefined;
-    if (AlchemyMove.$is('Held')(move)) {
-      held.push(
-        `alchemy ${move.to}: no preview build for ${Arr.join(move.missing, ', ')}`,
-      );
-    }
-    const changes = [
-      ...npmChanges,
-      ...(moved === undefined
-        ? []
-        : [{ name: 'const alchemyCommit', from: alchemyCommit, to: moved.to }]),
-    ];
+    const { changes, held } = yield* proposeChanges(source);
     for (const note of held) yield* Console.log(`held: ${note}`);
     if (changes.length === 0)
       return yield* Console.log('Every pin is on latest.');
@@ -331,18 +289,32 @@ const updateVersions = Command.make(
       yield* Console.log(`${name}: ${from} -> ${to}`);
     }
     if (dryRun) return;
-    const updated = applyChanges(source, npmChanges);
-    yield* fs.writeFileString(
-      file,
-      moved === undefined
-        ? updated
-        : moveCommit(updated, alchemyCommit, moved.to),
-    );
-    if (moved !== undefined) {
+    yield* fs.writeFileString(file, applyChanges(source, changes));
+    const movedTo = (constant: string) =>
+      Option.getOrUndefined(
+        Option.map(
+          Arr.findFirst(changes, ({ name }) => name === `const ${constant}`),
+          ({ to }) => to,
+        ),
+      );
+    const moved = {
+      alchemy: movedTo('alchemy'),
+      distilled: movedTo('distilled'),
+    };
+    if (moved.alchemy !== undefined || moved.distilled !== undefined) {
+      // This repo's own Alchemy pins follow, so shoemaker-alchemy builds
+      // against what generated repos get.
+      const manifestFile = path.join(root, 'package.json');
       const manifest = yield* fs.readFileString(manifestFile);
+      const { workspaces } = yield* readJsonObject(manifestFile);
+      const catalog = stringRecord(
+        Predicate.hasProperty(workspaces, 'catalog')
+          ? workspaces.catalog
+          : undefined,
+      );
       yield* fs.writeFileString(
         manifestFile,
-        moveCatalog(manifest, catalog, moved.tarballs),
+        alchemyCatalog(manifest, catalog, moved),
       );
       // The root catalog moved, so the lockfile follows.
       yield* run('bun', ['install', '--lockfile-only'], { cwd: root });

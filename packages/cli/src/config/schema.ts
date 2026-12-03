@@ -23,7 +23,7 @@ export type AppKind = typeof AppKind.Type;
 export const EXPO_KINDS: ReadonlyArray<AppKind> = ['expo', 'effect-ui-native'];
 export const isExpoKind = (kind: AppKind) => EXPO_KINDS.includes(kind);
 
-// Apps on Effect UI, which every one pins to the same snapshot commit.
+// Apps on Effect UI.
 export const EFFECT_UI_KINDS: ReadonlyArray<AppKind> = [
   'effect-ui',
   'effect-ui-native',

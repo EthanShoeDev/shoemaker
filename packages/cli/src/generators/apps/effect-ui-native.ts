@@ -23,11 +23,10 @@ import {
   apkScript,
 } from './expo-release.ts';
 
-// Mirrors Effect UI's `examples/native` at the pinned commit: an Expo
+// Mirrors Effect UI's `examples/native`: an Expo
 // dev-client app whose entry is Effect UI's, so React Native renders through
 // Fabric with no React. `react` is React Native's peer and never loads.
 const dependencies = [
-  '@effect/ui',
   '@effect/ui-native',
   'effect',
   'expo',
@@ -111,7 +110,7 @@ const mainSource = (
   app: App,
 ) => `// The app's entry, in place of Expo's \`registerRootComponent\`: it mounts \`App\`
 // on each surface native starts, with no React in the bundle.
-import { RouterStack } from '@effect/ui';
+import { RouterStack } from 'effect/ui';
 import { NativeApp, NativeRouter } from '@effect/ui-native';
 import { Layer } from 'effect';
 
@@ -127,7 +126,7 @@ NativeApp.register(
 );
 `;
 
-const routesSource = `import { Route } from '@effect/ui';
+const routesSource = `import { Route } from 'effect/ui';
 
 export const AppRoute = Route.union({
   Home: Route.make('/'),
@@ -154,7 +153,7 @@ export const button = {
 export const label = { color: 'white', fontSize: 18, textAlign: 'center' } as const;
 `;
 
-const homeSource = `import { Command, Router, UiSchema } from '@effect/ui';
+const homeSource = `import { Command, Router, UiSchema } from 'effect/ui';
 import { Native } from '@effect/ui-native';
 import { Pressable } from '@effect/ui-native/kit';
 import { Schema } from 'effect';
@@ -209,7 +208,7 @@ export const Home = Native.component({
 });
 `;
 
-const aboutSource = `import { Command, Router, UiSchema } from '@effect/ui';
+const aboutSource = `import { Command, Router, UiSchema } from 'effect/ui';
 import { Native } from '@effect/ui-native';
 import { Pressable } from '@effect/ui-native/kit';
 import { Schema } from 'effect';
@@ -241,7 +240,7 @@ export const About = Native.component({
 });
 `;
 
-const appSource = `import { type Router, RouterStack, UiSchema } from '@effect/ui';
+const appSource = `import { type Router, RouterStack, UiSchema } from 'effect/ui';
 import { Native } from '@effect/ui-native';
 import { Stack, StackTransition } from '@effect/ui-native/kit';
 import { Schema } from 'effect';
@@ -284,8 +283,8 @@ export const App = Native.component({
 });
 `;
 
-const storyTestSource = `import { Router } from '@effect/ui';
-import { Story } from '@effect/ui/testing';
+const storyTestSource = `import { Router } from 'effect/ui';
+import { Story } from 'effect/ui/testing';
 import { assert, describe, it } from '@effect/vitest';
 import { Effect } from 'effect';
 
@@ -318,7 +317,7 @@ describe('Home', () => {
 });
 `;
 
-const sceneTestSource = `import { Locator, Scene } from '@effect/ui/testing';
+const sceneTestSource = `import { Locator, Scene } from 'effect/ui/testing';
 import { describe, it } from '@effect/vitest';
 import { Effect } from 'effect';
 

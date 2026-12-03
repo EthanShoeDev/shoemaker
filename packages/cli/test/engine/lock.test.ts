@@ -31,6 +31,29 @@ describe('lock', () => {
     }),
   );
 
+  it.effect(
+    'records app kinds sorted by name, and reads locks without them',
+    () =>
+      Effect.gen(function* () {
+        const text = yield* renderLock({
+          ...lock,
+          apps: { site: 'effect-ui', api: 'effect-api' },
+        });
+        const parsed = yield* parseLock(text);
+        assert.deepStrictEqual(parsed.apps, {
+          api: 'effect-api',
+          site: 'effect-ui',
+        });
+        assert.isBelow(
+          Option.getOrElse(Str.indexOf('"api"')(text), () => -1),
+          Option.getOrElse(Str.indexOf('"site"')(text), () => -1),
+        );
+        const bare = yield* renderLock(lock);
+        const old = yield* parseLock(bare);
+        assert.isUndefined(old.apps);
+      }),
+  );
+
   it.effect('accepts JSONC comments and trailing commas', () =>
     Effect.gen(function* () {
       const parsed = yield* parseLock(

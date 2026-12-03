@@ -99,7 +99,7 @@ export const cloudflareObservabilityMcp: DoctorCheck = {
   }),
 };
 
-const parseYaml = Option.liftThrowable(Yaml.parse);
+const parseYaml = (text: string) => Result.getSuccess(Yaml.parse(text));
 const decodeProjectScope = Schema.decodeUnknownOption(
   Schema.Struct({ skillsScope: Schema.Literal('project') }),
 );

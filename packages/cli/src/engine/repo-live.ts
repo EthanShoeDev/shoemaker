@@ -1,4 +1,11 @@
-import { Array as Arr, Effect, FileSystem, Path, String as Str } from 'effect';
+import {
+  Array as Arr,
+  Effect,
+  FileSystem,
+  Path,
+  PathFilter,
+  String as Str,
+} from 'effect';
 
 import { runCapture } from './process.ts';
 import type { Repo } from './repo.ts';
@@ -7,7 +14,7 @@ import type { Repo } from './repo.ts';
 // instead of walking node_modules and filtering afterwards.
 const EXCLUDED = Arr.map(
   ['node_modules', '.git', 'dist', '.turbo', '.external', '.direnv'],
-  (dir) => `**/${dir}`,
+  (dir) => PathFilter.exclude(`**/${dir}`),
 );
 
 export const makeRepo = Effect.fnUntraced(function* (root: string) {
@@ -41,11 +48,10 @@ export const makeRepo = Effect.fnUntraced(function* (root: string) {
         ),
     exists: (file) => fs.exists(at(file)),
     glob: Effect.fnUntraced(function* (pattern) {
-      const found = yield* fs.glob(pattern, {
-        root: absolute,
-        dot: true,
-        exclude: EXCLUDED,
-      });
+      const found = yield* fs.glob(
+        PathFilter.select([pattern, ...EXCLUDED], { dot: true }),
+        { root: absolute },
+      );
       // git lists files only; outside git, directories that match are dropped.
       const files =
         inGit === undefined

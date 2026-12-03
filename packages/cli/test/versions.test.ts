@@ -13,10 +13,12 @@ import {
 
 import { admits } from '../src/checks/workspace.ts';
 import {
-  alchemyCommit,
+  effectFamily,
+  isAlchemyPackage,
   isDependency,
   NPM_SPEC,
   shoemakerFamily,
+  versionOf,
   versions,
 } from '../src/versions.ts';
 
@@ -78,49 +80,41 @@ describe('shoemaker family versions', () => {
 });
 
 describe('Alchemy versions', () => {
-  const alchemyPackages = Arr.filter(
+  const pinnedAlchemy = Arr.filter(
     Arr.filter(Rec.keys(versions), isDependency),
-    (name) => name === 'alchemy' || Str.startsWith('@alchemy.run/')(name),
+    isAlchemyPackage,
   );
 
-  it('are preview builds of one main commit', () => {
-    assert.include(alchemyPackages, '@alchemy.run/infisical');
-    const commits = Arr.map(alchemyPackages, (name) => {
-      const match =
-        /^https:\/\/pkg\.alchemy\.run\/(?<pkg>.+)\/(?<sha>[0-9a-f]{7,40})$/u.exec(
-          versions[name],
-        );
-      assert.strictEqual(match?.groups?.pkg, name);
-      return match?.groups?.sha;
-    });
-    assert.deepStrictEqual([...new Set(commits)], [alchemyCommit]);
+  it('are npm releases, one version per family', () => {
+    assert.include(pinnedAlchemy, '@alchemy.run/infisical');
+    const family = (name: string) =>
+      Str.startsWith('@distilled.cloud/')(name) ? 'distilled' : 'alchemy';
+    for (const kind of ['alchemy', 'distilled']) {
+      const pins = Arr.map(
+        Arr.filter(pinnedAlchemy, (name) => family(name) === kind),
+        (name) => versions[name],
+      );
+      assert.strictEqual(new Set(pins).size, 1, kind);
+      for (const pin of pins) assert.isTrue(NPM_SPEC.test(pin), pin);
+    }
+  });
+
+  it('hold a package the repo added to its family', () => {
+    assert.strictEqual(versionOf('@alchemy.run/sql'), versions.alchemy);
+    assert.strictEqual(
+      versionOf('@distilled.cloud/cloudflare'),
+      versions['@distilled.cloud/infisical'],
+    );
   });
 });
 
-const effectUiPackages = [
-  '@effect/ui',
-  '@effect/ui-devtools',
-  '@effect/ui-kit',
-  '@effect/ui-native',
-] as const;
-
 describe('Effect UI versions', () => {
-  it('are snapshots of one commit', () => {
-    const commits = Arr.map(effectUiPackages, (name) => {
-      const match =
-        /^https:\/\/pkg\.pr\.new\/Effect-TS\/ui\/(?<pkg>[^@]+|@[^@]+)@(?<sha>[0-9a-f]{7,40})$/u.exec(
-          versions[name],
-        );
-      assert.strictEqual(match?.groups?.pkg, name);
-      return match?.groups?.sha;
-    });
-    assert.strictEqual(new Set(commits).size, 1);
-  });
-
-  // update-versions moves (and looks up) only plain npm versions.
-  it('are left alone by update-versions', () => {
-    for (const name of effectUiPackages) {
-      assert.isFalse(NPM_SPEC.test(versions[name]), name);
+  it('release with effect', () => {
+    for (const name of ['@effect/ui-devtools', '@effect/ui-native'] as const) {
+      assert.strictEqual(versions[name], versions.effect, name);
+      assert.include(effectFamily, name);
     }
+    assert.notProperty(versions, '@effect/ui');
+    assert.notProperty(versions, '@effect/ui-kit');
   });
 });

@@ -68,16 +68,47 @@ export interface PlannedFile {
   readonly forced?: boolean;
 }
 
+// An app whose kind in the config differs from the one in the lock.
+export interface KindChange {
+  readonly app: string;
+  readonly from: string;
+  readonly to: string;
+}
+
 export interface Plan {
   readonly files: ReadonlyArray<PlannedFile>;
   // In the lock but no longer generated. Left on disk, dropped from the lock.
   readonly orphans: ReadonlyArray<string>;
+  // Files an app's old kind wrote, untouched since, that its new kind does
+  // not generate. Deleted, and dropped from the lock.
+  readonly removed: ReadonlyArray<string>;
+  readonly kindChanges: ReadonlyArray<KindChange>;
+  // Each app's kind, for the next lock; undefined when the caller gave none.
+  readonly apps?: Readonly<Record<string, string>>;
 }
 
 export interface PlanOptions {
   // Globs whose conflicts/untracked files take the generated version.
   readonly force?: ReadonlyArray<string>;
+  // Each app's kind in the config, by name.
+  readonly apps?: Readonly<Record<string, string>>;
 }
+
+const kindChangesOf = (
+  lock: Lock | undefined,
+  apps: Readonly<Record<string, string>> | undefined,
+): ReadonlyArray<KindChange> =>
+  Arr.flatMap(Rec.toEntries(apps ?? {}), ([app, to]) => {
+    const from = lock?.apps?.[app];
+    return from === undefined || from === to ? [] : [{ app, from, to }];
+  });
+
+// The kind change of the app whose folder holds `path`, if it has one.
+const kindChangeAt = (path: string, changes: ReadonlyArray<KindChange>) =>
+  Arr.findFirst(changes, ({ app }) => Str.startsWith(`apps/${app}/`)(path));
+
+const describeChange = ({ app, from, to }: KindChange) =>
+  `${app} changed kind from ${from} to ${to}`;
 
 const toLf = Str.replaceAll('\r\n', '\n');
 
@@ -336,6 +367,7 @@ const classify = Effect.fnUntraced(function* (
   repo: Repo,
   lock: Lock | undefined,
   options: PlanOptions,
+  changes: ReadonlyArray<KindChange>,
 ) {
   const disk = yield* repo.read(file.path);
   const baseline = lock?.files[file.path];
@@ -347,6 +379,36 @@ const classify = Effect.fnUntraced(function* (
     generated: file,
   };
   const { after, problem } = yield* desired(file, disk, baseline);
+  const change = Option.getOrUndefined(kindChangeAt(file.path, changes));
+  // The app changed kind, so its starter files are the new kind's: replace
+  // the ones nobody edited, even ones the user deleted.
+  if (file.strategy === 'seed' && change !== undefined) {
+    if (disk === undefined) {
+      return { ...base, after, action: 'create' } satisfies PlannedFile;
+    }
+    if (after === disk) {
+      return { ...base, after, action: 'unchanged' } satisfies PlannedFile;
+    }
+    const current = yield* fingerprint('seed', file.path, disk, {
+      generated: file,
+    });
+    if (current === baseline?.sha256) {
+      return {
+        ...base,
+        after,
+        action: 'update',
+        reason: describeChange(change),
+      } satisfies PlannedFile;
+    }
+    const forced = matchesAny(file.path, options.force ?? []);
+    return {
+      ...base,
+      after,
+      action: forced ? 'update' : 'conflict',
+      reason: `edited, and ${describeChange(change)}: --force to take the new kind's version`,
+      ...(forced ? { forced } : {}),
+    } satisfies PlannedFile;
+  }
   if (disk === undefined) {
     // shoemaker wrote this seed before, so its absence is the user's choice.
     if (file.strategy === 'seed' && baseline?.strategy === 'seed') {
@@ -417,21 +479,43 @@ export const makePlan = Effect.fnUntraced(function* (
   options: PlanOptions = {},
 ) {
   const formatted = yield* formatFiles(generated);
+  const kindChanges = kindChangesOf(lock, options.apps);
   const files: ReadonlyArray<PlannedFile> = yield* Effect.forEach(
     formatted,
-    (file) => classify(file, repo, lock, options),
+    (file) => classify(file, repo, lock, options, kindChanges),
     { concurrency: 16 },
   );
   const paths = new Set(Arr.map(files, (f) => f.path));
-  const orphans = Arr.filter(
-    Rec.keys(lock?.files ?? {}),
-    (path) => !paths.has(path) && path !== LOCK_PATH,
-  );
-  return { files, orphans } satisfies Plan;
+  const orphans: Array<string> = [];
+  const removed: Array<string> = [];
+  for (const path of Rec.keys(lock?.files ?? {})) {
+    if (paths.has(path) || path === LOCK_PATH) continue;
+    const entry = lock?.files[path];
+    const whole = entry?.strategy === 'seed' || entry?.strategy === 'owned';
+    if (whole && Option.isSome(kindChangeAt(path, kindChanges))) {
+      const disk = yield* repo.read(path);
+      if (disk !== undefined && sha256(toLf(disk)) === entry.sha256) {
+        removed.push(path);
+        continue;
+      }
+    }
+    orphans.push(path);
+  }
+  return {
+    files,
+    orphans,
+    removed,
+    kindChanges,
+    ...(options.apps === undefined ? {} : { apps: options.apps }),
+  } satisfies Plan;
 });
 
 export const isWrite = (file: PlannedFile) =>
   file.action === 'create' || file.action === 'update';
+
+// Whether applying the plan changes anything on disk.
+export const changesDisk = (plan: Plan) =>
+  Arr.some(plan.files, isWrite) || plan.removed.length > 0;
 
 export const isBlocked = (file: PlannedFile) =>
   file.action === 'conflict' || file.action === 'untracked';
@@ -460,5 +544,29 @@ export const nextLock = Effect.fnUntraced(function* (
     }
     files[file.path] = yield* lockEntry(file.generated, file.after);
   }
-  return { cliVersion, files } satisfies Lock;
+  return {
+    cliVersion,
+    ...lockedApps(previous, plan),
+    files,
+  } satisfies Lock;
 });
+
+// The config's kinds, except that an app keeps its old kind while one of
+// its starter files is blocked by the change, so the next sync still sees
+// the change and reports the file again.
+const lockedApps = (previous: Lock | undefined, plan: Plan) => {
+  const apps = plan.apps ?? previous?.apps;
+  if (apps === undefined) return {};
+  const pending = Arr.filter(plan.kindChanges, ({ app }) =>
+    Arr.some(
+      plan.files,
+      (file) => isBlocked(file) && Str.startsWith(`apps/${app}/`)(file.path),
+    ),
+  );
+  return {
+    apps: {
+      ...apps,
+      ...Rec.fromEntries(Arr.map(pending, ({ app, from }) => [app, from])),
+    },
+  };
+};

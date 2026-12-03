@@ -16,12 +16,12 @@ import {
 } from './common.ts';
 import { appStylesheet, themeDependency } from './theme.ts';
 
-// Mirrors Effect UI's own examples at the pinned commit: `ssr` follows
-// `examples/domains` and `examples/routing` (HtmlServerVite renders through a
-// server entry in dev, prerenders the paths it lists and emits a web handler
-// for the rest), `spa` follows `examples/counter`. Both leave out
-// @effect/ui-kit so the starter has no component library to unpick.
-const dependencies = ['@effect/ui', 'effect'];
+// Mirrors Effect UI's own examples: `ssr` follows `examples/domains` and
+// `examples/routing` (HtmlServerVite renders through a server entry in dev,
+// prerenders the paths it lists and emits a web handler for the rest), `spa`
+// follows `examples/counter`. Effect UI ships in `effect`. Both leave out
+// effect/ui/kit so the starter has no component library to unpick.
+const dependencies = ['effect'];
 const devDependencies = [
   ...toolchainDevDependencies,
   '@effect/platform-node',
@@ -46,7 +46,7 @@ export default defineConfig({
 const ssrViteConfig = (
   app: App,
 ) => `import { DevToolsVite } from '@effect/ui-devtools/node';
-import { plugin as htmlServer } from '@effect/ui/html/HtmlServerVite';
+import { plugin as htmlServer } from 'effect/ui/html/HtmlServerVite';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
 
@@ -95,7 +95,7 @@ const ssrIndexHtml = `<!doctype html>
 
 // The stylesheet is imported here, not linked from index.html, so Vite and
 // knip both trace it from the entry.
-const spaMainSource = `import { BrowserHost } from '@effect/ui/html';
+const spaMainSource = `import { BrowserHost } from 'effect/ui/html';
 import { Effect, Layer } from 'effect';
 
 import { Counter } from './Counter.ts';
@@ -110,8 +110,8 @@ const Main = Layer.unwrap(
 Layer.launch(Main).pipe(Effect.runFork);
 `;
 
-const counterSource = `import { Head, UiSchema } from '@effect/ui';
-import { Html } from '@effect/ui/html';
+const counterSource = `import { Head, UiSchema } from 'effect/ui';
+import { Html } from 'effect/ui/html';
 import { Schema } from 'effect';
 
 export const CounterMessage = UiSchema.TaggedEnum({
@@ -157,7 +157,7 @@ export const Counter = Html.component({
 });
 `;
 
-const counterStorySource = `import { Story } from '@effect/ui/testing';
+const counterStorySource = `import { Story } from 'effect/ui/testing';
 import { assert, describe, it } from '@effect/vitest';
 import { Effect } from 'effect';
 
@@ -180,8 +180,8 @@ describe('Counter', () => {
 });
 `;
 
-const counterSceneSource = `import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing';
-import { Locator } from '@effect/ui/testing';
+const counterSceneSource = `import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
+import { Locator } from 'effect/ui/testing';
 import { describe, it } from '@effect/vitest';
 import { Effect } from 'effect';
 
@@ -202,7 +202,7 @@ describe('Counter', () => {
 });
 `;
 
-const routesSource = `import { Route } from '@effect/ui';
+const routesSource = `import { Route } from 'effect/ui';
 
 export const AppRoute = Route.union({
   Home: Route.make('/'),
@@ -214,8 +214,8 @@ export type AppRoute = typeof AppRoute.Type;
 
 const appSource = (
   app: App,
-) => `import { Head, Router, UiSchema } from '@effect/ui';
-import { Html, HtmlHead } from '@effect/ui/html';
+) => `import { Head, Router, UiSchema } from 'effect/ui';
+import { Html, HtmlHead } from 'effect/ui/html';
 import { Schema } from 'effect';
 
 import { AppRoute } from './routes.ts';
@@ -295,8 +295,8 @@ export const App = Html.component({
 });
 `;
 
-const entryClientSource = `import { Router } from '@effect/ui';
-import { BrowserRouter, HtmlHydrate } from '@effect/ui/html';
+const entryClientSource = `import { Router } from 'effect/ui';
+import { BrowserRouter, HtmlHydrate } from 'effect/ui/html';
 import { Effect, Layer, Schema } from 'effect';
 
 import { App } from './App.ts';
@@ -324,8 +324,8 @@ const Main = Layer.unwrap(
 Layer.launch(Main).pipe(Effect.runFork);
 `;
 
-const entryServerSource = `import { layerHttp } from '@effect/ui/html/HtmlServerHttp';
-import { document } from 'virtual:@effect/ui/document';
+const entryServerSource = `import { layerHttp } from 'effect/ui/html/HtmlServerHttp';
+import { document } from 'virtual:effect/ui/document';
 
 import { App } from './App.ts';
 import { AppRoute } from './routes.ts';
@@ -363,7 +363,7 @@ export default {
 };
 `;
 
-const appStorySource = `import { Story } from '@effect/ui/testing';
+const appStorySource = `import { Story } from 'effect/ui/testing';
 import { assert, describe, it } from '@effect/vitest';
 import { Effect } from 'effect';
 
@@ -389,7 +389,7 @@ describe('App', () => {
 });
 `;
 
-const appSceneSource = `import { HtmlLocator, HtmlScene } from '@effect/ui/html/testing';
+const appSceneSource = `import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
 import { describe, it } from '@effect/vitest';
 import { Effect } from 'effect';
 
@@ -531,7 +531,7 @@ export const effectUiApp = (ctx: GenContext, app: App): Contribution => {
           types: [
             'node',
             'vite/client',
-            ...(ssr ? ['@effect/ui/html/HtmlServerViteDocument'] : []),
+            ...(ssr ? ['effect/ui/html/HtmlServerViteDocument'] : []),
           ],
         },
       }),

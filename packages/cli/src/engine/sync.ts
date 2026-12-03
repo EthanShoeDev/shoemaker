@@ -71,6 +71,10 @@ export const renderFiles = Effect.fnUntraced(function* (
   });
 });
 
+// Each app's kind, by name, as the lock records it.
+export const appKinds = (config: ShoemakerConfig) =>
+  Rec.fromEntries(Arr.map(config.apps, (app) => [app.name, app.kind]));
+
 // Renders the config and classifies every file against disk and the lock.
 export const planRepo = Effect.fnUntraced(function* (
   root: string,
@@ -89,6 +93,9 @@ export const planRepo = Effect.fnUntraced(function* (
           ),
         );
   const files = yield* renderFiles(config, installed);
-  const plan = yield* makePlan(repo, files, lock, options);
+  const plan = yield* makePlan(repo, files, lock, {
+    ...options,
+    apps: appKinds(config),
+  });
   return { repo, lock, plan };
 });

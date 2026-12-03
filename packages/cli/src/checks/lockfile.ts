@@ -36,7 +36,7 @@ export const readLockResolutions = Effect.fnUntraced(function* (repo: Repo) {
 });
 
 // `@scope/name@1.2.3` -> name + version. The name ends at the first `@` past
-// the scope's: a URL version (pkg.pr.new, pkg.alchemy.run) has `@`s of its own.
+// the scope's: a URL version (a tarball or a git ref) may have `@`s of its own.
 export const splitResolved = (resolved: string) =>
   pipe(
     Str.indexOf('@')(Str.slice(1)(resolved)),

@@ -52,21 +52,20 @@ describe('effect-versions check', () => {
     }),
   );
 
-  it.effect('leaves the Effect UI snapshots out, whatever their SHA', () =>
+  it.effect('holds Effect UI packages to the effect version', () =>
     Effect.gen(function* () {
-      const snapshot = (name: string) =>
-        `${name}@https://pkg.pr.new/Effect-TS/ui/${name}@4a1b2c3`;
       const result = yield* effectVersionsCheck.run(
         makeMemoryRepo({
           'bun.lock': lock({
-            effect: 'effect@4.0.6',
-            '@effect/ui': snapshot('@effect/ui'),
-            '@effect/ui-kit': snapshot('@effect/ui-kit'),
+            effect: 'effect@4.2.0',
+            '@effect/ui-native': '@effect/ui-native@4.2.0',
+            '@effect/ui-devtools': '@effect/ui-devtools@4.1.7',
           }),
         }),
       );
-      assert.isTrue(result.ok, result.report);
-      assert.notInclude(result.report, '@effect/ui');
+      assert.isFalse(result.ok, result.report);
+      assert.include(result.report, '@effect/ui-devtools');
+      assert.notInclude(result.report, '@effect/ui-native');
     }),
   );
 

@@ -1,10 +1,10 @@
 import { Array as Arr, Record as Rec, String as Str } from 'effect';
 
-import { hasEffectUi, type ShoemakerConfig } from '../../config/schema.ts';
+import type { ShoemakerConfig } from '../../config/schema.ts';
 import type { GenContext, Generator, Renderer } from '../../engine/types.ts';
 import { effectFamily, isAlchemyPackage } from '../../versions.ts';
 import { hasOpenspec, OPENSPEC_PACKAGE } from '../openspec/index.ts';
-import { catalogDeps, hasApp, jsonMerge } from '../shared.ts';
+import { catalogDeps, jsonMerge } from '../shared.ts';
 import { WORKSPACE_ROOTS } from './workspaces.ts';
 
 const BUN_VERSION = '1.4.5';
@@ -124,12 +124,9 @@ export const rootPackageJson: Generator = (ctx) => ({
 // Sorted, as bun writes them back.
 // - Transitive @effect/* caret ranges drift ahead of the exact effect pin,
 //   which effect-versions:check rejects.
-// - Effect UI packages peer on `@effect/ui@^0.0.0` (devtools on
-//   `@effect/ui-kit` too), which npm can't serve, so the overrides keep those
-//   peers on the pinned snapshots.
-// - Alchemy packages depend on each other at their own preview builds, so
-//   every one the repo installs, generated or added by the repo, is held to
-//   the commit the catalog pins, with the @distilled.cloud SDKs they pin.
+// - Alchemy packages depend on each other at exact versions, so every one
+//   the repo installs, generated or added by the repo, is held to the
+//   release the catalog pins, with the @distilled.cloud SDKs they pin.
 const overrides = (ctx: GenContext, catalog: ReadonlyArray<string>) =>
   Rec.fromEntries(
     Arr.sortWith(
@@ -138,12 +135,6 @@ const overrides = (ctx: GenContext, catalog: ReadonlyArray<string>) =>
           effectFamily,
           (name) => [name, ctx.version('effect')] as const,
         ),
-        ...(hasEffectUi(ctx.config)
-          ? [['@effect/ui', ctx.version('@effect/ui')] as const]
-          : []),
-        ...(hasApp(ctx.config, 'effect-ui')
-          ? [['@effect/ui-kit', ctx.version('@effect/ui-kit')] as const]
-          : []),
         ...Arr.map(
           Arr.filter(catalog, isAlchemyPackage),
           (name) => [name, ctx.version(name)] as const,

@@ -17,7 +17,12 @@ import type { FileStrategy } from '../../../src/engine/types.ts';
 import { alchemyProviders } from '../../../src/generators/infra/target.ts';
 import { CLOUDFLARE_OBSERVABILITY_MCP } from '../../../src/generators/root/mcp.ts';
 import { workspaces } from '../../../src/generators/root/workspaces.ts';
-import { effectFamily, versionOf, versions } from '../../../src/versions.ts';
+import {
+  effectFamily,
+  NPM_SPEC,
+  versionOf,
+  versions,
+} from '../../../src/versions.ts';
 import { jsonOf, record, stringOf, textOf } from '../files.ts';
 import { preset, presetNames, render } from './fixtures.ts';
 
@@ -188,7 +193,7 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
     assert.deepStrictEqual(names, Arr.sort(names, Str.Order));
   });
 
-  it('holds an Alchemy package the repo added itself to the same build', () => {
+  it('holds an Alchemy package the repo added itself to the same release', () => {
     const added = render(config, [
       '@alchemy.run/sql',
       '@distilled.cloud/cloudflare',
@@ -199,7 +204,7 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
     for (const dep of ['@alchemy.run/sql', '@distilled.cloud/cloudflare']) {
       assert.strictEqual(overrides[dep], versionOf(dep), dep);
       assert.strictEqual(catalog[dep], versionOf(dep), dep);
-      assert.match(stringOf(overrides[dep]), /^https:\/\/pkg\.alchemy\.run\//u);
+      assert.match(stringOf(overrides[dep]), NPM_SPEC);
     }
     assert.isUndefined(overrides.zod);
   });
@@ -343,28 +348,21 @@ describe('Effect UI apps', () => {
     apps,
   });
 
-  it('override @effect/ui to the pinned snapshot only when an app uses it', () => {
+  it('override Effect UI packages with the effect family', () => {
     for (const kind of ['effect-ui', 'effect-ui-native'] as const) {
       const overrides = record(
         render(withApps([{ name: 'app', kind }])).json('package.json')
           .overrides,
       );
-      assert.strictEqual(overrides['@effect/ui'], versions['@effect/ui'], kind);
-      // @effect/ui-devtools' peer, which only the web kind installs.
-      assert.strictEqual(
-        overrides['@effect/ui-kit'],
-        kind === 'effect-ui' ? versions['@effect/ui-kit'] : undefined,
-        kind,
-      );
+      for (const name of ['@effect/ui-devtools', '@effect/ui-native'])
+        assert.strictEqual(overrides[name], versions.effect, kind);
+      // Effect UI ships in effect: no snapshot is pinned.
+      assert.notProperty(overrides, '@effect/ui');
+      assert.notProperty(overrides, '@effect/ui-kit');
       // Sorted with the effect family, as bun writes it back.
       const names = Rec.keys(overrides);
       assert.deepStrictEqual(names, Arr.sort(names, Str.Order));
     }
-    const foldkit = record(
-      render(withApps([{ name: 'site', kind: 'foldkit' }])).json('package.json')
-        .overrides,
-    );
-    assert.notProperty(foldkit, '@effect/ui');
   });
 
   it('sort Tailwind classes against the first web app stylesheet', () => {
@@ -477,9 +475,10 @@ describe('Effect UI apps', () => {
       ]),
     ).text('AGENTS.md');
     assert.include(agents, '<!-- shoemaker:begin effect-ui -->');
-    assert.include(agents, '`node_modules/@effect/ui/AGENTS.md`');
-    assert.include(agents, '`apps/site/node_modules/@effect/ui/AGENTS.md`');
-    assert.include(agents, '`apps/mobile/node_modules/@effect/ui/AGENTS.md`');
+    assert.include(agents, 'Building user\n  interfaces with `effect/ui`');
+    assert.include(agents, '`apps/site/node_modules/effect/AGENTS.md`');
+    assert.include(agents, '`apps/mobile/node_modules/effect/AGENTS.md`');
+    assert.notInclude(agents, '@effect/ui/');
     for (const name of presetNames) {
       if (!hasEffectUi(preset(name))) {
         assert.notInclude(render(preset(name)).text('AGENTS.md'), 'Effect UI');

@@ -58,7 +58,10 @@ export const appKindOf = Effect.fnUntraced(function* (
   // An Effect UI native app is an Expo project too.
   if (hasDep(pkg, '@effect/ui-native')) return 'effect-ui-native' as const;
   if (hasDep(pkg, 'expo')) return 'expo' as const;
-  if (hasDep(pkg, '@effect/ui')) return 'effect-ui' as const;
+  // Effect UI ships in `effect` since 4.2; earlier apps depend on the
+  // `@effect/ui` snapshot. Every web app has the devtools.
+  if (hasDep(pkg, '@effect/ui') || hasDep(pkg, '@effect/ui-devtools'))
+    return 'effect-ui' as const;
   if (!hasDep(pkg, 'effect')) return undefined;
   const platform =
     hasDep(pkg, '@effect/platform-bun') || hasDep(pkg, '@effect/platform-node');
@@ -105,6 +108,7 @@ const isAppShaped = (manifest: Manifest) =>
       'foldkit',
       'expo',
       '@effect/ui',
+      '@effect/ui-devtools',
       '@effect/ui-native',
     ],
     (dep) => hasDep(manifest.pkg, dep),

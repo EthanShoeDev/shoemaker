@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines what shoemaker generates for an Effect UI (`@effect/ui`) web app: its config options, rendering modes, starter code and tests, deploys, and how it sits next to Foldkit while it becomes the default web framework for new apps.
+Defines what shoemaker generates for an Effect UI (`effect/ui`) web app: its config options, rendering modes, starter code and tests, deploys, and how it sits next to Foldkit while it becomes the default web framework for new apps.
 
 ## Requirements
 
@@ -111,10 +111,10 @@ An `effect-ui` app SHALL count as a UI app for the shared `theme` package. When 
 - **THEN** sync generates the `theme` package, and the Effect UI stylesheet imports its web tokens
 
 ### Requirement: Adopt recognizes Effect UI web apps
-`shoemaker adopt` SHALL infer kind `effect-ui` for an app that depends on `@effect/ui` and not on `@effect/ui-native`. It SHALL infer `rendering: 'spa'` when that app has no `src/entry.server.ts`.
+`shoemaker adopt` SHALL infer kind `effect-ui` for an app that depends on `@effect/ui-devtools` (or, before Effect 4.2, `@effect/ui`) and not on `@effect/ui-native`. It SHALL infer `rendering: 'spa'` when that app has no `src/entry.server.ts`.
 
 #### Scenario: Adopting a client-only app
-- **WHEN** `adopt` reads an app that depends on `@effect/ui` and has no `src/entry.server.ts`
+- **WHEN** `adopt` reads an app that depends on `@effect/ui-devtools` and has no `src/entry.server.ts`
 - **THEN** the inferred config lists it as `kind: 'effect-ui'` with `rendering: 'spa'`
 
 ### Requirement: Doctor catches a broken server-rendered app
