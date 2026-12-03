@@ -11,11 +11,8 @@ const run = (config: ShoemakerConfig, args: string) =>
 
 const secretsLine = (config: ShoemakerConfig) => {
   switch (config.secrets) {
-    case 'varlock': {
-      return '- Env: varlock (`.env.schema`), read through `ENV` from `varlock/env`; secret values come from a remote store\n';
-    }
-    case 'secretspec': {
-      return '- Env: secretspec (`secretspec.toml`); secret values come from a remote store\n';
+    case 'infisical': {
+      return '- Secrets: Alchemy + Infisical (`stacks/infisical.ts`), read via Effect `Config` and run locally with `bun run shell --stage <stage> -- <command>`\n';
     }
     case 'none': {
       return '';

@@ -43,58 +43,38 @@ Bun is the only package manager. Use \`bun install\`, \`bun run <script>\`,
 dependency version lives in the root \`workspaces.catalog\`; packages depend on
 \`catalog:\` (\`bun run catalog:check\` enforces it).`;
 
-const envRule = (config: ShoemakerConfig) =>
-  config.secrets === 'varlock'
-    ? `
-- Env comes from varlock's \`ENV\` (\`import { ENV } from 'varlock/env'\`) on
-  client and server, never \`process.env\` or \`import.meta.env\` (the
-  \`no-raw-env-access\` lint rule enforces it).`
-    : '';
-
-// How each manager is named in the rule below.
-const SECRETS = {
-  varlock: {
-    file: '.env.schema',
-    source: 'a varlock plugin',
-    local: '`.env.local`, even `varlock("local:...")`',
-  },
-  secretspec: {
-    file: 'secretspec.toml',
-    source: 'a secretspec provider',
-    local: '`.env`, the `dotenv` or `keyring` provider',
-  },
-};
-
 const secretsRegion = (config: ShoemakerConfig) => {
-  if (config.secrets === 'none') return '';
-  const { file, source, local } = SECRETS[config.secrets];
+  if (config.secrets !== 'infisical') return '';
   const rule = `## Secrets
 
-- Secret values live in a remote store, read through ${source}. Never
-  keep one in a local file, gitignored or not (${local}).
-  If a value is missing, ask the user to add it to the store.
-- Every repo, public or private, uses the user's self-hosted Infisical,
-  set up as the comment at the top of \`${file}\` shows.
+- The Alchemy stack's \`secrets\` list (\`stacks/infisical.ts\`) is the only
+  source of secrets for deploys, local app processes and one-off commands.
+- Read values in Effect code through \`Config\` (and \`Config.Redacted\` for
+  secrets), never raw \`process.env\` (\`effecttsgo/process-env-in-effect\`
+  enforces it). Code outside Effect (Vite, Expo, plain scripts) reads
+  \`process.env\`, which the runner fills.
+- Run local commands with a stage's secrets via
+  \`bun run shell --stage <stage> -- <command>\` (default stage \`dev_$USER\`;
+  pass \`--stage prod\` for production). Never wrap \`infra:*\` scripts in the
+  runner: Alchemy loads \`stacks/infisical.ts\` itself.
+- Values a stack creates (minted tokens, generated passwords, identity IDs)
+  are written to Infisical by that stack with \`Infisical.Secret\`. Values
+  only a person holds (third-party API keys) are entered in the Infisical UI;
+  if one is missing, ask the user to add it there.
+- Never put a secret or setting in a dotenv file (\`.env\`, \`.env.local\`,
+  etc.) or list \`Alchemy.Secrets.DotEnv\` in a stack.
 - Infisical's URL comes from \`INFISICAL_DOMAIN\`, which every machine of the
   user's sets. Never write it in the repo, or its commits, issues and pull
   requests. If the variable is unset, ask: do not guess, and do not fall back
   to Infisical's cloud.
-- The credential that opens the store comes from the environment, never
-  from a file, encrypted or not.${
-    config.infra.kind === 'alchemy'
-      ? `
-- The alchemy stacks read Infisical themselves (\`stacks/infisical.ts\`): on
-  a workstation through the user's alchemy profile, whose Infisical login
-  lives in \`~/.alchemy\`, outside every repo, the one credential file
-  allowed; in CI through GitHub's OIDC token. Never wrap an \`infra:*\`
-  script in the secrets manager.`
-      : ''
-  }
+- On a workstation, Alchemy authenticates through the user's alchemy profile
+  (\`~/.alchemy\`, outside every repo, the one credential file allowed); in CI
+  through GitHub's OIDC token.
 - \`bunx shoemaker doctor\` checks all of this.`;
   return `\n${region('secrets', rule, '<!--')}\n`;
 };
 
-const codeStyle = (config: ShoemakerConfig) => `## Code style
+const codeStyle = `## Code style
 
 - Prefer concise, simple solutions. Propose a simpler approach when one exists.
 - Prefer inferred TypeScript types. Do not add return types or annotations the
@@ -111,7 +91,9 @@ const codeStyle = (config: ShoemakerConfig) => `## Code style
 - Effect v4 everywhere. Write effectful functions with \`Effect.fn\`, model
   failures as tagged errors, and log with \`Effect.log\`, not \`console\`.
 - Tests use \`@effect/vitest\`: \`it.effect\` with \`assert\`.
-- Time comes from \`Clock\` (and \`TestClock\` in tests), never \`Date.now()\`.${envRule(config)}`;
+- Time comes from \`Clock\` (and \`TestClock\` in tests), never \`Date.now()\`.
+- Read environment variables and secrets through Effect \`Config\`, never raw
+  \`process.env\` (\`effecttsgo/process-env-in-effect\` enforces it).`;
 
 const tooling = `## Tooling
 
@@ -177,7 +159,7 @@ repository. \`CLAUDE.md\` imports it; do not duplicate rules there.
 
 ${region('workflow', workflow(config), '<!--')}
 
-${region('code-style', codeStyle(config), '<!--')}
+${region('code-style', codeStyle, '<!--')}
 
 ${region('tooling', tooling, '<!--')}
 ${secretsRegion(config)}${hasOpenspec(config) ? `\n${region('openspec', openspec, '<!--')}\n` : ''}${hasEffectUi(config) ? `\n${region('effect-ui', effectUi(config), '<!--')}\n` : ''}

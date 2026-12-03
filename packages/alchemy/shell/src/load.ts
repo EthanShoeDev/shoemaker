@@ -1,0 +1,215 @@
+import * as Alchemy from "alchemy";
+import * as Alchemist from "alchemy/Alchemist";
+import {
+  resolveSecretsOption,
+  type Provider as SecretsProvider,
+  type SecretsEntry,
+  type SecretsLayer,
+} from "alchemy/Secrets/Provider";
+import { UserFacingError } from "alchemy/UserFacingError";
+import * as ConfigProvider from "effect/ConfigProvider";
+import * as Context from "effect/Context";
+import * as Data from "effect/Data";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+
+export const STAGE_NAME_PATTERN = /^[a-z0-9]+([-_a-z0-9]+)*$/i;
+const PROCESS_ENV_TAG = "alchemy/SecretProvider::ProcessEnv";
+
+export class InvalidStageError extends Data.TaggedError("InvalidStageError")<{
+  readonly message: string;
+}> {
+  readonly [UserFacingError] = true;
+}
+
+/** Snapshot of the current process environment with undefined values stripped. */
+export const readProcessEnv = (): Record<string, string> => {
+  const out: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined) out[key] = value;
+  }
+  return out;
+};
+
+/** Alchemy's `dev_$USER` default stage name, sanitized for physical names. */
+export const defaultDevStage = (shellEnv: Readonly<Record<string, string>>): string => {
+  const user = shellEnv.USER || shellEnv.USERNAME || "unknown";
+  const safe = user.replace(/[^a-z0-9_-]+/gi, "-").replace(/^-+|-+$/g, "");
+  return `dev_${safe || "unknown"}`;
+};
+
+/**
+ * Resolve the target stage: `--stage` wins, then `$ALCHEMY_STAGE` from the
+ * shell environment, then `dev_$USER`. Rejects names that fail Alchemy's
+ * stage pattern.
+ */
+export const resolveStage = Effect.fn("alchemyShell.resolveStage")(function* (options: {
+  readonly stage?: string | undefined;
+  readonly shellEnv?: Readonly<Record<string, string>> | undefined;
+}) {
+  const shellEnv = options.shellEnv ?? readProcessEnv();
+  if (options.stage !== undefined) {
+    if (!STAGE_NAME_PATTERN.test(options.stage)) {
+      return yield* new InvalidStageError({
+        message: `Invalid --stage '${options.stage}'. Must match [a-z0-9]+([-_a-z0-9]+)*.`,
+      });
+    }
+    return options.stage;
+  }
+  const configured = shellEnv.ALCHEMY_STAGE;
+  if (configured !== undefined && configured !== "") {
+    if (!STAGE_NAME_PATTERN.test(configured)) {
+      return yield* new InvalidStageError({
+        message: `Invalid $ALCHEMY_STAGE '${configured}'. Must match [a-z0-9]+([-_a-z0-9]+)*.`,
+      });
+    }
+    return configured;
+  }
+  return defaultDevStage(shellEnv);
+});
+
+/**
+ * Walk an env-style `ConfigProvider` trie back into a flat `KEY=VALUE` record,
+ * matching `alchemy/Secrets/Log.ts`'s `envKeys`. Unwalkable providers yield
+ * nothing and log at debug.
+ */
+export const walkEnvProvider = (provider: ConfigProvider.ConfigProvider) => {
+  const walk = (
+    path: ReadonlyArray<string>,
+  ): Effect.Effect<ReadonlyArray<readonly [string, string]>, ConfigProvider.SourceError> =>
+    Effect.gen(function* () {
+      const node = yield* provider.load(path);
+      if (node === undefined) return [];
+      const name = path.join("_");
+      if (node._tag === "Value") return [[name, node.value] as const];
+      if (node._tag !== "Record") return [];
+      const children = yield* Effect.forEach([...node.keys], (key) => walk([...path, key]));
+      const own = node.value === undefined ? [] : [[name, node.value] as const];
+      return [...own, ...children.flat()];
+    });
+
+  return walk([]).pipe(
+    Effect.map((entries) => {
+      const record: Record<string, string> = {};
+      for (const [key, value] of entries) {
+        if (key.length > 0) record[key] = value;
+      }
+      return record;
+    }),
+    Effect.catch((error) =>
+      Effect.logDebug(`Could not enumerate keys from secrets provider: ${error.message}`).pipe(
+        Effect.as({} as Record<string, string>),
+      ),
+    ),
+  );
+};
+
+const isSecretsProvider = (entry: SecretsEntry): entry is SecretsProvider =>
+  "_tag" in entry && "layer" in entry;
+
+const isProcessEnvEntry = (entry: SecretsEntry): boolean =>
+  isSecretsProvider(entry) && entry._tag === PROCESS_ENV_TAG;
+
+const pinnedBaseProvider = (profile: string | undefined): ConfigProvider.ConfigProvider => {
+  const pinned = ConfigProvider.fromEnv({
+    env: profile === undefined ? {} : { ALCHEMY_PROFILE: profile },
+  });
+  return ConfigProvider.make((path) =>
+    path[0] === "ALCHEMY_PROFILE" ? pinned.load(path) : Effect.succeed(undefined),
+  );
+};
+
+export interface LoadStackSecretsOptions {
+  readonly entrypoint?: string | undefined;
+  readonly stage?: string | undefined;
+  readonly profile?: string | undefined;
+  /** Override the shell environment (used in tests; defaults to `process.env`). */
+  readonly shellEnv?: Readonly<Record<string, string>> | undefined;
+}
+
+export interface LoadedStackSecrets {
+  readonly stage: string;
+  /** Values loaded from non-shell secret providers only (used for masking). */
+  readonly loaded: Record<string, string>;
+  /** Full merged environment for the child process, including `ALCHEMY_STAGE`. */
+  readonly env: Record<string, string>;
+}
+
+/**
+ * Import the stack entrypoint, evaluate its `secrets` list for the selected
+ * stage, build each entry over an empty base provider in list order, and merge
+ * the resulting values with the shell environment. Never builds the stack's
+ * `providers` or `state` layers.
+ */
+export const loadStackSecrets = Effect.fn("alchemyShell.loadStackSecrets")(function* (
+  options: LoadStackSecretsOptions = {},
+) {
+  const shellEnv = options.shellEnv ?? readProcessEnv();
+  const stage = yield* resolveStage({ stage: options.stage, shellEnv });
+  const entrypoint = options.entrypoint ?? Alchemist.DEFAULT_ENTRYPOINT;
+  const profile = options.profile ?? (shellEnv.ALCHEMY_PROFILE || undefined);
+
+  const stack = yield* Alchemist.importStack(entrypoint);
+  const stackSpec = {
+    name: stack.stackName,
+    stage,
+    resources: {},
+    bindings: {},
+    actions: {},
+  };
+
+  const stackServices = Layer.mergeAll(
+    Layer.succeed(Alchemy.Stage, stage),
+    Layer.succeed(Alchemy.Stack, stackSpec),
+    Layer.succeed(Alchemy.AuthProviders, {}),
+  );
+
+  const loaded: Record<string, string> = {};
+  const env: Record<string, string> = {};
+
+  if (stack.secrets === undefined) {
+    Object.assign(env, shellEnv);
+  } else {
+    const declared = yield* resolveSecretsOption(stack.secrets).pipe(Effect.provide(stackServices));
+    const entries = Array.isArray(declared) ? [...declared] : [declared];
+    let sawProcessEnv = false;
+
+    for (const entry of entries) {
+      const entryLayer: SecretsLayer = isSecretsProvider(entry) ? entry.layer : entry;
+      const base = Layer.mergeAll(stackServices, ConfigProvider.layer(pinnedBaseProvider(profile)));
+      const built = yield* Layer.build(Layer.fresh(entryLayer)).pipe(Effect.provide(base));
+      const provider = Context.get(built, ConfigProvider.ConfigProvider);
+      const values = yield* walkEnvProvider(provider);
+
+      if (isProcessEnvEntry(entry)) {
+        sawProcessEnv = true;
+        // `ProcessEnv({ disabled: true })` resolves to an empty provider; an
+        // enabled `ProcessEnv()` yields the process environment's keys.
+        if (Object.keys(values).length > 0) {
+          Object.assign(env, shellEnv);
+        }
+      } else {
+        Object.assign(loaded, values);
+        Object.assign(env, values);
+      }
+    }
+
+    if (!sawProcessEnv) {
+      Object.assign(env, shellEnv);
+    }
+  }
+
+  env.ALCHEMY_STAGE = stage;
+
+  const loadedNames = Object.keys(loaded).sort();
+  if (loadedNames.length > 0) {
+    yield* Effect.logDebug(
+      `Loaded secret keys for stage ${stage}: ${loadedNames.join(", ")}`,
+    );
+  } else {
+    yield* Effect.logDebug(`Loaded no secret keys for stage ${stage}`);
+  }
+  yield* Effect.logInfo(`Loaded ${loadedNames.length} values for stage ${stage}`);
+
+  return { stage, loaded, env } satisfies LoadedStackSecrets;
+});

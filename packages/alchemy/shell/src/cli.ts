@@ -1,0 +1,219 @@
+import * as Alchemist from "alchemy/Alchemist";
+import { UserFacingError } from "alchemy/UserFacingError";
+import * as Cause from "effect/Cause";
+import * as Argument from "effect/cli/Argument";
+import * as CliConfig from "effect/cli/CliConfig";
+import * as CliError from "effect/cli/CliError";
+import * as Command from "effect/cli/Command";
+import * as Flag from "effect/cli/Flag";
+import * as GlobalFlag from "effect/cli/GlobalFlag";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Logger from "effect/Logger";
+import * as LogLevel from "effect/LogLevel";
+import * as Option from "effect/Option";
+import * as Predicate from "effect/Predicate";
+import * as References from "effect/References";
+import * as Schema from "effect/Schema";
+import { loadStackSecrets, STAGE_NAME_PATTERN } from "./load.ts";
+import { runWithSecrets } from "./run.ts";
+
+const logLevelChoices: ReadonlyArray<readonly [string, LogLevel.LogLevel]> = [
+  ["all", "All"],
+  ["trace", "Trace"],
+  ["debug", "Debug"],
+  ["info", "Info"],
+  ["warn", "Warn"],
+  ["warning", "Warn"],
+  ["error", "Error"],
+  ["fatal", "Fatal"],
+  ["none", "None"],
+];
+
+/** Mirrors `alchemy/src/Cli/commands/flags.ts` (`devStage`). */
+export const stageFlag = Flag.String("stage").pipe(
+  Flag.withSchema(Schema.String.check(Schema.isPattern(STAGE_NAME_PATTERN))),
+  Flag.withDescription("Stage to use for dev. Defaults to $ALCHEMY_STAGE or dev_${USER}"),
+  Flag.optional,
+  Flag.map(Option.getOrUndefined),
+);
+
+/** Mirrors `alchemy/src/Cli/commands/flags.ts` (`profile`). */
+export const profileFlag = Flag.String("profile").pipe(
+  Flag.withDescription("Auth profile to use. Defaults to $ALCHEMY_PROFILE or 'default'."),
+  Flag.optional,
+  Flag.map(Option.getOrUndefined),
+);
+
+/** Mirrors `alchemy/src/Cli/commands/flags.ts` (`optionalConfig`), letting `resolveStackEntrypoint` format missing-file errors. */
+export const configFlag = Flag.String("config").pipe(
+  Flag.withAlias("c"),
+  Flag.withDescription("Alchemy entrypoint file (default: alchemy.run.ts)"),
+  Flag.optional,
+  Flag.map(Option.getOrUndefined),
+);
+
+/** Mirrors `alchemy/src/Cli/GlobalLog.ts` (`LogLevelFlag`). */
+export const logLevelFlag = Flag.ChoiceWithValue("log-level", logLevelChoices).pipe(
+  Flag.withDescription("Lowest level printed on stderr"),
+  Flag.withMetavar("<all|trace|debug|info|warn|error|fatal|none>"),
+  Flag.optional,
+  Flag.map(Option.getOrUndefined),
+);
+
+const commandArg = Argument.String("command").pipe(
+  Argument.withDescription("Command and arguments to run (pass after --)"),
+  Argument.atLeast(1),
+);
+
+export const makeStderrLogger = (write: (line: string) => void) =>
+  Logger.make<unknown, void>(({ logLevel, message }) => {
+    // Alchemy emits structured telemetry objects (e.g. plan.phase) via Effect.logInfo;
+    // keep only string messages so stderr never prints `[object Object]` or raw objects.
+    const parts = (Array.isArray(message) ? message : [message]).filter(
+      (part): part is string => typeof part === "string" && part.length > 0,
+    );
+    if (parts.length === 0) return;
+    write(`[alchemy-shell] ${logLevel.toLowerCase()}: ${parts.join(" ")}\n`);
+  });
+
+const formatErrorMessage = (error: unknown): string => {
+  if (
+    Predicate.isObject(error) &&
+    UserFacingError in error &&
+    Predicate.hasProperty(error, "message") &&
+    typeof error.message === "string"
+  ) {
+    return error.message;
+  }
+  if (error instanceof Error) return error.message;
+  if (Predicate.isObject(error) && Predicate.hasProperty(error, "message") && typeof error.message === "string") {
+    return error.message;
+  }
+  return String(error);
+};
+
+export interface CliHooks {
+  readonly onExitCode?: ((code: number) => void) | undefined;
+  readonly shellEnv?: Readonly<Record<string, string>> | undefined;
+  readonly stdoutIsTty?: boolean | undefined;
+  readonly stderrIsTty?: boolean | undefined;
+  readonly writeStdout?: ((chunk: string) => void) | undefined;
+  readonly writeStderr?: ((chunk: string) => void) | undefined;
+  readonly forwardSignals?: boolean | undefined;
+}
+
+export const makeAlchemyShellCommand = (hooks: CliHooks = {}) =>
+  Command.make(
+    "alchemy-shell",
+    {
+      stage: stageFlag,
+      profile: profileFlag,
+      config: configFlag,
+      logLevel: logLevelFlag,
+      command: commandArg,
+    },
+    Effect.fn("alchemyShell.command")(function* (args) {
+      const level = args.logLevel ?? "Info";
+      const [executable, ...rest] = args.command;
+      if (executable === undefined) {
+        hooks.onExitCode?.(1);
+        return;
+      }
+      const { loaded, env } = yield* loadStackSecrets({
+        entrypoint: args.config ?? Alchemist.DEFAULT_ENTRYPOINT,
+        stage: args.stage,
+        profile: args.profile,
+        shellEnv: hooks.shellEnv,
+      }).pipe(Effect.provideService(References.MinimumLogLevel, level));
+
+      const code = yield* runWithSecrets({
+        command: [executable, ...rest],
+        env,
+        loaded,
+        stdoutIsTty: hooks.stdoutIsTty,
+        stderrIsTty: hooks.stderrIsTty,
+        writeStdout: hooks.writeStdout,
+        writeStderr: hooks.writeStderr,
+        forwardSignals: hooks.forwardSignals,
+      });
+      hooks.onExitCode?.(code);
+    }),
+  ).pipe(
+    Command.withDescription(
+      "Run a local command with the secrets declared by an Alchemy stack.",
+    ),
+  );
+
+export const alchemyShellCommand = makeAlchemyShellCommand();
+
+const VALUE_FLAGS = new Set(["--stage", "--profile", "--config", "-c", "--log-level"]);
+const BOOLEAN_FLAGS = new Set(["--help", "-h", "--version", "-v"]);
+
+/**
+ * `bun run <script> -- <cmd> <flags>` strips `--` before forwarding arguments
+ * to the script. Insert `--` before the first positional executable so flags
+ * belonging to the child command (e.g. `bun -e ...`) are not parsed by
+ * `alchemy-shell`, while unknown flags before the command are still rejected.
+ */
+const normalizeArgv = (argv: ReadonlyArray<string>): ReadonlyArray<string> => {
+  for (let i = 0; i < argv.length; i += 1) {
+    const token = argv[i];
+    if (token === undefined) break;
+    if (token === "--") return argv;
+    if (VALUE_FLAGS.has(token)) {
+      i += 1;
+      continue;
+    }
+    if (BOOLEAN_FLAGS.has(token)) continue;
+    if (token.startsWith("-")) continue;
+    return [...argv.slice(0, i), "--", ...argv.slice(i)];
+  }
+  return argv;
+};
+
+/**
+ * Run the `alchemy-shell` CLI for the given argv (excluding node/bun and
+ * script path) and return the numeric exit code.
+ */
+export const runCli = (
+  argv: ReadonlyArray<string>,
+  options: Omit<CliHooks, "onExitCode"> & { readonly version?: string | undefined } = {},
+): Effect.Effect<number, never, Alchemist.Services> =>
+  Effect.gen(function* () {
+    let exitCode = 0;
+    const writeStderr =
+      options.writeStderr ??
+      ((chunk: string) => {
+        process.stderr.write(chunk);
+      });
+    const command = makeAlchemyShellCommand({
+      ...options,
+      writeStderr,
+      onExitCode: (code) => {
+        exitCode = code;
+      },
+    });
+    const runner = Command.runWith(command, {
+      version: options.version ?? "0.0.0",
+    });
+
+    const cliLayer = Layer.mergeAll(
+      CliConfig.layer({
+        builtIns: [GlobalFlag.Help, GlobalFlag.Version],
+      }),
+      Logger.layer([makeStderrLogger(writeStderr)]),
+    );
+
+    const exit = yield* Effect.exit(
+      runner(normalizeArgv(argv)).pipe(Effect.provide(cliLayer), Effect.scoped),
+    );
+    if (exit._tag === "Success") return exitCode;
+
+    const squashed = Cause.squash(exit.cause);
+    // CliError errors are already printed by effect/cli; only print our own failures.
+    if (!CliError.isCliError(squashed)) {
+      writeStderr(`alchemy-shell: ${formatErrorMessage(squashed)}\n`);
+    }
+    return 1;
+  });

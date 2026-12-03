@@ -92,7 +92,7 @@ export type Generator = (ctx: GenContext) => Contribution;
 
 // Everything every generator contributed, merged. Renderers for files that
 // depend on the whole repo (root package.json catalog, turbo.jsonc / nx.json,
-// .env.schema / secretspec.toml, flake.nix, .gitignore) read this.
+// flake.nix, .gitignore) read this.
 export interface Aggregate {
   readonly tasks: ReadonlyArray<TaskDef>;
   readonly env: ReadonlyArray<EnvVar>;

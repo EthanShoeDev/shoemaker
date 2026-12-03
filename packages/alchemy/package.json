@@ -7,9 +7,14 @@
     "url": "git+https://github.com/EthanShoeDev/shoemaker.git",
     "directory": "packages/alchemy"
   },
+  "bin": {
+    "alchemy-shell": "./shell/src/bin.ts"
+  },
   "files": [
     "infisical/src",
     "infisical/UPSTREAM.md",
+    "shell/src",
+    "shell/UPSTREAM.md",
     "dist",
     "README.md"
   ],
@@ -17,13 +22,21 @@
   "sideEffects": false,
   "exports": {
     "./infisical": "./infisical/src/index.ts",
+    "./shell": "./shell/src/index.ts",
     "./package.json": "./package.json"
   },
   "publishConfig": {
+    "bin": {
+      "alchemy-shell": "./dist/shell-bin.mjs"
+    },
     "exports": {
       "./infisical": {
         "types": "./dist/infisical.d.mts",
         "default": "./dist/infisical.mjs"
+      },
+      "./shell": {
+        "types": "./dist/shell.d.mts",
+        "default": "./dist/shell.mjs"
       },
       "./package.json": "./package.json"
     }

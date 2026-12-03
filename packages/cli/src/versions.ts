@@ -122,13 +122,6 @@ export const versions = {
   // Exact: generators/openspec/skills.gen.ts is this version's skills.
   '@fission-ai/openspec': '2.2.0',
 
-  // Secrets
-  varlock: '^1.25.0',
-  '@varlock/vite-integration': '^1.5.6',
-  '@varlock/expo-integration': '^1.2.2',
-  '@varlock/cloudflare-integration': '^1.6.4',
-  '@varlock/effect-plugin': '^0.1.0',
-
   // Infra: every Alchemy package at one release.
   alchemy,
   '@alchemy.run/cloudflare': alchemy,

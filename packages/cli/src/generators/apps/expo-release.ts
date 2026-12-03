@@ -47,23 +47,14 @@ const signingEnv = (app: App): ReadonlyArray<EnvVar> => {
     {
       key: keys.keystore,
       description: `Base64 of ${app.name}'s Android upload keystore; signs every release APK`,
-      required: false,
-      sensitive: true,
-      tags: [app.name],
     },
     {
       key: keys.password,
       description: `Password of ${app.name}'s Android upload keystore and its key`,
-      required: false,
-      sensitive: true,
-      tags: [app.name],
     },
     {
       key: keys.alias,
       description: `Alias of the upload key in ${app.name}'s Android keystore`,
-      required: false,
-      sensitive: false,
-      tags: [app.name],
     },
   ];
 };
@@ -168,11 +159,8 @@ export const APK_PATH = 'android/app/build/outputs/apk/release/app-release.apk';
 
 const secretsHome = (ctx: GenContext) => {
   switch (ctx.config.secrets) {
-    case 'varlock': {
-      return 'the remote store varlock reads';
-    }
-    case 'secretspec': {
-      return "the remote store behind secretspec's `production` profile";
+    case 'infisical': {
+      return 'Infisical (`prod` environment)';
     }
     case 'none': {
       return "your shell's environment";
@@ -227,7 +215,7 @@ export const androidRelease = (
           [`apk:${app.name}`]: `nix develop .#android --command ${withSecrets(
             ctx.config,
             `bun run --cwd ${dir} build:apk`,
-            'production',
+            { stage: 'prod' },
           )}`,
         },
       }),

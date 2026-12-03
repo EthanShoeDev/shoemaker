@@ -100,13 +100,18 @@ describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
       );
       const turbo = json('turbo.jsonc');
       assert.strictEqual(turbo.ui, 'tui');
-      // turbo passes NIX_* through by default; declared vars never key the
-      // cache, only APP_ENV does.
-      assert.notInclude(strings(turbo.globalPassThroughEnv), 'NIX_*');
-      assert.include(strings(turbo.globalPassThroughEnv), 'TMPDIR');
-      assert.isTrue(
-        Arr.every(strings(turbo.globalEnv), (key) => key === 'APP_ENV'),
-      );
+      // turbo passes NIX_* through by default; runtime vars (including
+      // Alchemy/Infisical profile discovery) pass through without keying cache.
+      const passThrough = strings(turbo.globalPassThroughEnv);
+      assert.notInclude(passThrough, 'NIX_*');
+      assert.includeMembers(passThrough, [
+        'TMPDIR',
+        'HOME',
+        'USER',
+        'ALCHEMY_*',
+        'INFISICAL_*',
+      ]);
+      assert.isUndefined(turbo.globalEnv);
       const printedTurbo = yield* printed(file('turbo.jsonc'));
       assert.include(printedTurbo, '// Task-inheritance pattern:');
       assert.isFalse(byPath.has('nx.json'));

@@ -63,6 +63,7 @@ const withEnv = (env: Situation['env']) =>
       Effect.sync(() => {
         for (const [name, value] of saved) {
           if (value === undefined) Reflect.deleteProperty(process.env, name);
+          // oxlint-disable-next-line effecttsgo/process-env-in-effect -- test restores real process.env for infisicalGuard
           else process.env[name] = value;
         }
       }),

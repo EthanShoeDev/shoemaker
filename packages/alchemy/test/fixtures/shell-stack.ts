@@ -1,0 +1,51 @@
+import * as Alchemy from 'alchemy';
+import { ConfigProvider, Effect, Layer, Schema } from 'effect';
+
+export class FixtureGuardError extends Schema.TaggedError<
+  FixtureGuardError,
+  { readonly brand: unique symbol }
+>()('FixtureGuardError', { message: Schema.String }) {}
+
+const fakeProvider = ConfigProvider.layerAdd(
+  Effect.map(Alchemy.Stage, (stage) => {
+    const envName = stage === 'prod' ? 'prod' : 'dev';
+    return ConfigProvider.fromEnv({
+      env: {
+        DATABASE_URL: `postgres://db.example/${envName}-super-secret`,
+        API_KEY: `${envName}-secret-key-987654`,
+        SHORT_FLAG: '3000',
+      },
+      preserveEmptyStrings: true,
+    });
+  }),
+  { asPrimary: true },
+);
+
+const explodingProviders = Layer.effectDiscard(
+  Effect.die(new Error('providers layer must not be built')),
+);
+
+const explodingState = Layer.effectDiscard(
+  Effect.die(new Error('state layer must not be built')),
+);
+
+export default Alchemy.Stack(
+  'fixture-app',
+  {
+    providers: explodingProviders,
+    state: explodingState as never,
+    secrets: ({ stage }) => [
+      ConfigProvider.layer(ConfigProvider.ConfigProvider),
+      ...(stage === 'broken'
+        ? [
+            ConfigProvider.layer(
+              FixtureGuardError.make({
+                message: 'Fixture guard rejected this stage',
+              }),
+            ),
+          ]
+        : [fakeProvider]),
+    ],
+  },
+  Effect.succeed({}),
+);

@@ -1,4 +1,11 @@
-import { Effect, FileSystem, Path, Schema, String as Str } from 'effect';
+import {
+  Effect,
+  FileSystem,
+  Path,
+  Predicate,
+  Schema,
+  String as Str,
+} from 'effect';
 
 import { sha256 } from '../engine/hash.ts';
 import { decodeConfig } from './schema.ts';
@@ -9,6 +16,22 @@ export class ConfigError extends Schema.TaggedError<
   ConfigError,
   { readonly brand: unique symbol }
 >()('ConfigError', { message: Schema.String }) {}
+
+const RetiredSecretsValue = Schema.Literals(['varlock', 'secretspec']);
+const isRetiredSecretsValue = Schema.is(RetiredSecretsValue);
+
+export class RetiredSecretsManager extends Schema.TaggedError<
+  RetiredSecretsManager,
+  { readonly brand: unique symbol }
+>()('RetiredSecretsManager', {
+  value: RetiredSecretsValue,
+  message: Schema.String,
+}) {}
+
+const retiredSecretsValue = (loaded: unknown) => {
+  if (!Predicate.isObject(loaded) || !('secrets' in loaded)) return undefined;
+  return isRetiredSecretsValue(loaded.secrets) ? loaded.secrets : undefined;
+};
 
 const DEFINE_IMPORT =
   /import\s*\{\s*defineConfig\s*\}\s*from\s*['"]shoemaker\/config['"];?/u;
@@ -78,6 +101,13 @@ export const loadConfig = Effect.fnUntraced(function* (root: string) {
         : Effect.fail(error),
     ),
   );
+  const retired = retiredSecretsValue(loaded);
+  if (retired !== undefined) {
+    return yield* RetiredSecretsManager.make({
+      value: retired,
+      message: `Invalid ${file}: \`secrets: '${retired}'\` has been removed. Set \`secrets\` to 'infisical' | 'none' and follow the migration steps in the shoemaker changelog (remove ${retired} files/deps, switch \`varlock/env\` reads to Effect \`Config\` or \`process.env\`, then run \`shoemaker sync\` and \`shoemaker doctor\`).`,
+    });
+  }
   return yield* decodeConfig(loaded).pipe(
     Effect.mapError((error) =>
       ConfigError.make({ message: `Invalid ${file}:\n${error.message}` }),

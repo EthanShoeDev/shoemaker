@@ -11,7 +11,7 @@ import type { Contribution, GenContext } from '../../engine/types.ts';
 import { pascalCase } from '../apps/common.ts';
 import { apiRuntimes, contractName } from '../apps/mount.ts';
 import type { EnvVar } from '../secrets/model.ts';
-import { catalogDeps, jsonMerge, seed } from '../shared.ts';
+import { catalogDeps, jsonMerge, seed, shellRunner } from '../shared.ts';
 import type { TaskDef } from '../task-runner/model.ts';
 import { readsInfisical } from './infisical.ts';
 import {
@@ -346,9 +346,6 @@ const env: ReadonlyArray<EnvVar> = [
     key: 'ALCHEMY_STAGE',
     description:
       'Alchemy stage for the plain `alchemy` CLI (the infra:* scripts pass --stage)',
-    required: false,
-    sensitive: false,
-    tags: ['infra'],
   },
 ];
 
@@ -383,6 +380,7 @@ const infraScripts = (config: ShoemakerConfig) => ({
   'infra:plan': workstationCommand(config, 'plan', PROD_STAGE),
   'infra:deploy': workstationCommand(config, 'deploy --yes', PROD_STAGE),
   'infra:destroy': workstationCommand(config, 'destroy', PROD_STAGE),
+  ...(readsInfisical(config) ? { shell: shellRunner(config) } : {}),
 });
 
 // The root typecheck and lint read alchemy.run.ts, which imports each
@@ -430,7 +428,9 @@ export const alchemyInfra = (ctx: GenContext): Contribution => {
     // Optional alchemy peer that builds framework sites (Vite, TanStack Start,
     // Foldkit) for deployment.
     ...(buildsFramework ? ['@alchemy.run/frontend-frameworks'] : []),
-    ...(readsInfisical(config) ? ['@alchemy.run/infisical'] : []),
+    ...(readsInfisical(config)
+      ? ['@alchemy.run/infisical', 'shoemaker-alchemy']
+      : []),
   ];
   return {
     files: [

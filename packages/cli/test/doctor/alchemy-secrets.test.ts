@@ -1,19 +1,21 @@
 import { assert, describe, it } from '@effect/vitest';
 import { Array as Arr, Effect } from 'effect';
 
+import { renderConfigFile } from '../../src/config/render.ts';
 import { alchemySecrets } from '../../src/doctor/alchemy-secrets.ts';
 import { preset, render } from '../generators/root/fixtures.ts';
 import { failures, runCheck } from './helpers.ts';
 
-// What shoemaker generates for the web preset (alchemy, varlock, infra.ci,
+// What shoemaker generates for the web preset (alchemy, infisical, infra.ci,
 // infisicalProject set): the check's passing case.
 const generated = () => {
-  const { text } = render(preset('web'));
+  const config = preset('web');
+  const { text } = render(config);
   return {
+    'shoemaker.config.ts': renderConfigFile(config),
     'alchemy.run.ts': text('alchemy.run.ts'),
     'stacks/infisical.ts': text('stacks/infisical.ts'),
     'stacks/github.ts': text('stacks/github.ts'),
-    '.env.schema': text('.env.schema'),
   };
 };
 
@@ -61,17 +63,18 @@ describe('alchemy-secrets doctor check', () => {
   );
 
   it.effect(
-    'says nothing about a repo without alchemy or a secrets manager',
+    'says nothing about a repo without alchemy or secrets: infisical',
     () =>
       Effect.gen(function* () {
         const noAlchemy = yield* runCheck(alchemySecrets, {
-          '.env.schema': '# schema\n',
+          'shoemaker.config.ts': "export default { secrets: 'infisical' };\n",
         });
-        const noManager = yield* runCheck(alchemySecrets, {
+        const noInfisical = yield* runCheck(alchemySecrets, {
+          'shoemaker.config.ts': "export default { secrets: 'none' };\n",
           'alchemy.run.ts': 'export default stack;\n',
         });
         assert.deepStrictEqual(noAlchemy, []);
-        assert.deepStrictEqual(noManager, []);
+        assert.deepStrictEqual(noInfisical, []);
       }),
   );
 });

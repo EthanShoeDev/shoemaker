@@ -226,12 +226,13 @@ export const effectApi = (ctx: GenContext, app: App): Contribution => {
           ...(served ? { './handlers': './src/handlers.ts' } : {}),
           ...(worker ? { './worker': './src/worker.ts' } : {}),
         },
-        // `dev` runs Bun directly, so the repo's secrets tool loads its env;
-        // varlock reads `.env.schema` from the cwd unless told otherwise, and
-        // the schema lives at the repo root.
+        // `dev` runs Bun directly, so alchemy-shell loads the root stack's
+        // secrets into its environment.
         scripts: bun
           ? {
-              dev: withSecrets(ctx.config, 'bun --watch src/bin.ts'),
+              dev: withSecrets(ctx.config, 'bun --watch src/bin.ts', {
+                root: '../..',
+              }),
               build: 'tsdown',
               start: 'bun dist/bin.mjs',
             }
@@ -239,9 +240,6 @@ export const effectApi = (ctx: GenContext, app: App): Contribution => {
         dependencies,
         devDependencies,
         workspaceDependencies: [contractName(app)],
-        ...(bun && ctx.config.secrets === 'varlock'
-          ? { extra: { varlock: { loadPath: '../../' } } }
-          : {}),
       }),
       packageTsconfig(dir),
       vitestConfig(dir),
@@ -287,11 +285,6 @@ export const effectApi = (ctx: GenContext, app: App): Contribution => {
           {
             key: portKey,
             description: 'Port the HTTP API listens on',
-            required: false,
-            sensitive: false,
-            default: '3000',
-            type: 'port',
-            tags: [app.name],
           },
         ]
       : [],

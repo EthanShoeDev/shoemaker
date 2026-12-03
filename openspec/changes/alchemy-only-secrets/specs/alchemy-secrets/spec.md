@@ -1,0 +1,112 @@
+## ADDED Requirements
+
+### Requirement: The config names the secrets backend
+`secrets` in `shoemaker.config.ts` SHALL be `'infisical'` or `'none'`. `'infisical'` SHALL require `infra.kind: 'alchemy'` with a remote state store (`cloudflare` or `aws`), whatever its deploy target, so nothing a stack records about secrets lives on one machine. No other secrets tool SHALL be generated: a stack's `secrets` list is where every value comes from.
+
+#### Scenario: Infisical without alchemy
+- **WHEN** a config sets `secrets: 'infisical'` with `infra: { kind: 'none' }`
+- **THEN** loading it fails with a message that names `infra.kind` and suggests `deploy: 'none'` with a remote state store
+
+#### Scenario: Infisical with local state
+- **WHEN** a config sets `secrets: 'infisical'` with `infra.state: 'local'`
+- **THEN** loading it fails with a message that names `infra.state` and its remote values
+
+#### Scenario: Secrets only
+- **WHEN** a config sets `secrets: 'infisical'` with `infra: { kind: 'alchemy', deploy: 'none', state: 'cloudflare' }`
+- **THEN** sync generates the stack with its Infisical `secrets` and the runner scripts, and deploys no app
+
+### Requirement: A retired secrets manager fails with migration steps
+A config whose `secrets` is `'varlock'` or `'secretspec'` SHALL fail to load. The message SHALL name the field and its new values, and point to the changeset's migration steps.
+
+#### Scenario: Repo from an older shoemaker
+- **WHEN** `shoemaker sync` runs on a repo whose config says `secrets: 'varlock'`
+- **THEN** it writes nothing and fails with a message naming `secrets`, `'infisical' | 'none'`, and the migration steps
+
+### Requirement: Doctor rejects a retired secrets manager's files
+`shoemaker doctor` SHALL fail while `.env.schema` or `secretspec.toml` exists anywhere in the repo, or while any package depends on `varlock` or an `@varlock/*` package.
+
+#### Scenario: Leftover schema
+- **WHEN** doctor runs on a repo that still has `.env.schema`
+- **THEN** it reports a failure naming the file and the migration steps
+
+### Requirement: Values live only in the backend
+`shoemaker doctor` SHALL fail when a dotenv file anywhere in the repo (`.env`, `.env.local`, `.env.<name>`, `.env.<name>.local`; not `.env.example`) assigns any variable. Bun, Vite and Expo load these files themselves, so a value there bypasses the stack's list. In a repo with `secrets: 'none'`, the fix SHALL name `secrets: 'infisical'`. A stack that loads secrets SHALL NOT list a dotenv source.
+
+#### Scenario: Token in .env.local
+- **WHEN** `.env.local` sets `STRIPE_SECRET_KEY`
+- **THEN** doctor fails, naming the file and the variable, and says to store it in Infisical
+
+#### Scenario: A plain setting
+- **WHEN** `apps/api/.env` sets `PORT=3000`
+- **THEN** doctor fails the same way: the value belongs in Infisical or as a `Config` default in code
+
+#### Scenario: An example file
+- **WHEN** `.env.example` lists variable names with placeholder values
+- **THEN** doctor does not fail on it
+
+#### Scenario: Stack reads a dotenv file
+- **WHEN** `alchemy.run.ts` lists `Alchemy.Secrets.DotEnv()` in its `secrets`
+- **THEN** doctor fails, naming `alchemy.run.ts`
+
+### Requirement: Effect code reads values through Config
+`shoemaker-oxlint-config` SHALL report `process.env` read inside an Effect (`effecttsgo/process-env-in-effect` at `error`) in every host. Code outside Effect (Vite, Expo, plain scripts) MAY read `process.env`, which the runner fills. The config SHALL have no varlock option and no rule that names varlock.
+
+#### Scenario: process.env in an Effect
+- **WHEN** a host's `Effect.gen` body reads `process.env.API_KEY`
+- **THEN** lint fails at that line, pointing to `Config`
+
+#### Scenario: Generated code
+- **WHEN** e2e lints every generated preset
+- **THEN** no generated file reports the rule
+
+### Requirement: Stacks write the secrets they create
+A value a stack creates (a minted token, a generated password, an identity's ID) SHALL be written to the backend by that stack, as `stacks/github.ts` writes the Cloudflare deploy token with `Infisical.Secret`. The generated AGENTS.md SHALL tell agents this, along with three more rules:
+- read values with Effect `Config`;
+- run local commands with `bun run shell`;
+- never put a value in a file.
+
+#### Scenario: Agent instructions
+- **WHEN** sync generates AGENTS.md for a repo with `secrets: 'infisical'`
+- **THEN** its secrets region names `Config` for reading, `bun run shell --stage <stage> -- <command>` for running, `Infisical.Secret` for values a stack creates, and the Infisical UI for values only a person holds
+
+## MODIFIED Requirements
+
+### Requirement: The app Stack loads its secrets from Infisical
+When the repo sets `secrets: 'infisical'`, the generated app Stack SHALL load its `Config` values from the Infisical project named by `infra.infisicalProject`. Stage `prod` SHALL read Infisical environment `prod`; every other stage SHALL read `dev`. A repo with `secrets: 'none'` SHALL generate a Stack that declares no secret source.
+
+#### Scenario: Production deploy reads prod
+- **WHEN** the Stack is deployed at stage `prod`
+- **THEN** its `Config` values come from Infisical environment `prod` of the configured project
+
+#### Scenario: Preview reads dev
+- **WHEN** the Stack is deployed at stage `pr-42`
+- **THEN** its `Config` values come from Infisical environment `dev`
+
+#### Scenario: No secrets manager
+- **WHEN** sync generates an alchemy repo with `secrets: 'none'`
+- **THEN** the Stack declares no secret source and installs no Infisical package
+
+### Requirement: The Infisical project is configured once
+`infra.infisicalProject` SHALL hold the Infisical project's UUID, and every generated stack SHALL take the project from it. `shoemaker doctor` SHALL fail for a repo with `secrets: 'infisical'` while it is unset, and a stack run without it SHALL fail before contacting Infisical.
+
+#### Scenario: Project unset
+- **WHEN** doctor runs on a repo with `secrets: 'infisical'` and no `infra.infisicalProject`
+- **THEN** it reports a failure that names `infra.infisicalProject` in `shoemaker.config.ts`
+
+### Requirement: Infra scripts run alchemy directly
+The root `infra:*` scripts SHALL invoke alchemy directly, with no runner around it and no `APP_ENV`. The scripts that run app processes locally SHALL run under `alchemy-shell`. With `infra.profile` set, every script a workstation runs (`infra:*`, `infra:github`, `shell` and the runner-wrapped app scripts) SHALL pass that alchemy profile, and no command CI runs SHALL name a profile.
+
+#### Scenario: Deploy script
+- **WHEN** sync generates a repo with `secrets: 'infisical'`
+- **THEN** `infra:deploy` runs `alchemy deploy --yes --stage prod` with nothing around it, and each Bun `effect-api` app's `dev` script runs under `alchemy-shell`
+
+#### Scenario: A named profile
+- **WHEN** a config sets `infra.profile: 'work'` with `infra.ci`
+- **THEN** `infra:dev`, `infra:plan`, `infra:deploy`, `infra:destroy`, `infra:github` and `shell` each pass `--profile work`, and the deploy workflow's commands pass no `--profile`
+
+### Requirement: Doctor detects a Stack that bypasses Infisical
+`shoemaker doctor` SHALL fail for a repo with `secrets: 'infisical'` whose app Stack declares no Infisical secret source, or whose credentials stack still copies `INFISICAL_CLIENT_ID` or `INFISICAL_CLIENT_SECRET` into GitHub.
+
+#### Scenario: Repo from an older shoemaker
+- **WHEN** doctor runs on a repo whose `alchemy.run.ts` has no `secrets` option
+- **THEN** it reports a failure that names `alchemy.run.ts` and points to the changeset's migration steps

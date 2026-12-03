@@ -1,4 +1,4 @@
-import { Array as Arr, pipe, Record as Rec, String as Str } from 'effect';
+import { Array as Arr, Record as Rec, String as Str } from 'effect';
 
 import type { GeneratedFile, Renderer } from '../../engine/types.ts';
 import { workspaces } from '../root/workspaces.ts';
@@ -79,14 +79,7 @@ export const turboRenderer: Renderer = (ctx, aggregate) => {
     ...Arr.filter(shared, (task) => task.root !== true),
     ...Arr.filter(shared, (task) => task.root === true),
   ];
-  // Apps and declared env vars read the environment, so APP_ENV (which picks
-  // the env file every package loads) keys the cache.
-  const readsEnv = ctx.config.apps.length > 0 || aggregate.env.length > 0;
-  const declaredEnv = pipe(
-    aggregate.env,
-    Arr.map((v) => v.key),
-    Arr.filter((key) => key !== 'APP_ENV'),
-  );
+  const declaredEnv = Arr.map(aggregate.env, (v) => v.key);
   const commands = Arr.some(
     tasks,
     (task) => task.command !== undefined && task.command !== null,
@@ -119,10 +112,16 @@ export const turboRenderer: Renderer = (ctx, aggregate) => {
       '2GB',
     ),
     globalPassThroughEnv: commented(
-      "Declared vars are read at run time (ports, deploy stages, secrets), not\nbaked into outputs, so they reach tasks without keying the cache. Vite's\nbuild-time VITE_* vars are hashed by turbo's framework inference. NIX_*\npasses through by default.",
-      ['TMPDIR', ...declaredEnv],
+      "Runtime vars (ports, Alchemy/Infisical login and profile discovery, secrets)\nreach tasks without keying the cache. Vite's build-time VITE_* vars are\nhashed by turbo's framework inference. NIX_* passes through by default.",
+      Arr.dedupe([
+        'TMPDIR',
+        'HOME',
+        'USER',
+        'ALCHEMY_*',
+        'INFISICAL_*',
+        ...declaredEnv,
+      ]),
     ),
-    globalEnv: readsEnv ? ['APP_ENV'] : undefined,
     globalDependencies: [
       ...(hasExpoProject(ctx.config) ? ['bunfig.toml'] : []),
       'patches/**',

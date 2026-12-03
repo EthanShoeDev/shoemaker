@@ -58,7 +58,6 @@ export const lintFlags = (config: ShoemakerConfig) => {
     testingLibrary: start,
     web: start || hasApp(config, 'foldkit') || hasApp(config, 'effect-ui'),
     effectUi: hasEffectUi(config),
-    varlock: config.secrets === 'varlock',
   };
 };
 

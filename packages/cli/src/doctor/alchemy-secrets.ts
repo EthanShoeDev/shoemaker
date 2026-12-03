@@ -3,15 +3,15 @@ import { Effect, String as Str } from 'effect';
 import { fail, pass } from './shared.ts';
 import type { DoctorCheck, Finding } from './types.ts';
 
-// With alchemy and a secrets manager, the stacks read Infisical themselves
+// With `secrets: 'infisical'`, the Alchemy stacks read Infisical themselves
 // (stacks/infisical.ts, which sync rewrites) and CI logs in with GitHub's
 // OIDC token. alchemy.run.ts and stacks/github.ts are seeds sync never
-// rewrites, so a repo from an older shoemaker keeps loading deploy secrets
-// through the secrets manager, or keeps the Infisical client secret in
-// GitHub, until someone follows the changeset's steps.
+// rewrites, so a repo from an older shoemaker may lack `secrets: stageSecrets`
+// or still copy Infisical client credentials into GitHub until someone follows
+// the changeset's migration steps.
 
 const MIGRATION =
-  "follow the shoemaker changeset that moved alchemy's secrets to @alchemy.run/infisical";
+  "follow the shoemaker changeset's migration steps for Alchemy-only Infisical secrets";
 
 const UNSET_PROJECT = 'INFISICAL_PROJECT: string | undefined = undefined';
 
@@ -21,10 +21,9 @@ export const alchemySecrets: DoctorCheck = {
     'The alchemy stacks read Infisical themselves, and GitHub holds no Infisical credential',
   run: Effect.fnUntraced(function* (repo) {
     const stack = yield* repo.read('alchemy.run.ts');
-    const managed =
-      (yield* repo.exists('.env.schema')) ||
-      (yield* repo.exists('secretspec.toml'));
-    if (stack === undefined || !managed) return [];
+    const config = (yield* repo.read('shoemaker.config.ts')) ?? '';
+    const infisical = /\bsecrets\s*:\s*['"]infisical['"]/u.test(config);
+    if (stack === undefined || !infisical) return [];
     const findings: Array<Finding> = [];
     if (
       !Str.includes('stageSecrets')(stack) &&
@@ -47,10 +46,13 @@ export const alchemySecrets: DoctorCheck = {
       );
     }
     const github = (yield* repo.read('stacks/github.ts')) ?? '';
-    if (Str.includes('INFISICAL_CLIENT_SECRET')(github)) {
+    if (
+      Str.includes('INFISICAL_CLIENT_ID')(github) ||
+      Str.includes('INFISICAL_CLIENT_SECRET')(github)
+    ) {
       findings.push(
         fail(
-          'stacks/github.ts copies the Infisical client secret into GitHub',
+          'stacks/github.ts copies Infisical client credentials into GitHub',
           {
             path: 'stacks/github.ts',
             fix: `create the CI identity with Infisical.ProjectIdentity instead; ${MIGRATION}`,

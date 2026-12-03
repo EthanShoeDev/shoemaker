@@ -75,31 +75,36 @@ they're the setup I use for my own repos.
   typechecked and linted on your machine only, where CI never sees it, and
   `shoemaker doctor` (and `adopt`) names the folder to move.
 - **Task runner**: turbo or nx
-- **Secrets**: varlock or secretspec. In `.env.schema`, the lines between
-  shoemaker's header and the `# ---` divider belong to the repo: varlock
-  plugins (`@plugin`, `@initInfisical`, ...) go there and `sync` leaves them
-  alone.
-- **Remote secrets only**: secret values come from a remote store, never from a
-  local file, gitignored or not. Every repo, public or private, uses a
-  self-hosted Infisical.
-  `.env.schema` and `secretspec.toml` start with its setup, AGENTS.md tells
-  coding agents the rule, and `doctor` (`secrets-backend`) fails on a manager
-  with no remote backend, a local provider, or a secret left in
-  `.env`, `.env.local` or a stage's dotenv file (`.env.production.local`; not
-  `.env.test`).
-  The credential that opens the store comes from the environment, never a
-  file, even an encrypted one, with one exception: alchemy's profile, below.
-  Infisical's URL comes from `INFISICAL_DOMAIN`, set on every machine, so no
-  repo contains it.
-- **Alchemy reads Infisical itself**: with alchemy and a secrets manager,
-  `infra.infisicalProject` (the project's slug, the repo's name unless you
-  answer otherwise; the wizard asks) names the project, and the stacks load
-  it through `@alchemy.run/infisical`
-  (`stacks/infisical.ts`, which sync rewrites). Stage `prod` reads
-  Infisical's `prod` environment, every other stage `dev`. The `infra:*`
-  scripts call alchemy directly, so varlock or secretspec serve only the
-  processes you run locally, from the same project. On your machine alchemy
-  logs in through your alchemy profile, set up once:
+- **Secrets**: `secrets: 'infisical' | 'none'`. With `infisical` (which
+  requires `infra.kind: 'alchemy'` and a remote state store; use `deploy: 'none'`
+  for a repo that deploys nothing), the Alchemy stack's `secrets` list
+  (`stacks/infisical.ts`) is the only source of values for deploys, local app
+  processes and one-off commands. Effect code reads values through `Config`
+  (`effecttsgo/process-env-in-effect` enforces it); code outside Effect (Vite,
+  Expo, plain scripts) reads `process.env`, which `alchemy-shell` fills.
+- **Remote secrets only**: values live in the self-hosted Infisical (or as
+  Effect `Config` defaults in code), never in a dotenv file, gitignored or not.
+  AGENTS.md tells coding agents the rule, and `doctor` (`secrets-backend`)
+  fails on any leftover retired secrets-manager config or packages,
+  any dotenv assignment (except `.env.example`), or a stack that lists
+  `Secrets.DotEnv`. The credential that opens the store comes from the
+  environment or alchemy's profile (`~/.alchemy`, mode 0600, outside every
+  repo). Infisical's URL comes from `INFISICAL_DOMAIN`, set on every machine,
+  so no repo contains it.
+- **Alchemy manages secrets end to end**: `infra.infisicalProject` (the
+  project's slug, the repo's name unless you answer otherwise; the wizard asks)
+  names the project, and the stacks load it through `@alchemy.run/infisical`
+  (`stacks/infisical.ts`, which sync rewrites). Stage `prod` reads Infisical's
+  `prod` environment, every other stage `dev`. Values a stack creates are
+  written back with `Infisical.Secret`; values only a person holds go in the
+  Infisical UI. The `infra:*` scripts call alchemy directly, and local
+  processes (`dev` for Bun `effect-api` and non-Cloudflare `tanstack-start`,
+  `apk:<app>` at stage `prod`, and one-off commands like
+  `bun run shell --stage prod -- psql "$DATABASE_URL"`) run through
+  `alchemy-shell` from [`shoemaker-alchemy`](packages/alchemy/README.md),
+  which loads the same stack `secrets` list and masks loaded values in piped
+  output. On your machine alchemy logs in through your alchemy profile, set up
+  once:
 
   ```sh
   alchemy profile edit --add Infisical --method universal-auth \
@@ -108,13 +113,12 @@ they're the setup I use for my own repos.
     --set apiBaseUrl=env:INFISICAL_DOMAIN
   ```
 
-  That keeps the client secret in `~/.alchemy` (mode 0600, outside every
-  repo). Before any login, every stack checks (`stacks/infisical-guard.ts`)
-  that it goes to `INFISICAL_DOMAIN`: a profile left without the API URL
-  would send the secret to Infisical's cloud. Values exported in your shell
-  win over Infisical's, and `--log-level debug` lists the keys each source
-  loaded. `doctor` (`alchemy-secrets`) fails while `infra.infisicalProject`
-  is unset, or on a Stack or credentials stack from an older shoemaker.
+  Before any login, every stack checks (`stacks/infisical-guard.ts`) that it
+  goes to `INFISICAL_DOMAIN`: a profile left without the API URL would send the
+  secret to Infisical's cloud. Values exported in your shell win over
+  Infisical's, and `--log-level debug` lists the keys each source loaded.
+  `doctor` (`alchemy-secrets`) fails while `infra.infisicalProject` is unset,
+  or on a Stack or credentials stack from an older shoemaker.
 - **The Infisical project is created by the credentials stack**: with a CI
   deploy, `stacks/github.ts` (`bun run infra:github`, run before the first
   `infra:deploy`) creates the project at its slug with `Infisical.Project`
@@ -288,10 +292,10 @@ generates their wiring yet.
 
 ## Alchemy resources
 
-[`shoemaker-alchemy`](packages/alchemy/README.md) holds Alchemy resources
-upstream doesn't ship yet, each written as upstream would and linked to its
-upstream issue, to be deleted once upstream ships it. Today:
-`Infisical.Project` and `Infisical.Folder`.
+[`shoemaker-alchemy`](packages/alchemy/README.md) holds Alchemy resources and
+utilities upstream doesn't ship yet, each written as upstream would, to be
+deleted once upstream ships it. Today: `Infisical.Project`, `Infisical.Folder`,
+and `alchemy-shell`.
 
 ## Preview builds
 

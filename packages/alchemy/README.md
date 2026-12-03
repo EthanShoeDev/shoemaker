@@ -8,6 +8,7 @@ once upstream ships it.
 | Import | Stands in for | Resources | Upstream issue |
 |---|---|---|---|
 | `shoemaker-alchemy/infisical` | `@alchemy.run/infisical` | `Project`, `Folder` | [#2206](https://github.com/alchemy-run/alchemy/issues/2206) |
+| `shoemaker-alchemy/shell` (`alchemy-shell` bin) | `alchemy shell` | `alchemy-shell` CLI, `loadStackSecrets` | shoemaker's own |
 
 **On Alchemy versions.** Alchemy releases every package at one version and
 its `@distilled.cloud/*` SDKs at one of theirs. A host keeps `alchemy`, every
@@ -81,6 +82,24 @@ yield* Infisical.Secret('ApiToken', {
 Renaming a folder keeps what is in it; another project, environment or
 parent `path` replaces it, and deleting it deletes everything in it. A folder
 already at the path that the stack didn't make needs `--adopt`.
+
+## `alchemy-shell`
+
+Runs any local command with the secrets declared by an Alchemy stack's
+`secrets` list, without planning, deploying or opening state:
+
+```sh
+alchemy-shell --stage prod -- psql "$DATABASE_URL"
+alchemy-shell --profile work --stage dev -c ../../alchemy.run.ts -- bun --watch src/bin.ts
+```
+
+It accepts Alchemy's `--stage` (defaults to `$ALCHEMY_STAGE` or `dev_$USER`),
+`--profile` (`$ALCHEMY_PROFILE` or `default`), `--config` / `-c`
+(`alchemy.run.ts`) and `--log-level`. Values are merged in the stack's
+`secrets` order (with the shell's environment last unless `Secrets.ProcessEnv`
+places it elsewhere), `ALCHEMY_STAGE` is set to the loaded stage, and loaded
+values of 8 or more characters are replaced with `<redacted>` in piped
+stdout/stderr while interactive TTY streams pass through untouched.
 
 ## How the code is kept
 

@@ -16,6 +16,8 @@ const releasing = (overrides: Partial<ShoemakerConfig> = {}) =>
       },
       { name: 'my-app', kind: 'expo' },
     ],
+    secrets: 'infisical',
+    infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'cloudflare' },
     features: { changesets: true, agents: true, vscode: true },
     ...overrides,
   });
@@ -39,28 +41,30 @@ describe('expo androidRelease', () => {
     assert.include(text('apps/my-app/app.config.ts'), "version: '0.0.0'");
   });
 
-  it('builds the APK in the app and loads the key through secrets at the root', () => {
+  it('builds the APK in the app and loads the key through alchemy-shell at prod', () => {
     const app = record(json('apps/mobile/package.json').scripts);
     assert.include(app['build:apk'], './gradlew assembleRelease');
     const root = record(json('package.json').scripts);
     assert.strictEqual(
       root['apk:mobile'],
-      'nix develop .#android --command varlock run -- bun run --cwd apps/mobile build:apk',
+      'nix develop .#android --command alchemy-shell --stage prod -- bun run --cwd apps/mobile build:apk',
     );
     assert.isUndefined(root['apk:my-app']);
+    assert.include(
+      text('apps/mobile/README.md'),
+      'Infisical (`prod` environment)',
+    );
   });
 
-  it('declares the signing secrets for the secrets manager', () => {
-    const keys = Arr.map(
-      Arr.filter(aggregate.env, (v) => v.tags?.includes('mobile') === true),
-      (v) => [v.key, v.sensitive, v.required] as const,
+  it('declares the signing env vars and gitignores android/', () => {
+    assert.includeMembers(
+      Arr.map(aggregate.env, (v) => v.key),
+      [
+        'MOBILE_ANDROID_KEYSTORE_BASE64',
+        'MOBILE_ANDROID_KEYSTORE_PASSWORD',
+        'MOBILE_ANDROID_KEY_ALIAS',
+      ],
     );
-    assert.deepStrictEqual(keys, [
-      ['MOBILE_ANDROID_KEYSTORE_BASE64', true, false],
-      ['MOBILE_ANDROID_KEYSTORE_PASSWORD', true, false],
-      ['MOBILE_ANDROID_KEY_ALIAS', false, false],
-    ]);
-    assert.include(text('.env.schema'), 'MOBILE_ANDROID_KEYSTORE_BASE64=');
     assert.include(text('.gitignore'), 'apps/mobile/android/');
   });
 
@@ -90,16 +94,14 @@ describe('expo androidRelease', () => {
     assert.notInclude(workflow, 'android-my-app');
   });
 
-  it('wraps the local build with secretspec when that is the manager', () => {
-    const rendered = render(releasing({ secrets: 'secretspec' }));
+  it('runs the local build bare when secrets is none', () => {
+    const rendered = render(
+      releasing({ secrets: 'none', infra: { kind: 'none' } }),
+    );
     const root = record(rendered.json('package.json').scripts);
     assert.strictEqual(
       root['apk:mobile'],
-      'nix develop .#android --command secretspec run --profile production -- bun run --cwd apps/mobile build:apk',
-    );
-    assert.include(
-      rendered.text('secretspec.toml'),
-      'MOBILE_ANDROID_KEYSTORE_BASE64 = {',
+      'nix develop .#android --command bun run --cwd apps/mobile build:apk',
     );
   });
 
@@ -193,7 +195,7 @@ describe('effect-ui-native androidRelease and toolchain', () => {
     );
     assert.strictEqual(
       record(json('package.json').scripts)['apk:native'],
-      'nix develop .#android --command varlock run -- bun run --cwd apps/native build:apk',
+      'nix develop .#android --command bun run --cwd apps/native build:apk',
     );
   });
 

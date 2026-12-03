@@ -313,30 +313,48 @@ describe('kind specifics', () => {
       contributions,
       ({ contribution }) => contribution.env ?? [],
     );
-    assert.deepInclude(env[0], { key: 'PORT', default: '3000', type: 'port' });
+    assert.deepInclude(env[0], { key: 'PORT' });
     assert.include(text('apps/api/src/bin.ts'), "Config.Port('PORT')");
     const manifest = json('apps/api/package.json');
     assert.isUndefined(record(manifest.dependencies)['@sample/env']);
   });
 
-  it('effect-api runs dev under the secrets tool, from the root schema', () => {
+  it('effect-api runs dev under alchemy-shell pointing at the root stack', () => {
     const apps: ReadonlyArray<App> = [{ name: 'api', kind: 'effect-api' }];
-    const varlock = allApps(sampleConfig({ apps })).json(
-      'apps/api/package.json',
-    );
-    assert.strictEqual(
-      record(varlock.scripts).dev,
-      'varlock run -- bun --watch src/bin.ts',
-    );
-    assert.deepStrictEqual(varlock.varlock, { loadPath: '../../' });
-    const secretspec = allApps(
-      sampleConfig({ apps, secrets: 'secretspec' }),
+    const infisical = allApps(
+      sampleConfig({
+        apps,
+        secrets: 'infisical',
+        infra: { kind: 'alchemy', deploy: 'aws', state: 'aws' },
+      }),
     ).json('apps/api/package.json');
     assert.strictEqual(
-      record(secretspec.scripts).dev,
-      'secretspec run --profile development -- bun --watch src/bin.ts',
+      record(infisical.scripts).dev,
+      'alchemy-shell -c ../../alchemy.run.ts -- bun --watch src/bin.ts',
     );
-    assert.isUndefined(secretspec.varlock);
+    assert.isUndefined(infisical.varlock);
+
+    const profiled = allApps(
+      sampleConfig({
+        apps,
+        secrets: 'infisical',
+        infra: {
+          kind: 'alchemy',
+          deploy: 'aws',
+          state: 'aws',
+          profile: 'work',
+        },
+      }),
+    ).json('apps/api/package.json');
+    assert.strictEqual(
+      record(profiled.scripts).dev,
+      'alchemy-shell --profile work -c ../../alchemy.run.ts -- bun --watch src/bin.ts',
+    );
+
+    const plain = allApps(sampleConfig({ apps, secrets: 'none' })).json(
+      'apps/api/package.json',
+    );
+    assert.strictEqual(record(plain.scripts).dev, 'bun --watch src/bin.ts');
   });
 
   it('typechecks every folder of a package but its build output', () => {
@@ -672,23 +690,31 @@ describe('kind specifics', () => {
     );
   });
 
-  it('tanstack-start wires varlock only outside Cloudflare', () => {
+  it('tanstack-start wraps dev in alchemy-shell only off Cloudflare and uses no varlock plugin', () => {
     const apps: ReadonlyArray<App> = [{ name: 'web', kind: 'tanstack-start' }];
-    const vite = (config: ShoemakerConfig) =>
-      allApps(config).text('apps/web/vite.config.ts');
-    assert.include(vite(sampleConfig({ apps })), 'varlockVitePlugin()');
-    assert.notInclude(
-      vite(sampleConfig({ apps, secrets: 'secretspec' })),
-      'varlock',
+    const offCloudflare = allApps(
+      sampleConfig({
+        apps,
+        secrets: 'infisical',
+        infra: { kind: 'alchemy', deploy: 'aws', state: 'aws' },
+      }),
     );
-    assert.notInclude(
-      vite(
-        sampleConfig({
-          apps,
-          infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'local' },
-        }),
-      ),
-      'varlock',
+    assert.notInclude(offCloudflare.text('apps/web/vite.config.ts'), 'varlock');
+    assert.strictEqual(
+      record(offCloudflare.json('apps/web/package.json').scripts).dev,
+      'alchemy-shell -c ../../alchemy.run.ts -- vite dev',
+    );
+    const onCloudflare = allApps(
+      sampleConfig({
+        apps,
+        secrets: 'infisical',
+        infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'cloudflare' },
+      }),
+    );
+    assert.notInclude(onCloudflare.text('apps/web/vite.config.ts'), 'varlock');
+    assert.strictEqual(
+      record(onCloudflare.json('apps/web/package.json').scripts).dev,
+      'vite dev',
     );
   });
 

@@ -32,7 +32,6 @@ export const rootDevDependencies = (config: ShoemakerConfig) => [
   'vitest',
   // vitest's required peer; listed so its version comes from the catalog.
   'vite',
-  ...(config.secrets === 'varlock' ? ['varlock'] : []),
   ...(config.features.changesets
     ? ['@changesets/changelog-github', '@changesets/cli']
     : []),

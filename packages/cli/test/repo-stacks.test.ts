@@ -145,6 +145,7 @@ describe("this repo's Infisical guard", () => {
         (saved) =>
           Effect.sync(() => {
             for (const [name, value] of saved) {
+              // oxlint-disable-next-line effecttsgo/process-env-in-effect -- test restores real process.env for infisicalGuard
               if (value !== undefined) process.env[name] = value;
             }
           }),

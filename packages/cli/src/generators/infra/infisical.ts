@@ -14,10 +14,9 @@ import { ciDeploy, PROD_STAGE } from './target.ts';
 export const INFISICAL_MODULE = 'stacks/infisical.ts';
 export const INFISICAL_GUARD_MODULE = 'stacks/infisical-guard.ts';
 
-// Alchemy reads Infisical only with a secrets manager on: that is what says
-// the repo keeps secrets in Infisical at all.
+// Alchemy reads Infisical when the repo sets `secrets: 'infisical'`.
 export const readsInfisical = (config: ShoemakerConfig) =>
-  config.infra.kind === 'alchemy' && config.secrets !== 'none';
+  config.infra.kind === 'alchemy' && config.secrets === 'infisical';
 
 // The command that adds the Infisical login to an alchemy profile, with the
 // API URL a profile otherwise leaves on Infisical's cloud.

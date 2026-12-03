@@ -37,8 +37,13 @@ const apps: ReadonlyArray<App> = [
   { name: 'mobile', kind: 'expo' },
 ];
 
-const withInfra = (deploy: DeployTarget, state: StateStore) =>
-  sampleConfig({ apps, infra: { kind: 'alchemy', deploy, state } });
+const withInfra = (
+  deploy: DeployTarget,
+  state: StateStore,
+  secrets: ShoemakerConfig['secrets'] = state === 'local'
+    ? 'none'
+    : 'infisical',
+) => sampleConfig({ apps, secrets, infra: { kind: 'alchemy', deploy, state } });
 
 const run = (deploy: DeployTarget, state: StateStore) =>
   contribute(alchemyInfra, withInfra(deploy, state)).text('alchemy.run.ts');
@@ -68,26 +73,35 @@ describe.each(combos)(
       );
     });
 
-    it('runs alchemy bare, at fixed stages: the Stack loads its own secrets', () => {
+    it('runs alchemy bare, at fixed stages, and adds shell script when infisical is on', () => {
       const scripts = record(json('package.json').scripts);
       assert.deepStrictEqual(scripts, {
         'infra:dev': 'alchemy dev --stage dev',
         'infra:plan': 'alchemy plan --stage prod',
         'infra:deploy': 'alchemy deploy --yes --stage prod',
         'infra:destroy': 'alchemy destroy --stage prod',
+        ...(state === 'local' ? {} : { shell: 'alchemy-shell' }),
       });
     });
 
-    it('reads its secrets from Infisical', () => {
+    it('reads its secrets from Infisical when secrets is infisical', () => {
       const source = text('alchemy.run.ts');
-      assert.include(
-        source,
-        "import { stageSecrets } from './stacks/infisical.ts';",
-      );
-      assert.include(source, 'secrets: stageSecrets,');
-      assert.include(record(json('package.json').devDependencies), {
-        '@alchemy.run/infisical': 'catalog:',
-      });
+      const devDeps = record(json('package.json').devDependencies);
+      if (state === 'local') {
+        assert.notInclude(source, 'secrets: stageSecrets,');
+        assert.notProperty(devDeps, '@alchemy.run/infisical');
+        assert.notProperty(devDeps, 'shoemaker-alchemy');
+      } else {
+        assert.include(
+          source,
+          "import { stageSecrets } from './stacks/infisical.ts';",
+        );
+        assert.include(source, 'secrets: stageSecrets,');
+        assert.include(devDeps, {
+          '@alchemy.run/infisical': 'catalog:',
+          'shoemaker-alchemy': 'catalog:',
+        });
+      }
     });
 
     it('lists every dependency in the catalog', () => {
@@ -109,6 +123,7 @@ describe.each(combos)(
 describe('infra under a named alchemy profile', () => {
   const config = sampleConfig({
     apps,
+    secrets: 'infisical',
     infra: {
       kind: 'alchemy',
       deploy: 'cloudflare',
@@ -129,6 +144,7 @@ describe('infra under a named alchemy profile', () => {
       'infra:deploy',
       'infra:destroy',
       'infra:github',
+      'shell',
     ]) {
       assert.match(stringOf(scripts[name]), / --profile work$/u, name);
     }
@@ -171,7 +187,10 @@ describe('infra without a secrets manager', () => {
 describe('Infisical modules', () => {
   const project = '178d6d14-d2ba-467d-9f5f-b1a4773d36c2';
   const modules = (infra: ShoemakerConfig['infra']) =>
-    contribute(infisicalModules, sampleConfig({ apps, infra }));
+    contribute(
+      infisicalModules,
+      sampleConfig({ apps, secrets: 'infisical', infra }),
+    );
 
   it('are owned, so a sync carries fixes to every repo', () => {
     assertStrategies(
@@ -596,6 +615,7 @@ const withCi = (
 ) =>
   sampleConfig({
     apps,
+    secrets: 'infisical',
     infra: {
       kind: 'alchemy',
       deploy,
@@ -748,6 +768,7 @@ describe('credentials stack', () => {
             githubStack,
             sampleConfig({
               apps,
+              secrets: 'infisical',
               infra: {
                 kind: 'alchemy',
                 deploy: 'cloudflare',
@@ -891,7 +912,7 @@ describe('deploy workflow', () => {
     const yml = workflow(
       sampleConfig({
         apps,
-        secrets: 'secretspec',
+        secrets: 'infisical',
         infra: {
           kind: 'alchemy',
           deploy: 'aws',

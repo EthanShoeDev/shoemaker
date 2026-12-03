@@ -4,8 +4,6 @@ import type { KnipConfiguration } from 'knip';
 export const sharedIgnoreBinaries = [
   'nix',
   'gh',
-  'secretspec',
-  'varlock',
   'alejandra',
   'direnv',
   'nlx',

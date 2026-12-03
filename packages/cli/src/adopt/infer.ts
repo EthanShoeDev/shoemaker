@@ -24,7 +24,6 @@ import {
   type Package,
   type ShoemakerConfig,
 } from '../config/schema.ts';
-import { SECRETS_FILES } from '../doctor/security.ts';
 import { globAll } from '../doctor/shared.ts';
 import type { Repo } from '../engine/repo.ts';
 import { contractName } from '../generators/apps/mount.ts';
@@ -327,11 +326,17 @@ export const inferConfig = (
       !(yield* repo.exists('turbo.json'))
         ? ('nx' as const)
         : ('turbo' as const);
-    const secretsFiles = yield* globAll(repo, SECRETS_FILES);
-    const secrets = Arr.some(secretsFiles, Str.endsWith('.env.schema'))
-      ? ('varlock' as const)
-      : secretsFiles.length > 0
-        ? ('secretspec' as const)
+    const alchemySources = yield* Effect.forEach(
+      ['alchemy.run.ts', 'stacks/infisical.ts'],
+      (file) => Effect.map(repo.read(file), (source) => source ?? ''),
+      { concurrency: 1 },
+    );
+    const hasInfisicalSecrets = Arr.some(alchemySources, (source) =>
+      /\bInfisical\.Secrets\b/u.test(source),
+    );
+    const secrets =
+      infra.kind === 'alchemy' && infra.state !== 'local' && hasInfisicalSecrets
+        ? ('infisical' as const)
         : ('none' as const);
     const workflows = yield* repo.glob('.github/workflows/*.{yml,yaml}');
 

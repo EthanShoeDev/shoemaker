@@ -40,11 +40,7 @@ export type PackageKind = typeof PackageKind.Type;
 export const TaskRunner = Schema.Literals(['turbo', 'nx']);
 export type TaskRunner = typeof TaskRunner.Type;
 
-export const SecretsManager = Schema.Literals([
-  'varlock',
-  'secretspec',
-  'none',
-]);
+export const SecretsManager = Schema.Literals(['infisical', 'none']);
 export type SecretsManager = typeof SecretsManager.Type;
 
 // Where the root alchemy.run.ts deploys the apps shoemaker scaffolds. `none`
@@ -352,6 +348,17 @@ const infraCiProblem = (config: typeof ShoemakerConfigFields.Type) => {
   return undefined;
 };
 
+// Infisical secrets are loaded by the Alchemy stack and tracked in its state
+// store, so they need alchemy with a remote state store.
+const secretsProblem = (config: typeof ShoemakerConfigFields.Type) => {
+  if (config.secrets !== 'infisical') return undefined;
+  if (config.infra.kind !== 'alchemy')
+    return "secrets: 'infisical' needs infra.kind 'alchemy' with a remote state store (use deploy: 'none' if the repo deploys nothing)";
+  if (config.infra.state === 'local')
+    return "secrets: 'infisical' needs a remote infra.state ('cloudflare' or 'aws'); local state lives on one machine";
+  return undefined;
+};
+
 export const ShoemakerConfig = ShoemakerConfigFields.check(
   Schema.makeFilter(
     (config) =>
@@ -362,6 +369,7 @@ export const ShoemakerConfig = ShoemakerConfigFields.check(
       appOptionProblem(config) ??
       themeProblem(config) ??
       infraCiProblem(config) ??
+      secretsProblem(config) ??
       true,
   ),
 );
@@ -374,7 +382,7 @@ export const defaultConfig = (name: string): ShoemakerConfig => ({
   apps: [],
   packages: [],
   taskRunner: 'turbo',
-  secrets: 'varlock',
+  secrets: 'none',
   infra: { kind: 'none' },
   ci: 'github',
   features: { changesets: false, agents: true, vscode: true, openspec: true },

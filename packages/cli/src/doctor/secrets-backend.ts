@@ -1,317 +1,166 @@
 import {
   Array as Arr,
   Effect,
-  Option,
-  Order,
   pipe,
-  Predicate,
   Record as Rec,
-  Result,
   String as Str,
 } from 'effect';
-import { Toml } from 'effect/encoding';
 
+import { allDeps } from '../checks/workspace.ts';
 import type { Repo } from '../engine/repo.ts';
-import { SECRETS_FILES } from './security.ts';
 import { fail, globAll, listSome, manifestsOf, pass } from './shared.ts';
 import type { DoctorCheck, Finding } from './types.ts';
 
-// Secret values live in a remote store. A file on one machine is lost with it,
-// shared by copy-paste and readable by anything that runs there, gitignored or
-// not. The credential that opens the store can't come from the store, so it
-// comes from the environment: never a file, encrypted or not.
+// Values live only in the backend (Infisical) or as Effect `Config` defaults
+// in code. Retired varlock / secretspec artifacts, dotenv files (which Bun,
+// Vite and Expo auto-load), and `Secrets.DotEnv` in Alchemy stacks bypass the
+// stack's `secrets` list.
 
-// varlock plugins that read this machine, or store nothing. Any other plugin
-// counts as remote.
-const LOCAL_PLUGINS = /^@varlock\/(?:keepass|pass|effect|aws-sigv4)-plugin\b/u;
-// secretspec providers that keep values on this machine or in the repo.
-const LOCAL_PROVIDERS = new Set([
-  'age',
-  'dotenv',
-  'ejson',
-  'file',
-  'gopass',
-  'kdbx',
-  'keyring',
-  'pass',
-  'sops',
-  'systemd-credential',
-]);
-// Neither store anything: `env` is how CI hands secrets in.
-const NEUTRAL_PROVIDERS = new Set(['env', 'null']);
+const RETIRED_MIGRATION =
+  'follow the shoemaker changelog migration steps to remove varlock/secretspec and switch to Alchemy-only secrets';
 
-const VARLOCK_FIX =
-  'load them through a remote varlock plugin: the self-hosted Infisical, set up as the comment at the top of .env.schema shows';
-const SECRETSPEC_FIX =
-  'point every profile at a remote provider: the self-hosted Infisical, set up as the comment at the top of secretspec.toml shows';
+const RETIRED_FILES = [
+  '.env.schema',
+  '**/.env.schema',
+  'secretspec.toml',
+  '**/secretspec.toml',
+];
 
-const ASSIGNMENT = /^(?:export\s+)?([A-Za-z_]\w*)\s*=(.*)$/u;
-// Where a comment starts inside a decorator line: `#` then a space or nothing.
-const EXTRA_COMMENT = /(?:^|\s)#(?=\s|$)/u;
-
-interface Item {
-  readonly key: string;
-  readonly value: string;
-  // The decorators attached to it, as varlock attaches them.
-  readonly decorators: string;
-}
-
-const beforeComment = (text: string) => {
-  const found = EXTRA_COMMENT.exec(text);
-  return found === null ? text : Str.slice(0, found.index)(text);
-};
-
-const count = (text: string, pattern: RegExp) =>
-  Arr.fromIterable(Str.matchAll(pattern)(text)).length;
-
-const depth = (text: string) =>
-  count(text, /[([{]/gu) - count(text, /[)\]}]/gu);
-
-const commentContent = (line: string) => Str.trimStart(Str.slice(1)(line));
-
-// The env-spec reading of a dotenv file. A comment line counts for its
-// decorators only when it starts with one, and a blank line or a `# ---`
-// divider ends what attaches to the next item. `header` holds the decorators
-// above the first item.
-const envSpec = (text: string) => {
-  const lines = Arr.map(Str.split(text, '\n'), Str.trim);
-  const items: Array<Item> = [];
-  const header: Array<string> = [];
-  let attached: Array<string> = [];
-  for (let index = 0; index < lines.length; index++) {
-    const line = lines[index] ?? '';
-    const match = ASSIGNMENT.exec(line);
-    if (match?.[1] !== undefined) {
-      const rest = match[2] ?? '';
-      const after = /(?:^|\s)#\s*(@.*)$/u.exec(rest)?.[1];
-      items.push({
-        key: match[1],
-        value: Str.trim(rest),
-        decorators: Arr.join(
-          after === undefined ? attached : [...attached, beforeComment(after)],
-          ' ',
-        ),
-      });
-      attached = [];
-      continue;
-    }
-    if (!Str.startsWith('#')(line)) {
-      attached = [];
-      continue;
-    }
-    const content = commentContent(line);
-    if (/^(?:---|===)/u.test(content)) {
-      attached = [];
-      continue;
-    }
-    if (!Str.startsWith('@')(content)) continue;
-    // A call or literal left open goes on over the `#` lines below it.
-    let decorator = beforeComment(content);
-    let open = depth(decorator);
-    while (open > 0 && Str.startsWith('#')(lines[index + 1] ?? '')) {
-      index++;
-      const next = beforeComment(commentContent(lines[index] ?? ''));
-      decorator = `${decorator} ${next}`;
-      open += depth(next);
-    }
-    attached.push(decorator);
-    if (items.length === 0) header.push(decorator);
-  }
-  return { items, header: Arr.join(header, ' ') };
-};
-
-const captures = (text: string, pattern: RegExp) =>
-  pipe(
-    Arr.fromIterable(Str.matchAll(pattern)(text)),
-    Arr.map((match) => match[1] ?? ''),
-  );
-
-const varlockSchema = (text: string) => {
-  const { items, header } = envSpec(text);
-  // varlock treats every item as sensitive unless the schema says otherwise.
-  const byDefault = !/(?:^|\s)@defaultSensitive=false\b/u.test(header);
-  const sensitive = pipe(
-    items,
-    Arr.filter(({ decorators }) => {
-      if (/@public\b|@sensitive=false\b/u.test(decorators)) return false;
-      return byDefault || /@sensitive\b/u.test(decorators);
-    }),
-    Arr.map((item) => item.key),
-  );
-  return {
-    declared: Arr.map(items, (item) => item.key),
-    sensitive,
-    plugins: captures(header, /@plugin\(\s*["']?([^\s"')]+)/gu),
-    // What the plugins are initialised with.
-    initialisedWith: captures(
-      Arr.join(
-        captures(header, /@init\w+\(([^()]*(?:\([^()]*\)[^()]*)*)\)/gu),
-        ' ',
-      ),
-      /\$\{?(\w+)/gu,
-    ),
-  };
-};
-
-const strings = (value: unknown) =>
-  Arr.isArray(value) ? Arr.filter(value, Predicate.isString) : [];
-
-const table = (value: unknown): Readonly<Record<string, unknown>> =>
-  Predicate.isObject(value) ? value : {};
-
-// `undefined` when the file is not valid TOML.
-const secretspecManifest = (text: string) => {
-  const parsed = Toml.parse(text);
-  if (Result.isFailure(parsed)) return undefined;
-  const manifest = parsed.success;
-  const aliases = table(manifest.providers);
-  const profiles = Rec.map(table(manifest.profiles), table);
-
-  // The provider scheme behind an alias, a provider name or a URI.
-  const schemes = (
-    entry: string,
-    seen: ReadonlyArray<string> = [],
-  ): Array<string> => {
-    const alias = aliases[entry];
-    if (alias === undefined || seen.includes(entry))
-      return [Str.split(entry, ':')[0]];
-    if (Predicate.isString(alias)) return [Str.split(alias, ':')[0]];
-    const { uri, fallback } = table(alias);
-    return Arr.flatMap(
-      Predicate.isString(uri) ? [uri] : strings(fallback),
-      (next) => schemes(next, [...seen, entry]),
-    );
-  };
-
-  // A profile inherits the default profile's secrets, but not its provider
-  // chain: that comes from the secret, the active profile, then the project.
-  const project = strings(table(manifest.defaults).providers);
-  const shared = Rec.remove(profiles.default ?? {}, 'defaults');
-  const secrets = Arr.flatMap(Rec.toEntries(profiles), ([, entries]) => {
-    const defaults = table(entries.defaults);
-    const declared = Rec.remove(entries, 'defaults');
-    const all =
-      defaults.inherit === false ? declared : { ...shared, ...declared };
-    return pipe(
-      Rec.keys(all),
-      Arr.map((key) => ({
-        key,
-        secret: {
-          ...(defaults.inherit === false ? {} : table(shared[key])),
-          ...table(declared[key]),
-        },
-      })),
-      Arr.filter(({ secret }) => secret.default === undefined),
-      Arr.map(({ key, secret }) => ({
-        key,
-        schemes: pipe(
-          [strings(secret.providers), strings(defaults.providers), project],
-          Arr.findFirst((chain) => chain.length > 0),
-          Option.getOrElse((): Array<string> => []),
-          Arr.flatMap((entry) => schemes(entry)),
-        ),
-      })),
-    );
-  });
-  return { secrets };
-};
-
-const named = (keys: ReadonlyArray<string>) => listSome(Arr.dedupe(keys), 5);
-
-const secretspecFindings = (
-  path: string,
-  manifest: ReturnType<typeof secretspecManifest>,
-) => {
-  if (manifest === undefined)
-    return [fail(`${path} is not valid TOML`, { path })];
-  const local = Arr.filter(manifest.secrets, (secret) =>
-    Arr.some(secret.schemes, (scheme) => LOCAL_PROVIDERS.has(scheme)),
-  );
-  const missing = Arr.filter(
-    manifest.secrets,
-    (secret) =>
-      !local.includes(secret) &&
-      Arr.every(secret.schemes, (scheme) => NEUTRAL_PROVIDERS.has(scheme)),
-  );
-  const findings: Array<Finding> = [];
-  if (local.length > 0) {
-    const used = pipe(
-      Arr.flatMap(local, (secret) => secret.schemes),
-      Arr.filter((scheme) => LOCAL_PROVIDERS.has(scheme)),
-    );
-    findings.push(
-      fail(
-        `${path} keeps secrets in a local provider (${named(used)}): ${named(Arr.map(local, (s) => s.key))}`,
-        { path, fix: SECRETSPEC_FIX },
-      ),
-    );
-  }
-  if (missing.length > 0)
-    findings.push(
-      fail(
-        `${path} names no remote provider, so each machine's own default decides where these live: ${named(Arr.map(missing, (s) => s.key))}`,
-        { path, fix: SECRETSPEC_FIX },
-      ),
-    );
-  return findings;
-};
-
-const DOTENV = Arr.flatMap(
-  // Not `.env.test`: what tests run with is fake.
-  ['', '.development', '.staging', '.production'],
+const DOTENV_NAMES = Arr.flatMap(
+  ['', '.development', '.staging', '.production', '.test'],
   (stage) => [`.env${stage}`, `.env${stage}.local`],
 );
 
-const dirOf = (path: string) =>
-  Str.includes('/')(path) ? Str.replace(/\/[^/]*$/u, '')(path) : '';
+const ASSIGNMENT = /^(?:export\s+)?([A-Za-z_]\w*)\s*=(.*)$/u;
+const STACK_DOTENV = /\bSecrets\.DotEnv\b/u;
+const DIRECT_DOTENV = /\bDotEnv\s*\(/u;
+const SECRETS_IMPORT = /from\s+['"]alchemy\/Secrets['"]/u;
 
-// Secrets with a value in a dotenv file. Read by path, because `repo.glob`
-// skips what git ignores. Findings name keys, never values.
+const isVarlockDep = (name: string) =>
+  name === 'varlock' || Str.startsWith('@varlock/')(name);
+
+const isInfisicalConfig = (configText: string | undefined) =>
+  configText !== undefined &&
+  /\bsecrets\s*:\s*['"]infisical['"]/u.test(configText);
+
+const assignedKeys = (text: string) =>
+  pipe(
+    Str.split(text, '\n'),
+    Arr.map(Str.trim),
+    Arr.flatMap((line) => {
+      if (line === '' || Str.startsWith('#')(line)) return [];
+      const match = ASSIGNMENT.exec(line);
+      const key = match?.[1];
+      const value = Str.trim(match?.[2] ?? '');
+      if (key === undefined || /^(?:#.*|""|'')?$/u.test(value)) return [];
+      return [key];
+    }),
+    Arr.dedupe,
+  );
+
+const retiredFindings = Effect.fnUntraced(function* (repo: Repo) {
+  const findings: Array<Finding> = [];
+  const leftover = yield* globAll(repo, RETIRED_FILES);
+  for (const path of leftover) {
+    findings.push(
+      fail(`${path} belongs to a retired secrets manager`, {
+        path,
+        fix: `delete ${path} and ${RETIRED_MIGRATION}`,
+      }),
+    );
+  }
+  const manifests = yield* manifestsOf(repo);
+  for (const manifest of manifests) {
+    const manifestPath =
+      manifest.dir === '' || manifest.dir === '.'
+        ? 'package.json'
+        : `${manifest.dir}/package.json`;
+    const deps = Arr.filter(Rec.keys(allDeps(manifest.pkg)), isVarlockDep);
+    const { workspaces } = manifest.pkg;
+    const catalogMap =
+      workspaces !== undefined && 'catalog' in workspaces
+        ? (workspaces.catalog ?? {})
+        : {};
+    const catalog = Arr.filter(Rec.keys(catalogMap), isVarlockDep);
+    const found = Arr.dedupe([...deps, ...catalog]);
+    if (found.length > 0) {
+      findings.push(
+        fail(
+          `${manifestPath} still depends on retired varlock packages: ${listSome(found, 5)}`,
+          {
+            path: manifestPath,
+            fix: `remove them from ${manifestPath} and ${RETIRED_MIGRATION}`,
+          },
+        ),
+      );
+    }
+  }
+  return findings;
+});
+
+const isCheckedDotenv = (filePath: string) => {
+  const base = Arr.lastNonEmpty(Str.split(filePath, '/'));
+  return (
+    Str.startsWith('.env')(base) &&
+    base !== '.env.example' &&
+    base !== '.env.schema'
+  );
+};
+
+// Dotenv files are read by path in every workspace dir (to catch gitignored
+// files) and by glob (to catch any tracked `.env.<custom>` anywhere).
 const dotenvFindings = Effect.fnUntraced(function* (
   repo: Repo,
-  schemas: ReadonlyArray<string>,
-  secrets: ReadonlySet<string>,
-  bootstrap: ReadonlySet<string>,
+  infisical: boolean,
 ) {
   const manifests = yield* manifestsOf(repo);
-  const dirs = Arr.dedupe([
-    '',
-    ...Arr.map(schemas, dirOf),
-    ...Arr.map(manifests, (manifest) => manifest.dir),
-  ]);
-  const findings: Array<Finding> = [];
+  const dirs = Arr.dedupe(['', ...Arr.map(manifests, (m) => m.dir)]);
+  const candidates = new Set<string>();
   for (const dir of dirs) {
-    for (const file of DOTENV) {
-      const path = dir === '' || dir === '.' ? file : `${dir}/${file}`;
-      const text = yield* repo.read(path);
-      if (text === undefined) continue;
-      const held = pipe(
-        envSpec(text).items,
-        Arr.filter(({ key, value }) => {
-          if (/^(?:#.*|""|'')?$/u.test(value)) return false;
-          if (bootstrap.has(key)) return true;
-          const resolver = /^(\w+)\(/u.exec(value)?.[1];
-          const onDevice = resolver === 'varlock' || resolver === 'keychain';
-          return secrets.has(key) && (resolver === undefined || onDevice);
+    for (const file of DOTENV_NAMES) {
+      candidates.add(dir === '' || dir === '.' ? file : `${dir}/${file}`);
+    }
+  }
+  for (const matched of yield* globAll(repo, ['.env*', '**/.env*'])) {
+    if (isCheckedDotenv(matched)) candidates.add(matched);
+  }
+
+  const fix = infisical
+    ? 'move each value to Infisical (or a Config default in code for non-secrets) and delete the dotenv file'
+    : "set `secrets: 'infisical'` in shoemaker.config.ts, store each value in Infisical (or a Config default in code for non-secrets), and delete the dotenv file";
+
+  const findings: Array<Finding> = [];
+  for (const path of Arr.sort([...candidates], Str.Order)) {
+    const text = yield* repo.read(path);
+    if (text === undefined) continue;
+    const keys = assignedKeys(text);
+    if (keys.length === 0) continue;
+    findings.push(
+      fail(`${path} assigns env variables: ${listSome(keys, 5)}`, {
+        path,
+        fix,
+      }),
+    );
+  }
+  return findings;
+});
+
+const stackDotenvFindings = Effect.fnUntraced(function* (repo: Repo) {
+  const stacks = yield* globAll(repo, ['alchemy.run.ts', 'stacks/**/*.ts']);
+  const findings: Array<Finding> = [];
+  for (const path of stacks) {
+    const text = yield* repo.read(path);
+    if (text === undefined) continue;
+    if (
+      STACK_DOTENV.test(text) ||
+      (SECRETS_IMPORT.test(text) && DIRECT_DOTENV.test(text))
+    ) {
+      findings.push(
+        fail(`${path} loads secrets from a dotenv file (Secrets.DotEnv)`, {
+          path,
+          fix: 'remove Secrets.DotEnv from the stack and load values from Infisical (stacks/infisical.ts) instead',
         }),
-        Arr.map((item) => item.key),
       );
-      const keys = Arr.filter(held, (key) => !bootstrap.has(key));
-      const opening = Arr.filter(held, (key) => bootstrap.has(key));
-      if (keys.length > 0)
-        findings.push(
-          fail(`${path} holds secrets: ${named(keys)}`, {
-            path,
-            fix: 'move each value to the remote store and delete it from the file; gitignored is not enough',
-          }),
-        );
-      if (opening.length > 0)
-        findings.push(
-          fail(`${path} holds the store's own credential: ${named(opening)}`, {
-            path,
-            fix: 'set it in the environment instead and delete it from the file; encrypted is not enough',
-          }),
-        );
     }
   }
   return findings;
@@ -320,67 +169,17 @@ const dotenvFindings = Effect.fnUntraced(function* (
 export const secretsBackend: DoctorCheck = {
   id: 'secrets-backend',
   description:
-    'Secret values live in a remote store, never in a local file, even a gitignored one',
+    'No retired secrets manager files, no dotenv assignments, and no Secrets.DotEnv in Alchemy stacks',
   run: Effect.fnUntraced(function* (repo) {
-    const paths = yield* globAll(repo, SECRETS_FILES);
-    const files = yield* Effect.forEach(
-      paths,
-      (path) =>
-        Effect.map(repo.read(path), (text) => ({ path, text: text ?? '' })),
-      { concurrency: 1 },
-    );
-    const [schemas, manifests] = Arr.partition(files, ({ path, text }) =>
-      Str.endsWith('.env.schema')(path)
-        ? Result.succeed({ path, ...varlockSchema(text) })
-        : Result.fail({ path, manifest: secretspecManifest(text) }),
-    );
-    const items = new Set(Arr.flatMap(schemas, (s) => s.declared));
-    const sensitiveKeys = new Set(Arr.flatMap(schemas, (s) => s.sensitive));
-    // The credential that opens the store: what a plugin is initialised with,
-    // unless the schema declares it not sensitive (`APP_ENV`).
-    const bootstrap = new Set(
-      Arr.filter(
-        Arr.flatMap(schemas, (s) => s.initialisedWith),
-        (key) => sensitiveKeys.has(key) || !items.has(key),
-      ),
-    );
-    const sensitive = Arr.filter(
-      [...sensitiveKeys],
-      (key) => !bootstrap.has(key),
-    );
-    // A nested schema imports the root's, plugins included.
-    const remote = Arr.some(schemas, (schema) =>
-      Arr.some(schema.plugins, (plugin) => !LOCAL_PLUGINS.test(plugin)),
-    );
-    const declared = Arr.flatMap(manifests, ({ manifest }) =>
-      Arr.map(manifest?.secrets ?? [], (s) => s.key),
-    );
+    const configText = yield* repo.read('shoemaker.config.ts');
+    const infisical = isInfisicalConfig(configText);
     const findings: Array<Finding> = [
-      ...(sensitive.length > 0 && !remote
-        ? [
-            fail(
-              `varlock has no remote plugin for ${named(Arr.sort(sensitive, Order.String))}`,
-              { fix: VARLOCK_FIX },
-            ),
-          ]
-        : []),
-      ...Arr.flatMap(manifests, ({ path, manifest }) =>
-        secretspecFindings(path, manifest),
-      ),
-      ...(yield* dotenvFindings(
-        repo,
-        paths,
-        new Set([...sensitive, ...declared]),
-        bootstrap,
-      )),
+      ...(yield* retiredFindings(repo)),
+      ...(yield* dotenvFindings(repo, infisical)),
+      ...(yield* stackDotenvFindings(repo)),
     ];
-    if (findings.length > 0) return findings;
-    return [
-      pass(
-        sensitive.length + declared.length === 0
-          ? 'declares no secrets'
-          : 'secrets come from a remote store',
-      ),
-    ];
+    return findings.length > 0
+      ? findings
+      : [pass('values live only in the secrets backend')];
   }),
 };

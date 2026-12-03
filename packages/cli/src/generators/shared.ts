@@ -167,23 +167,34 @@ export const packageTsconfig = (
     exclude: PACKAGE_BUILD_OUTPUT,
   });
 
-// Wrap a command so it runs with the repo's env/secrets loaded.
+export interface WithSecretsOptions {
+  readonly stage?: string;
+  readonly root?: string;
+}
+
+// The runner invocation for a repo with `secrets: 'infisical'`, carrying the
+// configured alchemy profile when set. Switching to an upstream `alchemy shell`
+// later means changing this helper and `withSecrets`.
+export const shellRunner = (config: ShoemakerConfig) =>
+  config.infra.kind === 'alchemy' && config.infra.profile !== undefined
+    ? `alchemy-shell --profile ${config.infra.profile}`
+    : 'alchemy-shell';
+
+// Wrap a command so it runs with the stack's secrets loaded.
 export const withSecrets = (
   config: ShoemakerConfig,
   command: string,
-  profile = 'development',
+  options: WithSecretsOptions = {},
 ) => {
-  switch (config.secrets) {
-    case 'varlock': {
-      return `varlock run -- ${command}`;
-    }
-    case 'secretspec': {
-      return `secretspec run --profile ${profile} -- ${command}`;
-    }
-    case 'none': {
-      return command;
-    }
-  }
+  if (config.secrets !== 'infisical') return command;
+  const parts = [
+    shellRunner(config),
+    ...(options.stage === undefined ? [] : [`--stage ${options.stage}`]),
+    ...(options.root === undefined
+      ? []
+      : [`-c ${options.root}/alchemy.run.ts`]),
+  ];
+  return `${Arr.join(parts, ' ')} -- ${command}`;
 };
 
 export const hasApp = (

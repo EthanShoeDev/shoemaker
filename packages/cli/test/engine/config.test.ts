@@ -31,11 +31,11 @@ const full: ShoemakerConfig = {
     { name: 'frontend', kind: 'frontend', api: 'api' },
   ],
   taskRunner: 'nx',
-  secrets: 'secretspec',
+  secrets: 'infisical',
   infra: {
     kind: 'alchemy',
     deploy: 'aws',
-    state: 'local',
+    state: 'aws',
     providers: ['aws', 'github'],
     infisicalProject: '178d6d14-d2ba-467d-9f5f-b1a4773d36c2',
   },
@@ -121,6 +121,7 @@ describe('shoemaker.config.ts', () => {
       const error = yield* Effect.flip(
         roundTrip({
           ...full,
+          secrets: 'none',
           ci,
           apps: [],
           packages: [],
@@ -134,6 +135,60 @@ describe('shoemaker.config.ts', () => {
       );
       assert.include(error.message, message);
     }).pipe(Effect.provide(BunServices.layer)),
+  );
+
+  it.effect('validates secrets backend requirements', () =>
+    Effect.gen(function* () {
+      const withoutAlchemy = yield* Effect.flip(
+        roundTrip({
+          ...defaultConfig('x'),
+          secrets: 'infisical',
+          infra: { kind: 'none' },
+        }),
+      );
+      assert.include(withoutAlchemy.message, 'infra.kind');
+      assert.include(withoutAlchemy.message, "deploy: 'none'");
+
+      const withLocalState = yield* Effect.flip(
+        roundTrip({
+          ...defaultConfig('x'),
+          secrets: 'infisical',
+          infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'local' },
+        }),
+      );
+      assert.include(withLocalState.message, 'infra.state');
+      assert.include(withLocalState.message, 'cloudflare');
+      assert.include(withLocalState.message, 'aws');
+
+      const secretsOnly: ShoemakerConfig = {
+        ...defaultConfig('x'),
+        secrets: 'infisical',
+        infra: { kind: 'alchemy', deploy: 'none', state: 'cloudflare' },
+      };
+      const loaded = yield* roundTrip(secretsOnly);
+      assert.deepStrictEqual(loaded, secretsOnly);
+    }).pipe(Effect.provide(BunServices.layer)),
+  );
+
+  it.effect(
+    'fails with RetiredSecretsManager on varlock or secretspec before decoding',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        for (const retired of ['varlock', 'secretspec'] as const) {
+          const dir = yield* fs.makeTempDirectoryScoped();
+          yield* fs.writeFileString(
+            path.join(dir, CONFIG_PATH),
+            `export default { name: 'old', secrets: '${retired}' };\n`,
+          );
+          const error = yield* Effect.flip(loadConfig(dir));
+          assert.strictEqual(error._tag, 'RetiredSecretsManager');
+          assert.include(error.message, 'secrets');
+          assert.include(error.message, "'infisical' | 'none'");
+          assert.include(error.message, 'migration steps');
+        }
+      }).pipe(Effect.provide(BunServices.layer)),
   );
 
   it.effect('accepts Effect UI apps with their options', () =>
@@ -193,7 +248,7 @@ describe('shoemaker.config.ts', () => {
           infra: {
             kind: 'alchemy',
             deploy: 'aws',
-            state: 'local',
+            state: 'aws',
             infisicalProject,
           },
         });

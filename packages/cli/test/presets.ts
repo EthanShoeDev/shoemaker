@@ -30,7 +30,7 @@ export const presets: Readonly<Record<string, ShoemakerConfig>> = {
       { name: 'core', kind: 'library' },
       { name: 'frontend', kind: 'frontend', api: 'api' },
     ],
-    secrets: 'varlock',
+    secrets: 'infisical',
     infra: {
       kind: 'alchemy',
       deploy: 'cloudflare',
@@ -64,7 +64,7 @@ export const presets: Readonly<Record<string, ShoemakerConfig>> = {
     ],
     packages: [{ name: 'core', kind: 'library' }],
     taskRunner: 'nx',
-    secrets: 'secretspec',
+    secrets: 'infisical',
     infra: {
       kind: 'alchemy',
       deploy: 'aws',

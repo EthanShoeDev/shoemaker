@@ -7,6 +7,7 @@ import {
   owned,
   packageTsconfig,
   seed,
+  withSecrets,
   workspacePackageJson,
 } from '../shared.ts';
 import {
@@ -38,13 +39,6 @@ const baseDevDependencies = [
   'tailwindcss',
   'vite',
 ];
-
-// Alchemy's Cloudflare.Website.Vite injects its own Cloudflare plugin and
-// bindings, so varlock's Vite plugin is only wired for other targets.
-// https://varlock.dev/integrations/vite/
-// https://varlock.dev/integrations/cloudflare/
-const usesVarlockPlugin = (ctx: GenContext) =>
-  ctx.config.secrets === 'varlock' && deployTarget(ctx.config) !== 'cloudflare';
 
 // Import protection keeps \`*.server.*\` files out of the browser bundle, but
 // server-only packages are denied by name: a served API (its handlers and
@@ -78,24 +72,22 @@ const tanstackStartPlugin = (
       },
     })`;
 
-const viteConfig = (ctx: GenContext, apiPackage: string | undefined) => {
-  const varlock = usesVarlockPlugin(ctx);
-  return `import babel from '@rolldown/plugin-babel';
+const viteConfig = (ctx: GenContext, apiPackage: string | undefined) =>
+  `import babel from '@rolldown/plugin-babel';
 import tailwindcss from '@tailwindcss/vite';
 import { tanstackStart } from '@tanstack/react-start/plugin/vite';
-${varlock ? "import { varlockVitePlugin } from '@varlock/vite-integration';\n" : ''}import react, { reactCompilerPreset } from '@vitejs/plugin-react';
+import react, { reactCompilerPreset } from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
-${varlock ? '  // oxlint-disable-next-line typescript/no-unsafe-assignment -- @varlock/vite-integration types its plugin as `any`\n' : ''}  plugins: [
-${varlock ? '    varlockVitePlugin(),\n' : ''}    tailwindcss(),
+  plugins: [
+    tailwindcss(),
     ${tanstackStartPlugin(ctx, apiPackage)},
     react(),
     babel({ presets: [reactCompilerPreset()] }),
   ],
 });
 `;
-};
 
 const routerSource = `import { createRouter } from '@tanstack/react-router';
 
@@ -657,7 +649,6 @@ const readme = (
 
 export const tanstackStart = (ctx: GenContext, app: App): Contribution => {
   const dir = appDir(app);
-  const varlock = usesVarlockPlugin(ctx);
   const api = servedApi(ctx.config, app);
   const apiPackage = api === undefined ? undefined : ctx.pkg(api.name);
   const frontend = api === undefined ? undefined : frontendFor(ctx.config, api);
@@ -673,7 +664,6 @@ export const tanstackStart = (ctx: GenContext, app: App): Contribution => {
   const devDependencies = [
     ...baseDevDependencies,
     ...(api === undefined ? [] : ['@effect/vitest']),
-    ...(varlock ? ['@varlock/vite-integration', 'varlock'] : []),
   ];
   const workspaceDependencies = [
     ...(api === undefined
@@ -681,13 +671,19 @@ export const tanstackStart = (ctx: GenContext, app: App): Contribution => {
       : [api.name, frontend === undefined ? contractName(api) : frontend.name]),
     ...themeDependency(ctx),
   ];
+  // On Cloudflare, `alchemy dev` binds values directly; off Cloudflare,
+  // alchemy-shell loads the stack's secrets for `vite dev`.
+  const devScript =
+    deployTarget(ctx.config) === 'cloudflare'
+      ? 'vite dev'
+      : withSecrets(ctx.config, 'vite dev', { root: '../..' });
   return {
     files: [
       workspacePackageJson(ctx, {
         dir,
         name: app.name,
         scripts: {
-          dev: 'vite dev',
+          dev: devScript,
           build: 'vite build',
           start: 'vite preview',
           clean: 'rm -rf dist .tanstack .turbo',
@@ -695,9 +691,6 @@ export const tanstackStart = (ctx: GenContext, app: App): Contribution => {
         dependencies,
         devDependencies,
         workspaceDependencies,
-        // varlock reads `.env.schema` from the cwd unless told otherwise; the
-        // schema lives at the repo root.
-        ...(varlock ? { extra: { varlock: { loadPath: '../../' } } } : {}),
       }),
       packageTsconfig(dir, {
         react: true,

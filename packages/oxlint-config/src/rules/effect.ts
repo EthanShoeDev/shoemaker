@@ -22,15 +22,14 @@ export const effect: OxlintRules = {
   // Companion to unstable-api-usage: reports exports whose types expose those
   // same unstable modules.
   'effecttsgo/api-stability-leak': 'off',
-  // env-access/no-raw-env-access owns process.env (and import.meta.env) and
-  // names the env package; both on would report every read twice.
+  // Vite, Expo and plain scripts read process.env directly (filled by alchemy-shell).
   'effecttsgo/process-env': 'off',
-  // Same as effecttsgo/process-env.
-  'effecttsgo/process-env-in-effect': 'off',
+  // Effect code reads environment variables through Config rather than process.env.
+  'effecttsgo/process-env-in-effect': 'error',
 };
 
 /** The custom rules from shoemaker-oxlint-plugins that apply everywhere. */
-export const custom = (scope: string, varlock: boolean): OxlintRules => ({
+export const custom: OxlintRules = {
   // effecttsgo/global-console and global-console-in-effect own console use;
   // both rules on would report every call twice.
   'no-console': 'off',
@@ -40,16 +39,7 @@ export const custom = (scope: string, varlock: boolean): OxlintRules => ({
   'import-boundaries/no-cross-package-relative-imports': 'error',
   // A dynamic import() must carry a `dynamic-import -- reason` comment.
   'dynamic-import/no-unexplained-dynamic-import': 'error',
-  // With varlock, process.env / import.meta.env go through its `ENV` (client
-  // and server); the repo's own `@<scope>/env` package may read them.
-  // https://varlock.dev/integrations/javascript/
-  'env-access/no-raw-env-access': varlock
-    ? [
-        'error',
-        { envPackage: 'varlock/env', allowedPackages: [`@${scope}/env`] },
-      ]
-    : 'off',
-});
+};
 
 /** anti-slop (vendored jsPlugin), every rule at error minus the rejected ones. */
 export const antiSlopRules: OxlintRules = {

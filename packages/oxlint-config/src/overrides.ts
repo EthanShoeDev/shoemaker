@@ -86,8 +86,6 @@ export const toolingOverride = (
     // Scripts stamp reports and file names with the wall clock; nothing
     // replays them under a TestClock.
     'effecttsgo/global-date-in-effect': 'off',
-    // Scripts read the environment directly; there is no app runtime to own it.
-    'env-access/no-raw-env-access': 'off',
     // Scripts load optional SDKs on demand; the reason is the same everywhere.
     'dynamic-import/no-unexplained-dynamic-import': 'off',
     // Report rows are ad-hoc tagged literals.
@@ -118,8 +116,8 @@ export const vendoredOverride = (
     'no-restricted-imports': 'off',
     // `import` after an `export … from` block.
     'import/first': 'off',
-    // `process.env` in upstream credential providers.
-    'env-access/no-raw-env-access': 'off',
+    // `process.env` in upstream credential providers inside Effect code.
+    'effecttsgo/process-env-in-effect': 'off',
     // `Redacted.Redacted<string>`.
     'typescript/no-unnecessary-type-arguments': 'off',
     // Upstream passes methods unbound.

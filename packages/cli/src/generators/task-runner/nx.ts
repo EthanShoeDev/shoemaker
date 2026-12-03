@@ -127,7 +127,6 @@ export const nxRenderer: Renderer = (ctx, aggregate) => {
       sharedGlobals: [
         '{workspaceRoot}/bunfig.toml',
         '{workspaceRoot}/patches/**/*',
-        { env: 'APP_ENV' },
       ],
       production: [
         'default',

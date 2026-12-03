@@ -2,8 +2,12 @@ import { defineConfig } from 'tsdown';
 
 export default defineConfig({
   // One per subpath in package.json, named for the upstream package it
-  // stands in for.
-  entry: { infisical: 'infisical/src/index.ts' },
+  // stands in for, plus the alchemy-shell binary.
+  entry: {
+    infisical: 'infisical/src/index.ts',
+    shell: 'shell/src/index.ts',
+    'shell-bin': 'shell/src/bin.ts',
+  },
   dts: { sourcemap: true },
   sourcemap: true,
 });

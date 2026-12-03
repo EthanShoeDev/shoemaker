@@ -319,13 +319,8 @@ describe('lint config flags', () => {
     assert.include(minimal, "scope: 'sample-minimal'");
   });
 
-  it('turns the env rule on only with varlock', () => {
-    // web uses varlock; minimal and full (secretspec) do not.
-    assert.include(
-      render(preset('web')).text('oxlint.config.ts'),
-      'varlock: true',
-    );
-    for (const name of ['minimal', 'full'] as const) {
+  it('never passes the retired varlock option', () => {
+    for (const name of ['minimal', 'web', 'full'] as const) {
       assert.notInclude(
         render(preset(name)).text('oxlint.config.ts'),
         'varlock',
@@ -334,11 +329,19 @@ describe('lint config flags', () => {
   });
 });
 
-describe('AGENTS.md secrets rules', () => {
-  it('say the alchemy stacks read Infisical through the profile', () => {
-    const agents = render(preset('web')).text('AGENTS.md');
+describe('AGENTS.md and README.md secrets rules', () => {
+  it('document Config, bun run shell, Infisical.Secret and the Infisical UI', () => {
+    const rendered = render(preset('web'));
+    const agents = rendered.text('AGENTS.md');
     assert.include(agents, '`stacks/infisical.ts`');
     assert.include(agents, '`~/.alchemy`');
+    assert.include(agents, '`Config`');
+    assert.include(agents, '`bun run shell --stage <stage> -- <command>`');
+    assert.include(agents, '`Infisical.Secret`');
+    assert.include(agents, 'Infisical UI');
+    const readme = rendered.text('README.md');
+    assert.include(readme, '`stacks/infisical.ts`');
+    assert.include(readme, '`bun run shell --stage <stage> -- <command>`');
   });
 });
 

@@ -69,12 +69,6 @@ export type ShoemakerPresetOptions = {
    */
   effectUi?: boolean;
   /**
-   * env-access/no-raw-env-access, pointing at varlock's `ENV` (`varlock/env`),
-   * which works on client and server. Off without varlock: there is no one
-   * right way to read env then.
-   */
-  varlock?: boolean;
-  /**
    * Added to the packages no-restricted-imports bans because Effect replaces
    * them. Set here rather than in `rules`, which would replace the shared list.
    */
@@ -105,7 +99,6 @@ const plugins = 'shoemaker-oxlint-plugins';
  */
 export const shoemakerPresetParts = (options: ShoemakerPresetOptions) => {
   const {
-    scope,
     react: withReact = false,
     tanstackRouter = false,
     tanstackQuery: withTanstackQuery = false,
@@ -113,7 +106,6 @@ export const shoemakerPresetParts = (options: ShoemakerPresetOptions) => {
     testingLibrary = false,
     web = false,
     effectUi = false,
-    varlock = false,
     bannedImports = [],
   } = options;
 
@@ -137,7 +129,6 @@ export const shoemakerPresetParts = (options: ShoemakerPresetOptions) => {
           'disable-comments',
           `${plugins}/require-disable-description`,
         ),
-        resolvedPlugin('env-access', `${plugins}/no-raw-env-access`),
         resolvedPlugin(
           'import-boundaries',
           `${plugins}/no-cross-package-relative-imports`,
@@ -240,7 +231,7 @@ export const shoemakerPresetParts = (options: ShoemakerPresetOptions) => {
         ],
       },
     },
-    { name: 'shoemaker/custom', rules: custom(scope, varlock) },
+    { name: 'shoemaker/custom', rules: custom },
     { name: 'shoemaker/anti-slop', rules: antiSlopRules },
     {
       name: 'shoemaker/banned-imports',

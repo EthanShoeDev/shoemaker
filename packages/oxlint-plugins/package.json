@@ -18,7 +18,6 @@
   "exports": {
     "./no-backdrop-filter": "./src/no-backdrop-filter.ts",
     "./no-cross-package-relative-imports": "./src/no-cross-package-relative-imports.ts",
-    "./no-raw-env-access": "./src/no-raw-env-access.ts",
     "./no-render-time-match-route": "./src/no-render-time-match-route.ts",
     "./no-unexplained-dynamic-import": "./src/no-unexplained-dynamic-import.ts",
     "./require-disable-description": "./src/require-disable-description.ts",
@@ -35,10 +34,6 @@
       "./no-cross-package-relative-imports": {
         "types": "./dist/no-cross-package-relative-imports.d.mts",
         "default": "./dist/no-cross-package-relative-imports.mjs"
-      },
-      "./no-raw-env-access": {
-        "types": "./dist/no-raw-env-access.d.mts",
-        "default": "./dist/no-raw-env-access.mjs"
       },
       "./no-render-time-match-route": {
         "types": "./dist/no-render-time-match-route.d.mts",

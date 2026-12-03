@@ -38,7 +38,7 @@ export default defineShoemakerConfig({
 
 | Option | Effect |
 | --- | --- |
-| `scope` (required) | Workspace scope. `env-access/no-raw-env-access` points at and allows `@<scope>/env`. |
+| `scope` (required) | Workspace scope without the `@`. |
 | `react` | Adds the `react`, `react-perf` and `jsx-a11y` categories, their offs, the React Compiler offs, and ignores `**/components/ui/**` (shadcn). Without it no React rule runs. |
 | `tanstackRouter` | Enables `route-active/no-render-time-match-route`, turns `typescript/only-throw-error` off (`throw redirect()`), and with `react` turns `react/only-export-components` off for `**/routes/**`. |
 | `tanstackQuery` | Every `@tanstack/eslint-plugin-query` rule at `error`. |
@@ -60,9 +60,9 @@ export default defineShoemakerConfig({
 import { composer, shoemakerPreset } from 'shoemaker-oxlint-config';
 
 export default await composer(shoemakerPreset({ scope: 'myproj', react: true }))
-  // This repo has no env package yet.
+  // Every route module is lazy.
   .override('shoemaker/custom', {
-    rules: { 'env-access/no-raw-env-access': 'off' },
+    rules: { 'dynamic-import/no-unexplained-dynamic-import': 'off' },
   })
   // Benchmarks are linted like source code here.
   .override('shoemaker/tests', (block) => ({
@@ -95,7 +95,7 @@ Blocks, in order:
 | `shoemaker/web` | global | `web` only |
 | `shoemaker/effect` | global | `effectTsgoRules` and the rejected Effect rules |
 | `shoemaker/effect-ui` | global | `effectUi` only |
-| `shoemaker/custom` | global | The custom plugin rules (`env-access`, `import-boundaries`, …) |
+| `shoemaker/custom` | global | The custom plugin rules (`disable-comments`, `import-boundaries`, `dynamic-import`) |
 | `shoemaker/anti-slop` | global | Every anti-slop rule at `error`, minus the rejected ones |
 | `shoemaker/banned-imports` | global | `no-restricted-imports` for `effectReplacements` and `bannedImports` |
 | `shoemaker/tanstack-query` | global | `tanstackQuery` only |

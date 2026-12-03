@@ -26,6 +26,14 @@ const services = BunChildProcessSpawner.layer.pipe(
 );
 
 const envRead = 'export const port = process.env.PORT;\n';
+const effectEnvRead = [
+  "import { Effect } from 'effect';",
+  'export const loadKey = Effect.gen(function* () {',
+  '  yield* Effect.void;',
+  '  return process.env.API_KEY;',
+  '});',
+  '',
+].join('\n');
 const backdrop = "export const overlay = 'fixed inset-0 backdrop-blur-sm';\n";
 const unexplainedImport = "export const lazy = () => import('./other.ts');\n";
 const reactIssues = [
@@ -117,24 +125,72 @@ layer(services)('defineShoemakerConfig under oxlint', (it) => {
           'probe.tsx': envRead + backdrop,
         },
       );
-      // varlock is off, so raw env access is the repo's own business.
-      expect(output).not.toContain('env-access(no-raw-env-access)');
+      expect(output).not.toContain('env-access');
       // web is off, so the backdrop-filter plugin is neither loaded nor enabled.
       expect(output).not.toContain('backdrop-filter');
       expect(status).toBe(1);
     }),
   );
 
-  it.effect('points raw env access at varlock/env with varlock on', () =>
-    Effect.gen(function* () {
-      const { output } = yield* lint(
-        'varlock',
-        facade({ scope: 'probe', varlock: true }),
-        { 'probe.ts': envRead },
-      );
-      expect(output).toContain('env-access(no-raw-env-access)');
-      expect(output).toContain('Read it through `varlock/env`');
-    }),
+  it.effect(
+    'reports process.env inside Effect.gen and allows it at module level in Vite config',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const dir = yield* fs.makeTempDirectoryScoped({
+          prefix: 'shoemaker-oxlint-config-env-effect-',
+        });
+        const repoRoot = fileURLToPath(new URL('../../..', import.meta.url));
+        yield* fs.symlink(
+          path.join(repoRoot, 'node_modules'),
+          path.join(dir, 'node_modules'),
+        );
+        yield* fs.writeFileString(
+          path.join(dir, 'tsconfig.json'),
+          '{"compilerOptions":{"module":"ESNext","moduleResolution":"Bundler","target":"ESNext","strict":true,"noEmit":true,"types":["node"]}}\n',
+        );
+        const text = yield* facade({ scope: 'probe' });
+        yield* fs.writeFileString(path.join(dir, 'oxlint.config.ts'), text);
+        yield* fs.writeFileString(path.join(dir, 'app.ts'), effectEnvRead);
+        yield* fs.writeFileString(path.join(dir, 'vite.config.ts'), envRead);
+
+        const handle = yield* spawner.spawn(
+          ChildProcess.make(
+            process.execPath,
+            [
+              oxlintBin,
+              '-f',
+              'unix',
+              '-c',
+              'oxlint.config.ts',
+              'app.ts',
+              'vite.config.ts',
+            ],
+            { cwd: dir },
+          ),
+        );
+        const [stdout, stderr] = yield* Effect.all(
+          [
+            handle.stdout.pipe(Stream.decodeText, Stream.mkString),
+            handle.stderr.pipe(Stream.decodeText, Stream.mkString),
+            handle.exitCode,
+          ],
+          { concurrency: 3 },
+        );
+        const output = `${stdout}${stderr}`;
+        expectLoaded(output);
+        expect(reportsAt(output, 'app.ts')).toContain(
+          'effecttsgo(process-env-in-effect)',
+        );
+        expect(reportsAt(output, 'vite.config.ts')).not.toContain(
+          'effecttsgo(process-env-in-effect)',
+        );
+        expect(reportsAt(output, 'vite.config.ts')).not.toContain(
+          'effecttsgo(process-env)',
+        );
+      }),
   );
 
   it.effect('loads every optional plugin when every flag is on', () =>
@@ -149,11 +205,9 @@ layer(services)('defineShoemakerConfig under oxlint', (it) => {
           playwright: true,
           testingLibrary: true,
           web: true,
-          varlock: true,
         }),
         { 'probe.tsx': envRead + backdrop },
       );
-      expect(output).toContain('env-access(no-raw-env-access)');
       expect(output).toContain('backdrop-filter(no-backdrop-filter)');
       expect(status).toBe(1);
     }),
@@ -211,19 +265,19 @@ layer(services)('defineShoemakerConfig under oxlint', (it) => {
           'project-rules',
           facade({
             scope: 'probe',
-            varlock: true,
+            web: true,
             rules: {
-              'env-access/no-raw-env-access': 'off',
+              'backdrop-filter/no-backdrop-filter': 'off',
               'dynamic-import/no-unexplained-dynamic-import': 'error',
             },
           }),
           {
-            'probe.ts': envRead + unexplainedImport,
+            'probe.ts': backdrop + unexplainedImport,
             'probe.test.ts': unexplainedImport,
           },
         );
         expect(reportsAt(output, 'probe.ts')).not.toContain(
-          'env-access(no-raw-env-access)',
+          'backdrop-filter(no-backdrop-filter)',
         );
         expect(reportsAt(output, 'probe.ts')).toContain(
           'dynamic-import(no-unexplained-dynamic-import)',
@@ -243,28 +297,28 @@ layer(services)('defineShoemakerConfig under oxlint', (it) => {
           'project-globs',
           facade({
             scope: 'probe',
-            varlock: true,
+            web: true,
             ignorePatterns: ['skipped.ts'],
             overrides: [
               {
                 files: ['*.ts'],
                 excludeFiles: ['keep.ts'],
-                rules: { 'env-access/no-raw-env-access': 'off' },
+                rules: { 'backdrop-filter/no-backdrop-filter': 'off' },
               },
             ],
           }),
           {
-            'deep/nested/probe.ts': envRead,
-            'deep/keep.ts': envRead,
-            'deep/skipped.ts': envRead,
+            'deep/nested/probe.ts': backdrop,
+            'deep/keep.ts': backdrop,
+            'deep/skipped.ts': backdrop,
           },
         );
         // A glob without `/` matches at any depth in oxlint, and still does here.
         expect(reportsAt(output, 'deep/nested/probe.ts')).not.toContain(
-          'env-access(no-raw-env-access)',
+          'backdrop-filter(no-backdrop-filter)',
         );
         expect(reportsAt(output, 'deep/keep.ts')).toContain(
-          'env-access(no-raw-env-access)',
+          'backdrop-filter(no-backdrop-filter)',
         );
         expect(output).not.toContain('deep/skipped.ts');
       }),
@@ -357,17 +411,17 @@ layer(services)('shoemakerPreset with the composer', (it) => {
           entry,
           (from) =>
             `import { composer, shoemakerPreset } from ${from};\n` +
-            "export default await composer(shoemakerPreset({ scope: 'probe' }))\n" +
-            "  .override('shoemaker/custom', { rules: { 'env-access/no-raw-env-access': 'off' } })\n" +
+            "export default await composer(shoemakerPreset({ scope: 'probe', web: true }))\n" +
+            "  .override('shoemaker/web', { rules: { 'backdrop-filter/no-backdrop-filter': 'off' } })\n" +
             "  .remove('shoemaker/tests');\n",
         ),
         {
-          'probe.ts': envRead,
+          'probe.ts': backdrop,
           'probe.test.ts': unexplainedImport,
         },
       );
       expect(reportsAt(output, 'probe.ts')).not.toContain(
-        'env-access(no-raw-env-access)',
+        'backdrop-filter(no-backdrop-filter)',
       );
       // Without shoemaker/tests, the dynamic-import off for tests is gone.
       expect(reportsAt(output, 'probe.test.ts')).toContain(

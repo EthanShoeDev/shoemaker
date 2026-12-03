@@ -5,12 +5,7 @@ import {
   agentsMd,
   cloudflareObservabilityMcp,
 } from '../../src/doctor/agents.ts';
-import {
-  mcpSecrets,
-  rawEnvAccess,
-  secretKind,
-  secretsManager,
-} from '../../src/doctor/security.ts';
+import { mcpSecrets, secretKind } from '../../src/doctor/security.ts';
 import { failures, jsonFiles, runCheck } from './helpers.ts';
 
 const TOKEN = 'abcDEF123456ghiJKL789';
@@ -92,46 +87,6 @@ describe('security doctor checks', () => {
       });
       const tokenlessFailures = yield* failures(mcpSecrets, tokenless);
       assert.lengthOf(tokenlessFailures, 0);
-    }),
-  );
-
-  it.effect('secrets-manager is required once the repo reads env', () =>
-    Effect.gen(function* () {
-      const missingManagerFailures = yield* failures(secretsManager, {
-        'apps/api/src/main.ts': 'process.env.PORT',
-      });
-      assert.lengthOf(missingManagerFailures, 1);
-      const withManagerFailures = yield* failures(secretsManager, {
-        'apps/api/src/main.ts': 'process.env.PORT',
-        'secretspec.toml': '',
-      });
-      assert.lengthOf(withManagerFailures, 0);
-      const noEnvFailures = yield* failures(secretsManager, {
-        'apps/api/src/main.ts': 'export {}',
-      });
-      assert.lengthOf(noEnvFailures, 0);
-    }),
-  );
-
-  it.effect('raw-env-access counts reads outside env/config/test files', () =>
-    Effect.gen(function* () {
-      const found = yield* failures(rawEnvAccess, {
-        '.env.schema': '',
-        'apps/api/src/main.ts':
-          'const a = process.env.A;\nconst b = process.env.B;\n',
-        'packages/env/src/index.ts': 'process.env.A',
-        'vite.config.ts': 'process.env.A',
-        'apps/api/test/a.test.ts': 'process.env.A',
-      });
-      assert.include(
-        found[0]?.message ?? '',
-        '2 raw process.env/Bun.env reads in 1 file(s): apps/api/src/main.ts (2)',
-      );
-      // Without varlock, raw access is not a finding.
-      const rawEnvFailures = yield* failures(rawEnvAccess, {
-        'apps/api/src/main.ts': 'process.env.A',
-      });
-      assert.lengthOf(rawEnvFailures, 0);
     }),
   );
 });

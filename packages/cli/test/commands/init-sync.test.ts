@@ -136,6 +136,7 @@ describe('init + sync', () => {
           out,
         );
         const config = yield* loadConfig(dir);
+        assert.strictEqual(config.secrets, 'none');
         assert.deepStrictEqual(config.infra, {
           kind: 'alchemy',
           deploy: 'none',
@@ -180,6 +181,7 @@ describe('init + sync', () => {
           [],
         );
         const config = yield* loadConfig(dir);
+        assert.strictEqual(config.secrets, 'infisical');
         assert.deepStrictEqual(
           config.infra.kind === 'alchemy' ? config.infra.ci : undefined,
           { repository: 'EthanShoeDev/sample', previews: false },
@@ -328,5 +330,33 @@ describe('init + sync', () => {
         assert.include(updated, '## My notes');
       }),
     ),
+  );
+
+  it.effect(
+    'sync on a retired varlock config writes nothing and prints migration steps',
+    () =>
+      provide(
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const dir = yield* scratch();
+          yield* fs.makeDirectory(dir, { recursive: true });
+          yield* fs.writeFileString(
+            path.join(dir, 'shoemaker.config.ts'),
+            "export default { name: 'legacy', secrets: 'varlock' };\n",
+          );
+          const out: Array<string> = [];
+          const error = yield* Effect.flip(
+            run(['sync', '--allow-dirty', '--cwd', dir], out),
+          );
+          assert.strictEqual(error._tag, 'CommandFailed');
+          const printed = Arr.join(out, '\n');
+          assert.include(printed, 'secrets');
+          assert.include(printed, "'infisical' | 'none'");
+          assert.include(printed, 'migration steps');
+          const entries = yield* fs.readDirectory(dir);
+          assert.deepStrictEqual(entries, ['shoemaker.config.ts']);
+        }),
+      ),
   );
 });

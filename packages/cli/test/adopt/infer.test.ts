@@ -84,9 +84,8 @@ const repo = Effect.map(
     'packages/env/src/index.ts': '',
     'packages/oxlint-plugins/src/index.ts': '',
     'turbo.jsonc': '{}',
-    '.env.schema': '',
     'alchemy.run.ts':
-      "import * as Cloudflare from 'alchemy/Cloudflare';\nexport default Stack('x', { state: Cloudflare.state() });\n",
+      "import * as Cloudflare from 'alchemy/Cloudflare';\nimport * as Infisical from '@alchemy.run/infisical';\nexport default Stack('x', { state: Cloudflare.state(), secrets: [Infisical.Secrets({ project: 'p', environment: 'dev' })] });\n",
     'packages/infra/src/aws.ts': "import * as AWS from 'alchemy/AWS';\n",
     '.github/workflows/ci.yml': '',
     '.changeset/config.json': '{}',
@@ -124,7 +123,7 @@ describe('inferConfig', () => {
         { name: 'domain', kind: 'library' },
       ]);
       assert.strictEqual(config.taskRunner, 'turbo');
-      assert.strictEqual(config.secrets, 'varlock');
+      assert.strictEqual(config.secrets, 'infisical');
       assert.deepStrictEqual(config.infra, {
         kind: 'alchemy',
         deploy: 'cloudflare',
@@ -187,28 +186,42 @@ describe('inferConfig', () => {
     }),
   );
 
-  it.effect('detects nx, secretspec and the absence of infra/ci', () =>
-    Effect.gen(function* () {
-      const manifests = yield* compactJsonFiles({
-        'package.json': { name: 'My_Project', workspaces: ['apps/*'] },
-        'apps/web/package.json': { name: '@mp/web' },
-      });
-      const config = yield* inferConfig(
-        makeMemoryRepo({
-          ...manifests,
-          'nx.json': '{}',
-          'apps/web/secretspec.toml': '',
-          '.vscode/settings.json': '{}',
-        }),
-      );
-      assert.strictEqual(config.name, 'my-project');
-      assert.strictEqual(config.scope, 'mp');
-      assert.strictEqual(config.taskRunner, 'nx');
-      assert.strictEqual(config.secrets, 'secretspec');
-      assert.deepStrictEqual(config.infra, { kind: 'none' });
-      assert.strictEqual(config.ci, 'none');
-      assert.isTrue(config.features.vscode);
-    }),
+  it.effect(
+    'infers infisical from stacks/infisical.ts and none without Infisical.Secrets',
+    () =>
+      Effect.gen(function* () {
+        const manifests = yield* compactJsonFiles({
+          'package.json': { name: 'My_Project', workspaces: ['apps/*'] },
+          'apps/web/package.json': { name: '@mp/web' },
+        });
+        const noAlchemy = yield* inferConfig(
+          makeMemoryRepo({
+            ...manifests,
+            'nx.json': '{}',
+            'apps/web/secretspec.toml': '',
+            '.vscode/settings.json': '{}',
+          }),
+        );
+        assert.strictEqual(noAlchemy.name, 'my-project');
+        assert.strictEqual(noAlchemy.scope, 'mp');
+        assert.strictEqual(noAlchemy.taskRunner, 'nx');
+        assert.strictEqual(noAlchemy.secrets, 'none');
+        assert.deepStrictEqual(noAlchemy.infra, { kind: 'none' });
+        assert.strictEqual(noAlchemy.ci, 'none');
+        assert.isTrue(noAlchemy.features.vscode);
+
+        const fromModule = yield* inferConfig(
+          makeMemoryRepo({
+            ...manifests,
+            'alchemy.run.ts':
+              "import * as Cloudflare from '@alchemy.run/cloudflare';\nexport default Alchemy.Stack('x', { state: Cloudflare.state() });\n",
+            'stacks/infisical.ts':
+              "import * as Infisical from '@alchemy.run/infisical';\nexport const stageSecrets = () => [Infisical.Secrets({ project: 'p', environment: 'dev' })];\n",
+          }),
+        );
+        yield* decodeConfig(fromModule);
+        assert.strictEqual(fromModule.secrets, 'infisical');
+      }),
   );
 
   it.effect('lists the GitHub provider, which deploys nothing', () =>

@@ -515,18 +515,9 @@ const config = {
     ),
     Flag.optional,
   ),
-  secrets: Flag.Literals('secrets', ['varlock', 'secretspec', 'none']).pipe(
-    Flag.withDescription('Secrets manager (default: varlock)'),
-    fallback(
-      'secrets',
-      Prompt.Select({
-        message: 'Secrets',
-        choices: [
-          { title: 'varlock', value: 'varlock' as const },
-          { title: 'secretspec', value: 'secretspec' as const },
-          { title: 'none', value: 'none' as const },
-        ],
-      }),
+  secrets: Flag.Literals('secrets', ['infisical', 'none']).pipe(
+    Flag.withDescription(
+      'Secrets backend: infisical (requires alchemy + remote state) or none (default: infisical with alchemy + remote state, otherwise none)',
     ),
     Flag.optional,
   ),
@@ -567,7 +558,7 @@ const config = {
   ),
   infisicalProject: Flag.String('infisical-project').pipe(
     Flag.withDescription(
-      "Slug of the Infisical project the alchemy stacks read secrets from, which stacks/github.ts creates (or a hand-made project's UUID). Asked when alchemy and a secrets manager are on",
+      "Slug of the Infisical project the alchemy stacks read secrets from, which stacks/github.ts creates (or a hand-made project's UUID). Asked when secrets is infisical",
     ),
     Flag.optional,
   ),
@@ -679,6 +670,33 @@ const withCiDeploy = Effect.fnUntraced(function* (
     : { ...infra, ci: answer };
 });
 
+// `--secrets` wins; otherwise asked only after alchemy with a remote state
+// store is chosen, defaulting to `infisical` there and `none` elsewhere.
+const withSecretsAnswer = Effect.fnUntraced(function* (
+  input: InitInput,
+  infra: Infra,
+) {
+  if (Option.isSome(input.secrets)) return input.secrets.value;
+  if (infra.kind !== 'alchemy' || infra.state === 'local')
+    return 'none' as const;
+  const { canPrompt } = yield* TerminalCapabilities.TerminalCapabilities;
+  if (!canPrompt) return 'infisical' as const;
+  return yield* Prompt.run(
+    Prompt.Select({
+      message: 'Secrets',
+      choices: [
+        {
+          title: 'infisical',
+          value: 'infisical' as const,
+          description:
+            'Alchemy loads Infisical secrets for deploys and alchemy-shell',
+        },
+        { title: 'none', value: 'none' as const },
+      ],
+    }),
+  ).pipe(Effect.catchTag('QuitError', () => fail('Cancelled')));
+});
+
 // `--infisical-project` wins; otherwise asked when alchemy and a secrets
 // manager are on and prompting is, offering the repo's name as the slug.
 // Blank leaves it for later (doctor says so).
@@ -688,7 +706,7 @@ const withInfisicalProject = Effect.fnUntraced(function* (
   secrets: SecretsManager,
   name: string,
 ) {
-  if (infra.kind !== 'alchemy' || secrets === 'none') return infra;
+  if (infra.kind !== 'alchemy' || secrets !== 'infisical') return infra;
   const flagged = Option.map(input.infisicalProject, Str.trim);
   const { canPrompt } = yield* TerminalCapabilities.TerminalCapabilities;
   const prompted =
@@ -809,7 +827,7 @@ export const runInit = Effect.fnUntraced(function* (input: InitInput) {
     input.alchemyProviders,
   );
   const ci = Option.getOrElse(input.ci, () => defaults.ci);
-  const secrets = Option.getOrElse(input.secrets, () => defaults.secrets);
+  const secrets = yield* withSecretsAnswer(input, infra);
   const withProject = yield* withInfisicalProject(input, infra, secrets, name);
   const draft = {
     name,
