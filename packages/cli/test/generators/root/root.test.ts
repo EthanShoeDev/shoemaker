@@ -8,6 +8,7 @@ import {
 } from 'effect';
 
 import {
+  hasAgentToolingSync,
   defaultConfig,
   hasEffectUi,
   type ShoemakerConfig,
@@ -15,6 +16,7 @@ import {
 import { makeContext } from '../../../src/engine/generate.ts';
 import type { FileStrategy } from '../../../src/engine/types.ts';
 import { alchemyProviders } from '../../../src/generators/infra/target.ts';
+import { MCP_SOURCE } from '../../../src/generators/root/agent-tooling.ts';
 import { CLOUDFLARE_OBSERVABILITY_MCP } from '../../../src/generators/root/mcp.ts';
 import { workspaces } from '../../../src/generators/root/workspaces.ts';
 import {
@@ -107,6 +109,16 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
 
   it('gives agents the Cloudflare observability MCP server when the Stack registers Cloudflare', () => {
     const cloudflare = alchemyProviders(config).includes('cloudflare');
+    // With agent tooling sync, Rulesync writes .mcp.json from
+    // .rulesync/mcp.jsonc (agent-tooling.test.ts).
+    if (hasAgentToolingSync(config)) {
+      assert.isFalse(byPath.has('.mcp.json'));
+      assert.strictEqual(
+        Str.includes(CLOUDFLARE_OBSERVABILITY_MCP)(text(MCP_SOURCE)),
+        cloudflare,
+      );
+      return;
+    }
     assert.strictEqual(byPath.has('.mcp.json'), cloudflare);
     if (!cloudflare) return;
     assert.strictEqual(file('.mcp.json').strategy, 'json-merge');

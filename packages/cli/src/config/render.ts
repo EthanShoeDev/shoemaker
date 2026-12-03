@@ -139,6 +139,9 @@ const configLines = (config: ShoemakerConfig): ReadonlyArray<Line> => [
     ...(config.features.openspec === undefined
       ? []
       : [bool('openspec', config.features.openspec)]),
+    ...(config.features.agentToolingSync === undefined
+      ? []
+      : [bool('agentToolingSync', config.features.agentToolingSync)]),
   ]),
   strings('nixPackages', config.nixPackages),
   strings('unmanaged', config.unmanaged),

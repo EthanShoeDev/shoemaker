@@ -89,6 +89,88 @@ describe('security doctor checks', () => {
       assert.lengthOf(tokenlessFailures, 0);
     }),
   );
+  it.effect(
+    'mcp-secrets reads the Rulesync source, harness blocks and native maps',
+    () =>
+      Effect.gen(function* () {
+        const antigravity = yield* jsonFiles({
+          '.agents/mcp_config.json': {
+            mcpServers: { docs: { env: { API_KEY: `sk-${TOKEN}${TOKEN}` } } },
+          },
+        });
+        const files = {
+          ...antigravity,
+          '.rulesync/mcp.jsonc': `// shared servers
+{
+  "mcpServers": {
+    "docs": { "type": "http", "url": "https://docs.example.com/mcp" },
+  },
+  "codexcli": {
+    "mcpServers": {
+      "docs": { "headers": { "Authorization": "Bearer ${TOKEN}" } },
+    },
+  },
+}
+`,
+          '.codex/config.toml': `api_key_note = "${TOKEN}${TOKEN}"
+
+[mcp_servers.docs]
+url = "https://docs.example.com/mcp"
+
+[mcp_servers.docs.http_headers]
+Authorization = "Bearer ${TOKEN}"
+`,
+        };
+        const found = yield* failures(mcpSecrets, files);
+        const messages = Arr.join(
+          Arr.map(found, (f) => f.message),
+          '\n',
+        );
+        assert.lengthOf(found, 3);
+        for (const expected of [
+          '.rulesync/mcp.jsonc is committed with codexcli.mcpServers.docs.headers.Authorization',
+          '.agents/mcp_config.json is committed with mcpServers.docs.env.API_KEY',
+          '.codex/config.toml is committed with mcp_servers.docs.http_headers.Authorization',
+        ]) {
+          assert.include(messages, expected);
+        }
+        // Codex's other settings are not MCP config.
+        assert.notInclude(messages, 'api_key_note');
+        assert.notInclude(
+          Arr.join(
+            Arr.map(found, (f) => `${f.message} ${f.fix ?? ''}`),
+            '\n',
+          ),
+          TOKEN,
+        );
+      }),
+  );
+
+  it.effect('mcp-secrets accepts variable references and names', () =>
+    Effect.gen(function* () {
+      const source = yield* jsonFiles({
+        '.rulesync/mcp.jsonc': {
+          mcpServers: {
+            api: {
+              command: 'bunx',
+              // oxlint-disable-next-line eslint/no-template-curly-in-string -- a literal env reference is the input under test
+              env: { API_TOKEN: '${API_TOKEN}' },
+              envVars: ['CLOUDFLARE_API_TOKEN'],
+            },
+          },
+        },
+      });
+      const found = yield* failures(mcpSecrets, {
+        ...source,
+        '.codex/config.toml': `[mcp_servers.api]
+command = "bunx"
+env_vars = ["CLOUDFLARE_API_TOKEN"]
+bearer_token_env_var = "CLOUDFLARE_API_TOKEN"
+`,
+      });
+      assert.lengthOf(found, 0);
+    }),
+  );
 });
 
 describe('agents doctor check', () => {
@@ -147,6 +229,57 @@ describe('agents doctor check', () => {
         });
         const found = yield* runCheck(cloudflareObservabilityMcp, cloudflare);
         assert.isTrue(found.length === 1 && found[0]?.ok === true);
+      }),
+  );
+
+  it.effect(
+    'cloudflare-observability-mcp reads the Rulesync source when there is one',
+    () =>
+      Effect.gen(function* () {
+        const deps = yield* jsonFiles({
+          'package.json': {
+            name: 'x',
+            devDependencies: { '@alchemy.run/cloudflare': '2.0.0' },
+          },
+        });
+        // A .mcp.json with the server does not count: the source decides.
+        const stale = yield* jsonFiles({
+          '.mcp.json': {
+            mcpServers: {
+              cf: { url: 'https://observability.mcp.cloudflare.com/mcp' },
+            },
+          },
+        });
+        const missing = yield* failures(cloudflareObservabilityMcp, {
+          ...deps,
+          ...stale,
+          '.rulesync/mcp.jsonc': `{
+  "mcpServers": {
+    // shoemaker:begin mcp-servers
+    // shoemaker:end mcp-servers
+    "docs": { "type": "http", "url": "https://docs.example.com/mcp" },
+  },
+}
+`,
+        });
+        assert.lengthOf(missing, 1);
+        assert.strictEqual(missing[0]?.path, '.rulesync/mcp.jsonc');
+        assert.include(missing[0]?.fix ?? '', 'bun run agents:sync');
+        const declared = yield* runCheck(cloudflareObservabilityMcp, {
+          ...deps,
+          '.rulesync/mcp.jsonc': `{
+  "mcpServers": {
+    // shoemaker:begin mcp-servers
+    "cloudflare-observability": {
+      "type": "http",
+      "url": "https://observability.mcp.cloudflare.com/mcp"
+    },
+    // shoemaker:end mcp-servers
+  },
+}
+`,
+        });
+        assert.isTrue(declared.length === 1 && declared[0]?.ok === true);
       }),
   );
 });

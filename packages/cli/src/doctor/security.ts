@@ -3,8 +3,10 @@ import {
   Effect,
   Predicate,
   Record as Rec,
+  Result,
   String as Str,
 } from 'effect';
+import { Toml } from 'effect/encoding';
 
 import { isGitignored } from '../checks/sources.ts';
 import { parseJsonc } from '../engine/json.ts';
@@ -17,7 +19,20 @@ const MCP_FILES = [
   '.vscode/mcp.json',
   'opencode.json',
   'opencode.jsonc',
+  // Rulesync's source, harness blocks included, and Antigravity's config.
+  '.rulesync/mcp.json',
+  '.rulesync/mcp.jsonc',
+  '.agents/mcp_config.json',
 ];
+
+// Codex keeps its MCP servers in one table of a file holding much else.
+const CODEX_CONFIG = '.codex/config.toml';
+const CODEX_SERVERS = 'mcp_servers';
+
+// Values under these keys name environment variables (Codex's
+// `bearer_token_env_var`, `env_vars`, Rulesync's `envVars`): declarations, not
+// secrets.
+const ENV_NAMES = /env_?vars?$/iu;
 
 // Interpolations (`${VAR}`, `${env:VAR}`, `$VAR`, `{env:VAR}`) are references,
 // not secrets.
@@ -69,6 +84,7 @@ const findSecrets = (
   value: unknown,
   path: ReadonlyArray<string>,
 ): Array<string> => {
+  if (ENV_NAMES.test(path.at(-1) ?? '')) return [];
   if (Predicate.isString(value)) {
     const kind = secretKind(path.at(-1) ?? '', value);
     return kind === undefined
@@ -87,14 +103,38 @@ const findSecrets = (
   return [];
 };
 
+// The MCP table alone: the rest of the file is not about servers.
+const codexServers = (text: string) =>
+  Result.match(Toml.parse(text), {
+    onFailure: () => undefined,
+    onSuccess: (doc) => ({ [CODEX_SERVERS]: doc[CODEX_SERVERS] }),
+  });
+
 export const mcpSecrets: DoctorCheck = {
   id: 'mcp-secrets',
   description: 'MCP configs contain no literal bearer tokens or API keys',
   run: Effect.fnUntraced(function* (repo) {
     const gitignore = yield* repo.read('.gitignore');
     const findings: Array<Finding> = [];
-    for (const path of yield* globAll(repo, MCP_FILES)) {
-      const hits = findSecrets(parseJsonc((yield* repo.read(path)) ?? ''), []);
+    const paths = yield* globAll(repo, MCP_FILES);
+    const json = yield* Effect.forEach(
+      paths,
+      (path) =>
+        Effect.map(repo.read(path), (text) => ({
+          path,
+          value: parseJsonc(text ?? ''),
+        })),
+      { concurrency: 16 },
+    );
+    const codex = yield* repo.read(CODEX_CONFIG);
+    const documents = [
+      ...json,
+      ...(codex === undefined
+        ? []
+        : [{ path: CODEX_CONFIG, value: codexServers(codex) }]),
+    ];
+    for (const { path, value } of documents) {
+      const hits = findSecrets(value, []);
       if (hits.length === 0) continue;
       const name = Arr.lastNonEmpty(Str.split(path, '/'));
       findings.push(

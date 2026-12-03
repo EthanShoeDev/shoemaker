@@ -32,6 +32,7 @@ import {
   type StateStore,
   decodeConfig,
   defaultConfig,
+  hasAgentToolingSync,
 } from '../config/schema.ts';
 import { applyPlan, writeFile, writeLock } from '../engine/apply.ts';
 import { cliVersion } from '../engine/meta.ts';
@@ -271,6 +272,8 @@ const toFeatures = (extras: ReadonlyArray<string>): Features => ({
   agents: extras.includes('agents'),
   vscode: extras.includes('vscode'),
   openspec: extras.includes('openspec'),
+  // A new repo's agents get one set of MCP servers and skills.
+  agentToolingSync: extras.includes('agents'),
 });
 
 const parseExtras = (value: string) => {
@@ -902,6 +905,10 @@ export const runInit = Effect.fnUntraced(function* (input: InitInput) {
         ...(cd === '' ? [] : [`  cd ${cd}`]),
         // Installing is left to the user: it touches the network and caches.
         '  bun install',
+        // Rulesync writes each harness's MCP and skill files; commit them.
+        ...(hasAgentToolingSync(shoemakerConfig)
+          ? ['  bun run agents:sync']
+          : []),
         // lint:check is a task-runner aggregate, not a package script.
         shoemakerConfig.taskRunner === 'nx'
           ? `  bunx nx run-many -t lint:check && bunx nx run ${shoemakerConfig.name}:lint:check:root`

@@ -71,6 +71,8 @@ export const presets: Readonly<Record<string, ShoemakerConfig>> = {
       state: 'aws',
       ci: { repository: 'EthanShoeDev/sample-full', previews: false },
     },
+    // No agentToolingSync, as in a config from before the option: the
+    // .mcp.json shoemaker merges into.
     features: { changesets: true, agents: true, vscode: true },
   },
 };

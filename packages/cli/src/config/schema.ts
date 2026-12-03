@@ -185,8 +185,18 @@ export const Features = Schema.Struct({
   // openspec/ and its agent skills, inside the repo. Absent in configs older
   // than the feature, and off there.
   openspec: Schema.optionalKey(Schema.Boolean),
+  // With `agents`: the repo's MCP servers and skills live in .rulesync/ and
+  // Rulesync publishes them to Claude Code, Antigravity CLI and Codex. Absent
+  // in configs older than the feature, and off there, so a repo's native
+  // files are reviewed before its first generation.
+  agentToolingSync: Schema.optionalKey(Schema.Boolean),
 });
 export type Features = typeof Features.Type;
+
+// Off when absent, so a repo made before the feature keeps its .mcp.json
+// until someone reviews its native files and opts in.
+export const hasAgentToolingSync = (config: { readonly features: Features }) =>
+  config.features.agents && config.features.agentToolingSync === true;
 
 const ShoemakerConfigFields = Schema.Struct({
   // Repo name (kebab-case). Root package.json `name`.
@@ -385,7 +395,13 @@ export const defaultConfig = (name: string): ShoemakerConfig => ({
   secrets: 'none',
   infra: { kind: 'none' },
   ci: 'github',
-  features: { changesets: false, agents: true, vscode: true, openspec: true },
+  features: {
+    changesets: false,
+    agents: true,
+    vscode: true,
+    openspec: true,
+    agentToolingSync: true,
+  },
   nixPackages: [],
   unmanaged: [],
 });

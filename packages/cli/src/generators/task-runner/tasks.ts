@@ -1,5 +1,6 @@
 import { Array as Arr, pipe } from 'effect';
 
+import { hasAgentToolingSync } from '../../config/schema.ts';
 import type { GenContext, Generator } from '../../engine/types.ts';
 import { workspaces } from '../root/workspaces.ts';
 import type { TaskDef } from './model.ts';
@@ -104,7 +105,11 @@ const packageTasks: ReadonlyArray<TaskDef> = [
   },
 ];
 
-const rootChecks = [
+// The task itself comes from the agent tooling generator.
+const agentChecks = (ctx: GenContext) =>
+  hasAgentToolingSync(ctx.config) ? ['agents:check'] : [];
+
+const rootChecks = (ctx: GenContext) => [
   'typecheck',
   'oxlint:check',
   'oxfmt:check',
@@ -114,9 +119,10 @@ const rootChecks = [
   'effect-versions:check',
   'nix:fmt:check',
   'ts-coverage:check',
+  ...agentChecks(ctx),
 ];
 
-const rootFixes = [
+const rootFixes = (ctx: GenContext) => [
   'typecheck',
   'oxlint:fix',
   'oxfmt:fix',
@@ -126,6 +132,7 @@ const rootFixes = [
   'effect-versions:check',
   'nix:fmt:fix',
   'ts-coverage:check',
+  ...agentChecks(ctx),
 ];
 
 const root = (task: Omit<TaskDef, 'root'>): TaskDef => ({
@@ -137,14 +144,14 @@ const rootTasks = (ctx: GenContext): ReadonlyArray<TaskDef> => [
   root({
     name: 'lint:check:root',
     aggregate: true,
-    dependsOn: Arr.map(rootChecks, (name) => `//#${name}`),
+    dependsOn: Arr.map(rootChecks(ctx), (name) => `//#${name}`),
     comment:
       '=== Root-only tasks (bodies live in root package.json scripts) ===\nRepo-wide checkers. Packages reach them through `lint:check`; CI runs\n`//#lint:check:root` directly so they run even when no package changed.',
   }),
   root({
     name: 'lint:root',
     aggregate: true,
-    dependsOn: Arr.map(rootFixes, (name) => `//#${name}`),
+    dependsOn: Arr.map(rootFixes(ctx), (name) => `//#${name}`),
   }),
   root({
     name: 'typecheck',

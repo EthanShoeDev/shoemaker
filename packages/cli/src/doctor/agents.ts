@@ -22,6 +22,7 @@ import {
   openspecSkillFiles,
 } from '../generators/openspec/index.ts';
 import { OPENSPEC_SKILLS_VERSION } from '../generators/openspec/skills.gen.ts';
+import { MCP_SOURCE } from '../generators/root/agent-tooling.ts';
 import { CLOUDFLARE_OBSERVABILITY_MCP } from '../generators/root/mcp.ts';
 import { fail, listSome, manifestsOf, pass } from './shared.ts';
 import type { DoctorCheck, Finding } from './types.ts';
@@ -87,13 +88,20 @@ export const cloudflareObservabilityMcp: DoctorCheck = {
       Arr.some(CLOUDFLARE_DEPS, (dep) => hasDep(manifest.pkg, dep)),
     );
     if (!cloudflare) return [];
-    const mcpJson = yield* repo.read('.mcp.json');
-    return mcpUrls(mcpJson).includes(CLOUDFLARE_OBSERVABILITY_MCP)
-      ? [pass('.mcp.json has the Cloudflare observability MCP server')]
+    // With agent tooling sync the source declares it and Rulesync publishes
+    // it; agents:check holds the harness files to the source.
+    const source = yield* repo.read(MCP_SOURCE);
+    const path = source === undefined ? '.mcp.json' : MCP_SOURCE;
+    const text = source ?? (yield* repo.read('.mcp.json'));
+    return mcpUrls(text).includes(CLOUDFLARE_OBSERVABILITY_MCP)
+      ? [pass(`${path} has the Cloudflare observability MCP server`)]
       : [
-          fail('.mcp.json lacks the Cloudflare observability MCP server', {
-            path: '.mcp.json',
-            fix: `shoemaker sync adds it (agents feature, Cloudflare provider), or add "cloudflare-observability": { "type": "http", "url": "${CLOUDFLARE_OBSERVABILITY_MCP}" } under mcpServers`,
+          fail(`${path} lacks the Cloudflare observability MCP server`, {
+            path,
+            fix:
+              source === undefined
+                ? `shoemaker sync adds it (agents feature, Cloudflare provider), or add "cloudflare-observability": { "type": "http", "url": "${CLOUDFLARE_OBSERVABILITY_MCP}" } under mcpServers`
+                : `shoemaker sync writes it in the file's shoemaker region (agents feature, Cloudflare provider); restore the region if it was removed, then run \`bun run agents:sync\``,
           }),
         ];
   }),

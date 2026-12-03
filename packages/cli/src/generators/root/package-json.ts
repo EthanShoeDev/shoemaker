@@ -1,10 +1,14 @@
 import { Array as Arr, Record as Rec, String as Str } from 'effect';
 
-import type { ShoemakerConfig } from '../../config/schema.ts';
+import {
+  hasAgentToolingSync,
+  type ShoemakerConfig,
+} from '../../config/schema.ts';
 import type { GenContext, Generator, Renderer } from '../../engine/types.ts';
 import { effectFamily, isAlchemyPackage } from '../../versions.ts';
 import { hasOpenspec, OPENSPEC_PACKAGE } from '../openspec/index.ts';
 import { catalogDeps, jsonMerge } from '../shared.ts';
+import { agentToolingScripts, RULESYNC_PACKAGE } from './agent-tooling.ts';
 import { WORKSPACE_ROOTS } from './workspaces.ts';
 
 const BUN_VERSION = '1.4.5';
@@ -36,6 +40,7 @@ export const rootDevDependencies = (config: ShoemakerConfig) => [
     ? ['@changesets/changelog-github', '@changesets/cli']
     : []),
   ...(hasOpenspec(config) ? [OPENSPEC_PACKAGE] : []),
+  ...(hasAgentToolingSync(config) ? [RULESYNC_PACKAGE] : []),
 ];
 
 // Every repo pins these even when only packages use them (effect,
@@ -73,6 +78,7 @@ const scripts = (config: ShoemakerConfig) => ({
   'nix:fmt:fix': 'shoemaker check nix-fmt --fix',
   'ts-coverage:check': 'shoemaker check ts-coverage',
   'shoemaker:sync': 'shoemaker sync',
+  ...(hasAgentToolingSync(config) ? agentToolingScripts : {}),
   ...(config.features.changesets
     ? {
         changeset: 'changeset',

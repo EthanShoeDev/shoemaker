@@ -50,6 +50,7 @@
     "@types/node": "catalog:",
     "alchemy": "catalog:",
     "bun-types": "catalog:",
+    "rulesync": "catalog:",
     "shoemaker-typescript-config": "workspace:*",
     "tsdown": "catalog:",
     "vitest": "catalog:"

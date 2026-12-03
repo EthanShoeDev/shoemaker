@@ -1,4 +1,5 @@
 import type { Generator, Renderer } from '../../engine/types.ts';
+import { agentTooling } from './agent-tooling.ts';
 import { agentFiles } from './agents.ts';
 import { changesets, ci, vscode } from './editor-ci.ts';
 import { gitignore } from './gitignore.ts';
@@ -24,6 +25,7 @@ export const rootGenerators: ReadonlyArray<Generator> = [
   nixFiles,
   agentFiles,
   mcpConfig,
+  agentTooling,
   vscode,
   ci,
   changesets,

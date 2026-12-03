@@ -11,7 +11,8 @@ import { packLocal, pinTarballs } from '../../../scripts/lib/pack-local.ts';
 import { repoRoot } from '../../../scripts/lib/packages.ts';
 import { run } from '../../../scripts/lib/run.ts';
 import { renderConfigFile } from '../src/config/render.ts';
-import { isExpoKind } from '../src/config/schema.ts';
+import { hasAgentToolingSync, isExpoKind } from '../src/config/schema.ts';
+import { writeAgentToolingFixture } from './agent-tooling-fixture.ts';
 import { boardInstallTests } from './board-install.ts';
 import { presets } from './presets.ts';
 import { previewBuildTests } from './preview-builds.ts';
@@ -77,6 +78,12 @@ const checkPreset = Effect.fnUntraced(function* (name: string) {
   yield* pinTarballs(path.join(dir, 'package.json'), overrides);
   yield* run('git', ['init', '-q'], { cwd: dir });
   yield* run('bun', ['install'], { cwd: dir, env });
+  // A repo's own servers and skill, published as AGENTS.md says; the root
+  // lint check below then runs agents:check over them.
+  if (hasAgentToolingSync(config)) {
+    yield* writeAgentToolingFixture(dir);
+    yield* run('bun', ['run', 'agents:sync'], { cwd: dir, env });
+  }
   yield* run('git', ['add', '-A'], { cwd: dir });
 
   yield* config.taskRunner === 'turbo'

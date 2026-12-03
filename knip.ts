@@ -27,9 +27,15 @@ export default defineKnipConfig({
       // app's entry and build config (the package's `build` script).
       entry: ['web/src/entry.ts', 'web/src/worker.ts', 'web/vite.config.ts'],
     },
-    // Not imported: pinned so installs of the published package resolve
-    // @effect/platform-bun's `^` range to the same version as `effect`.
-    'packages/cli': { ignoreDependencies: ['@effect/platform-node-shared'] },
+    'packages/cli': {
+      ignoreDependencies: [
+        // Not imported: pinned so installs of the published package resolve
+        // @effect/platform-bun's `^` range to the same version as `effect`.
+        '@effect/platform-node-shared',
+        // The tests spawn its binary, which knip does not see.
+        'rulesync',
+      ],
+    },
     'packages/edgehog': {
       // Run by path: the recorder, the Worker it bundles, the benchmark, and
       // what a test runs under Bun.

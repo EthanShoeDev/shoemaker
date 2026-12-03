@@ -100,7 +100,7 @@ they're the setup I use for my own repos.
   Infisical UI. The `infra:*` scripts call alchemy directly, and local
   processes (`dev` for Bun `effect-api` and non-Cloudflare `tanstack-start`,
   `apk:<app>` at stage `prod`, and one-off commands like
-  `bun run shell --stage prod -- psql "$DATABASE_URL"`) run through
+  `bun run shell --stage prod -- sh -c 'psql "$DATABASE_URL"'`) run through
   `alchemy-shell` from [`shoemaker-alchemy`](packages/alchemy/README.md),
   which loads the same stack `secrets` list and masks loaded values in piped
   output. On your machine alchemy logs in through your alchemy profile, set up
@@ -190,9 +190,28 @@ they're the setup I use for my own repos.
 - **Environment**: a Nix dev shell, GitHub Actions CI that runs in that same
   shell (its bun, `nixPackages` and shellHook), and an AGENTS.md for coding
   agents
-- **MCP servers**: `.mcp.json` gives coding agents the project's MCP servers:
-  Cloudflare's observability server (Workers logs and traces) when the Stack
-  registers Cloudflare. Sync merges its servers in, so ones you add stay.
+- **MCP servers and skills**: Claude Code, Antigravity CLI and Codex share
+  one set of project MCP servers and skills. You edit them in `.rulesync/`
+  (`mcp.jsonc`, and `skills/<name>/` with each skill's files), and
+  `bun run agents:sync` uses the pinned
+  [Rulesync](https://github.com/dyoshikawa/rulesync) to write each harness's
+  own files: `.mcp.json`, `.agents/mcp_config.json`, `.codex/config.toml`
+  (its MCP table only), `.claude/skills/` and `.agents/skills/`. Commit both,
+  so a fresh checkout needs no install step. `--dry-run` previews a sync.
+  The root lint check (locally and in CI) runs `bun run agents:check`, which
+  fails when the harness files are stale or one harness declares a server ID
+  the source lacks (or lacks one it has). Each harness's fields may differ,
+  through Rulesync's per-harness blocks, but never its server IDs. Removing
+  a server from the source removes it from every harness. Removing a skill
+  leaves its copies, which you delete by hand. Cloudflare's observability
+  server (Workers logs and traces) sits in a shoemaker region of
+  `mcp.jsonc` when the Stack registers Cloudflare. A server or skill added
+  through a harness is imported first, into a scratch folder you review: the
+  generated AGENTS.md has the steps. New repos with `agents` get this
+  (`features.agentToolingSync`). A config without the option keeps the older
+  `.mcp.json`, which sync merges the Cloudflare server into; the CHANGELOG
+  entry that added the option lists the steps to adopt it. To stop, set it
+  to `false` and sync: the check goes and every file stays.
 - **OpenSpec**: `openspec/` for specs and proposed changes, the pinned
   [OpenSpec](https://github.com/Fission-AI/OpenSpec) CLI, and its agent skills
   in `.agents/skills` and `.claude/skills`. Sync writes the skills itself, so

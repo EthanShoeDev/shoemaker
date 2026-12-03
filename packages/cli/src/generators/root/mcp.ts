@@ -1,6 +1,9 @@
 import { Record as Rec } from 'effect';
 
-import type { ShoemakerConfig } from '../../config/schema.ts';
+import {
+  hasAgentToolingSync,
+  type ShoemakerConfig,
+} from '../../config/schema.ts';
 import type { Generator } from '../../engine/types.ts';
 import { alchemyProviders } from '../infra/target.ts';
 import { jsonMerge } from '../shared.ts';
@@ -18,7 +21,7 @@ type McpServer = {
 };
 
 // The project MCP servers coding agents get, keyed by server name.
-const mcpServers = (config: ShoemakerConfig) => {
+export const mcpServers = (config: ShoemakerConfig) => {
   const servers: Record<string, McpServer> = {};
   if (alchemyProviders(config).includes('cloudflare')) {
     servers['cloudflare-observability'] = {
@@ -30,10 +33,13 @@ const mcpServers = (config: ShoemakerConfig) => {
 };
 
 // json-merge, so servers added by hand sit beside shoemaker's and survive
-// sync.
+// sync. With agent tooling sync, .rulesync/mcp.jsonc declares them instead
+// and Rulesync writes .mcp.json; the file is left on disk for import.
 export const mcpConfig: Generator = (ctx) => {
   const servers = mcpServers(ctx.config);
-  return ctx.config.features.agents && !Rec.isEmptyRecord(servers)
+  return ctx.config.features.agents &&
+    !hasAgentToolingSync(ctx.config) &&
+    !Rec.isEmptyRecord(servers)
     ? {
         files: [jsonMerge('.mcp.json', { mcpServers: servers })],
       }

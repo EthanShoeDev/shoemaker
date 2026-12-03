@@ -8,14 +8,20 @@ import type { ShoemakerConfig } from '../../src/config/schema.ts';
 
 type Defaults = (name: string) => ShoemakerConfig;
 
-export const foldkitOnly = (defaults: Defaults): ShoemakerConfig => ({
-  ...defaults('sample-foldkit'),
-  apps: [
-    { name: 'site', kind: 'foldkit', domain: 'sample.dev' },
-    { name: 'blog', kind: 'foldkit', rendering: 'spa' },
-  ],
-  infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'local' },
-});
+export const foldkitOnly = (defaults: Defaults): ShoemakerConfig => {
+  const base = defaults('sample-foldkit');
+  // Without agentToolingSync, as configs were before it existed.
+  const { agentToolingSync: _sync, ...features } = base.features;
+  return {
+    ...base,
+    features,
+    apps: [
+      { name: 'site', kind: 'foldkit', domain: 'sample.dev' },
+      { name: 'blog', kind: 'foldkit', rendering: 'spa' },
+    ],
+    infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'local' },
+  };
+};
 
 export const expoOnly = (defaults: Defaults): ShoemakerConfig => ({
   ...defaults('sample-expo'),

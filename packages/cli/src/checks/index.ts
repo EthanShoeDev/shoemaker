@@ -1,3 +1,4 @@
+import { agentMcpCheck } from './agent-mcp.ts';
 import { catalogCheck } from './catalog.ts';
 import { effectVersionsCheck } from './effect-versions.ts';
 import { lintIgnoresCheck } from './lint-ignores.ts';
@@ -15,4 +16,5 @@ export const repoChecks: ReadonlyArray<RepoCheck> = [
   lintIgnoresCheck,
   nixFmtCheck,
   tsCoverageCheck,
+  agentMcpCheck,
 ];

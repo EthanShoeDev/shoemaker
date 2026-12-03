@@ -122,6 +122,11 @@ export const versions = {
   // Exact: generators/openspec/skills.gen.ts is this version's skills.
   '@fission-ai/openspec': '2.2.0',
 
+  // Project MCP servers and skills for Claude Code, Antigravity CLI and Codex
+  // (.rulesync/). Exact: a release can change what its adapters write, which
+  // `agents:check` would report as drift.
+  rulesync: '43.20.0',
+
   // Infra: every Alchemy package at one release.
   alchemy,
   '@alchemy.run/cloudflare': alchemy,
