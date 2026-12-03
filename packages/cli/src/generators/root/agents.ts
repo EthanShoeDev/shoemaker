@@ -55,8 +55,11 @@ const secretsRegion = (config: ShoemakerConfig) => {
   \`process.env\`, which the runner fills.
 - Run local commands with a stage's secrets via
   \`bun run shell --stage <stage> -- <command>\` (default stage \`dev_$USER\`;
-  pass \`--stage prod\` for production). Never wrap \`infra:*\` scripts in the
-  runner: Alchemy loads \`stacks/infisical.ts\` itself.
+  pass \`--stage prod\` for production). A \`$VAR\` in that command line is
+  expanded by your shell before the runner loads anything, so reference
+  loaded values inside \`sh -c '...'\` (\`-- sh -c 'psql "$DATABASE_URL"'\`).
+  Piped output shows loaded values as \`<redacted>\`. Never wrap \`infra:*\`
+  scripts in the runner: Alchemy loads \`stacks/infisical.ts\` itself.
 - Values a stack creates (minted tokens, generated passwords, identity IDs)
   are written to Infisical by that stack with \`Infisical.Secret\`. Values
   only a person holds (third-party API keys) are entered in the Infisical UI;

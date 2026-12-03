@@ -94,15 +94,34 @@ When any secret source fails (a refused login, an unset project, a host mismatch
 - **THEN** the runner prints the guard's message, exits non-zero, and the command never runs
 
 ### Requirement: The runner stands in for the command
-The command SHALL inherit the runner's standard input, output and error. The runner SHALL forward interrupt and termination signals to it and exit with its exit code.
+The command SHALL inherit the runner's standard input, output and error, and run in the runner's process group and session, so it keeps the controlling terminal. The runner SHALL forward SIGTERM and SIGHUP to it, and SIGINT when not attached to a terminal. It SHALL exit with the command's exit code.
 
 #### Scenario: Ctrl+C
-- **WHEN** a developer presses Ctrl+C while a dev server runs under the runner
-- **THEN** the server receives the interrupt, shuts down, and the runner exits with the server's code
+- **WHEN** a developer presses Ctrl+C while a dev server runs under the runner in a terminal
+- **THEN** the server receives exactly one interrupt, shuts down, and the runner exits with the server's code
+
+#### Scenario: A terminal prompt
+- **WHEN** a command under the runner opens `/dev/tty` to prompt for a password
+- **THEN** the prompt appears on the developer's terminal
+
+#### Scenario: Signalled without a terminal
+- **WHEN** a supervisor sends SIGINT or SIGTERM to the runner alone, with no terminal attached
+- **THEN** the command receives that signal
 
 #### Scenario: A failing command
 - **WHEN** the command exits with code 3
 - **THEN** the runner exits with code 3
+
+### Requirement: The runner names shell overrides
+When the shell's environment replaces a value a secrets source loaded, the runner SHALL log the replaced names at info, never their values. It SHALL pass its resolved profile to the command as `ALCHEMY_PROFILE`.
+
+#### Scenario: A local value against prod
+- **WHEN** `DATABASE_URL` is exported in the shell and `bun run shell --stage prod -- <command>` runs
+- **THEN** the runner logs that the shell overrides `DATABASE_URL` for stage `prod`, without either value
+
+#### Scenario: A nested alchemy command
+- **WHEN** `alchemy-shell --profile work -- <command>` runs a command that reads `ALCHEMY_PROFILE`
+- **THEN** it reads `work`
 
 ### Requirement: The stack is the runner's only configuration
 The runner SHALL read no configuration file of its own: what it loads comes only from the stack's `secrets` and the Alchemy profile. Changing a stack's backend SHALL need no change to any script that calls the runner.

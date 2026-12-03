@@ -10,6 +10,7 @@ export interface RunCommandOptions {
   readonly env: Readonly<Record<string, string>>;
   readonly loaded: Readonly<Record<string, string>>;
   readonly cwd?: string | undefined;
+  readonly stdinIsTty?: boolean | undefined;
   readonly stdoutIsTty?: boolean | undefined;
   readonly stderrIsTty?: boolean | undefined;
   readonly writeStdout?: ((chunk: string) => void) | undefined;
@@ -17,16 +18,39 @@ export interface RunCommandOptions {
   readonly forwardSignals?: boolean | undefined;
 }
 
+export type ForwardedSignal = "SIGINT" | "SIGTERM" | "SIGHUP";
+
+/**
+ * The listener for each signal the runner handles. In a terminal, SIGINT gets
+ * a listener that does nothing: the terminal already sent it to the child, in
+ * the same foreground group. A JS listener rather than SIG_IGN, because an
+ * ignored disposition is inherited across exec.
+ */
+export const signalHandlers = (
+  inTerminal: boolean,
+  forward: (signal: ForwardedSignal) => void,
+): ReadonlyArray<readonly [ForwardedSignal, () => void]> => [
+  ["SIGINT", inTerminal ? () => {} : () => forward("SIGINT")],
+  ["SIGTERM", () => forward("SIGTERM")],
+  ["SIGHUP", () => forward("SIGHUP")],
+];
+
 const signalExitCode = (signal: string): number => {
   const num = osConstants.signals[signal as keyof typeof osConstants.signals];
   return typeof num === "number" ? 128 + num : 1;
 };
 
 /**
- * Start a command with `ChildProcessSpawner`, forwarding SIGINT/SIGTERM,
- * inheriting TTY streams untouched, and masking loaded secret values (>= 8
- * chars) on piped stdout/stderr. Returns the child's exit code (or 128 +
- * signal number).
+ * Start a command with `ChildProcessSpawner`, inheriting TTY streams
+ * untouched and masking loaded secret values (>= 8 chars) on piped
+ * stdout/stderr. Returns the child's exit code (or 128 + signal number).
+ *
+ * The child stays in this process's group and session (`detached: false`), so
+ * it keeps the controlling terminal: `/dev/tty` prompts (psql, ssh, sudo) and
+ * job control work. In a terminal, Ctrl+C already reaches the whole foreground
+ * group, so SIGINT is only caught (keeping this process alive until the child
+ * exits), not forwarded, or the child would get it twice. SIGTERM and SIGHUP
+ * are sent to this process alone, so they are always forwarded.
  */
 export const runWithSecrets = Effect.fn("alchemyShell.runWithSecrets")(function* (
   options: RunCommandOptions,
@@ -40,6 +64,8 @@ export const runWithSecrets = Effect.fn("alchemyShell.runWithSecrets")(function*
   const writeStdout = options.writeStdout ?? ((chunk: string) => { process.stdout.write(chunk); });
   const writeStderr = options.writeStderr ?? ((chunk: string) => { process.stderr.write(chunk); });
   const forwardSignals = options.forwardSignals ?? true;
+  const stdinIsTty = options.stdinIsTty ?? Boolean(process.stdin.isTTY);
+  const inTerminal = stdinIsTty || stdoutIsTty || stderrIsTty;
 
   return yield* Effect.scoped(
     Effect.gen(function* () {
@@ -47,28 +73,23 @@ export const runWithSecrets = Effect.fn("alchemyShell.runWithSecrets")(function*
         cwd: options.cwd,
         env: options.env,
         extendEnv: false,
+        detached: false,
         stdin: "inherit",
         stdout: maskStdout ? "pipe" : "inherit",
         stderr: maskStderr ? "pipe" : "inherit",
       });
 
       if (forwardSignals) {
+        const handlers = signalHandlers(inTerminal, (killSignal) => {
+          void Effect.runPromise(child.kill({ killSignal }).pipe(Effect.ignore));
+        });
         yield* Effect.acquireRelease(
           Effect.sync(() => {
-            const onSigint = () => {
-              void Effect.runPromise(child.kill({ killSignal: "SIGINT" }).pipe(Effect.ignore));
-            };
-            const onSigterm = () => {
-              void Effect.runPromise(child.kill({ killSignal: "SIGTERM" }).pipe(Effect.ignore));
-            };
-            process.on("SIGINT", onSigint);
-            process.on("SIGTERM", onSigterm);
-            return { onSigint, onSigterm };
+            for (const [signal, handler] of handlers) process.on(signal, handler);
           }),
-          ({ onSigint, onSigterm }) =>
+          () =>
             Effect.sync(() => {
-              process.off("SIGINT", onSigint);
-              process.off("SIGTERM", onSigterm);
+              for (const [signal, handler] of handlers) process.off(signal, handler);
             }),
         );
       }

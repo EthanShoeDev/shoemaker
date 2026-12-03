@@ -28,4 +28,9 @@ export {
   REDACTED,
   type StreamMasker,
 } from "./mask.ts";
-export { runWithSecrets, type RunCommandOptions } from "./run.ts";
+export {
+  runWithSecrets,
+  signalHandlers,
+  type ForwardedSignal,
+  type RunCommandOptions,
+} from "./run.ts";

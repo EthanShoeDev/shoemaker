@@ -28,6 +28,7 @@ import {
   resolveStage,
   runCli,
   runWithSecrets,
+  signalHandlers,
 } from '../shell/src/index.ts';
 import type fixtureStack from './fixtures/shell-stack.ts';
 
@@ -270,6 +271,86 @@ describe('alchemy-shell loader', () => {
         assert.include(infoText, 'Loaded 3 values for stage prod');
         assert.notInclude(allText, 'prod-super-secret');
         assert.notInclude(allText, 'prod-secret-key-987654');
+      }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    'names shell overrides of loaded values at info, never values, and passes the profile on',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped();
+        const entry = path.join(dir, 'alchemy.run.ts');
+        yield* fs.writeFileString(entry, '// placeholder\n');
+        const records: Array<{
+          readonly level: string;
+          readonly text: string;
+        }> = [];
+        const capture = Logger.make<unknown, void>(({ logLevel, message }) => {
+          const text = Arr.isArray(message)
+            ? Arr.join(Arr.map(message, String), ' ')
+            : String(message);
+          records.push({ level: logLevel, text });
+        });
+        const stack = makeInMemoryStack([
+          ConfigProvider.layerAdd(
+            ConfigProvider.fromEnv({
+              env: {
+                DATABASE_URL: 'postgres://prod-provider-secret',
+                API_KEY: 'same-in-both-places',
+                REGION: 'eu-west-1',
+              },
+              preserveEmptyStrings: true,
+            }),
+            { asPrimary: true },
+          ),
+        ]);
+
+        const result = yield* loadStackSecrets({
+          entrypoint: entry,
+          stage: 'prod',
+          profile: 'work',
+          shellEnv: {
+            DATABASE_URL: 'postgres://local-shell-value',
+            API_KEY: 'same-in-both-places',
+          },
+        }).pipe(
+          withLoadedStack(stack),
+          Effect.provide(Logger.layer([capture])),
+          Effect.provideService(References.MinimumLogLevel, 'Info'),
+        );
+
+        assert.strictEqual(result.env.ALCHEMY_PROFILE, 'work');
+        const infoText = Arr.join(
+          Arr.map(
+            Arr.filter(records, (r) => r.level === 'Info'),
+            (r) => r.text,
+          ),
+          '\n',
+        );
+        assert.include(
+          infoText,
+          'The shell environment overrides 1 loaded values for stage prod: DATABASE_URL',
+        );
+        assert.notInclude(infoText, 'API_KEY');
+        assert.notInclude(infoText, 'prod-provider-secret');
+        assert.notInclude(infoText, 'local-shell-value');
+
+        records.length = 0;
+        const quiet = yield* loadStackSecrets({
+          entrypoint: entry,
+          stage: 'prod',
+          shellEnv: {},
+        }).pipe(
+          withLoadedStack(stack),
+          Effect.provide(Logger.layer([capture])),
+          Effect.provideService(References.MinimumLogLevel, 'Info'),
+        );
+        assert.isUndefined(quiet.env.ALCHEMY_PROFILE);
+        assert.isFalse(
+          Arr.some(records, (r) => Str.includes('overrides')(r.text)),
+        );
       }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
   );
 });
@@ -540,6 +621,55 @@ describe('alchemy-shell process execution', () => {
         );
         assert.strictEqual(code, 0);
         assert.strictEqual(stdout, 'dev');
+      }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
+  );
+
+  it('catches SIGINT without forwarding in a terminal, and always forwards SIGTERM and SIGHUP', () => {
+    const fire = (inTerminal: boolean) => {
+      const forwarded: Array<string> = [];
+      const handlers = signalHandlers(inTerminal, (signal) => {
+        forwarded.push(signal);
+      });
+      for (const [, handler] of handlers) handler();
+      return {
+        handled: Arr.map(handlers, ([signal]) => signal),
+        forwarded,
+      };
+    };
+    const terminal = fire(true);
+    assert.deepStrictEqual(terminal.handled, ['SIGINT', 'SIGTERM', 'SIGHUP']);
+    assert.deepStrictEqual(terminal.forwarded, ['SIGTERM', 'SIGHUP']);
+    assert.deepStrictEqual(fire(false).forwarded, [
+      'SIGINT',
+      'SIGTERM',
+      'SIGHUP',
+    ]);
+  });
+
+  it.effect(
+    'keeps the child in the runner process group, so the terminal and /dev/tty stay its own',
+    () =>
+      Effect.gen(function* () {
+        let captured = '';
+        const env = readProcessEnv();
+        const code = yield* runWithSecrets({
+          command: ['sh', '-c', 'ps -o pgid= -p $$; ps -o pgid= -p $PPID'],
+          env: { PATH: env.PATH ?? '' },
+          loaded: { SECRET: 'very-long-secret-value' },
+          stdoutIsTty: false,
+          stderrIsTty: false,
+          writeStdout: (chunk) => {
+            captured += chunk;
+          },
+          forwardSignals: false,
+        });
+        assert.strictEqual(code, 0);
+        const [childGroup, parentGroup] = Arr.map(
+          Arr.filter(Str.split(captured, '\n'), Str.isNonEmpty),
+          Str.trim,
+        );
+        assert.isDefined(childGroup);
+        assert.strictEqual(childGroup, parentGroup);
       }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
   );
 

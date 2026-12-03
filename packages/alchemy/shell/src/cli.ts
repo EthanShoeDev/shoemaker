@@ -96,6 +96,7 @@ const formatErrorMessage = (error: unknown): string => {
 export interface CliHooks {
   readonly onExitCode?: ((code: number) => void) | undefined;
   readonly shellEnv?: Readonly<Record<string, string>> | undefined;
+  readonly stdinIsTty?: boolean | undefined;
   readonly stdoutIsTty?: boolean | undefined;
   readonly stderrIsTty?: boolean | undefined;
   readonly writeStdout?: ((chunk: string) => void) | undefined;
@@ -131,6 +132,7 @@ export const makeAlchemyShellCommand = (hooks: CliHooks = {}) =>
         command: [executable, ...rest],
         env,
         loaded,
+        stdinIsTty: hooks.stdinIsTty,
         stdoutIsTty: hooks.stdoutIsTty,
         stderrIsTty: hooks.stderrIsTty,
         writeStdout: hooks.writeStdout,

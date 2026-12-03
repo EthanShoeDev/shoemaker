@@ -89,7 +89,7 @@ Runs any local command with the secrets declared by an Alchemy stack's
 `secrets` list, without planning, deploying or opening state:
 
 ```sh
-alchemy-shell --stage prod -- psql "$DATABASE_URL"
+alchemy-shell --stage prod -- sh -c 'psql "$DATABASE_URL"'
 alchemy-shell --profile work --stage dev -c ../../alchemy.run.ts -- bun --watch src/bin.ts
 ```
 

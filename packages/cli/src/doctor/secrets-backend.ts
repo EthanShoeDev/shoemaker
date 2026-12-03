@@ -98,10 +98,13 @@ const retiredFindings = Effect.fnUntraced(function* (repo: Repo) {
   return findings;
 });
 
+// `.env` or `.env.<name>`, not other dotfiles that merely start with `.env`:
+// direnv's `.envrc` is a shell script, whose exports (INFISICAL_DOMAIN, say)
+// can't live in Infisical.
 const isCheckedDotenv = (filePath: string) => {
   const base = Arr.lastNonEmpty(Str.split(filePath, '/'));
   return (
-    Str.startsWith('.env')(base) &&
+    (base === '.env' || Str.startsWith('.env.')(base)) &&
     base !== '.env.example' &&
     base !== '.env.schema'
   );

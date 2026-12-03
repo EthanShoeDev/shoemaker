@@ -199,7 +199,15 @@ export const loadStackSecrets = Effect.fn("alchemyShell.loadStackSecrets")(funct
     }
   }
 
+  // A shell value placed after a provider wins, even against an explicit
+  // `--stage prod`, so the names it replaced are always shown.
+  const overridden = Object.keys(loaded)
+    .filter((key) => env[key] !== loaded[key])
+    .sort();
+
   env.ALCHEMY_STAGE = stage;
+  // Nested alchemy commands use the same profile as the runner.
+  if (profile !== undefined) env.ALCHEMY_PROFILE = profile;
 
   const loadedNames = Object.keys(loaded).sort();
   if (loadedNames.length > 0) {
@@ -210,6 +218,11 @@ export const loadStackSecrets = Effect.fn("alchemyShell.loadStackSecrets")(funct
     yield* Effect.logDebug(`Loaded no secret keys for stage ${stage}`);
   }
   yield* Effect.logInfo(`Loaded ${loadedNames.length} values for stage ${stage}`);
+  if (overridden.length > 0) {
+    yield* Effect.logInfo(
+      `The shell environment overrides ${overridden.length} loaded values for stage ${stage}: ${overridden.join(", ")}`,
+    );
+  }
 
   return { stage, loaded, env } satisfies LoadedStackSecrets;
 });

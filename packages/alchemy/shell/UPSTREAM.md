@@ -26,6 +26,14 @@ needs an empty ambient `AuthProviders` map (`Layer.succeed(AuthProviders, {})`)
 alongside `Alchemist.layer()`, `Stage`, and `Stack`. Neither the stack's
 `providers` layer nor its `state` store is ever built.
 
+## Where it differs from a deploy
+
+Each `secrets` entry is built over an empty base provider, not over the
+configuration the earlier entries assembled (as `stackConfigLayer` chains
+them), because Effect's `ConfigProvider.orElse` can't list the keys of a
+folded provider. An entry that reads or adjusts what an earlier entry loaded
+behaves differently here than in a deploy. None of shoemaker's stacks have one.
+
 ## Internal Alchemy modules imported
 
 | Import | Why |

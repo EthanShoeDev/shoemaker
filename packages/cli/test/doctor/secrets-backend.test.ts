@@ -89,6 +89,21 @@ describe('secrets-backend doctor check', () => {
       }),
   );
 
+  it.effect("ignores direnv's .envrc but still checks .env.<name>", () =>
+    Effect.gen(function* () {
+      const found = yield* failures(secretsBackend, {
+        'shoemaker.config.ts': "export default { secrets: 'infisical' };\n",
+        '.envrc': 'use flake\nexport INFISICAL_DOMAIN=https://example.test\n',
+        'apps/api/.envrc': 'export FOO=bar\n',
+        'apps/api/.env.custom': 'FOO=bar\n',
+      });
+      assert.deepStrictEqual(
+        Arr.map(found, (f) => f.path),
+        ['apps/api/.env.custom'],
+      );
+    }),
+  );
+
   it.effect("names secrets: 'infisical' in the fix when secrets is none", () =>
     Effect.gen(function* () {
       const found = yield* failures(secretsBackend, {

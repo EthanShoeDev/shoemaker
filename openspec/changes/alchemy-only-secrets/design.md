@@ -78,7 +78,11 @@ The runner provides `Alchemist.layer()`, then `Stage`, `Stack` and `AuthProvider
 ### 4. Starting the command
 
 Effect's `ChildProcessSpawner` (from `PlatformServices`) starts the command with stdio inherited and `env = merged`.
-- SIGINT and SIGTERM are forwarded. The runner waits, then exits with the child's code, or 128 + the signal number.
+- The child is spawned with `detached: false`. Effect detaches by default outside Windows, which puts the child in a new session with no controlling terminal: `/dev/tty` prompts fail and Ctrl+Z can't reach it.
+- Attached, the child is in the terminal's foreground group and gets Ctrl+C itself. So in a terminal (any stdio a TTY), the runner catches SIGINT with a no-op listener rather than forwarding it, or the child would get it twice. It uses a JS listener, not SIG_IGN, which would be inherited across exec.
+- Without a terminal, SIGINT is forwarded. SIGTERM and SIGHUP are always forwarded.
+- The runner waits, then exits with the child's code, or 128 + the signal number.
+- When the shell replaces a loaded value, the replaced names are logged at info. `--profile` reaches the child as `ALCHEMY_PROFILE`, as the stage does as `ALCHEMY_STAGE`.
 - Errors print the source's message only. Values never reach a log: names go through the debug log, as `logLoadedKeys` does.
 - Keys that don't survive the `_`-split trie (a leading `_`, or `__`) are a documented limit. Shell-style names do survive.
 

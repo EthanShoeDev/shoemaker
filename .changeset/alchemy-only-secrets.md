@@ -23,4 +23,4 @@ Migration steps for existing repos:
 4. **Code.** Replace `import { ENV } from 'varlock/env'`: Effect code reads `Config` (`Config.Redacted` for secrets), and non-Effect code (Vite, Expo, plain scripts) reads `process.env`, which `alchemy-shell` fills.
 5. **Sync.** Run `shoemaker sync`, which rewrites app scripts to `alchemy-shell` and adds the root `shell` script (if any `package.json` reports a conflict from step 3, merge it or re-run with `--force '**/package.json'`). Then run `bun install`.
 6. **Check.** Run `shoemaker doctor` until it passes. If the alchemy profile has no Infisical login, set it up with the command `stacks/infisical.ts` names.
-7. **Prove it.** Run `bun run shell -- bun -e 'console.log(Object.keys(process.env).length)'`. It prints a count, never values.
+7. **Prove it.** Run `bun run shell -- true`. The runner prints `Loaded <n> values for stage <stage>`; a count of 0 means the stack loaded nothing. It never prints values.

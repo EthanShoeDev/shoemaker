@@ -13,7 +13,7 @@ That one job is the gap: Alchemy has no command that runs a process with a stack
   - stacks write the values they create into Infisical with `Infisical.Secret`, as `stacks/github.ts` already does;
   - local processes get them through the new runner;
   - only values a person holds (a third-party API key) are entered in Infisical by hand.
-- **New: `alchemy-shell` in shoemaker-alchemy.** `bun run shell --stage prod -- psql "$DATABASE_URL"` loads the `secrets` declared by the repo's `alchemy.run.ts` for that stage, using the alchemy profile. It then runs the command with the values in its environment, passing on its signals and exit code. It never plans, deploys or touches state, and it never prints a value.
+- **New: `alchemy-shell` in shoemaker-alchemy.** `bun run shell --stage prod -- sh -c 'psql "$DATABASE_URL"'` loads the `secrets` declared by the repo's `alchemy.run.ts` for that stage, using the alchemy profile. It then runs the command with the values in its environment, passing on its signals and exit code. It never plans, deploys or touches state, and it never prints a value.
   - It is written as an upstream `alchemy shell` command would be. No upstream issue is filed: the README marks it as shoemaker's own.
   - It works with any backend, because it reads the stack's list rather than calling Infisical.
   - It takes Alchemy's own flags (`--stage`, `--profile`, `--config`) with Alchemy's defaults. One generator function emits it, so an upstream `alchemy shell` could replace it with a one-line change.
