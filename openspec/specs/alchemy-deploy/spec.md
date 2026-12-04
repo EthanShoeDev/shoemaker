@@ -29,7 +29,7 @@ The root `infra:deploy`, `infra:plan` and `infra:destroy` scripts SHALL target s
 - **THEN** alchemy asks for confirmation before deleting anything
 
 ### Requirement: CI deploy is opt-in and validated
-`infra.ci` in `shoemaker.config.ts` SHALL turn on CI deploys. It names the GitHub repository (`owner/name`) and sets `previews`, which defaults to on. Config validation SHALL reject `infra.ci` unless `ci` is `github`, the deploy target is a cloud and the state store is remote.
+`infra.ci` in `shoemaker.config.ts` SHALL turn on CI deploys. It names the GitHub repository (`owner/name`) and sets `previews`, which defaults to on. Config validation SHALL reject `infra.ci` unless the deploy target is a cloud and the state store is remote. With `ci: 'github'`, sync SHALL also write the deploy workflow. Without it, sync SHALL write the credentials stack and its `infra:github` script, and leave deploying to the repo's own workflows.
 
 #### Scenario: Local state is rejected
 - **WHEN** a config sets `infra.ci` with `state: 'local'`
@@ -39,12 +39,20 @@ The root `infra:deploy`, `infra:plan` and `infra:destroy` scripts SHALL target s
 - **WHEN** a config has alchemy infra without `infra.ci`
 - **THEN** sync writes no `stacks/github.ts`, no deploy workflow and no `infra:github` script
 
+#### Scenario: The repo's own CI
+- **WHEN** a config sets `infra.ci` with `ci: 'none'`
+- **THEN** sync writes `stacks/github.ts` and `stacks/infisical.ts`, and no deploy or CI workflow
+
 ### Requirement: Credentials stack for Cloudflare
-With `infra.ci` and deploy target `cloudflare`, sync SHALL write a starter `stacks/github.ts`. It mints an account API token scoped to the permission groups alchemy's CI guide lists. With a secrets manager, it writes the token and the account ID as `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` into the Infisical project's `prod` environment, folder `/ci`. Without one, it writes them as Actions secrets of the same names.
+With `infra.ci` and deploy target `cloudflare`, sync SHALL write a starter `stacks/github.ts`. It mints an account API token scoped to the permission groups alchemy's CI guide lists. With a secrets manager, it declares the Infisical project's `prod` folder `/ci` and writes the token and the account ID into it as `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Without one, it writes them as Actions secrets of the same names.
 
 #### Scenario: Cloudflare credentials stack
-- **WHEN** sync generates a Cloudflare repo with `infra.ci` and varlock
-- **THEN** `stacks/github.ts` declares the token and writes both values into Infisical `prod` `/ci`, declares no Cloudflare Actions secret, and the repo typechecks
+- **WHEN** sync generates a Cloudflare repo with `infra.ci` and `secrets: 'infisical'`
+- **THEN** `stacks/github.ts` declares the token and the `/ci` folder, writes both values into that folder in Infisical `prod`, declares no Cloudflare Actions secret, and the repo typechecks
+
+#### Scenario: A hand-made project
+- **WHEN** `infra.infisicalProject` is a project UUID
+- **THEN** `stacks/github.ts` creates no project but still declares the `/ci` folder in it
 
 #### Scenario: No secrets manager
 - **WHEN** sync generates a Cloudflare repo with `infra.ci` and `secrets: 'none'`
@@ -143,8 +151,33 @@ The versions shoemaker emits SHALL pin `alchemy` and every `@alchemy.run/*` pack
 - **THEN** every Alchemy pin moves to it, and none stays behind
 
 ### Requirement: Deploy jobs request an OIDC token
-When the repo uses a secrets manager, every deploy and cleanup job SHALL have `id-token: write`, whatever the cloud.
+When the repo sets `secrets: 'infisical'`, every deploy and cleanup job SHALL have `id-token: write`, whatever the cloud.
 
 #### Scenario: Cloudflare deploy job
-- **WHEN** sync generates the deploy workflow for a Cloudflare repo using varlock
+- **WHEN** sync generates the deploy workflow for a Cloudflare repo with `secrets: 'infisical'`
 - **THEN** the deploy and cleanup jobs' permissions include `id-token: write`
+
+### Requirement: The deploy token covers custom domains
+When the Cloudflare credentials stack is generated and some app binds a `domain`, the token it mints SHALL also grant Zone Read, Workers Routes Write and DNS Write on the account's zones, nested under the account's resource. Without a bound domain it SHALL grant nothing on zones.
+
+#### Scenario: An app with a custom domain
+- **WHEN** sync generates a Cloudflare repo with `infra.ci` and an Effect UI or Foldkit app with `domain: 'sample.dev'`
+- **THEN** the token in `stacks/github.ts` has a second policy granting Zone Read, Workers Routes Write and DNS Write on `com.cloudflare.api.account.zone.*`, nested under the account's resource, and the repo typechecks
+
+#### Scenario: No custom domain
+- **WHEN** sync generates a Cloudflare repo with `infra.ci` and no app sets `domain`
+- **THEN** the token has only the account policy and grants nothing on zones
+
+### Requirement: The credentials stack states the Cloudflare login it needs
+The Cloudflare `stacks/github.ts` and README SHALL say that the profile running `infra:github` needs either Cloudflare OAuth with the "Account API Token Provisioning" scope (All Scopes, or Custom with it ticked) or an API token with API Tokens Write. They SHALL name the command that re-authorizes the profile, and SHALL NOT claim OAuth cannot mint tokens.
+
+#### Scenario: A profile on Basic OAuth scopes
+- **WHEN** a developer reads the generated `stacks/github.ts` after `infra:github` fails with "Unauthorized to access requested resource" on `AccountApiToken`
+- **THEN** its header comment names the missing scope and `bunx alchemy profile edit --reconfigure Cloudflare` as the fix
+
+### Requirement: The deploy token's permission groups are explained
+The Cloudflare `stacks/github.ts` SHALL say which of the token's permission groups a generated Worker site needs and which only serve resources the repo adds by hand, so a developer can trim the token without failing a deploy.
+
+#### Scenario: Trimming the token
+- **WHEN** a developer reads the token's policy in `stacks/github.ts`
+- **THEN** a comment marks Workers Scripts, Account Settings, Secrets Store and Workers Tail as needed by every deploy, and KV, R2, D1, Queues and Pages as needed only by resources of those kinds
