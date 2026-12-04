@@ -1,5 +1,381 @@
 # shoemaker
 
+## 0.2.14
+
+### Patch Changes
+
+- [`2e10c0c`](https://github.com/EthanShoeDev/shoemaker/commit/2e10c0c9ebdfca949b7f8826d46578bcc3331468) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Share project MCP servers and skills across Claude Code, Antigravity CLI and
+  Codex with `features.agentToolingSync`. Sources live in `.rulesync/`
+  (`mcp.jsonc` and `skills/<name>/`). `bun run agents:sync` uses the pinned
+  Rulesync to write `.mcp.json`, `.agents/mcp_config.json`, `.codex/config.toml`,
+  `.claude/skills/` and `.agents/skills/`. `bun run agents:check` runs in the root
+  lint check: it fails on stale harness files and on server IDs that differ
+  between the source and any harness (`shoemaker check agent-mcp`). New repos
+  with `agents` get it. The Cloudflare observability server moves into a
+  shoemaker region of `.rulesync/mcp.jsonc`. `shoemaker doctor` now reads the
+  Rulesync source and every harness's MCP config for literal credentials.
+  
+  A config without the option keeps the previous `.mcp.json` behavior. To adopt it
+  in an existing repo:
+  
+  1. **Config.** In `shoemaker.config.ts`, with `features.agents` on, set
+     `features.agentToolingSync: true`.
+  2. **Sync.** Run `bunx shoemaker sync`, then `bun install`. Sync writes
+     `rulesync.jsonc`, `.rulesync/mcp.jsonc` and the `agents:*` scripts. It
+     stops managing `.mcp.json` but leaves the file as it is, for the import.
+     If the repo already has a `rulesync.jsonc`, sync reports it: merge
+     shoemaker's targets (`claudecode`, `antigravity-cli`, `codexcli`) and
+     settings into it, then rerun with `--force rulesync.jsonc`. Do not run
+     `bun run agents:sync` yet: it overwrites the harness files you are about to
+     import.
+  3. **Import.** Do this for each harness that has project MCP servers or skills
+     (`claudecode`: `.mcp.json` and `.claude/skills/`; `antigravity-cli`:
+     `.agents/mcp_config.json`; `codexcli`: `.codex/config.toml` and
+     `.agents/skills/`). Import each one into a scratch folder of its own:
+  
+     ```sh
+     repo=$PWD scratch=$(mktemp -d)
+     (cd "$scratch" && "$repo/node_modules/.bin/rulesync" import \
+       --targets codexcli --features mcp,skills --output-root "$repo")
+     ```
+  
+     Use `--features mcp` for `antigravity-cli`: its skills are `codexcli`'s.
+  4. **Review and merge.** Run `diff -ru .rulesync "$scratch/.rulesync"` for each
+     scratch folder, and diff the scratch folders' `mcp.jsonc` against each other.
+     - Add each server to `mcpServers` in `.rulesync/mcp.jsonc`, after the
+       `shoemaker:end mcp-servers` line, with a comma after each one. Leave out
+       `cloudflare-observability`: it is in the region.
+     - When harnesses define one server differently, keep the shared fields in
+       `mcpServers`, and put a harness's own version under the same ID in its
+       `claudecode`, `antigravity-cli` or `codexcli` block. Ask the person when
+       it is unclear which definition is right.
+     - Move each skill folder into `.rulesync/skills/`, except `openspec-*`
+       (shoemaker writes those).
+     - Never copy a credential's value: reference it as `${VAR}`, or list it in
+       `envVars` for Codex. Never print one.
+  5. **Generate.** Run `bun run agents:sync --dry-run`, then `bun run
+     agents:sync`. Review the diff of the harness files. Rulesync drops comments
+     from `.codex/config.toml`, so move any MCP comments into `.rulesync/mcp.jsonc`.
+     Also check that Codex's other settings are still there.
+  6. **Check and commit.** `bun run agents:check`, `bunx shoemaker sync --check`
+     and `bunx shoemaker doctor` pass. Commit `.rulesync/`, `rulesync.jsonc` and
+     the harness files together.
+  
+  To stop, set `agentToolingSync: false` and sync. The check goes, and every file
+  stays. If sync then reports `.mcp.json` as untracked (its formatting differs),
+  rerun with `--force .mcp.json`, which keeps every server.
+
+- [`30e0a47`](https://github.com/EthanShoeDev/shoemaker/commit/30e0a475db3248e1fbafab56eb7eef19a153bb24) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Replace varlock and secretspec with Alchemy-only secrets (`secrets: 'infisical' | 'none'`)
+  and the `alchemy-shell` runner (`bun run shell --stage <stage> -- <command>`).
+  
+  Migration steps for existing repos:
+  
+  1. **Config.**
+     - If `secrets` is `'varlock'` or `'secretspec'` and `infra` is alchemy with a remote state store (`cloudflare` or `aws`), set `secrets: 'infisical'`.
+     - If the repo needs secrets without alchemy, add `infra: { kind: 'alchemy', deploy: 'none', state: 'cloudflare' | 'aws', infisicalProject: '<slug>' }` and set `secrets: 'infisical'`.
+     - Otherwise set `secrets: 'none'`.
+  2. **Values.** Check that every value in `.env.schema` defaults, `secretspec.toml` defaults or any dotenv file is in Infisical (or is a `Config` default in code for non-secrets). Ask the person to move any that aren't, and never print secret values.
+  3. **Delete:**
+     - `.env.schema`, `secretspec.toml` and every dotenv file except `.env.example`;
+     - the `varlock` / `@varlock/*` dependencies (and catalog entries) and every `varlock` key in `package.json`;
+     - `varlockVitePlugin` in any seed Vite config;
+     - `APP_ENV` reads;
+     - `secretspec` in `nixPackages`;
+     - the `varlock` option passed to `shoemaker-oxlint-config`.
+  4. **Code.** Replace `import { ENV } from 'varlock/env'`: Effect code reads `Config` (`Config.Redacted` for secrets), and non-Effect code (Vite, Expo, plain scripts) reads `process.env`, which `alchemy-shell` fills.
+  5. **Sync.** Run `shoemaker sync`, which rewrites app scripts to `alchemy-shell` and adds the root `shell` script (if any `package.json` reports a conflict from step 3, merge it or re-run with `--force '**/package.json'`). Then run `bun install`.
+  6. **Check.** Run `shoemaker doctor` until it passes. If the alchemy profile has no Infisical login, set it up with the command `stacks/infisical.ts` names.
+  7. **Prove it.** Run `bun run shell -- true`. The runner prints `Loaded <n> values for stage <stage>`; a count of 0 means the stack loaded nothing. It never prints values.
+
+- [`eb78f35`](https://github.com/EthanShoeDev/shoemaker/commit/eb78f35b7f655e9d29e20626dd7278dd12638ff5) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Four fixes found while moving an Effect UI site on a custom domain to
+  Cloudflare deploys with `infra.ci`:
+  
+  - `stacks/github.ts` and README no longer say Cloudflare OAuth can't mint
+    tokens. It can, with the "Account API Token Provisioning" scope, which
+    alchemy's Basic Scopes leave out. The profile that runs `infra:github` needs
+    OAuth with All Scopes (or Custom Scopes with that one ticked), or an API
+    token with API Tokens Write.
+  - When an app has a `domain`, the CI deploy token gets a second policy: Zone
+    Read, Workers Routes Write and DNS Write on the account's zones. Without it,
+    the first CI deploy can't find the zone or attach the custom domain. A
+    comment now marks which account groups every deploy needs and which only
+    hand-added KV, R2, D1, Queues or Pages resources need.
+  - Changing an app's `kind` swaps its starter files. The lock records each
+    app's kind. Sync replaces starter files nobody edited, writes deleted ones
+    again, removes the old kind's untouched files the new kind lacks, and
+    reports edited ones as conflicts (`--force` replaces them). Doctor flags a
+    kind change that hasn't been synced.
+  - `shoemaker doctor` and `adopt` name gitignored folders holding TypeScript
+    outside `.external/`. The root typecheck and lint read them on your machine
+    only, so CI passes while local runs fail.
+  
+  `stacks/github.ts` is a starter file, so sync doesn't rewrite it. In a repo
+  with a Cloudflare `infra.ci`:
+  
+  1. In `stacks/github.ts`, replace the comment that begins "The profile's
+     Cloudflare login must be an API token" with:
+  
+     ```ts
+     // The profile's Cloudflare login must be able to create API tokens: OAuth
+     // with the "Account API Token Provisioning" scope (All Scopes, or Custom
+     // Scopes with it ticked; Basic Scopes leave it out), or an API token with
+     // API Tokens Write. Without it, DeployToken fails with "Unauthorized to
+     // access requested resource": re-authorize with
+     // `bunx alchemy profile edit --reconfigure Cloudflare`.
+     ```
+  
+  2. If any app in `shoemaker.config.ts` has a `domain`, add this entry after
+     the existing one in `DeployToken`'s `policies` array:
+  
+     ```ts
+     // The apps' custom domains, on every zone of the account. Replace
+     // `zone.*` with `zone.<zone id>` to limit it to one zone.
+     {
+       effect: 'allow',
+       permissionGroups: ['Zone Read', 'Workers Routes Write', 'DNS Write'],
+       resources: {
+         [`com.cloudflare.api.account.${accountId}`]: {
+           'com.cloudflare.api.account.zone.*': '*',
+         },
+       },
+     },
+     ```
+  
+  3. If `bun run infra:github` has failed with "Unauthorized to access
+     requested resource", run
+     `bunx alchemy profile edit --reconfigure Cloudflare`, choose OAuth, then
+     All Scopes (or Custom Scopes with "Account API Token Provisioning").
+  4. Run `bun run infra:github` from your machine so the token gets the new
+     policy, then watch the next CI deploy. If it fails on a permission, the
+     error names the group to add to the zone policy.
+  5. Move any gitignored reference clones that hold TypeScript into
+     `.external/` (and gitignore `.external/`). `shoemaker doctor` lists them.
+
+- [`e2c55aa`](https://github.com/EthanShoeDev/shoemaker/commit/e2c55aa28cbad810f40be70224c7e5fb0923c0a4) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Drop the `foldkit` app kind. Effect UI (`effect-ui`) replaces it: it ships in
+  `effect`, takes the same `rendering` and `domain` options, and deploys the
+  same way. The wizard no longer offers Foldkit, `adopt` leaves a Foldkit app
+  out of the config it writes, and the Foldkit pins, generator and
+  `foldkit-rendering` doctor check are gone. A config that still has
+  `kind: 'foldkit'` stops `sync` and `doctor` with `RetiredAppKind`, naming
+  the app.
+  
+  Sync can't port an app's code, so a repo with a Foldkit app moves by hand.
+  For each Foldkit app (`apps/<name>`):
+  
+  1. Read the Effect UI guide that ships with `effect`
+     (`node_modules/effect/AGENTS.md`, "Building user interfaces with
+     `effect/ui`", and the topic guides it links) before changing code.
+  2. In `shoemaker.config.ts`, change the app's `kind` from `'foldkit'` to
+     `'effect-ui'`. Keep its `rendering` and `domain`.
+  3. Run `bunx shoemaker@latest sync`. It rewrites the app's owned files
+     (`vite.config.ts`, `vitest.config.ts`, `tsconfig.json`) for Effect UI and
+     swaps its starter files: untouched Foldkit starters are replaced or
+     removed, and edited ones are reported as conflicts. Leave the conflicts
+     for now; sync keeps reporting them until step 6.
+  4. Port the app's code to Effect UI, using the new starter files (`App.ts`,
+     `routes.ts`, `entry.client.ts` and `entry.server.ts`, or `Counter.ts` and
+     `main.ts` for a SPA) as the pattern:
+     - `defineMessageUnion` becomes `UiSchema.TaggedEnum`, and the Model a
+       `Schema.Struct` given to `Html.component({ name, props, model,
+       message })`.
+     - `update` becomes `.make({ init, update, view, subscriptions, head })`,
+       with one handler per message tag that returns `$.evolve({ … })`, adds
+       Commands with `.run(…)`, or returns `$.model` unchanged.
+     - `Command.define` becomes `Command.Service` (for a body that needs a
+       service, implemented with `toLayer` and provided with
+       `Component.provide`) or `Command.make`. A Command that can fail is
+       issued through `Command.match`.
+     - `Subscription.make` becomes the component's `subscriptions`, returning
+       a list in which `false` turns one off.
+     - The view's `h.div([h.Class('…'), h.OnClick(m)], [children])` becomes
+       `h.div.class('…').on('click', m).children(…)`; keyed rows use
+       `.key(id)`; the document title moves to `head` (`Head.title(…)`).
+     - `Runtime.run` and `Runtime.makeApplication` become
+       `BrowserHost.mount(Component, props, element)` (SPA) or
+       `HtmlHydrate.hydrate` with `src/entry.server.ts` (server-rendered), as
+       the starter entries do. Flags become the root component's props.
+     - `@alchemy.run/domain/Foldkit` becomes `@alchemy.run/domain/EffectUI`:
+       `DomainEffectUI.make(Api)` gives each Api command a `Command.Service`
+       and each View `watch`/`events` Subscriptions; provide its `layer`
+       where the app mounts.
+     - `foldkit/story` tests become `Story` (from `effect/ui/testing`) and
+       `HtmlScene` (from `effect/ui/html/testing`) tests: `Story.make`, then
+       `send`, `resolve` or `fail`, and read `s.model`.
+  5. Remove Foldkit from the app's `package.json` (`foldkit`,
+     `@foldkit/vite-plugin`, `@foldkit/devtools`, `happy-dom` if only the
+     Foldkit tests used it, and `@effect/platform-browser` if nothing imports
+     it), and from the root `package.json` catalog and `overrides`. Sync
+     merges into these files and never removes a key. Then run `bun install`.
+  6. Resolve the conflicts from step 3: keep your ported files, then run
+     `bunx shoemaker@latest sync --force 'apps/<name>/**'` only for starters
+     you want replaced by the Effect UI ones. Run sync again until it reports
+     no conflicts for the app.
+  7. `alchemy.run.ts` is a starter file, so sync doesn't change its site. Swap
+     `Cloudflare.Website.Foldkit('<Id>', { rootDir, domain })` for what a new
+     Effect UI app gets. Server-rendered:
+  
+     ```ts
+     const site = yield* Cloudflare.Website.StaticSite('<Id>', {
+       cwd: path.resolve(import.meta.dirname, 'apps/<name>'),
+       command: 'bun run build',
+       outdir: 'dist/client',
+       main: path.resolve(import.meta.dirname, 'apps/<name>/src/worker.ts'),
+       domain: host('<domain>'), // only if the app has one
+     });
+     ```
+  
+     A SPA uses `outdir: 'dist'` and
+     `assets: { notFoundHandling: 'single-page-application' }` instead of
+     `main`. On AWS, `AWS.Website.Foldkit` becomes `AWS.Website.StaticSite`
+     with `path`, `build: { command: 'bun run build', output: 'dist/client' }`
+     and `errorPage: '404.html'` (a SPA: `output: 'dist'` and `spa: true`).
+     If no site needs `@alchemy.run/frontend-frameworks` any more (no
+     TanStack Start app), remove it from the root `package.json`.
+  8. Run `bun run typecheck`, `bun run test` and `shoemaker doctor` until they
+     pass, then `bun run build` in the app.
+
+- [`eb78f35`](https://github.com/EthanShoeDev/shoemaker/commit/eb78f35b7f655e9d29e20626dd7278dd12638ff5) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Effect 4.2.0, with Alchemy and Effect UI from npm:
+  
+  - Every Effect package moves to 4.2.0.
+  - Effect UI ships inside `effect` (`effect/ui`, `effect/ui/html`,
+    `effect/ui/kit`), so new apps depend on no `@effect/ui` snapshot.
+    `@effect/ui-native` and `@effect/ui-devtools` come from npm at `effect`'s
+    version, and the root overrides hold them there with the rest of the Effect
+    family. The generated AGENTS.md points agents at the Effect UI guide in each
+    app's `node_modules/effect/AGENTS.md`.
+  - Alchemy comes from npm: every `alchemy` and `@alchemy.run/*` package at
+    `2.0.0-beta.88`, and the `@distilled.cloud/*` SDKs at `1.0.0-rc.23`. No
+    more pkg.alchemy.run preview builds that disappear a week after `main`
+    moves. Packages a repo added itself (`@alchemy.run/sql`) are held to the
+    same release.
+  
+  Sync rewrites the manifests, configs, catalog and overrides. Effect UI
+  starter files are yours, so their imports move by hand. In a repo with an
+  Effect UI app:
+  
+  1. Run `bunx shoemaker@latest sync`, then `bun install`.
+  2. In every Effect UI app, move imports from the `@effect/ui` snapshot to
+     `effect`, leaving `@effect/ui-native` and `@effect/ui-devtools` as they
+     are:
+     - `'@effect/ui'` → `'effect/ui'`
+     - `'@effect/ui/<path>'` → `'effect/ui/<path>'` (for example
+       `'@effect/ui/html/HtmlServerHttp'` → `'effect/ui/html/HtmlServerHttp'`)
+     - `'@effect/ui-kit'` → `'effect/ui/kit'`
+     - `'virtual:@effect/ui/document'` → `'virtual:effect/ui/document'`
+     - `/// <reference types="@effect/ui/html/HtmlServerViteDocument" />` →
+       `/// <reference types="effect/ui/html/HtmlServerViteDocument" />`
+  
+     To find them: `grep -rnE "@effect/ui(['\"/]|-kit)" apps packages --include='*.ts' --include='*.tsx'`.
+  3. Delete `@effect/ui` and `@effect/ui-kit` from each Effect UI app's
+     `package.json`, the root `package.json` catalog and its `overrides`. Sync
+     merges into those files and never removes a key, so they stay until you
+     do. Then run `bun install` again.
+  4. Run `bun run typecheck` and fix what Effect 4.2 changed in your own code.
+     Ones this repo hit: `Yaml.parse` returns a `Result`, as `Json5.parse` and
+     `Toml.parse` already did, rather than throwing; `FileSystem.glob` takes a `PathFilter`
+     (`PathFilter.select([pattern, PathFilter.exclude('**/dist')], { dot: true })`)
+     instead of `dot`/`exclude` options; every `SqlClient` now has `batch`.
+  5. Run `bun run effect-versions:check`. If a package still resolves an
+     older `@effect/*`, add it to the root `overrides` at
+     `effect`'s version, as the check says, and run `bun install`.
+
+- [`5190085`](https://github.com/EthanShoeDev/shoemaker/commit/5190085f7203332393f959187271e52610e7f5b9) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Fixes for repos with Effect UI apps.
+  
+  - `effect-versions:check` leaves the `@effect/ui*` snapshots out. It read a
+    pkg.pr.new URL as a version, so every report noted `@effect/ui` as "not on
+    effect 4.x", and a snapshot whose commit SHA reads as a 4 (`4a1b…`) would
+    have failed the check. Lockfile entries whose version is a URL now parse to
+    the right package name.
+  - `oxfmt.config.ts` sets `tailwindStylesheet` from the first TanStack Start
+    or Effect UI app, not only TanStack Start, and `.vscode/extensions.json`
+    recommends the Tailwind extension for both. oxfmt sorts classes in plain
+    calls (`cn`, `clsx`, `cva`); it doesn't sort Effect UI's `h.div.class(…)`
+    yet.
+  
+  `bunx shoemaker@latest sync` picks both up.
+
+- [`7f80ef9`](https://github.com/EthanShoeDev/shoemaker/commit/7f80ef97433710ca0df08f50130caefd253c35d1) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Three fixes for repos that stray from the generated defaults:
+  
+  - Sync pins every Alchemy package a repo depends on to the one preview
+    commit, in the root catalog and `overrides`. That includes ones the repo
+    added itself, such as `@alchemy.run/sql`, `@alchemy.run/domain` or a
+    `@distilled.cloud` SDK. Before, only the ones shoemaker installs were
+    pinned, and bun could install two builds of the rest.
+  - New `infra.profile`: the `infra:*` scripts and `infra:github` run under
+    that alchemy profile (`--profile`), and CI never names one. Since 0.2.13
+    the scripts no longer run inside `varlock run`, and alchemy reads
+    `ALCHEMY_PROFILE` only from the shell, so setting it in `.env.local`
+    stopped working. The env schema no longer lists it.
+  - `infra.ci` no longer requires `ci: 'github'`. A repo with its own CI gets
+    `stacks/github.ts`, the CI Infisical identity, the `/ci` folder and
+    creating the Infisical project, and deploys from its own workflow. The
+    deploy workflow still comes only with `ci: 'github'`.
+  
+  A repo that worked around these by hand:
+  
+  1. Run `bunx shoemaker@latest sync`, then `bun install`. Check that
+     `bun.lock` has one build of each `@alchemy.run/*` package, and delete any
+     Alchemy entry you added to `overrides` by hand that sync now writes.
+  2. If `.envrc` or your shell sets `ALCHEMY_PROFILE` only for this repo's
+     scripts, set `infra.profile` in `shoemaker.config.ts` to that profile
+     instead, sync, and restore `.envrc` to what sync writes (`use flake`).
+     Remove `ALCHEMY_PROFILE` from `.env.local`; nothing reads it there.
+  3. If the repo has its own CI and wrote `stacks/github.ts` by hand, set
+     `infra.ci: { repository: 'owner/name' }`, keep `ci: 'none'`, and sync.
+     Sync seeds `stacks/github.ts` only when the file is missing, so to take
+     the generated stack, move yours aside first and port anything it adds.
+     Before deploying it, plan it from a workstation
+     (`alchemy plan --config stacks/github.ts --stage prod`) and check that it
+     updates the resources your stack made rather than replacing them.
+
+- [`c6ac2e9`](https://github.com/EthanShoeDev/shoemaker/commit/c6ac2e9ae2e3b13ad74a54f52d74632aa524a312) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - `stacks/github.ts` creates Infisical's `/ci` folder itself. Alchemy's
+  `Infisical.Secret` writes only into a folder that exists, and Alchemy has no
+  folder resource, so since 0.2.13 the Cloudflare credentials stack failed at
+  its two `/ci` secrets until you made the folder by hand.
+  
+  - `shoemaker-alchemy/infisical` has `Infisical.Folder`
+    ([alchemy-run/alchemy#2206](https://github.com/alchemy-run/alchemy/issues/2206)).
+    Its `secretPath` is the `path` to give a secret in it, so the secret is
+    written after the folder. Renaming it keeps what is in it; deleting it
+    deletes everything in it.
+  - With `infra.ci`, Cloudflare and a secrets manager, the generated
+    `stacks/github.ts` declares the `prod` folder `/ci` and writes
+    `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to its `secretPath`. A
+    repo whose `infra.infisicalProject` is a project UUID now installs
+    `shoemaker-alchemy` for the folder too.
+  
+  Sync never rewrites `stacks/github.ts`. In a repo that has one with the two
+  `/ci` secrets:
+  
+  1. Run `bunx shoemaker@latest sync`, then `bun install`. `package.json` now
+     lists `shoemaker-alchemy` and `@distilled.cloud/infisical`.
+  2. In `stacks/github.ts`, if it doesn't have them yet, add
+     `import * as ShoemakerInfisical from 'shoemaker-alchemy/infisical';` and
+     `ShoemakerInfisical.providers()` to the stack's `providers`, next to
+     `Infisical.providers()`.
+  3. Before the two `Infisical.Secret`s, declare the folder:
+  
+     ```ts
+     const ciFolder = yield* ShoemakerInfisical.Folder('CiFolder', {
+       project,
+       environment: 'prod',
+       name: 'ci',
+     });
+     ```
+  
+     Then change both secrets' `path: '/ci'` to `path: ciFolder.secretPath`.
+  4. Plan it from a workstation:
+     `bunx alchemy plan --config stacks/github.ts --stage prod` (add
+     `--profile <name>` if `infra.profile` is set). Expect one new
+     `Infisical.Folder`. The two secrets may show as replaced, because their
+     path isn't known until the folder exists; the replacement keeps the same
+     Infisical rows.
+  5. Run `bun run infra:github`. If you made `/ci` by hand, the deploy fails
+     with `OwnedBySomeoneElse` on the folder: run
+     `bun run infra:github --adopt` once, and the stack takes it over.
+- Updated dependencies []:
+  - shoemaker-oxfmt-config@0.2.14
+
 ## 0.2.13
 
 ### Patch Changes
