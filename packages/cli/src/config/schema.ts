@@ -347,9 +347,8 @@ const appOptionProblem = (config: typeof ShoemakerConfigFields.Type) => {
   return undefined;
 };
 
-// Why CI deploys can't run: nothing to deploy, or state only this machine
-// can read.
-// Why this infra and secrets manager can't deploy from CI, if they can't.
+// Why this infra and secrets manager can't deploy from CI, if they can't:
+// nothing to deploy, or state only this machine can read.
 // `init` asks about a CI deploy only when this is undefined.
 export const ciDeployProblem = (infra: Infra, secrets: SecretsManager) => {
   if (infra.kind !== 'alchemy') return 'infra.ci: needs infra.kind alchemy';
@@ -367,14 +366,20 @@ const infraCiProblem = (config: typeof ShoemakerConfigFields.Type) =>
     ? ciDeployProblem(config.infra, config.secrets)
     : undefined;
 
-// Infisical secrets are loaded by the Alchemy stack and tracked in its state
-// store, so they need alchemy with a remote state store.
+// Infisical secrets are loaded through the Alchemy stack's `secrets` list,
+// which never opens state. Only what a stack makes needs state every machine
+// can read, so a repo that deploys nothing may keep the empty local state.
+export const stateAllowsInfisical = (infra: Infra) =>
+  infra.kind === 'alchemy' &&
+  (infra.state !== 'local' ||
+    (infra.deploy === 'none' && infra.ci === undefined));
+
 const secretsProblem = (config: typeof ShoemakerConfigFields.Type) => {
   if (config.secrets !== 'infisical') return undefined;
   if (config.infra.kind !== 'alchemy')
-    return "secrets: 'infisical' needs infra.kind 'alchemy' with a remote state store (use deploy: 'none' if the repo deploys nothing)";
-  if (config.infra.state === 'local')
-    return "secrets: 'infisical' needs a remote infra.state ('cloudflare', 'aws' or 'postgres'); local state lives on one machine";
+    return "secrets: 'infisical' needs infra.kind 'alchemy' (use deploy: 'none' if the repo deploys nothing)";
+  if (!stateAllowsInfisical(config.infra))
+    return "secrets: 'infisical' on a repo that deploys needs a remote infra.state ('cloudflare', 'aws' or 'postgres'); local state lives on one machine. Only a repo with deploy: 'none' and no infra.ci may keep local state";
   return undefined;
 };
 

@@ -211,6 +211,24 @@ describe('inferConfig', () => {
         );
         yield* decodeConfig(fromModule);
         assert.strictEqual(fromModule.secrets, 'infisical');
+
+        // A repo that deploys nothing keeps local state and its secrets.
+        const secretsOnly = yield* inferConfig(
+          makeMemoryRepo({
+            ...manifests,
+            'alchemy.run.ts':
+              "import * as Alchemy from 'alchemy';\nexport default Alchemy.Stack('x', { providers: Layer.empty, secrets: stageSecrets });\n",
+            'infra/infisical.ts':
+              "import * as Infisical from '@alchemy.run/infisical';\nexport const stageSecrets = () => [Infisical.Secrets({ project: 'p', environment: 'dev' })];\n",
+          }),
+        );
+        yield* decodeConfig(secretsOnly);
+        assert.include(secretsOnly.infra, {
+          kind: 'alchemy',
+          deploy: 'none',
+          state: 'local',
+        });
+        assert.strictEqual(secretsOnly.secrets, 'infisical');
       }),
   );
 

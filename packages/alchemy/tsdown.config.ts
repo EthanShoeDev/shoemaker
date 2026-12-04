@@ -5,6 +5,7 @@ export default defineConfig({
   // stands in for, plus the alchemy-shell binary.
   entry: {
     infisical: 'infisical/src/index.ts',
+    secrets: 'secrets/src/index.ts',
     shell: 'shell/src/index.ts',
     'shell-bin': 'shell/src/bin.ts',
   },

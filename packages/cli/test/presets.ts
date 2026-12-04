@@ -17,6 +17,20 @@ export const presets: Readonly<Record<string, ShoemakerConfig>> = {
     },
     ci: 'none',
   },
+  // A repo that deploys nothing and only loads its secrets from Infisical,
+  // over local state: a game client or a tool repo.
+  'secrets-only': {
+    ...defaultConfig('sample-secrets-only'),
+    packages: [{ name: 'core', kind: 'library' }],
+    secrets: 'infisical',
+    infra: {
+      kind: 'alchemy',
+      deploy: 'none',
+      state: 'local',
+      infisicalProject: 'sample-secrets-only',
+    },
+    ci: 'none',
+  },
   // A repo that deploys elsewhere and keeps Alchemy state in a Postgres
   // database it runs, reading its secrets (and the state URL) from Infisical.
   postgres: {

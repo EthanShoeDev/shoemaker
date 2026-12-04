@@ -34,6 +34,7 @@ import {
   decodeConfig,
   defaultConfig,
   hasAgentToolingSync,
+  stateAllowsInfisical,
 } from '../config/schema.ts';
 import { applyPlan, writeFile, writeLock } from '../engine/apply.ts';
 import { cliVersion } from '../engine/meta.ts';
@@ -409,7 +410,8 @@ const alchemyPrompt = (picked: ReadonlyArray<AlchemyProvider>) => {
         {
           title: 'local',
           value: 'local' as const,
-          description: '.alchemy/, gitignored; nothing created remotely',
+          description:
+            '.alchemy/, gitignored; nothing created remotely. Enough for a repo that deploys nothing and only loads secrets',
         },
         {
           title: 'Cloudflare',
@@ -527,13 +529,13 @@ const config = {
   ),
   secrets: Flag.Literals('secrets', ['infisical', 'none']).pipe(
     Flag.withDescription(
-      'Secrets backend: infisical (requires alchemy + remote state) or none (default: infisical with alchemy + remote state, otherwise none)',
+      "Secrets backend: infisical (requires alchemy with remote state, or local state and deploy 'none') or none (default: infisical where alchemy allows it, otherwise none)",
     ),
     Flag.optional,
   ),
   infra: Flag.String('infra').pipe(
     Flag.withDescription(
-      'none | alchemy[:<cloudflare|aws|none>[:<local|cloudflare|aws>]] (default: none; alchemy alone is cloudflare with local state)',
+      'none | alchemy[:<cloudflare|aws|none>[:<local|cloudflare|aws|postgres>]] (default: none; alchemy alone is cloudflare with local state)',
     ),
     Flag.mapEffect(parseInfra),
     fallback('infra', infraPrompt),
@@ -681,17 +683,22 @@ const withCiDeploy = Effect.fnUntraced(function* (
     : { ...infra, ci: answer };
 });
 
-// `--secrets` wins; otherwise asked only after alchemy with a remote state
-// store is chosen, defaulting to `infisical` there and `none` elsewhere.
+// `--secrets` wins; otherwise asked only after alchemy with state that
+// allows it (remote, or local in a repo that deploys nothing). Without a
+// prompt it is `infisical` with remote state and `none` otherwise, so
+// `--yes` with local state adds no backend nobody asked for.
 const withSecretsAnswer = Effect.fnUntraced(function* (
   input: InitInput,
   infra: Infra,
 ) {
   if (Option.isSome(input.secrets)) return input.secrets.value;
-  if (infra.kind !== 'alchemy' || infra.state === 'local')
-    return 'none' as const;
+  if (!stateAllowsInfisical(infra)) return 'none' as const;
   const { canPrompt } = yield* TerminalCapabilities.TerminalCapabilities;
-  if (!canPrompt) return 'infisical' as const;
+  if (!canPrompt) {
+    return infra.kind === 'alchemy' && infra.state === 'local'
+      ? ('none' as const)
+      : ('infisical' as const);
+  }
   return yield* Prompt.run(
     Prompt.Select({
       message: 'Secrets',

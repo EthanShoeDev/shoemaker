@@ -82,7 +82,13 @@ describe.each(combos)(
         'infra:plan': 'alchemy plan --stage prod',
         'infra:deploy': 'alchemy deploy --yes --stage prod',
         'infra:destroy': 'alchemy destroy --stage prod',
-        ...(state === 'local' ? {} : { shell: 'alchemy-shell' }),
+        ...(state === 'local'
+          ? {}
+          : {
+              shell: 'alchemy-shell',
+              'secrets:check': 'alchemy-shell check',
+              'secrets:set': 'alchemy-shell set',
+            }),
       });
     });
 
@@ -91,14 +97,19 @@ describe.each(combos)(
       const devDeps = record(json('package.json').devDependencies);
       if (state === 'local') {
         assert.notInclude(source, 'secrets: stageSecrets,');
+        assert.notInclude(source, 'secretDefinitions');
+        assert.isFalse(byPath.has('secrets.ts'));
         assert.notProperty(devDeps, '@alchemy.run/infisical');
         assert.notProperty(devDeps, 'shoemaker-alchemy');
       } else {
+        assert.include(source, "} from './infra/infisical.ts';");
+        assert.include(source, "import * as RootSecrets from './secrets.ts';");
+        assert.include(source, 'secrets: stageSecrets,');
         assert.include(
           source,
-          "import { stageSecrets } from './infra/infisical.ts';",
+          'export const secretDefinitions = Secret.all([RootSecrets, ownedSecrets], {\n  store: infisicalStore,\n});',
         );
-        assert.include(source, 'secrets: stageSecrets,');
+        assert.strictEqual(byPath.get('secrets.ts')?.strategy, 'seed');
         assert.include(devDeps, {
           '@alchemy.run/infisical': 'catalog:',
           'shoemaker-alchemy': 'catalog:',
@@ -256,11 +267,41 @@ describe('Infisical modules', () => {
     });
     assert.include(
       text('infra/infisical.ts'),
-      'infisicalGuard,\n        Infisical.Secrets({',
+      'infisicalGuard,\n        Infisical.Secrets(infisicalTarget(stage)),',
     );
     assert.include(
       text('infra/infisical-guard.ts'),
       '--set apiBaseUrl=env:INFISICAL_DOMAIN',
+    );
+  });
+
+  it('read and write one target, and define the state URL under Postgres', () => {
+    const local = modules({
+      kind: 'alchemy',
+      deploy: 'none',
+      state: 'local',
+      infisicalProject: project,
+    }).text('infra/infisical.ts');
+    assert.include(
+      local,
+      'export const infisicalTarget = (stage: string): InfisicalTarget => ({',
+    );
+    assert.include(local, 'target: infisicalTarget,');
+    assert.include(local, 'export const ownedSecrets = {};');
+    assert.notInclude(local, 'STATE_DATABASE_URL');
+    const postgres = modules({
+      kind: 'alchemy',
+      deploy: 'none',
+      state: 'postgres',
+      infisicalProject: project,
+    }).text('infra/infisical.ts');
+    assert.include(
+      postgres,
+      "export const StateDatabaseUrl = Secret.redacted('STATE_DATABASE_URL', {",
+    );
+    assert.include(
+      postgres,
+      'export const ownedSecrets = { StateDatabaseUrl };',
     );
   });
 
@@ -485,10 +526,9 @@ describe('state stores', () => {
       withInfra('none', 'postgres'),
     );
     const source = text('alchemy.run.ts');
-    assert.include(
-      source,
-      "state: postgresState({ url: Config.Redacted('STATE_DATABASE_URL') })",
-    );
+    assert.include(source, 'state: postgresState({ url: StateDatabaseUrl }),');
+    assert.include(source, '  StateDatabaseUrl,\n');
+    assert.notInclude(source, 'Config.Redacted');
     assert.include(
       source,
       "import { postgresState } from '@alchemy.run/sql/PostgresState';",
@@ -504,6 +544,42 @@ describe('state stores', () => {
     });
     assert.notProperty(devDeps, '@alchemy.run/cloudflare');
     assert.notProperty(devDeps, '@alchemy.run/aws');
+  });
+
+  it('says local state is enough while a secrets-only Stack makes nothing', () => {
+    const source = contribute(
+      alchemyInfra,
+      withInfra('none', 'local', 'infisical'),
+    ).text('alchemy.run.ts');
+    assert.include(source, 'holds nothing while this Stack makes');
+    assert.include(source, 'state: Alchemy.localState(),');
+    assert.include(source, 'secrets: stageSecrets,');
+    const deploying = run('cloudflare', 'local');
+    assert.notInclude(deploying, 'holds nothing');
+  });
+
+  it('passes the profile to the secrets scripts', () => {
+    const config = sampleConfig({
+      apps,
+      secrets: 'infisical',
+      infra: {
+        kind: 'alchemy',
+        deploy: 'none',
+        state: 'local',
+        profile: 'work',
+      },
+    });
+    const scripts = record(
+      contribute(alchemyInfra, config).json('package.json').scripts,
+    );
+    assert.strictEqual(
+      scripts['secrets:check'],
+      'alchemy-shell --profile work check',
+    );
+    assert.strictEqual(
+      scripts['secrets:set'],
+      'alchemy-shell --profile work set',
+    );
   });
 
   it('says Postgres state reads its URL from the shell without Infisical', () => {

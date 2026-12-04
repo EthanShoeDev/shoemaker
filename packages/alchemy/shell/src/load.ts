@@ -1,5 +1,6 @@
 import * as Alchemy from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
+import { StackModuleLoader } from "alchemy/Alchemist/Entrypoint";
 import {
   resolveSecretsOption,
   type Provider as SecretsProvider,
@@ -14,6 +15,7 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
+import { isCollection, type Collection } from "../../secrets/src/Secret.ts";
 
 export const STAGE_NAME_PATTERN = /^[a-z0-9]+([-_a-z0-9]+)*$/i;
 const PROCESS_ENV_TAG = "alchemy/SecretProvider::ProcessEnv";
@@ -176,7 +178,7 @@ const isSecretsProvider = (entry: SecretsEntry): entry is SecretsProvider =>
 const isProcessEnvEntry = (entry: SecretsEntry): boolean =>
   isSecretsProvider(entry) && entry._tag === PROCESS_ENV_TAG;
 
-const pinnedBaseProvider = (profile: string | undefined): ConfigProvider.ConfigProvider => {
+export const pinnedBaseProvider = (profile: string | undefined): ConfigProvider.ConfigProvider => {
   const pinned = ConfigProvider.fromEnv({
     env: profile === undefined ? {} : { ALCHEMY_PROFILE: profile },
   });
@@ -184,6 +186,25 @@ const pinnedBaseProvider = (profile: string | undefined): ConfigProvider.ConfigP
     path[0] === "ALCHEMY_PROFILE" ? pinned.load(path) : Effect.succeed(undefined),
   );
 };
+
+/**
+ * What a `secrets` entry builds against: the stage, a stack spec without
+ * resources, an empty auth registry, and a configuration that holds only the
+ * pinned profile. A secrets store uses the same, so it logs in as loading does.
+ */
+export const secretsServices = (stackName: string, stage: string, profile: string | undefined) =>
+  Layer.mergeAll(
+    Layer.succeed(Alchemy.Stage, stage),
+    Layer.succeed(Alchemy.Stack, {
+      name: stackName,
+      stage,
+      resources: {},
+      bindings: {},
+      actions: {},
+    }),
+    Layer.succeed(Alchemy.AuthProviders, {}),
+    ConfigProvider.layer(pinnedBaseProvider(profile)),
+  );
 
 export interface LoadStackSecretsOptions {
   readonly entrypoint?: string | undefined;
@@ -199,6 +220,14 @@ export interface LoadedStackSecrets {
   readonly loaded: Record<string, string>;
   /** Full merged environment for the child process, including `ALCHEMY_STAGE`. */
   readonly env: Record<string, string>;
+  /** The entrypoint's `secretDefinitions` export, when it has one. */
+  readonly definitions?: Collection<unknown> | undefined;
+  /** The profile the load used, for commands that log in again (`set`). */
+  readonly profile?: string | undefined;
+  /** The stack's name, for building `secretsServices` again. */
+  readonly stackName?: string | undefined;
+  /** The stack's list names the shell's environment as a source (`Secrets.ProcessEnv`). */
+  readonly shellIsSource?: boolean | undefined;
 }
 
 /**
@@ -215,7 +244,21 @@ export const loadStackSecrets = Effect.fn("alchemyShell.loadStackSecrets")(funct
   const entrypoint = options.entrypoint ?? Alchemist.DEFAULT_ENTRYPOINT;
   const profile = options.profile ?? (shellEnv.ALCHEMY_PROFILE || undefined);
 
-  const stack = yield* Alchemist.importStack(entrypoint);
+  // Keep the module `importStack` imports, so `secretDefinitions` is read
+  // from the one evaluation of the entrypoint.
+  const loader = yield* StackModuleLoader;
+  let module: Readonly<Record<string, unknown>> | undefined;
+  const stack = yield* Alchemist.importStack(entrypoint).pipe(
+    Effect.provideService(StackModuleLoader, {
+      import: (url) =>
+        loader.import(url).then((imported) => {
+          module = imported;
+          return imported;
+        }),
+    }),
+  );
+  const exported = module?.secretDefinitions;
+  const definitions = isCollection(exported) ? exported : undefined;
   const stackSpec = {
     name: stack.stackName,
     stage,
@@ -232,6 +275,7 @@ export const loadStackSecrets = Effect.fn("alchemyShell.loadStackSecrets")(funct
 
   const loaded: Record<string, string> = {};
   const env: Record<string, string> = {};
+  let shellIsSource = false;
 
   if (stack.secrets === undefined) {
     Object.assign(env, shellEnv);
@@ -253,6 +297,7 @@ export const loadStackSecrets = Effect.fn("alchemyShell.loadStackSecrets")(funct
         // enabled `ProcessEnv()` yields the process environment's keys.
         if (Object.keys(values).length > 0) {
           Object.assign(env, shellEnv);
+          shellIsSource = true;
         }
       } else {
         Object.assign(loaded, values);
@@ -290,7 +335,15 @@ export const loadStackSecrets = Effect.fn("alchemyShell.loadStackSecrets")(funct
     );
   }
 
-  return { stage, loaded, env } satisfies LoadedStackSecrets;
+  return {
+    stage,
+    loaded,
+    env,
+    definitions,
+    profile,
+    shellIsSource,
+    stackName: stack.stackName,
+  } satisfies LoadedStackSecrets;
 });
 
 /**
@@ -326,5 +379,13 @@ export const selectSecrets = Effect.fn("alchemyShell.selectSecrets")(function* (
     if (merged !== undefined) env[name] = merged;
   }
   yield* Effect.logDebug(`Passing only ${names.join(", ")}`);
-  return { stage: secrets.stage, loaded, env } satisfies LoadedStackSecrets;
+  return {
+    stage: secrets.stage,
+    loaded,
+    env,
+    definitions: secrets.definitions,
+    profile: secrets.profile,
+    shellIsSource: secrets.shellIsSource,
+    stackName: secrets.stackName,
+  } satisfies LoadedStackSecrets;
 });

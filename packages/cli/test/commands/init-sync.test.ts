@@ -145,6 +145,30 @@ describe('init + sync', () => {
         });
         assert.include(Arr.join(out, '\n'), '  bun install');
 
+        // A repo that deploys nothing may load Infisical over local state.
+        const secretsOnly = yield* scratch();
+        yield* run(
+          [
+            'init',
+            '--yes',
+            '--no-git',
+            '--infra',
+            'alchemy:none:local',
+            '--secrets',
+            'infisical',
+            '--infisical-project',
+            'secrets-only',
+            secretsOnly,
+          ],
+          [],
+        );
+        const secretsOnlyConfig = yield* loadConfig(secretsOnly);
+        assert.strictEqual(secretsOnlyConfig.secrets, 'infisical');
+        assert.include(secretsOnlyConfig.infra, {
+          deploy: 'none',
+          state: 'local',
+        });
+
         const error = yield* Effect.flip(
           run(
             [

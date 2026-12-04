@@ -50,10 +50,20 @@ const secretsRegion = (config: ShoemakerConfig) => {
 
 - The Alchemy stack's \`secrets\` list (\`infra/infisical.ts\`) is the only
   source of secrets for deploys, local app processes and one-off commands.
-- Read values in Effect code through \`Config\` (and \`Config.Redacted\` for
-  secrets), never raw \`process.env\` (\`effecttsgo/process-env-in-effect\`
-  enforces it). Code outside Effect (Vite, Expo, plain scripts) reads
-  \`process.env\`, which the runner fills.
+- Define each secret once with \`Secret\` (\`shoemaker-alchemy/secrets\`),
+  with a description, beside the code that reads it:
+  \`Secret.redacted('NAME', { description })\`, plus \`schema\`, \`stages\` or
+  \`Secret.optional(...)\` when the value needs them. Effect code reads it by
+  yielding the definition (\`yield* DatabaseUrl\`), never with an inline
+  \`Config\` read of the same name, and never with raw \`process.env\`
+  (\`effecttsgo/process-env-in-effect\` enforces it). Code outside Effect
+  (Vite, Expo, plain scripts) reads \`process.env\`, which the runner fills.
+  \`secretDefinitions\` in \`alchemy.run.ts\` collects every module that
+  defines one: add a new package's module there.
+- \`bun run secrets:check --stage <stage>\` proves every definition a stage
+  needs has a valid value in Infisical, without printing any. Run it when a
+  command fails for a missing value; \`bun run shell\` runs it before starting
+  a command.
 - Run local commands with a stage's secrets via
   \`bun run shell --stage <stage> -- <command>\` (default stage \`dev_$USER\`;
   pass \`--stage prod\` for production). A \`$VAR\` in that command line is
@@ -63,20 +73,26 @@ const secretsRegion = (config: ShoemakerConfig) => {
   scripts in the runner: Alchemy loads \`infra/infisical.ts\` itself.
 - Who writes a value and who reads it decides how it is named and passed:
   - A value only a person holds (a third-party API key, a database URL) is
-    entered in the Infisical UI; if one is missing, ask the user to add it
-    there. Read it once, with \`Config\`, in the module or layer that uses it
-    (the database URL in the database package), and pass the typed value on.
-    Other code imports that layer instead of repeating the name.
+    defined with \`Secret\` in the module or layer that uses it (the database
+    URL in the database package), or in root \`secrets.ts\` for scripts,
+    builds, tools and CI. Other code imports the definition or that layer
+    instead of repeating the name. If a value is missing, ask the user to set
+    it with \`bun run secrets:set NAME --stage <stage> < file\` or in the
+    Infisical UI. Pipe the value from a file or let the user type it at the
+    prompt; never \`echo\` it or put it on a command line, where it lands in
+    shell history and this transcript.
   - A value a stack creates for a runtime the same stack deploys (a Worker, a
     Lambda) is bound, not published: pass the resource's \`Output\` in that
     Worker's \`env\`. A process \`bun run shell\` starts (a Bun app's \`dev\`,
     a script) is not such a runtime.
   - A value a stack creates for our own code outside its bindings is written
     by that stack with \`Infisical.Secret\`. The module that reads it owns the
-    name: it exports the name and its \`Config\` (\`BOARD_TOKEN\` and
-    \`BoardToken = Config.Redacted(BOARD_TOKEN)\`), and the stack imports the
-    name downward (from a root \`infra/\` file, by relative path), never the
-    other way round. Never add a central secrets file.
+    definition, with \`filledBy: 'stack'\` (\`BoardToken =
+    Secret.redacted('BOARD_TOKEN', { description, filledBy: 'stack' })\`),
+    and the stack imports it downward (from a root \`infra/\` file, by
+    relative path) and writes under \`Secret.nameOf(BoardToken)\`, never the
+    other way round. \`secrets:set\` refuses such a value: deploy the stack.
+    Never add a central secrets file beyond root \`secrets.ts\`.
   - A value a stack creates for someone else's code (Alchemy's providers in
     CI, a GitHub Action) is written with \`Infisical.Secret\` under the name
     that reader expects, as \`infra/github.ts\` writes

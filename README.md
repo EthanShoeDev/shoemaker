@@ -71,12 +71,12 @@ they're the setup I use for my own repos.
   `shoemaker doctor` (and `adopt`) names the folder to move.
 - **Task runner**: turbo or nx
 - **Secrets**: `secrets: 'infisical' | 'none'`. With `infisical` (which
-  requires `infra.kind: 'alchemy'` and a remote state store, `cloudflare`, `aws`
-  or `postgres`; use `deploy: 'none'` for a repo that deploys nothing), the Alchemy stack's `secrets` list
+  requires `infra.kind: 'alchemy'`), the Alchemy stack's `secrets` list
   (`infra/infisical.ts`) is the only source of values for deploys, local app
-  processes and one-off commands. Effect code reads values through `Config`
-  (`effecttsgo/process-env-in-effect` enforces it); code outside Effect (Vite,
-  Expo, plain scripts) reads `process.env`, which `alchemy-shell` fills.
+  processes and one-off commands. Each secret is defined once, in TypeScript,
+  and `bun run secrets:check` proves a stage has them all. Which state store
+  that needs, and how to define, check and set values, is in
+  [Secrets and state](#secrets-and-state).
 - **Remote secrets only**: values live in the self-hosted Infisical (or as
   Effect `Config` defaults in code), never in a dotenv file, gitignored or not.
   AGENTS.md tells coding agents the rule, and `doctor` (`secrets-backend`)
@@ -93,12 +93,13 @@ they're the setup I use for my own repos.
   (`infra/infisical.ts`, which sync rewrites). Stage `prod` reads Infisical's
   `prod` environment, every other stage `dev`. Who writes a value and who
   reads it decides how it is named, and AGENTS.md gives agents the rules:
-  a value only a person holds goes in the Infisical UI and is read once, with
-  `Config`, in the layer that uses it; a value a stack creates for a Worker
+  a value only a person holds is defined once with `Secret` beside the code
+  that reads it, and set with `bun run secrets:set` or the Infisical UI; a value a stack creates for a Worker
   it deploys is bound through the Worker's `env`, never published; one it
   creates for the repo's own code elsewhere is written with
   `Infisical.Secret`, under a name the reading module exports and the stack
-  imports (so infra imports down, never the reverse); one for someone else's
+  imports (its definition says `filledBy: 'stack'`, so infra imports down,
+  never the reverse); one for someone else's
   code keeps the name that reader expects. The `infra:*` scripts call alchemy directly, and local
   processes (`dev` for Bun `effect-api` and non-Cloudflare `tanstack-start`,
   `apk:<app>` at stage `prod`, and one-off commands like
@@ -241,6 +242,111 @@ they're the setup I use for my own repos.
   [Obtainium](https://obtainium.imranr.dev) installs and keeps updated.
   `bun run apk:<app>` builds the same APK locally. The app's README covers
   creating the upload key.
+
+## Secrets and state
+
+This section is for a repo that adopts shoemaker for its secrets, with or
+without deploying anything.
+
+### What to choose
+
+| Kind of repo | Config |
+| --- | --- |
+| Deploys from GitHub CI | remote `infra.state` (`cloudflare`, `aws` or `postgres`) and `infra.ci` |
+| Deploys from workstations only | remote `infra.state` |
+| Only uses secrets (a game client, a scripts repo, a desktop app) | `deploy: 'none'`, `state: 'local'` |
+| Manages its own Infisical project or identities | remote `infra.state` |
+
+Loading secrets never reads or writes Alchemy state: the stack's `secrets`
+list logs in to Infisical and reads the stage's environment. So a repo whose
+stack makes no resources can keep the local state (`.alchemy/`, gitignored),
+and every machine loads the same values without sharing it. `secrets:
+'infisical'` with local state is allowed only with `deploy: 'none'` and no
+`infra.ci`, and the generated `alchemy.run.ts` says so beside the store.
+
+### Local state across machines
+
+Local state is fine while it stays empty. Once a stack makes a resource, it
+lives in one machine's `.alchemy/`, and another machine running the same stack:
+
+- fails on a resource with a fixed name until it deploys with `--adopt`;
+- creates a second copy of a resource with a generated name;
+- leaves a resource orphaned when it is removed from code, since only the
+  first machine's state knew it existed;
+- takes no lock, so two machines deploying at once race.
+
+Committing `.alchemy/` trades those for outputs in plaintext in git and merge
+conflicts in state files. Move to a remote store (set `infra.state` and sync)
+before adding the first resource instead.
+
+### Sharing one remote store between repos
+
+Alchemy keeps state per stack name and stage in every store (Postgres state's
+tables and locks too), so two repos can share one Cloudflare, AWS or Postgres
+store as long as their stack names (the first argument of `Alchemy.Stack`,
+the repo's name by default) differ. Both repos must run the same Alchemy
+release, which shoemaker pins: keep them on the same shoemaker version.
+
+### Defining, checking and setting secrets
+
+Each value a person holds is defined once with `Secret` from
+[`shoemaker-alchemy/secrets`](packages/alchemy/README.md#defining-secrets),
+beside the code that reads it. A value only scripts, builds, tools and CI read
+goes in root `secrets.ts`:
+
+```ts
+import { Secret } from 'shoemaker-alchemy/secrets';
+
+export const SentryToken = Secret.redacted('SENTRY_AUTH_TOKEN', {
+  description: 'Sentry symbol upload',
+});
+export const MacSigningP12 = Secret.redacted('MAC_SIGNING_P12_BASE64', {
+  description: 'Developer ID certificate, base64 .p12',
+  stages: ['prod'],
+});
+```
+
+A definition is an Effect `Config`: Effect code reads it with
+`yield* SentryToken`. `secretDefinitions` in `alchemy.run.ts` collects
+`secrets.ts` and shoemaker's own definitions (`STATE_DATABASE_URL` under
+Postgres state); add the module of each package that defines one.
+
+```sh
+bun run secrets:check --stage prod                 # every definition prod needs, with its status
+bun run secrets:set MAC_SIGNING_P12_BASE64 --stage prod < cert.b64
+bun run secrets:set SENTRY_AUTH_TOKEN               # prompts without echoing
+```
+
+`secrets:check` reports each value as present, unset (optional), missing,
+empty or invalid, without printing any, and exits 1 on a failure: run it in
+CI before deploys and releases. `bun run shell -- <command>` runs the same
+check first. `secrets:set` writes to the project and environment the stage
+reads, refusing a value its definition rejects, and replaces an existing one
+only with `--replace`. Never `echo` a value into it: pipe a file. A value a
+stack writes with `Infisical.Secret` is defined with `filledBy: 'stack'` in
+the package that reads it; `check` covers it and `set` refuses it.
+
+### CI outside GitHub
+
+Credentials in the environment always win, in CI or not: `INFISICAL_TOKEN`,
+or `INFISICAL_IDENTITY_ID` with the platform's OIDC token, which Alchemy finds
+on GitHub Actions, GitLab CI, Vercel and GCP (elsewhere, put the token in
+`INFISICAL_OIDC_TOKEN`). With `CI=true` and neither, the login fails, because
+profiles are skipped in CI; without `CI`, the runner account's alchemy profile
+is used. A runner without OIDC therefore either mints `INFISICAL_TOKEN` with a
+universal-auth login before the job, or runs with a profile under the
+runner's account and `CI` unset. Either way `INFISICAL_API_URL` must name the
+self-hosted instance, or the guard refuses the login.
+
+### An existing Infisical project
+
+To read a project made in the Infisical UI, set `infra.infisicalProject` to its
+slug or UUID and sync: nothing is created, and local state is enough. To have
+Alchemy manage it (its environments, identities and delete protection),
+declare it with `Infisical.Project` from
+[`shoemaker-alchemy/infisical`](packages/alchemy/README.md) with
+`deleteProtection: true`, in a stack with remote state, and deploy that stack
+once with `--adopt` so it takes over the project instead of creating another.
 
 ## Stay up to date
 

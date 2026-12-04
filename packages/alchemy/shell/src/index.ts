@@ -3,7 +3,10 @@ export {
   configFlag,
   logLevelFlag,
   makeAlchemyShellCommand,
+  makeCheckCommand,
+  makeSetCommand,
   makeStderrLogger,
+  noCheckFlag,
   onlyFlag,
   profileFlag,
   runCli,
@@ -11,6 +14,16 @@ export {
   timeoutFlag,
   type CliHooks,
 } from "./cli.ts";
+export {
+  checkDefinitions,
+  formatFinding,
+  formatReport,
+  SecretDefinitionsError,
+  setSecret,
+  sourcedValues,
+  trimTrailingNewline,
+} from "./definitions.ts";
+export { readHiddenLine, readPipedStdin, SecretInputError } from "./input.ts";
 export {
   defaultDevStage,
   InvalidStageError,
@@ -21,6 +34,7 @@ export {
   parseTimeout,
   readProcessEnv,
   resolveStage,
+  secretsServices,
   selectSecrets,
   STAGE_NAME_PATTERN,
   UnloadedSecretError,

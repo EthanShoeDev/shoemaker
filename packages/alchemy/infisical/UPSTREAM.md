@@ -60,3 +60,13 @@ upstream's `packages/infisical/src/` as it is.
 (upstream's includes the resource), and delete this folder. The resource types
 are the same, `Infisical.Project` and `Infisical.Folder`, so state recorded
 under this provider is read by upstream's.
+
+## `InfisicalStore` (shoemaker's own)
+
+`Store.ts` is not a resource and has no upstream counterpart: it is where
+`alchemy-shell set` writes a value a person holds. It logs in exactly as
+upstream's `Infisical.Secrets` does (`resolveProviderConfig("Infisical")` with
+`InfisicalAuth` under `CredentialsConfig`), and writes shared secrets with
+distilled's `getSecretByNameV4`, `createSecretV4` and `updateSecretV4`. It
+adds no Alchemy tags, so upstream's `Infisical.Secret` treats such a row as one
+the stack didn't make, which it isn't.

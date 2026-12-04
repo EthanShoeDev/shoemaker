@@ -24,6 +24,20 @@ import {
   selectSecrets,
   STAGE_NAME_PATTERN,
 } from "./load.ts";
+import {
+  checkDefinitions,
+  formatFinding,
+  formatReport,
+  rejectDuplicates,
+  requireDefinitions,
+  SecretDefinitionsError,
+  setSecret,
+  sourcedValues,
+  storeTarget,
+  trimTrailingNewline,
+  undefinedNames,
+} from "./definitions.ts";
+import { readHiddenLine, readPipedStdin, type SecretInputError } from "./input.ts";
 import { runWithSecrets } from "./run.ts";
 
 const logLevelChoices: ReadonlyArray<readonly [string, LogLevel.LogLevel]> = [
@@ -89,6 +103,26 @@ export const timeoutFlag = Flag.String("timeout").pipe(
   Flag.map(Option.getOrUndefined),
 );
 
+/** shoemaker's own: start the command without checking the stage's secret definitions. */
+export const noCheckFlag = Flag.Boolean("no-check").pipe(
+  Flag.withDescription("Start the command without checking the stage's secret definitions first"),
+  Flag.withDefault(false),
+);
+
+const replaceFlag = Flag.Boolean("replace").pipe(
+  Flag.withDescription("Overwrite a value the backend already holds"),
+  Flag.withDefault(false),
+);
+
+const rawFlag = Flag.Boolean("raw").pipe(
+  Flag.withDescription("Keep a trailing newline in the value"),
+  Flag.withDefault(false),
+);
+
+const nameArg = Argument.String("name").pipe(
+  Argument.withDescription("The secret's name, as its definition gives it"),
+);
+
 const commandArg = Argument.String("command").pipe(
   Argument.withDescription("Command and arguments to run (pass after --)"),
   Argument.atLeast(1),
@@ -130,7 +164,51 @@ export interface CliHooks {
   readonly writeStdout?: ((chunk: string) => void) | undefined;
   readonly writeStderr?: ((chunk: string) => void) | undefined;
   readonly forwardSignals?: boolean | undefined;
+  /** Where `set` reads the value (tests). Defaults to a hidden prompt on a terminal, else standard input. */
+  readonly readValue?: ((name: string) => Effect.Effect<string, SecretInputError>) | undefined;
 }
+
+interface LoadArgs {
+  readonly stage: string | undefined;
+  readonly profile: string | undefined;
+  readonly config: string | undefined;
+  readonly logLevel: LogLevel.LogLevel | undefined;
+  readonly timeout: string | undefined;
+}
+
+/** Load the stage's values, bounded by `--timeout` when given. */
+const loadWithFlags = Effect.fn("alchemyShell.loadWithFlags")(function* (
+  args: LoadArgs,
+  shellEnv: Readonly<Record<string, string>>,
+) {
+  const level = args.logLevel ?? "Info";
+  const timeout = args.timeout === undefined ? undefined : yield* parseTimeout(args.timeout);
+  const load = loadStackSecrets({
+    entrypoint: args.config ?? Alchemist.DEFAULT_ENTRYPOINT,
+    stage: args.stage,
+    profile: args.profile,
+    shellEnv,
+  }).pipe(Effect.provideService(References.MinimumLogLevel, level));
+  return yield* timeout === undefined
+    ? load
+    : load.pipe(
+        Effect.timeoutOrElse({
+          duration: timeout,
+          orElse: () =>
+            Effect.fail(
+              new LoadTimeoutError({
+                message: `Loading the stage's values took longer than --timeout ${args.timeout}`,
+              }),
+            ),
+        }),
+      );
+});
+
+const writerOf = (write: ((chunk: string) => void) | undefined, stream: NodeJS.WriteStream) =>
+  write ??
+  ((chunk: string) => {
+    stream.write(chunk);
+  });
 
 export const makeAlchemyShellCommand = (hooks: CliHooks = {}) =>
   Command.make(
@@ -142,6 +220,7 @@ export const makeAlchemyShellCommand = (hooks: CliHooks = {}) =>
       logLevel: logLevelFlag,
       only: onlyFlag,
       timeout: timeoutFlag,
+      noCheck: noCheckFlag,
       command: commandArg,
     },
     Effect.fn("alchemyShell.command")(function* (args) {
@@ -152,33 +231,29 @@ export const makeAlchemyShellCommand = (hooks: CliHooks = {}) =>
         return;
       }
       const shellEnv = hooks.shellEnv ?? readProcessEnv();
-      const timeout = args.timeout === undefined ? undefined : yield* parseTimeout(args.timeout);
       const only = args.only === undefined ? undefined : yield* parseOnly(args.only);
-      const load = loadStackSecrets({
-        entrypoint: args.config ?? Alchemist.DEFAULT_ENTRYPOINT,
-        stage: args.stage,
-        profile: args.profile,
-        shellEnv,
-      }).pipe(Effect.provideService(References.MinimumLogLevel, level));
-      const all = yield* timeout === undefined
-        ? load
-        : load.pipe(
-            Effect.timeoutOrElse({
-              duration: timeout,
-              orElse: () =>
-                Effect.fail(
-                  new LoadTimeoutError({
-                    message: `Loading the stage's values took longer than --timeout ${args.timeout}`,
-                  }),
-                ),
-            }),
-          );
+      const all = yield* loadWithFlags(args, shellEnv);
       const { loaded, env } =
         only === undefined
           ? all
           : yield* selectSecrets(all, only, shellEnv).pipe(
               Effect.provideService(References.MinimumLogLevel, level),
             );
+
+      // Prove the stage's definitions before starting anything, as the
+      // command would see them: all of them, or just the --only names.
+      if (!args.noCheck && all.definitions !== undefined) {
+        yield* rejectDuplicates(all.definitions);
+        const { failures } = yield* checkDefinitions(all.definitions, env, all.stage, only);
+        if (failures.length > 0) {
+          writerOf(hooks.writeStderr, process.stderr)(
+            `${failures.map(formatFinding).join("\n")}\n`,
+          );
+          return yield* new SecretDefinitionsError({
+            message: `${failures.length} defined values for stage ${all.stage} are missing, empty or invalid, so the command did not start. Set them with \`bun run secrets:set NAME --stage ${all.stage}\`, or pass --no-check to start anyway.`,
+          });
+        }
+      }
 
       const code = yield* runWithSecrets({
         command: [executable, ...rest],
@@ -201,8 +276,99 @@ export const makeAlchemyShellCommand = (hooks: CliHooks = {}) =>
 
 export const alchemyShellCommand = makeAlchemyShellCommand();
 
+/** `alchemy-shell check`: prove a stage's defined values exist, without printing any. */
+export const makeCheckCommand = (hooks: CliHooks = {}) =>
+  Command.make(
+    "check",
+    {
+      stage: stageFlag,
+      profile: profileFlag,
+      config: configFlag,
+      logLevel: logLevelFlag,
+      timeout: timeoutFlag,
+    },
+    Effect.fn("alchemyShell.check")(function* (args) {
+      const shellEnv = hooks.shellEnv ?? readProcessEnv();
+      const secrets = yield* loadWithFlags(args, shellEnv);
+      const collection = yield* requireDefinitions(secrets, args.config ?? Alchemist.DEFAULT_ENTRYPOINT);
+      const values = sourcedValues(secrets);
+      const { findings, failures } = yield* checkDefinitions(collection, values, secrets.stage);
+      const extra = undefinedNames(collection, secrets.loaded);
+      const target = yield* storeTarget(secrets, collection.store);
+      writerOf(hooks.writeStdout, process.stdout)(
+        formatReport(
+          secrets.stage,
+          target,
+          findings,
+          extra.length === 0 ? [] : [`Loaded but not defined: ${extra.join(", ")}`],
+        ),
+      );
+      hooks.onExitCode?.(failures.length === 0 ? 0 : 1);
+    }),
+  ).pipe(
+    Command.withDescription(
+      "Report every defined secret that is missing, empty or invalid at a stage, never printing a value.",
+    ),
+  );
+
+/** `alchemy-shell set NAME`: write a value a person holds, read from standard input or a hidden prompt. */
+export const makeSetCommand = (hooks: CliHooks = {}) =>
+  Command.make(
+    "set",
+    {
+      stage: stageFlag,
+      profile: profileFlag,
+      config: configFlag,
+      logLevel: logLevelFlag,
+      timeout: timeoutFlag,
+      replace: replaceFlag,
+      raw: rawFlag,
+      name: nameArg,
+    },
+    Effect.fn("alchemyShell.set")(function* (args) {
+      const shellEnv = hooks.shellEnv ?? readProcessEnv();
+      const secrets = yield* loadWithFlags(args, shellEnv);
+      const collection = yield* requireDefinitions(secrets, args.config ?? Alchemist.DEFAULT_ENTRYPOINT);
+      const read =
+        hooks.readValue ??
+        ((name: string) =>
+          (hooks.stdinIsTty ?? process.stdin.isTTY === true)
+            ? readHiddenLine(`Value for ${name} (stage ${secrets.stage}, not echoed): `)
+            : readPipedStdin());
+      const input = yield* read(args.name);
+      const value = args.raw ? input : trimTrailingNewline(input);
+      yield* setSecret(secrets, collection, { name: args.name, value, replace: args.replace }).pipe(
+        Effect.provideService(References.MinimumLogLevel, args.logLevel ?? "Info"),
+      );
+      hooks.onExitCode?.(0);
+    }),
+  ).pipe(
+    Command.withDescription(
+      "Write a secret a person holds to the stack's secrets store, from standard input or a hidden prompt.",
+    ),
+  );
+
 const VALUE_FLAGS = new Set(["--stage", "--profile", "--config", "-c", "--log-level", "--only", "--timeout"]);
-const BOOLEAN_FLAGS = new Set(["--help", "-h", "--version", "-v"]);
+const BOOLEAN_FLAGS = new Set(["--help", "-h", "--version", "-v", "--no-check", "--replace", "--raw"]);
+const SUBCOMMANDS = new Set(["check", "set"]);
+
+/**
+ * The subcommand `argv` names: its first positional word, when that is
+ * `check` or `set` and comes before any `--`. Anything else runs a command.
+ */
+const subcommandOf = (argv: ReadonlyArray<string>) => {
+  for (let i = 0; i < argv.length; i += 1) {
+    const token = argv[i];
+    if (token === undefined || token === "--") return undefined;
+    if (VALUE_FLAGS.has(token)) {
+      i += 1;
+      continue;
+    }
+    if (token.startsWith("-")) continue;
+    return SUBCOMMANDS.has(token) ? { name: token, index: i } : undefined;
+  }
+  return undefined;
+};
 
 /**
  * `bun run <script> -- <cmd> <flags>` strips `--` before forwarding arguments
@@ -241,16 +407,25 @@ export const runCli = (
       ((chunk: string) => {
         process.stderr.write(chunk);
       });
-    const command = makeAlchemyShellCommand({
+    const hooks: CliHooks = {
       ...options,
       writeStderr,
       onExitCode: (code) => {
         exitCode = code;
       },
-    });
-    const runner = Command.runWith(command, {
-      version: options.version ?? "0.0.0",
-    });
+    };
+    const subcommand = subcommandOf(argv);
+    const version = { version: options.version ?? "0.0.0" };
+    const args =
+      subcommand === undefined
+        ? normalizeArgv(argv)
+        : [...argv.slice(0, subcommand.index), ...argv.slice(subcommand.index + 1)];
+    const runner =
+      subcommand?.name === "check"
+        ? Command.runWith(makeCheckCommand(hooks), version)
+        : subcommand?.name === "set"
+          ? Command.runWith(makeSetCommand(hooks), version)
+          : Command.runWith(makeAlchemyShellCommand(hooks), version);
 
     const cliLayer = Layer.mergeAll(
       CliConfig.layer({
@@ -260,7 +435,7 @@ export const runCli = (
     );
 
     const exit = yield* Effect.exit(
-      runner(normalizeArgv(argv)).pipe(Effect.provide(cliLayer), Effect.scoped),
+      runner(args).pipe(Effect.provide(cliLayer), Effect.scoped),
     );
     if (exit._tag === "Success") return exitCode;
 

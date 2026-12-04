@@ -19,6 +19,7 @@ import {
 } from '../checks/workspace.ts';
 import {
   defaultConfig,
+  stateAllowsInfisical,
   type App,
   type DeployTarget,
   type StateStore,
@@ -336,7 +337,7 @@ export const inferConfig = (
       /\bInfisical\.Secrets\b/u.test(source),
     );
     const secrets =
-      infra.kind === 'alchemy' && infra.state !== 'local' && hasInfisicalSecrets
+      hasInfisicalSecrets && stateAllowsInfisical(infra)
         ? ('infisical' as const)
         : ('none' as const);
     const workflows = yield* repo.glob('.github/workflows/*.{yml,yaml}');

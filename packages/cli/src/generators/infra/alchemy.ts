@@ -208,13 +208,17 @@ const camelCase = (name: string) => Str.uncapitalize(pascalCase(name));
 
 // Remote stores are created on first use, even by a plan.
 // https://alchemy.run/state-store/
-export const stateExpression = (state: StateStore) => {
+// \`definedUrl\`: the Stack reads Postgres state's URL through the
+// \`StateDatabaseUrl\` definition infra/infisical.ts exports.
+export const stateExpression = (state: StateStore, definedUrl = false) => {
   switch (state) {
     case 'local': {
       return 'Alchemy.localState()';
     }
     case 'postgres': {
-      return "postgresState({ url: Config.Redacted('STATE_DATABASE_URL') })";
+      return definedUrl
+        ? 'postgresState({ url: StateDatabaseUrl })'
+        : "postgresState({ url: Config.Redacted('STATE_DATABASE_URL') })";
     }
     case 'cloudflare':
     case 'aws': {
@@ -240,6 +244,18 @@ export const postgresStateComment = (infisical: boolean) =>
     // unencrypted unless the Stack adds Alchemy's state encryption.
     // https://alchemy.run/state-store/
 `;
+
+// Local state is enough while the Stack only loads secrets.
+const LOCAL_STATE_COMMENT = `    // Local state (.alchemy/, gitignored) holds nothing while this Stack makes
+    // no resources, so every machine loads the same secrets without sharing
+    // it. Before adding a resource, move to a remote state store
+    // (infra.state in shoemaker.config.ts).
+`;
+
+const stateComment = (state: StateStore, infisical: boolean) => {
+  if (state === 'postgres') return postgresStateComment(infisical);
+  return state === 'local' && infisical ? LOCAL_STATE_COMMENT : '';
+};
 
 // Cloudflare binds a hostname to one Worker, so a preview with production's
 // domain would fail or take it over: prod binds the domain, every other stage
@@ -286,7 +302,7 @@ const runSource = (config: ShoemakerConfig, state: StateStore) => {
   const needsStage = comment || domain;
   const infisical = readsInfisical(config);
   const effectImports = [
-    ...(state === 'postgres' ? ['Config'] : []),
+    ...(state === 'postgres' && !infisical ? ['Config'] : []),
     'Effect',
     ...(providers.length === 1 ? [] : ['Layer']),
     ...(hasWebsite ? ['Path'] : []),
@@ -308,7 +324,11 @@ const runSource = (config: ShoemakerConfig, state: StateStore) => {
         `import ${pascalCase(app.name)} from './apps/${app.name}/src/worker.ts';`,
     ),
     ...(infisical
-      ? ["import { stageSecrets } from './infra/infisical.ts';"]
+      ? [
+          "import { Secret } from 'shoemaker-alchemy/secrets';",
+          `import {\n  infisicalStore,\n  ownedSecrets,${state === 'postgres' ? '\n  StateDatabaseUrl,' : ''}\n  stageSecrets,\n} from './infra/infisical.ts';`,
+          "import * as RootSecrets from './secrets.ts';",
+        ]
       : []),
   ];
   const statements = [
@@ -345,12 +365,44 @@ export default Alchemy.Stack(
   '${config.name}',
   {
     providers: ${providersExpression(providers)},
-${state === 'postgres' ? postgresStateComment(infisical) : ''}    state: ${stateExpression(state)},${infisical ? '\n    secrets: stageSecrets,' : ''}
+${stateComment(state, infisical)}    state: ${stateExpression(state, infisical)},${infisical ? '\n    secrets: stageSecrets,' : ''}
   },
   ${program},
 );
-`;
+${infisical ? DEFINITIONS_EXPORT : ''}`;
 };
+
+// What \`alchemy-shell check\` proves and \`set\` writes.
+const DEFINITIONS_EXPORT = `
+// Every secret the repo defines, for \`bun run secrets:check\` and
+// \`bun run secrets:set\`. Add the module of each package that defines one.
+export const secretDefinitions = Secret.all([RootSecrets, ownedSecrets], {
+  store: infisicalStore,
+});
+`;
+
+// The root \`secrets.ts\` seed: values a person holds that no package reads.
+export const ROOT_SECRETS_SOURCE = `// Values a person holds that scripts, builds, tools and CI read, each defined
+// once. A value a package reads is defined in that package instead, with its
+// module added to \`Secret.all\` in alchemy.run.ts. Effect code reads one with
+// \`yield* SentryToken\`.
+//
+//   bun run secrets:check --stage prod     proves every definition has a value
+//   bun run secrets:set NAME --stage prod < file
+//
+// import { Secret } from 'shoemaker-alchemy/secrets';
+//
+// export const SentryToken = Secret.redacted('SENTRY_AUTH_TOKEN', {
+//   description: 'Sentry symbol upload',
+// });
+// export const MacSigningP12 = Secret.redacted('MAC_SIGNING_P12_BASE64', {
+//   description: 'Developer ID certificate, base64 .p12',
+//   stages: ['prod'],
+// });
+
+// oxlint-disable-next-line unicorn/require-module-specifiers -- keeps this a module alchemy.run.ts can import until it defines something
+export {};
+`;
 
 // Credentials come from alchemy profiles, so no provider credential vars.
 // The profile itself is no env var here: alchemy reads ALCHEMY_PROFILE only
@@ -397,7 +449,13 @@ const infraScripts = (config: ShoemakerConfig) => ({
   'infra:plan': workstationCommand(config, 'plan', PROD_STAGE),
   'infra:deploy': workstationCommand(config, 'deploy --yes', PROD_STAGE),
   'infra:destroy': workstationCommand(config, 'destroy', PROD_STAGE),
-  ...(readsInfisical(config) ? { shell: shellRunner(config) } : {}),
+  ...(readsInfisical(config)
+    ? {
+        shell: shellRunner(config),
+        'secrets:check': `${shellRunner(config)} check`,
+        'secrets:set': `${shellRunner(config)} set`,
+      }
+    : {}),
 });
 
 // The root typecheck and lint read alchemy.run.ts, which imports each
@@ -453,6 +511,9 @@ export const alchemyInfra = (ctx: GenContext): Contribution => {
   return {
     files: [
       seed('alchemy.run.ts', runSource(config, state)),
+      ...(readsInfisical(config)
+        ? [seed('secrets.ts', ROOT_SECRETS_SOURCE)]
+        : []),
       jsonMerge('package.json', {
         scripts: infraScripts(config),
         devDependencies: catalogDeps(devDependencies),

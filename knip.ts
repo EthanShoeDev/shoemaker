@@ -22,6 +22,10 @@ export default defineKnipConfig({
       // publishing; knip does not see binaries run from child processes.
       ignoreDependencies: ['npm'],
     },
+    'packages/alchemy': {
+      // Stack entrypoints the shell tests hand alchemy-shell by path.
+      entry: ['test/fixtures/*-stack.ts'],
+    },
     'packages/board': {
       // Loaded by path: the app's Worker (Board's `main` for it), and the web
       // app's entry and build config (the package's `build` script).

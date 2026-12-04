@@ -169,6 +169,14 @@ describe('shoemaker.config.ts', () => {
       assert.include(withLocalState.message, 'aws');
       assert.include(withLocalState.message, 'postgres');
 
+      const secretsOnlyLocal: ShoemakerConfig = {
+        ...defaultConfig('x'),
+        secrets: 'infisical',
+        infra: { kind: 'alchemy', deploy: 'none', state: 'local' },
+      };
+      const localLoaded = yield* roundTrip(secretsOnlyLocal);
+      assert.deepStrictEqual(localLoaded, secretsOnlyLocal);
+
       const secretsOnly: ShoemakerConfig = {
         ...defaultConfig('x'),
         secrets: 'infisical',

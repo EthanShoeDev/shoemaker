@@ -7,8 +7,9 @@ once upstream ships it.
 
 | Import | Stands in for | Resources | Upstream issue |
 |---|---|---|---|
-| `shoemaker-alchemy/infisical` | `@alchemy.run/infisical` | `Project`, `Folder` | [#2206](https://github.com/alchemy-run/alchemy/issues/2206) |
+| `shoemaker-alchemy/infisical` | `@alchemy.run/infisical` | `Project`, `Folder`, and `InfisicalStore` (where `alchemy-shell set` writes; shoemaker's own) | [#2206](https://github.com/alchemy-run/alchemy/issues/2206) |
 | `shoemaker-alchemy/shell` (`alchemy-shell` bin) | `alchemy shell` | `alchemy-shell` CLI, `loadStackSecrets` | shoemaker's own |
+| `shoemaker-alchemy/secrets` | nothing upstream | `Secret` definitions, `SecretCheck` | shoemaker's own |
 
 **On Alchemy versions.** Alchemy releases every package at one version and
 its `@distilled.cloud/*` SDKs at one of theirs. A host keeps `alchemy`, every
@@ -83,6 +84,79 @@ Renaming a folder keeps what is in it; another project, environment or
 parent `path` replaces it, and deleting it deletes everything in it. A folder
 already at the path that the stack didn't make needs `--adopt`.
 
+## Defining secrets
+
+A secret is defined once, in TypeScript, as an Effect `Config` that also
+carries what the tools need: a description, a schema, the stages that need
+it and who fills it. Effect code reads the value by yielding the definition;
+code outside Effect gets it from `alchemy-shell`. The backend holds only the
+value.
+
+```ts
+// secrets.ts
+import * as Schema from 'effect/Schema';
+import { Secret } from 'shoemaker-alchemy/secrets';
+
+export const MacSigningP12 = Secret.redacted('MAC_SIGNING_P12_BASE64', {
+  description: 'Developer ID certificate, base64 .p12',
+  stages: ['prod'],
+});
+export const SteamAccount = Secret.string('STEAM_BUILD_ACCOUNT', {
+  description: 'steamcmd login for uploads',
+  schema: Schema.NonEmptyTrimmedString,
+  stages: ['prod'],
+});
+export const BuildWebhook = Secret.optional(
+  Secret.redacted('DISCORD_WEBHOOK_URL', { description: 'Nightly build notices' }),
+);
+```
+
+```ts
+const p12 = yield* MacSigningP12; // Redacted<string>
+```
+
+- `Secret.redacted` reads a `Redacted<string>`, `Secret.string` plain text, or
+  whatever `schema` decodes to (`Schema.URLFromString` gives a `URL`).
+- A value is non-empty unless its `schema` accepts `""`: an empty row in the
+  backend fails like a missing one. The schema applies when code reads the
+  value and when `check` and `set` see it.
+- `stages` lists the stages that need the value, matched exactly; omit it for
+  every stage. Non-prod stages are named per developer and per pull request
+  (`dev_alice`, `pr-42`), so a value needed outside prod is needed everywhere.
+- `Secret.optional(...)` reads a missing value as `Option.none()`, and `check`
+  reports it unset without failing.
+- `filledBy: 'stack'` marks a value a stack writes with `Infisical.Secret`:
+  the stack imports the definition and writes under `Secret.nameOf(...)`, and
+  `set` refuses it.
+- Piping a definition through `Config` combinators (`Config.withDefault`,
+  `Config.map`) returns a plain `Config` the tools can't see. Put what the
+  value needs in the definition's options instead.
+
+**Where definitions live.** With the code that reads them: a package defines
+the values its code reads and exports the definitions, and its Workers and
+scripts import them. Root `secrets.ts` defines what scripts, builds, MCP
+servers and CI read outside any package. The stack entrypoint collects them,
+importing downward as it already does for Workers, and names where `set`
+writes:
+
+```ts
+// alchemy.run.ts
+import { Secret } from 'shoemaker-alchemy/secrets';
+import * as DbSecrets from './packages/db/src/secrets.ts';
+import { infisicalStore } from './infra/infisical.ts';
+import * as RepoSecrets from './secrets.ts';
+
+export const secretDefinitions = Secret.all([RepoSecrets, DbSecrets], {
+  store: infisicalStore,
+});
+```
+
+`Secret.all` keeps every `Secret` a module exports, so a new definition in a
+collected module needs no edit here. Two definitions of one name are reported
+by `check` and `set`. A package that defines secrets depends on
+`shoemaker-alchemy` and `effect`; the `secrets` entry imports nothing else, so
+a Worker bundles it.
+
 ## `alchemy-shell`
 
 Runs any local command with the secrets declared by an Alchemy stack's
@@ -107,6 +181,60 @@ command if the stage loaded no value of a name, and before loading anything if
 the list names nothing.
 `--timeout DURATION` (`5s`, `500ms`, `2m`) fails before starting the command
 when loading takes longer; the command's own run time doesn't count.
+
+When the entrypoint exports `secretDefinitions`, the runner checks the stage's
+definitions before starting the command, against what the command would get,
+and starts nothing while any is missing, empty or invalid. It lists them all
+at once with their descriptions. Under `--only` it checks just the named
+values, so a direnv line isn't blocked by a value it doesn't load.
+`--no-check` starts the command anyway, for instance before the first deploy
+has written a value the stack fills.
+
+### `alchemy-shell check`
+
+```sh
+alchemy-shell check --stage prod
+```
+
+Loads the stage and reports every definition that applies to it as
+`present`, `unset` (optional), `missing`, `empty` or `invalid`, with its
+description, and exits 1 when any fails. It proves what the stack's sources
+hold: a value exported in the shell doesn't count unless the stack's
+`secrets` list places the shell. It prints no value, and an invalid one is
+reported by the rule it breaks with any echo of the value redacted. Names the
+stage loaded that no definition names are listed, without failing: values
+only CI or another tool reads are normal. Run it in CI before deploys and
+releases.
+
+### `alchemy-shell set`
+
+```sh
+base64 -i cert.p12 | alchemy-shell set MAC_SIGNING_P12_BASE64 --stage prod
+alchemy-shell set SENTRY_AUTH_TOKEN          # in a terminal: a prompt that doesn't echo
+```
+
+Writes one value a person holds to the store `secretDefinitions` names, at
+the project and environment the stage reads, and logs where it wrote, never
+the value. The definition's description becomes the backend's comment.
+
+- **Input.** Standard input to its end, or a prompt that doesn't echo when
+  standard input is a terminal. A pipe that stays silent for a few seconds
+  fails instead of hanging. One trailing newline is trimmed (files and
+  clipboard pastes end in one); `--raw` keeps it.
+- **Refusals.** It writes nothing for a name with no definition, a
+  definition the stack fills, a stage the definition's `stages` exclude, an
+  empty value, a value its schema rejects, or a name that already has a value
+  unless `--replace` is passed.
+- **Never `echo` a value into it.** The command line lands in shell history
+  and in an agent's transcript. Pipe a file, or let a person type it at the
+  prompt.
+- **Access.** The identity the alchemy profile logs in as needs write access
+  to the environment. Without it, Infisical's refusal names the project and
+  environment.
+
+The `--stage`, `--profile`, `--config` and `--timeout` flags work as for a
+command. The words `check` and `set` are subcommands only as the first word:
+`alchemy-shell -- check` runs a program named `check`.
 
 ### Loading a few values into a direnv shell
 

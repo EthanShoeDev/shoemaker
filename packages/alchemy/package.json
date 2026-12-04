@@ -13,6 +13,8 @@
   "files": [
     "infisical/src",
     "infisical/UPSTREAM.md",
+    "secrets/src",
+    "secrets/UPSTREAM.md",
     "shell/src",
     "shell/UPSTREAM.md",
     "dist",
@@ -22,6 +24,7 @@
   "sideEffects": false,
   "exports": {
     "./infisical": "./infisical/src/index.ts",
+    "./secrets": "./secrets/src/index.ts",
     "./shell": "./shell/src/index.ts",
     "./package.json": "./package.json"
   },
@@ -33,6 +36,10 @@
       "./infisical": {
         "types": "./dist/infisical.d.mts",
         "default": "./dist/infisical.mjs"
+      },
+      "./secrets": {
+        "types": "./dist/secrets.d.mts",
+        "default": "./dist/secrets.mjs"
       },
       "./shell": {
         "types": "./dist/shell.d.mts",
