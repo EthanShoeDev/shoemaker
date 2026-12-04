@@ -6,9 +6,10 @@ Copied from upstream `src/` → this directory (rules, shared helpers, the `effe
 
 ## Local deltas
 
-Upstream compiles without `noUncheckedIndexedAccess`; `shoemaker-typescript-config` enables it, and this package's `tsc` program includes the tree. Re-apply after a refresh:
+This package's `tsc` program includes the tree, so it must typecheck under `shoemaker-typescript-config` and the pinned `@oxlint/plugins`. Re-apply after a refresh:
 
-- `shared/dictionary-types.ts` (TSIntersectionType branch): `? unsafeMembers[0]` → `? (unsafeMembers[0] ?? null)`. Behaviour-neutral: the index is guarded by `unsafeMembers.length > 0`.
+- `shared/dictionary-types.ts` (TSIntersectionType branch): `? unsafeMembers[0]` → `? (unsafeMembers[0] ?? null)`. Upstream compiles without `noUncheckedIndexedAccess`, which `shoemaker-typescript-config` enables. Behaviour-neutral: the index is guarded by `unsafeMembers.length > 0`.
+- `effect/shared/tagged-values.ts` (`propertyName`): `property: ESTree.ObjectProperty` → `property: ESTree.ObjectProperty | ESTree.ObjectMethodProperty`. `@oxlint/plugins` 1.96 types a `Property` node as either, so a `type === "Property"` check no longer narrows to `ObjectProperty`; the function reads only `computed` and `key`, which both have.
 
 ## How it is wired
 

@@ -336,4 +336,16 @@ export const vitest = (testBlocks: ReadonlyArray<string>): OxlintRules => ({
   'vitest/padding-around-test-blocks': 'off',
   // Same as padding-around-test-blocks.
   'vitest/padding-around-after-all-blocks': 'off',
+  // Same as padding-around-test-blocks.
+  'vitest/padding-around-after-each-blocks': 'off',
+  // Same as padding-around-test-blocks.
+  'vitest/padding-around-all': 'off',
+  // Same as padding-around-test-blocks.
+  'vitest/padding-around-before-all-blocks': 'off',
+  // Same as padding-around-test-blocks.
+  'vitest/padding-around-before-each-blocks': 'off',
+  // Same as padding-around-test-blocks.
+  'vitest/padding-around-describe-blocks': 'off',
+  // Same as padding-around-test-blocks.
+  'vitest/padding-around-expect-groups': 'off',
 });

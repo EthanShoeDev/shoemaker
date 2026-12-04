@@ -9,14 +9,14 @@ import { cliVersion } from './engine/meta.ts';
 // npm's latest.
 
 const effect = '4.2.0';
-const oxlint = '1.95.0';
+const oxlint = '1.96.0';
 // Alchemy releases every package at one version, and its packages pin the
 // @distilled.cloud SDKs at one version of theirs. Exact pins: a beta moves
 // APIs between releases.
 const alchemy = '2.0.0-beta.88';
 const distilled = '1.0.0-rc.23';
 const tanstackRouter = '^1.170.46';
-const expoSdk = '~58.1.0';
+const expoSdk = '~58.1.1';
 // Changesets releases the shoemaker packages as one fixed group, so the CLI's
 // own version is theirs. On 0.x a caret only admits patches, so a literal here
 // fell behind the first minor release.
@@ -91,8 +91,8 @@ export const versions = {
   '@effect/opentelemetry': effect,
   '@effect/atom-react': effect,
   '@effect/sql-pg': effect,
-  // @effect/tsgo 0.74 supports oxlint 1.93-1.95, tsgolint 7.0.2006 and 2009, TS 7.0.2.
-  '@effect/tsgo': '0.74.1',
+  // @effect/tsgo 0.74.4 supports oxlint 1.93-1.96, tsgolint 7.0.2006 and 2009, TS 7.0.2.
+  '@effect/tsgo': '0.74.4',
   '@effect/language-service': '^0.87.5',
 
   // Lint / format family: oxlint, its plugin API and tsgolint move together.
@@ -100,7 +100,7 @@ export const versions = {
   '@oxlint/plugins': oxlint,
   'oxlint-tsgolint': '7.0.2009',
   oxfmt: '0.81.0',
-  knip: '^6.49.0',
+  knip: '^6.51.0',
   jscpd: '^5.4.3',
   '@tanstack/eslint-plugin-query': '^5.108.4',
   'eslint-plugin-playwright': '^2.12.2',
@@ -109,17 +109,17 @@ export const versions = {
   // Toolchain
   typescript: '^7.0.2',
   turbo: '^2.11.13',
-  nx: '^24.1.0',
-  tsdown: '^0.23.7',
+  nx: '^24.1.1',
+  tsdown: '^0.23.8',
   vitest: '^5.1.2',
   '@types/node': '^26.6.11',
   'bun-types': '^1.4.5',
   '@changesets/cli': '^3.1.0',
-  '@changesets/changelog-github': '^2.0.0',
+  '@changesets/changelog-github': '^2.0.1',
 
   // Spec-driven changes (openspec/)
   // Exact: generators/openspec/skills.gen.ts is this version's skills.
-  '@fission-ai/openspec': '2.2.0',
+  '@fission-ai/openspec': '2.3.0',
 
   // Project MCP servers and skills for Claude Code, Antigravity CLI and Codex
   // (.rulesync/). Exact: a release can change what its adapters write, which
@@ -142,8 +142,8 @@ export const versions = {
   'react-dom': '^19.3.1',
   '@types/react': '^19.3.3',
   '@types/react-dom': '^19.3.0',
-  vite: '^8.4.0',
-  '@vitejs/plugin-react': '^6.3.0',
+  vite: '^8.4.1',
+  '@vitejs/plugin-react': '^6.3.1',
   '@rolldown/plugin-babel': '^0.3.2',
   'babel-plugin-react-compiler': '^1.0.0',
   // Babel 7 while the repo can hold an Expo app: bun's hoisted linker puts
@@ -171,7 +171,7 @@ export const versions = {
 
   // Expo family: let `expo install --fix` own the exact RN-side versions.
   expo: expoSdk,
-  'expo-router': '~58.0.33',
+  'expo-router': '~58.0.34',
   'expo-status-bar': '~58.0.5',
   'expo-system-ui': '~58.0.7',
   'expo-constants': '~58.0.16',
