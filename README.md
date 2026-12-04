@@ -15,21 +15,22 @@ they're the setup I use for my own repos.
 
 ## What you get
 
-- **Apps**: TanStack Start, Effect UI (web and mobile), Foldkit, Expo, Effect
-  API and Effect CLI, plus library packages. The Effect API's contract is its
+- **Apps**: TanStack Start, Effect UI (web and mobile), Expo, Effect API and
+  Effect CLI, plus library packages. The Effect API's contract is its
   own package, so any app can call it. A TanStack Start app can serve the API
   at `/api` and deploy it.
 - **Effect UI**: Effect UI (`effect/ui`) is the Effect team's frontend
-  framework, shipped inside `effect` since 4.2, and the wizard offers it for
-  new web apps ahead of Foldkit (now legacy, still fully supported).
+  framework, shipped inside `effect` since 4.2. It replaced Foldkit, which
+  shoemaker no longer generates: a repo with a `foldkit` app ports it to
+  `effect-ui` by the steps in the CLI's changelog.
   `@effect/ui-native` and `@effect/ui-devtools` release with `effect`, at
   its version. The repo's AGENTS.md sends coding agents to the guide that
   ships with the installed `effect` (`node_modules/effect/AGENTS.md` in each
   app, and the topic guides it links).
-  - `effect-ui` (web) takes the options a Foldkit app does. With the default
-    `rendering: 'ssr'`, `vite build` prerenders the paths
-    `src/entry.server.ts` lists into `dist/client` and emits a web handler
-    (`dist/server`, imported as `#server`) for every other path.
+  - `effect-ui` (web) server-renders by default. With `rendering: 'ssr'`,
+    `vite build` prerenders the paths `src/entry.server.ts` lists into
+    `dist/client` and emits a web handler (`dist/server`, imported as
+    `#server`) for every other path.
     `rendering: 'spa'` renders only in the browser. `domain: 'example.com'`
     is the origin pages prerender on and, on Cloudflare, the custom domain.
   - `effect-ui-native` (mobile) is an Expo project whose entry is Effect
@@ -39,12 +40,6 @@ they're the setup I use for my own repos.
     builds with Vite. It gets everything an Expo app gets: the Android dev
     shell, `ios`/`android` tasks and `androidRelease`. Its styles are plain
     objects, so it takes no part in the shared theme.
-- **Foldkit rendering**: a Foldkit app server-renders by default. `vite build`
-  prerenders the paths `src/entry.server.ts` lists, and the deployed host
-  renders every other request with the same entry. `rendering: 'spa'` makes
-  it a client-only app with an `index.html` instead. `domain: 'example.com'`
-  sets the origin pages prerender on and, on Cloudflare, binds the custom
-  domain.
 - **API runtime**: an Effect API runs as a Bun server and, when the repo
   deploys to Cloudflare, also as a Worker. `runtime: 'worker'` makes it a
   Worker only (no Bun entry, tsdown build or `PORT`). `runtime: 'bun'` makes
@@ -137,8 +132,8 @@ they're the setup I use for my own repos.
   `infra:github`, under that alchemy profile (`--profile`) instead of your
   default one. A `.env` file can't choose it: alchemy reads
   `ALCHEMY_PROFILE` only from your shell. Any other stage is
-  `bun run alchemy deploy --stage <name>`. A Foldkit or Effect UI `domain` is
-  bound as-is only on `prod`; every other stage gets `<stage>.<domain>`
+  `bun run alchemy deploy --stage <name>`. An Effect UI `domain` is bound
+  as-is only on `prod`; every other stage gets `<stage>.<domain>`
   (`pr-42.example.com`), so a preview never takes production's hostname.
   An Effect UI web app deploys as a static site that runs its own
   `bun run build`. On Cloudflare, files in the build are served as they are,
@@ -253,8 +248,8 @@ skipped from then on. A file shoemaker owns is a conflict until you either add
 its path to `unmanaged` in `shoemaker.config.ts`, which keeps it yours, or
 restore it with `--force`.
 
-Change an app's `kind` (Foldkit to Effect UI, say) and sync swaps its starter
-files for the new kind's. The lock records each app's kind. Starter files
+Change an app's `kind` (Expo to Effect UI native, say) and sync swaps its
+starter files for the new kind's. The lock records each app's kind. Starter files
 nobody edited are replaced, deleted ones are written again, and the old
 kind's untouched files the new kind doesn't have are removed. Edited ones
 are conflicts that `--force` replaces. Until the conflicts are resolved,

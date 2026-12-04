@@ -109,9 +109,9 @@ describe('inferConfig', () => {
           Arr.map(config.apps, (app) => `${app.name}:${app.kind}`),
           Order.String,
         ),
+        // The Foldkit blog is no kind shoemaker generates, so it is left out.
         [
           'api:effect-api',
-          'blog:foldkit',
           'docs:effect-ui',
           'mobile:expo',
           'pocket:effect-ui-native',
@@ -146,11 +146,6 @@ describe('inferConfig', () => {
       const appOf = (config: ShoemakerConfig, name: string) =>
         Arr.findFirst(config.apps, (app) => app.name === name);
       const spa = yield* inferConfig(makeMemoryRepo(files));
-      assert.deepStrictEqual(Option.getOrUndefined(appOf(spa, 'blog')), {
-        name: 'blog',
-        kind: 'foldkit',
-        rendering: 'spa',
-      });
       assert.deepStrictEqual(Option.getOrUndefined(appOf(spa, 'docs')), {
         name: 'docs',
         kind: 'effect-ui',
@@ -164,16 +159,11 @@ describe('inferConfig', () => {
       const rendered = yield* inferConfig(
         makeMemoryRepo({
           ...files,
-          'apps/blog/src/entry.server.ts': 'export {};\n',
           'apps/docs/src/entry.server.ts': 'export {};\n',
           'apps/api/src/worker.ts': 'export {};\n',
         }),
       );
       yield* decodeConfig(rendered);
-      assert.deepStrictEqual(Option.getOrUndefined(appOf(rendered, 'blog')), {
-        name: 'blog',
-        kind: 'foldkit',
-      });
       assert.deepStrictEqual(Option.getOrUndefined(appOf(rendered, 'docs')), {
         name: 'docs',
         kind: 'effect-ui',

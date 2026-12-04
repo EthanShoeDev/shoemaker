@@ -37,10 +37,10 @@ git show 13d9f0b:openspec/changes/add-shoemaker-products/specs/<capability>/spec
 
 ### Shared pages (was step 4)
 
-Foldkit and React pages for users, audit, issues and flags, over headless state in `/client`. Each is exported whole, as parts (details, actions, a table that takes extra columns) and as state. Foldkit and React use clients of the same `HttpApi`.
+Effect UI and React pages for users, audit, issues and flags, over headless state in `/client`. Each is exported whole, as parts (details, actions, a table that takes extra columns) and as state. Effect UI and React use clients of the same `HttpApi`. The Foldkit project ports to Effect UI before it can use them: shoemaker no longer generates Foldkit.
 
 - Specs: `admin-app`, all of it; from `admin-user-management` "Project data about users stays in the project", the plan column (its API half is in `add-admin-core`); unsupported operations hidden in the UI. `MODIFIED`: "Products describe themselves" covers pages too.
-- Colors come from the host's tokens, Tailwind classes through `@source`. React and Foldkit are optional peers.
+- Colors come from the host's tokens, Tailwind classes through `@source`. React is an optional peer; Effect UI ships in `effect`, already a peer.
 - Wait until the hand-written issues and flags pages exist.
 
 ### Generators (was step 5)
@@ -52,7 +52,7 @@ Config gains `auth`, an `admin` role on an app and a `modules` map; `init`, `syn
 - Product generators sit in `packages/cli/src/generators/products/`. A `/shoemaker` subpath in a product would be a package cycle `^build` cannot order.
 - Products need their own version constant in `versions.ts` and their own `doctor` check: today's derive every `shoemaker-*` range from the CLI's version.
 - Adopts: the Foldkit, React and Expo projects.
-- Under `alchemy dev` cookies stay on localhost; deployed they cross subdomains. A TanStack Start admin gets the forwarding route, a Foldkit one the zone route.
+- Under `alchemy dev` cookies stay on localhost; deployed they cross subdomains. A TanStack Start admin gets the forwarding route, an Effect UI one the zone route.
 - Generate the ingest Worker's edge rule only into a ruleset the project owns, since Alchemy's resource owns a zone's whole phase. `doctor` reports an ingest Worker with a `workers.dev` address and no such rule.
 
 ### Database and ORM selector
@@ -126,7 +126,6 @@ Source maps, resolve in a release, archive, merge and split, filters, spikes and
   - Open: whether it works offline. Claims never do.
 - **OAuth for MCP clients** (was in step 13), after one project's existing implementation. Specs: `admin-access` "MCP clients can sign in through the browser".
 - **A shared product package** (was in step 13): once another product proves what is common.
-- **Retire Foldkit**: once Effect UI is on npm and one real app has moved to it, the admin product's Foldkit pages included. Until then Foldkit stays fully supported, labelled legacy in the wizard.
 - **Theme tokens for Effect UI native**: an `effect-ui-native` app styles with plain objects, so it reads none of `packages/theme`. Sharing the tokens needs them as values (a generated TypeScript module from `tokens.css`, or the reverse) rather than Tailwind classes.
 - **Effect UI on macOS**: `@effect/ui-native` also runs on react-native-macos (upstream's `examples/native-macos`), which no generated app targets yet.
 

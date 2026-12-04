@@ -83,9 +83,7 @@ export const providersExpression = (
 // A Vite site declared in the Stack itself, its rootDir anchored to
 // alchemy.run.ts so it resolves the same wherever alchemy runs.
 // https://alchemy.run/cloudflare/frontend/vite/
-// https://alchemy.run/cloudflare/frontend/foldkit/
 // https://alchemy.run/aws/frontend/tanstack-start/
-// https://alchemy.run/aws/frontend/foldkit/
 type Website = (id: string, dir: string, app: App) => string;
 
 const anchored = (file: string) =>
@@ -105,12 +103,9 @@ const declaration = (
   )}    })`;
 
 const website =
-  (
-    constructor: string,
-    props: (app: App) => ReadonlyArray<string> = () => [],
-  ): Website =>
-  (id, dir, app) =>
-    declaration(constructor, id, [`rootDir: ${anchored(dir)}`, ...props(app)]);
+  (constructor: string): Website =>
+  (id, dir) =>
+    declaration(constructor, id, [`rootDir: ${anchored(dir)}`]);
 
 const domainProp = (app: App) =>
   app.domain === undefined ? [] : [`domain: host('${app.domain}')`];
@@ -161,24 +156,18 @@ const effectUiAws: Website = (id, dir, app) =>
         ],
   );
 
-// Cloudflare reads the rendering from Foldkit's build; AWS defaults to a
-// client-only deploy, so a server build has to say so. A domain string binds
-// the custom domain (alchemy owns its DNS record and certificate), through
-// `host` so only prod holds the domain itself; AWS takes a router instead, so
-// its domain stays hand-written.
+// A domain string binds the custom domain (alchemy owns its DNS record and
+// certificate), through `host` so only prod holds the domain itself; AWS takes
+// a router instead, so its domain stays hand-written.
 const websites: Readonly<Record<Cloud, Partial<Record<App['kind'], Website>>>> =
   {
     cloudflare: {
       'tanstack-start': website('Cloudflare.Website.Vite'),
       'effect-ui': effectUiCloudflare,
-      foldkit: website('Cloudflare.Website.Foldkit', domainProp),
     },
     aws: {
       'tanstack-start': website('AWS.Website.TanStackStart'),
       'effect-ui': effectUiAws,
-      foldkit: website('AWS.Website.Foldkit', (app) =>
-        renderingOf(app) === 'ssr' ? ["output: 'server'"] : [],
-      ),
     },
   };
 
@@ -230,15 +219,13 @@ const stateExpression = (state: StateStore) =>
 const HOST = `    const host = (domain: string) =>
       stage === '${PROD_STAGE}' ? domain : \`\${Str.replaceAll('_', '-')(stage)}.\${domain}\`;`;
 
-// Whether the Stack binds a custom domain: a Cloudflare Foldkit or Effect UI
-// app with `domain`.
+// Whether the Stack binds a custom domain: a Cloudflare Effect UI app with
+// `domain`.
 export const bindsDomain = (config: ShoemakerConfig) =>
   deployTarget(config) === 'cloudflare' &&
   Arr.some(
     deployed(config),
-    ({ app }) =>
-      (app.kind === 'foldkit' || app.kind === 'effect-ui') &&
-      app.domain !== undefined,
+    ({ app }) => app.kind === 'effect-ui' && app.domain !== undefined,
   );
 
 // A preview deploy keeps one comment on its pull request listing the stage's
@@ -425,8 +412,8 @@ export const alchemyInfra = (ctx: GenContext): Contribution => {
       providerImports(config, state),
       (provider) => providerModules[provider].pkg,
     ),
-    // Optional alchemy peer that builds framework sites (Vite, TanStack Start,
-    // Foldkit) for deployment.
+    // Optional alchemy peer that builds framework sites (Vite, TanStack Start)
+    // for deployment.
     ...(buildsFramework ? ['@alchemy.run/frontend-frameworks'] : []),
     ...(readsInfisical(config)
       ? ['@alchemy.run/infisical', 'shoemaker-alchemy']

@@ -17,9 +17,6 @@ Effect 4.2.0, with Alchemy and Effect UI from npm:
   more pkg.alchemy.run preview builds that disappear a week after `main`
   moves. Packages a repo added itself (`@alchemy.run/sql`) are held to the
   same release.
-- Foldkit has no release for Effect 4.2 yet (it peers on `~4.1.0`). The
-  overrides run it on 4.2, and the generated Foldkit sample builds and tests
-  clean on it.
 
 Sync rewrites the manifests, configs, catalog and overrides. Effect UI
 starter files are yours, so their imports move by hand. In a repo with an
@@ -48,6 +45,5 @@ Effect UI app:
    (`PathFilter.select([pattern, PathFilter.exclude('**/dist')], { dot: true })`)
    instead of `dot`/`exclude` options; every `SqlClient` now has `batch`.
 5. Run `bun run effect-versions:check`. If a package still resolves an
-   older `@effect/*` (Foldkit pulls `@effect/platform-browser` and
-   `@effect/platform-node` at 4.1), add it to the root `overrides` at
+   older `@effect/*`, add it to the root `overrides` at
    `effect`'s version, as the check says, and run `bun install`.

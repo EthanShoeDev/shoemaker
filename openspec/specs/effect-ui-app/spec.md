@@ -2,12 +2,12 @@
 
 ## Purpose
 
-Defines what shoemaker generates for an Effect UI (`effect/ui`) web app: its config options, rendering modes, starter code and tests, deploys, and how it sits next to Foldkit while it becomes the default web framework for new apps.
+Defines what shoemaker generates for an Effect UI (`effect/ui`) web app: its config options, rendering modes, starter code and tests, deploys, and how a repo still on the retired `foldkit` kind is told to move to it.
 
 ## Requirements
 
 ### Requirement: Effect UI is a web app kind
-`shoemaker.config.ts` SHALL accept apps of kind `effect-ui`. `rendering` (`ssr` or `spa`, default `ssr`) and `domain` SHALL be accepted on `effect-ui` and `foldkit` apps only. Config validation SHALL reject them on any other kind.
+`shoemaker.config.ts` SHALL accept apps of kind `effect-ui`. `rendering` (`ssr` or `spa`, default `ssr`) and `domain` SHALL be accepted on `effect-ui` apps only. Config validation SHALL reject them on any other kind.
 
 #### Scenario: An Effect UI app with options
 - **WHEN** a config lists `{ name: 'site', kind: 'effect-ui', rendering: 'spa', domain: 'example.com' }`
@@ -15,7 +15,7 @@ Defines what shoemaker generates for an Effect UI (`effect/ui`) web app: its con
 
 #### Scenario: Options on the wrong kind
 - **WHEN** a config sets `rendering` on an `effect-api` app
-- **THEN** sync fails, and the message says that only a `foldkit` or `effect-ui` app chooses how it renders
+- **THEN** sync fails, and the message says that only an `effect-ui` app chooses how it renders
 
 ### Requirement: Server rendering by default
 An `effect-ui` app without `rendering: 'spa'` SHALL render pages through its server entry in development. Its build SHALL write an HTML file for every path the server entry lists for prerendering, plus a 404 page, and SHALL emit a web handler that renders any other path. The app SHALL import that handler under one name (`#server`) that typechecks before any build and loads the built handler after one.
@@ -76,7 +76,7 @@ When the repo deploys to Cloudflare, the infra stack SHALL deploy each `effect-u
 - **THEN** the Worker answers with the server-rendered page
 
 ### Requirement: Cloudflare binds the app's domain per stage
-When an `effect-ui` app sets `domain` and the repo deploys to Cloudflare, stage `prod` SHALL bind the domain itself, and every other stage SHALL bind `<stage>.<domain>`, as a Foldkit app's domain does.
+When an `effect-ui` app sets `domain` and the repo deploys to Cloudflare, stage `prod` SHALL bind the domain itself, and every other stage SHALL bind `<stage>.<domain>`.
 
 #### Scenario: Preview stage
 - **WHEN** stage `pr-42` deploys an app with `domain: 'example.com'`
@@ -89,22 +89,19 @@ When the repo deploys to AWS, the infra stack SHALL deploy each `effect-ui` app'
 - **WHEN** a repo deploying to AWS has an `ssr` `effect-ui` app
 - **THEN** the stack deploys its prerendered pages and assets as a static site, with a comment that on-demand rendering is not wired on AWS
 
-### Requirement: The wizard offers Effect UI before Foldkit
-`shoemaker init` SHALL list `effect-ui` before `foldkit` among app kinds, describe it as an Effect UI web app, and describe Foldkit as legacy. A Foldkit app chosen in the wizard SHALL be generated exactly as before.
+### Requirement: Foldkit is retired
+shoemaker SHALL NOT generate Foldkit apps. `shoemaker init` SHALL NOT offer a Foldkit kind, and `shoemaker adopt` SHALL leave an app that depends on `foldkit` out of the config it writes. A config with an app of kind `foldkit` SHALL fail to load, before any other validation, with an error that names the app, says the kind was removed, and points to `effect-ui` and the migration steps in the changelog.
 
 #### Scenario: Picking a web framework
 - **WHEN** a developer runs `shoemaker init` and reaches the app kinds
-- **THEN** Effect UI appears above Foldkit, and Foldkit's label marks it as legacy
+- **THEN** Effect UI is the only web app kind besides TanStack Start, and no Foldkit kind is listed
 
-### Requirement: Foldkit apps are unaffected
-Adding the `effect-ui` kind SHALL NOT change any file sync generates for an existing `foldkit` app, nor any doctor finding about one.
-
-#### Scenario: Sync of a Foldkit repo
-- **WHEN** a repo with only a `foldkit` app syncs with the new shoemaker
-- **THEN** sync reports no changes to the Foldkit app's files
+#### Scenario: A repo still on Foldkit
+- **WHEN** `shoemaker sync` or `shoemaker doctor` loads a config with `{ name: 'site', kind: 'foldkit' }`
+- **THEN** it fails with `RetiredAppKind` naming `apps.site.kind`, `'effect-ui'` and the migration steps, and writes nothing
 
 ### Requirement: Effect UI web apps share the theme
-An `effect-ui` app SHALL count as a UI app for the shared `theme` package. When a repo has more than one UI app, its stylesheet SHALL import the shared web tokens, as a Foldkit or TanStack Start app's does.
+An `effect-ui` app SHALL count as a UI app for the shared `theme` package. When a repo has more than one UI app, its stylesheet SHALL import the shared web tokens, as a TanStack Start app's does.
 
 #### Scenario: Effect UI beside TanStack Start
 - **WHEN** a repo has an `effect-ui` app and a `tanstack-start` app

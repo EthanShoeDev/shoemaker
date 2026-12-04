@@ -38,11 +38,11 @@ describe('effect-ui-server-entry doctor check', () => {
     }),
   );
 
-  it.effect('leaves Foldkit apps and SPAs alone', () =>
+  it.effect('leaves other Vite apps and SPAs alone', () =>
     Effect.gen(function* () {
       const findings = yield* runCheck(effectUiServerEntry, {
         'apps/site/vite.config.ts':
-          "import { foldkit } from '@foldkit/vite-plugin';\nfoldkit({ ssr: { serverEntry: '/src/entry.server.ts' } });\n",
+          "import { tanstackStart } from '@tanstack/react-start/plugin/vite';\ntanstackStart();\n",
         'apps/app/vite.config.ts':
           "import { DevToolsVite } from '@effect/ui-devtools/node';\nDevToolsVite.plugin();\n",
       });

@@ -36,5 +36,5 @@ When a repo has an `effect-ui` or `effect-ui-native` app, its generated lint con
 - **THEN** no finding reports an unstable Effect UI API or the file name `App.ts`
 
 #### Scenario: No Effect UI app
-- **WHEN** a repo with only a `foldkit` app syncs
+- **WHEN** a repo with only a `tanstack-start` app syncs
 - **THEN** its lint config is unchanged

@@ -53,7 +53,6 @@ export const appKindOf = Effect.fnUntraced(function* (
 ) {
   const { pkg } = manifest;
   if (hasDep(pkg, '@tanstack/react-start')) return 'tanstack-start' as const;
-  if (hasDep(pkg, 'foldkit')) return 'foldkit' as const;
   // An Effect UI native app is an Expo project too.
   if (hasDep(pkg, '@effect/ui-native')) return 'effect-ui-native' as const;
   if (hasDep(pkg, 'expo')) return 'expo' as const;
@@ -228,8 +227,8 @@ const inferInfra = Effect.fnUntraced(function* (repo: Repo) {
   };
 });
 
-// What sync would otherwise get wrong about an app already on disk: a foldkit
-// or effect-ui app with no server entry is a SPA, and an effect-api app that lacks a Bun
+// What sync would otherwise get wrong about an app already on disk: an
+// effect-ui app with no server entry is a SPA, and an effect-api app that lacks a Bun
 // entry or a Worker on Cloudflare runs as the one it has.
 const appOptionsOf = Effect.fnUntraced(function* (
   repo: Repo,
@@ -237,7 +236,7 @@ const appOptionsOf = Effect.fnUntraced(function* (
   deploy: { readonly cloudflare: boolean; readonly served: boolean },
 ) {
   const dir = `apps/${app.name}`;
-  if (app.kind === 'foldkit' || app.kind === 'effect-ui') {
+  if (app.kind === 'effect-ui') {
     return (yield* repo.exists(`${dir}/src/entry.server.ts`))
       ? app
       : { ...app, rendering: 'spa' as const };

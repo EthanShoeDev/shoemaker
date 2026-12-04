@@ -1,6 +1,8 @@
 import {
+  Array as Arr,
   Effect,
   FileSystem,
+  Option,
   Path,
   Predicate,
   Schema,
@@ -32,6 +34,28 @@ const retiredSecretsValue = (loaded: unknown) => {
   if (!Predicate.isObject(loaded) || !('secrets' in loaded)) return undefined;
   return isRetiredSecretsValue(loaded.secrets) ? loaded.secrets : undefined;
 };
+
+export class RetiredAppKind extends Schema.TaggedError<
+  RetiredAppKind,
+  { readonly brand: unique symbol }
+>()('RetiredAppKind', { app: Schema.String, message: Schema.String }) {}
+
+const AppKinds = Schema.Struct({
+  apps: Schema.Array(
+    Schema.Struct({ name: Schema.String, kind: Schema.String }),
+  ),
+});
+const appKindsOf = Schema.decodeUnknownOption(AppKinds);
+
+// The first app still on a kind shoemaker no longer generates.
+const foldkitAppOf = (loaded: unknown) =>
+  appKindsOf(loaded).pipe(
+    Option.flatMap(({ apps }) =>
+      Arr.findFirst(apps, (app) => app.kind === 'foldkit'),
+    ),
+    Option.map((app) => app.name),
+    Option.getOrUndefined,
+  );
 
 const DEFINE_IMPORT =
   /import\s*\{\s*defineConfig\s*\}\s*from\s*['"]shoemaker\/config['"];?/u;
@@ -106,6 +130,13 @@ export const loadConfig = Effect.fnUntraced(function* (root: string) {
     return yield* RetiredSecretsManager.make({
       value: retired,
       message: `Invalid ${file}: \`secrets: '${retired}'\` has been removed. Set \`secrets\` to 'infisical' | 'none' and follow the migration steps in the shoemaker changelog (remove ${retired} files/deps, switch \`varlock/env\` reads to Effect \`Config\` or \`process.env\`, then run \`shoemaker sync\` and \`shoemaker doctor\`).`,
+    });
+  }
+  const foldkitApp = foldkitAppOf(loaded);
+  if (foldkitApp !== undefined) {
+    return yield* RetiredAppKind.make({
+      app: foldkitApp,
+      message: `Invalid ${file}: apps.${foldkitApp}.kind \`'foldkit'\` has been removed. Port the app to Effect UI, set its kind to 'effect-ui' and follow the migration steps in the shoemaker changelog, then run \`shoemaker sync\` and \`shoemaker doctor\`.`,
     });
   }
   return yield* decodeConfig(loaded).pipe(

@@ -47,7 +47,7 @@ export const presets: Readonly<Record<string, ShoemakerConfig>> = {
     ...defaultConfig('sample-full'),
     apps: [
       { name: 'web', kind: 'tanstack-start' },
-      { name: 'site', kind: 'foldkit', domain: 'sample.dev' },
+      { name: 'site', kind: 'effect-ui', domain: 'sample.dev' },
       {
         name: 'mobile',
         kind: 'expo',

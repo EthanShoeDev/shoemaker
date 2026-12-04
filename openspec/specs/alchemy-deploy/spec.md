@@ -117,7 +117,7 @@ With `infra.ci.previews` on, a same-repository pull request whose CI passes SHAL
 A custom domain configured on an app SHALL be bound as-is only on stage `prod`. Every other stage SHALL bind `<stage>.<domain>`, with underscores in the stage name replaced by hyphens. No preview stage then contends for production's hostname.
 
 #### Scenario: Production keeps the domain
-- **WHEN** a Foldkit app with `domain: 'sample.dev'` deploys to stage `prod`
+- **WHEN** an Effect UI app with `domain: 'sample.dev'` deploys to stage `prod`
 - **THEN** it is served on `sample.dev`
 
 #### Scenario: Preview gets a subdomain
@@ -161,7 +161,7 @@ When the repo sets `secrets: 'infisical'`, every deploy and cleanup job SHALL ha
 When the Cloudflare credentials stack is generated and some app binds a `domain`, the token it mints SHALL also grant Zone Read, Workers Routes Write and DNS Write on the account's zones, nested under the account's resource. Without a bound domain it SHALL grant nothing on zones.
 
 #### Scenario: An app with a custom domain
-- **WHEN** sync generates a Cloudflare repo with `infra.ci` and an Effect UI or Foldkit app with `domain: 'sample.dev'`
+- **WHEN** sync generates a Cloudflare repo with `infra.ci` and an Effect UI app with `domain: 'sample.dev'`
 - **THEN** the token in `stacks/github.ts` has a second policy granting Zone Read, Workers Routes Write and DNS Write on `com.cloudflare.api.account.zone.*`, nested under the account's resource, and the repo typechecks
 
 #### Scenario: No custom domain

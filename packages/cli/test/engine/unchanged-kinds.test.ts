@@ -14,7 +14,7 @@ import { formatFiles } from '../../src/engine/format.ts';
 import { generate } from '../../src/engine/generate.ts';
 import { renderJson } from '../../src/engine/json.ts';
 import { GeneratedFile } from '../../src/engine/types.ts';
-import { expoOnly, fixtureScope, foldkitOnly } from '../fixtures/configs.ts';
+import { expoOnly, fixtureScope } from '../fixtures/configs.ts';
 
 // What sync writes for these files, as fixtures/unchanged.json records it
 // (a json-merge fragment as its JSON).
@@ -58,17 +58,6 @@ const fixture = Effect.gen(function* () {
 }).pipe(Effect.provide(BunServices.layer));
 
 describe('the Effect UI kinds leave other kinds alone', () => {
-  it.effect('a Foldkit-only repo syncs byte for byte as before', () =>
-    Effect.gen(function* () {
-      const before = yield* fixture;
-      const now = yield* rendered(
-        foldkitOnly(defaultConfig),
-        fixtureScope.foldkit,
-      );
-      assert.deepStrictEqual(now, before.foldkit);
-    }),
-  );
-
   it.effect('an Expo-only repo syncs byte for byte as before', () =>
     Effect.gen(function* () {
       const before = yield* fixture;

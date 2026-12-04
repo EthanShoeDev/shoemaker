@@ -107,7 +107,7 @@ As in [Alchemy Git][git], a product's contract carries no prefix and the host ow
 | `/sql` | stores and migrations over `SqlClient` | `.` |
 | `/alchemy` | deploy Actions, for any cloud | `.`, `/sql`, `alchemy` |
 
-Another product's entry may also import the same entry of `shoemaker-admin`. Edgehog adds `/cloudflare` (bindings and Worker helpers, over `/alchemy`); later changes add `/client`, `/foldkit` and `/react`. A test walks each entry's import graph, since `package-boundaries` can't, and proves that browser entries carry no server code. `effect` is a peer; Alchemy and Better Auth are optional peers.
+Another product's entry may also import the same entry of `shoemaker-admin`. Edgehog adds `/cloudflare` (bindings and Worker helpers, over `/alchemy`); later changes add `/client`, `/effect-ui` and `/react`. A test walks each entry's import graph, since `package-boundaries` can't, and proves that browser entries carry no server code. `effect` is a peer; Alchemy and Better Auth are optional peers.
 
 ### 8. Migrations without transactions
 

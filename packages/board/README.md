@@ -280,6 +280,12 @@ What differs:
   holds both, and binding it from another Worker runs the board there.
 - `domain/test/Board.story.test.ts` no longer calls `Domain.verify`, which
   Alchemy's `main` removed, and the example's solver test is left out.
+- `web/` runs on Effect UI through `@alchemy.run/domain/EffectUI`, ported
+  from the example's Foldkit app in the shape of Alchemy's
+  `examples/cloudflare-domain` web app. Its model, messages and view are the
+  example's; a new thread's id comes from the page's session and a count, as
+  command ids now come from the adapter, and its tests are Effect UI Stories
+  and a Scene.
 
 `src/` (the entry points and `Board`), `test/` and `skills/` are this
 package's own, under the repo's rules.

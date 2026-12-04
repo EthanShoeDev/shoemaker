@@ -145,7 +145,7 @@ Every text, list and collection a caller can grow in a thread SHALL have a finit
 A host SHALL deploy the board, its web app and its token by yielding one resource in its own Alchemy stack, or by yielding the board's Worker, its web app and its token one by one, and SHALL need no UI framework or bundler to do so. The deployment SHALL return the Api URL, the web app URL and the token as stack outputs, the token redacted.
 
 #### Scenario: Install in a Cloudflare project
-- **WHEN** a project that does not use Foldkit or Vite installs the package and adds the board to its stack
+- **WHEN** a project that does not use Vite installs the package and adds the board to its stack
 - **THEN** it typechecks and its deploy serves `/api`, `/mcp` and the web app
 
 #### Scenario: Board without its web app

@@ -9,8 +9,8 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Socket from "effect/socket/Socket";
-import { Runtime } from "foldkit";
-import { Flags, init, Model, subscriptions, update, view } from "./Board.ts";
+import { BrowserHost } from "effect/ui/html";
+import { Board } from "./Board.ts";
 
 /** Who this browser is signed in as: `GET /api/session` reads its cookies. */
 const signedInAs = Effect.gen(function* () {
@@ -21,10 +21,7 @@ const signedInAs = Effect.gen(function* () {
   return Schema.decodeUnknownOption(Schema.Struct({ actor: ActorName }))(body).pipe(
     Option.map(({ actor }) => actor),
   );
-}).pipe(
-  Effect.catch(() => Effect.succeed(Option.none<ActorName>())),
-  Effect.provide(FetchHttpClient.layer),
-);
+}).pipe(Effect.catch(() => Effect.succeed(Option.none<ActorName>())));
 
 /**
  * The board Api for the life of the app, on this origin, so the browser sends
@@ -36,26 +33,21 @@ const BoardConnection = BoardApi.layerClient.pipe(
   Layer.provide(Socket.layerWebSocketConstructorGlobal),
 );
 
-Runtime.run(
-  Runtime.makeApplication({
-    Model,
-    Flags,
-    init,
-    update,
-    view,
-    subscriptions,
-    resources: BoardConnection.pipe(Layer.provideMerge(FetchHttpClient.layer)),
-    container: document.getElementById("root"),
-  }),
-  {
-    flags: Effect.gen(function* () {
-      return {
+const Main = Layer.unwrap(
+  Effect.gen(function* () {
+    const root = yield* Effect.fromNullishOr(document.getElementById("root"));
+    return BrowserHost.mount(
+      Board,
+      {
         actor: yield* signedInAs,
         // `?channel=security` opens another channel.
         channel: ChannelId.make(new URLSearchParams(location.search).get("channel") ?? "dev"),
-        // Names this page's commands and new threads, so each is unique across reloads.
+        // Names this page's new threads, so each is unique across reloads.
         session: crypto.randomUUID().slice(0, 8),
-      };
-    }),
-  },
-);
+      },
+      root,
+    );
+  }),
+).pipe(Layer.provide(BoardConnection), Layer.provide(FetchHttpClient.layer));
+
+Layer.launch(Main).pipe(Effect.runFork);

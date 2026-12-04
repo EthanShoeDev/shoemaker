@@ -1,5 +1,4 @@
-import type * as Domain from "@alchemy.run/domain";
-import * as DomainFoldkit from "@alchemy.run/domain/Foldkit";
+import * as DomainEffectUI from "@alchemy.run/domain/EffectUI";
 import { ActorName } from "../../domain/src/Actor.ts";
 import { BoardApi } from "../../domain/src/BoardApi.api.ts";
 import { ChannelId } from "../../domain/src/Channel/Channel.id.ts";
@@ -11,26 +10,28 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as HttpClient from "effect/http/HttpClient";
 import * as HttpClientRequest from "effect/http/HttpClientRequest";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
-import { Command, Subscription, type Update } from "foldkit";
-import type { Document, Html, HtmlBuilder } from "foldkit/html";
-import { defineMessageUnion } from "foldkit/message";
-import { modifyFields } from "foldkit/struct";
+import { Command, Component, Head, UiSchema, UiStruct } from "effect/ui";
+import { Html } from "effect/ui/html";
 
-type Board = Domain.Api.ClientKey<"BoardApi">;
-type Resources = Board | HttpClient.HttpClient;
-export const BoardClient = DomainFoldkit.make(BoardApi);
+/** The BoardApi as Effect UI Commands and Subscriptions. */
+export const BoardUI = DomainEffectUI.make(BoardApi);
 
 // MODEL
 
-export const Flags = Schema.Struct({
+/**
+ * What the page starts with. `session` names this page load's new threads,
+ * so each is unique across reloads.
+ */
+export const BoardProps = Schema.Struct({
   /** Who this browser is signed in as; none shows the sign-in form. */
   actor: Schema.Option(ActorName),
   channel: ChannelId,
   session: Schema.String,
 });
-export type Flags = typeof Flags.Type;
+export type BoardProps = typeof BoardProps.Type;
 
 /** One line of the open thread's timeline, with its place in the feed. */
 export const Line = Schema.Struct({
@@ -58,9 +59,9 @@ export const SignIn = Schema.Struct({
 });
 
 export const Model = Schema.Struct({
-  actor: Schema.Option(ActorName),
   signIn: SignIn,
-  commandIds: DomainFoldkit.CommandIds,
+  /** How many threads this page has started, for the next id. */
+  started: Schema.Number,
   channel: ChannelId,
   channelDraft: Schema.String,
   /** The channel's threads, as its ChannelBoard view last pushed them. */
@@ -79,7 +80,7 @@ export type Model = typeof Model.Type;
 
 // MESSAGE
 
-export const Message = defineMessageUnion({
+export const BoardMessage = UiSchema.TaggedEnum({
   ChangedToken: { value: Schema.String },
   ChangedName: { value: Schema.String },
   SubmittedSignIn: {},
@@ -100,14 +101,15 @@ export const Message = defineMessageUnion({
   ClickedRenew: { threadId: ThreadId },
   ClickedComplete: { threadId: ThreadId },
   ClickedRelease: { threadId: ThreadId },
-  ReceivedBoardResult: { result: BoardClient.Message },
+  SucceededBoardCommand: {},
+  FailedBoardCommand: { reason: Schema.String },
   ReceivedBoard: { threads: Schema.Record(ThreadId, Card) },
   FailedBoard: { reason: Schema.String },
   ReceivedLine: { threadId: ThreadId, line: Line },
   CaughtUpTimeline: {},
   FailedTimeline: { reason: Schema.String },
 });
-export type Message = typeof Message.Type;
+export type BoardMessage = typeof BoardMessage.Type;
 
 // COMMAND
 
@@ -116,47 +118,73 @@ export type Message = typeof Message.Type;
  * and the name, as `HttpOnly` cookies. Reload, so the app starts over signed
  * in and every live read's WebSocket carries the cookies.
  */
-export const SubmitSignIn = Command.define("SubmitSignIn", {
+export class SubmitSignIn extends Command.Service<SubmitSignIn>()("board/SubmitSignIn", {
   args: { token: Schema.String, actor: Schema.String },
-  messages: [Message.FailedSignIn],
-  execute: Effect.fn(function* ({ token, actor }) {
-    const client = yield* HttpClient.HttpClient;
-    const response = yield* client
-      .execute(
-        HttpClientRequest.post("/api/session").pipe(
-          HttpClientRequest.bodyJsonUnsafe({ token, actor }),
-        ),
-      )
-      .pipe(Effect.option);
-    if (Option.isSome(response) && response.value.status === 200) {
-      yield* Effect.sync(() => location.reload());
-      return yield* Effect.never;
-    }
-    return Message.FailedSignIn({
-      reason: Option.isSome(response) ? "Wrong token, or not a plain name" : "Board unreachable",
-    });
-  }),
-});
+  success: BoardMessage,
+}) {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HttpClient.HttpClient;
+      return Effect.fn(function* ({ token, actor }) {
+        const response = yield* client
+          .execute(
+            HttpClientRequest.post("/api/session").pipe(
+              HttpClientRequest.bodyJsonUnsafe({ token, actor }),
+            ),
+          )
+          .pipe(Effect.option);
+        if (Option.isSome(response) && response.value.status === 200) {
+          yield* Effect.sync(() => location.reload());
+          return yield* Effect.never;
+        }
+        return BoardMessage.FailedSignIn({
+          reason: Option.isSome(response) ? "Wrong token, or not a plain name" : "Board unreachable",
+        });
+      });
+    }),
+  );
+}
 
 /** Sign out: clear the cookies and start over. */
-export const SubmitSignOut = Command.define("SubmitSignOut", {
-  args: {},
-  messages: [Message.FailedSignIn],
-  execute: Effect.fn(function* () {
-    const client = yield* HttpClient.HttpClient;
-    yield* client.execute(HttpClientRequest.delete("/api/session")).pipe(Effect.ignore);
-    yield* Effect.sync(() => location.reload());
-    return yield* Effect.never;
-  }),
-});
+export class SubmitSignOut extends Command.Service<SubmitSignOut>()("board/SubmitSignOut") {
+  static readonly layer = this.toLayer(
+    Effect.gen(function* () {
+      const client = yield* HttpClient.HttpClient;
+      return Effect.fn(function* () {
+        yield* client.execute(HttpClientRequest.delete("/api/session")).pipe(Effect.ignore);
+        yield* Effect.sync(() => location.reload());
+        return yield* Effect.never;
+      });
+    }),
+  );
+}
 
-/** Every command's result arrives as a ReceivedBoardResult. */
-const received = <E, R>(command: Command.Command<typeof BoardClient.Message.Type, E, R>) =>
-  Command.mapMessage(command, (result) => Message.ReceivedBoardResult({ result }));
+/** What an Api command's failure can carry. */
+type Refusal =
+  | Readonly<{ _tag: "Rejected"; rejection: { readonly _tag: string } }>
+  | Readonly<{ _tag: "Denied"; error: { readonly _tag: string } }>
+  | Readonly<{ _tag: "Unknown" }>;
+
+/** A refusal names its rejection; anything else may be sent again. */
+const reasonOf = (failure: Refusal): string =>
+  failure._tag === "Rejected"
+    ? failure.rejection._tag
+    : failure._tag === "Denied"
+      ? failure.error._tag
+      : "The board did not answer, try again";
+
+/** Every Api command's result arrives as one of two messages. */
+const sent = <A, E extends Refusal, R, K extends Command.Kind>(
+  command: Command.Unmatched<A, E, R, K>,
+) =>
+  command.pipe(
+    Command.match({
+      onSuccess: () => BoardMessage.SucceededBoardCommand(),
+      onFailure: (failure: E) => BoardMessage.FailedBoardCommand({ reason: reasonOf(failure) }),
+    }),
+  );
 
 // UPDATE
-
-type Return = Update.Return<Model, Message, Resources>;
 
 /** Labels typed as `kind=bug, pr=812`. */
 export const parseLabels = (text: string): Array<string> =>
@@ -165,236 +193,25 @@ export const parseLabels = (text: string): Array<string> =>
     .map((label) => label.trim())
     .filter((label) => label.length > 0);
 
-/** Send one command on the open thread, with a fresh id. */
-const send = (
-  model: Model,
-  make: (commandId: string) => Command.Command<typeof BoardClient.Message.Type, never, Board>,
-): Return => {
-  const { commandId, commandIds } = DomainFoldkit.next(model.commandIds);
-  return {
-    model: modifyFields(model, { commandIds: () => commandIds, error: () => Option.none() }),
-    commands: [received(make(commandId))],
-  };
-};
-
-/** A refusal names its rejection; anything else may be sent again. */
-const failureOf = (result: typeof BoardClient.Message.Type): Option.Option<string> => {
-  if (!("failure" in result)) return Option.none();
-  const failure = result.failure;
-  return Option.some(
-    failure._tag === "Rejected"
-      ? failure.rejection._tag
-      : failure._tag === "Denied"
-        ? failure.error._tag
-        : "The board did not answer, try again",
-  );
-};
-
 const open = (model: Model, threadId: ThreadId): Model =>
-  modifyFields(model, {
-    selected: () => Option.some(threadId),
-    timeline: () => [],
-    timelineCursor: () => Option.none(),
-    isTimelineLive: () => false,
-    reply: () => "",
+  UiStruct.evolve(model, {
+    selected: Option.some(threadId),
+    timeline: [],
+    timelineCursor: Option.none(),
+    isTimelineLive: false,
+    reply: "",
   });
 
 const isOpen = (model: Model, threadId: ThreadId) => Option.contains(model.selected, threadId);
 
 export const emptyDraft: Draft = { title: "", text: "", labels: "", isTask: true };
 
-export const update = (model: Model, message: Message): Return =>
-  Message.match<Return>(message, {
-    ChangedToken: ({ value }) => ({
-      model: modifyFields(model, { signIn: (s) => ({ ...s, token: value }) }),
-    }),
-    ChangedName: ({ value }) => ({
-      model: modifyFields(model, { signIn: (s) => ({ ...s, actor: value }) }),
-    }),
-    SubmittedSignIn: () => ({
-      model: modifyFields(model, {
-        signIn: (s) => ({ ...s, isSending: true, error: Option.none() }),
-      }),
-      commands: [SubmitSignIn({ token: model.signIn.token, actor: model.signIn.actor.trim() })],
-    }),
-    FailedSignIn: ({ reason }) => ({
-      model: modifyFields(model, {
-        signIn: (s) => ({ ...s, isSending: false, error: Option.some(reason) }),
-      }),
-    }),
-    ClickedSignOut: () => ({ model, commands: [SubmitSignOut({})] }),
-    ChangedChannel: ({ value }) => ({ model: modifyFields(model, { channelDraft: () => value }) }),
-    SubmittedChannel: () => {
-      const channel = model.channelDraft.trim();
-      return channel.length === 0 || channel === model.channel
-        ? { model }
-        : {
-            model: modifyFields(model, {
-              channel: () => ChannelId.make(channel),
-              threads: () => ({}),
-              boardState: () => "Loading",
-              selected: () => Option.none(),
-              timeline: () => [],
-              timelineCursor: () => Option.none(),
-              isTimelineLive: () => false,
-            }),
-          };
-    },
-    ChangedTitle: ({ value }) => ({
-      model: modifyFields(model, { draft: (d) => ({ ...d, title: value }) }),
-    }),
-    ChangedText: ({ value }) => ({
-      model: modifyFields(model, { draft: (d) => ({ ...d, text: value }) }),
-    }),
-    ChangedLabels: ({ value }) => ({
-      model: modifyFields(model, { draft: (d) => ({ ...d, labels: value }) }),
-    }),
-    ToggledTask: ({ isTask }) => ({
-      model: modifyFields(model, { draft: (d) => ({ ...d, isTask }) }),
-    }),
-    SubmittedDraft: () => {
-      const { draft } = model;
-      if (draft.title.trim().length === 0) return { model };
-      const { commandId, commandIds } = DomainFoldkit.next(model.commandIds);
-      // The thread's id comes from the command's: unique to this page and send.
-      const threadId = ThreadId.make(`t-${commandId.replace(":", "-")}`);
-      const input = {
-        threadId,
-        channel: model.channel,
-        title: draft.title.trim(),
-        text: draft.text.trim(),
-        labels: parseLabels(draft.labels),
-      };
-      return {
-        model: open(
-          modifyFields(model, {
-            commandIds: () => commandIds,
-            draft: () => emptyDraft,
-            error: () => Option.none(),
-          }),
-          threadId,
-        ),
-        commands: [
-          received(
-            draft.isTask
-              ? BoardClient.CreateTask({ input, commandId })
-              : BoardClient.StartThread({ input, commandId }),
-          ),
-        ],
-      };
-    },
-    ClickedThread: ({ threadId }) => ({
-      model: isOpen(model, threadId) ? model : open(model, threadId),
-    }),
-    ClickedClose: () => ({
-      model: modifyFields(model, {
-        selected: () => Option.none(),
-        timeline: () => [],
-        timelineCursor: () => Option.none(),
-        isTimelineLive: () => false,
-      }),
-    }),
-    ChangedReply: ({ value }) => ({ model: modifyFields(model, { reply: () => value }) }),
-    SubmittedReply: () => {
-      const text = model.reply.trim();
-      if (Option.isNone(model.selected) || text.length === 0) return { model };
-      const threadId = model.selected.value;
-      const sent = send(model, (commandId) =>
-        BoardClient.PostMessage({ input: { threadId, text }, commandId }),
-      );
-      return { ...sent, model: modifyFields(sent.model, { reply: () => "" }) };
-    },
-    ClickedClaim: ({ threadId }) =>
-      send(model, (commandId) => BoardClient.ClaimTask({ input: { threadId }, commandId })),
-    ClickedRenew: ({ threadId }) =>
-      send(model, (commandId) => BoardClient.RenewLease({ input: { threadId }, commandId })),
-    ClickedComplete: ({ threadId }) =>
-      send(model, (commandId) => BoardClient.CompleteTask({ input: { threadId }, commandId })),
-    ClickedRelease: ({ threadId }) =>
-      send(model, (commandId) => BoardClient.ReleaseTask({ input: { threadId }, commandId })),
-    ReceivedBoardResult: ({ result }) => ({
-      model: modifyFields(model, { error: () => failureOf(result) }),
-    }),
-    ReceivedBoard: ({ threads }) => ({
-      model: modifyFields(model, { threads: () => threads, boardState: () => "Live" }),
-    }),
-    FailedBoard: ({ reason }) => ({
-      model: modifyFields(model, { boardState: () => "Failed", error: () => Option.some(reason) }),
-    }),
-    // A line from a thread that is no longer open is dropped.
-    ReceivedLine: ({ threadId, line }) => ({
-      model: isOpen(model, threadId)
-        ? modifyFields(model, {
-            timeline: (lines) => [...lines, line],
-            timelineCursor: () => Option.some(line.seq),
-          })
-        : model,
-    }),
-    CaughtUpTimeline: () => ({ model: modifyFields(model, { isTimelineLive: () => true }) }),
-    FailedTimeline: ({ reason }) => ({
-      model: modifyFields(model, { error: () => Option.some(reason) }),
-    }),
-  });
-
-// INIT
-
-export const init = (flags: Flags): Return => ({
-  model: {
-    actor: flags.actor,
-    signIn: { token: "", actor: "", isSending: false, error: Option.none() },
-    commandIds: { session: flags.session, sent: 0 },
-    channel: flags.channel,
-    channelDraft: flags.channel,
-    threads: {},
-    boardState: "Loading",
-    selected: Option.none(),
-    timeline: [],
-    timelineCursor: Option.none(),
-    isTimelineLive: false,
-    reply: "",
-    draft: emptyDraft,
-    error: Option.none(),
-  },
+const BoardDef = Html.component({
+  name: "Board",
+  props: BoardProps,
+  model: Model,
+  message: BoardMessage,
 });
-
-// SUBSCRIPTION
-
-const isSignedIn = (model: Model) => Option.isSome(model.actor);
-const noThread = ThreadId.make("-");
-
-export const subscriptions = Subscription.make<Model, Message, Resources>()(() => ({
-  // The channel's backlog, pushed whenever any of its threads changes.
-  board: BoardClient.ChannelBoard.watch({
-    key: (model: Model) => model.channel,
-    isEnabled: isSignedIn,
-    toMessage: ({ state }): Message =>
-      Message.ReceivedBoard({
-        threads: Option.match(state, { onNone: () => ({}), onSome: (board) => board.threads }),
-      }),
-    onFailure: (error): Message => Message.FailedBoard({ reason: error._tag }),
-    onDefect: (): Message => Message.FailedBoard({ reason: "Read defect" }),
-  }),
-  // The open thread's conversation, from where the Model has read to.
-  timeline: BoardClient.ThreadTimeline.events({
-    key: (model: Model) => Option.getOrElse(model.selected, () => noThread),
-    cursor: (model) => model.timelineCursor,
-    isEnabled: (model) => isSignedIn(model) && Option.isSome(model.selected),
-    onEntry: ({ event, envelope }): Message =>
-      Message.ReceivedLine({
-        threadId: ThreadId.make(envelope.id),
-        line: {
-          seq: envelope.seq,
-          at: DateTime.toEpochMillis(envelope.at),
-          kind: event.kind,
-          author: event.author,
-          text: event.text,
-        },
-      }),
-    onCaughtUp: (): Message => Message.CaughtUpTimeline(),
-    onFailure: (error): Message => Message.FailedTimeline({ reason: error._tag }),
-    onDefect: (): Message => Message.FailedTimeline({ reason: "Read defect" }),
-  }),
-}));
 
 // VIEW
 
@@ -419,217 +236,338 @@ const statusText = (task: TaskStatus | null): string => {
   }
 };
 
-const cardView = (model: Model, threadId: ThreadId, card: Card, h: HtmlBuilder<Message>): Html =>
-  h.keyed("li")(
-    threadId,
-    [
-      h.Class(isOpen(model, threadId) ? "card open" : "card"),
-      h.OnClick(Message.ClickedThread({ threadId })),
-    ],
-    [
-      h.strong([], [card.title]),
-      h.p([h.Class("muted")], [statusText(card.task)]),
-      h.div(
-        [h.Class("labels")],
-        card.labels.map((label) => h.span([h.Class("label")], [label])),
-      ),
-      h.p([h.Class("muted")], [`${card.author ?? "?"} · ${card.replies} replies`]),
-    ],
-  );
+const cardView = BoardDef.fragment((h, model: Model, threadId: ThreadId, card: Card) =>
+  h.li
+    .key(threadId)
+    .class("card", isOpen(model, threadId) && "open")
+    .on("click", BoardMessage.ClickedThread({ threadId }))
+    .children(
+      h.strong(card.title),
+      h.p.class("muted").children(statusText(card.task)),
+      h.div.class("labels").children(...card.labels.map((label) => h.span.class("label").children(label))),
+      h.p.class("muted").children(`${card.author ?? "?"} · ${card.replies} replies`),
+    ),
+);
 
-const boardView = (model: Model, h: HtmlBuilder<Message>): Html => {
+const boardView = BoardDef.fragment((h, model: Model) => {
   const entries = Object.entries(model.threads) as Array<[ThreadId, Card]>;
-  return h.div(
-    [h.Class("columns")],
-    columns.map((column) => {
+  return h.div.class("columns").children(
+    ...columns.map((column) => {
       const cards = entries.filter(([, card]) => columnOf(card) === column);
-      return h.keyed("section")(
-        column,
-        [h.Class("column")],
-        [
-          h.h2([], [`${column} (${cards.length})`]),
-          h.ul(
-            [],
-            cards.map(([threadId, card]) => cardView(model, threadId, card, h)),
-          ),
-        ],
-      );
+      return h.section
+        .key(column)
+        .class("column")
+        .children(
+          h.h2(`${column} (${cards.length})`),
+          h.ul(...cards.map(([threadId, card]) => cardView(h, model, threadId, card))),
+        );
     }),
   );
-};
+});
 
 /** What the signed-in actor can do to a task, given where it stands. */
-const actions = (model: Model, threadId: ThreadId, card: Card, h: HtmlBuilder<Message>) => {
-  const button = (label: string, message: Message) =>
-    h.button([h.Type("button"), h.OnClick(message)], [label]);
+const actions = BoardDef.fragment((h, threadId: ThreadId, card: Card) => {
+  const button = (label: string, message: BoardMessage) =>
+    h.button.key(label).attr("type", "button").on("click", message).children(label);
   const task = card.task;
   if (task === null) return [];
-  if (task._tag === "Ready") return [button("Claim", Message.ClickedClaim({ threadId }))];
-  if (task._tag === "Claimed" && Option.contains(model.actor, task.by)) {
+  if (task._tag === "Ready") return [button("Claim", BoardMessage.ClickedClaim({ threadId }))];
+  if (task._tag === "Claimed" && Option.contains(h.props.actor, task.by)) {
     return [
-      button("Renew lease", Message.ClickedRenew({ threadId })),
-      button("Complete", Message.ClickedComplete({ threadId })),
-      button("Release", Message.ClickedRelease({ threadId })),
+      button("Renew lease", BoardMessage.ClickedRenew({ threadId })),
+      button("Complete", BoardMessage.ClickedComplete({ threadId })),
+      button("Release", BoardMessage.ClickedRelease({ threadId })),
     ];
   }
   return [];
-};
+});
 
-const threadView = (model: Model, threadId: ThreadId, h: HtmlBuilder<Message>): Html => {
+const threadView = BoardDef.fragment((h, model: Model, threadId: ThreadId) => {
   const card = Option.fromNullishOr(model.threads[threadId]);
-  return h.aside(
-    [h.Class("thread")],
-    [
-      h.div(
-        [h.Class("thread-head")],
-        [
-          h.h2([], [Option.match(card, { onNone: () => threadId, onSome: (c) => c.title })]),
-          h.button([h.Type("button"), h.OnClick(Message.ClickedClose())], ["Close"]),
-        ],
+  return h.aside.class("thread").children(
+    h.div
+      .class("thread-head")
+      .children(
+        h.h2(Option.match(card, { onNone: () => threadId, onSome: (c) => c.title })),
+        h.button.attr("type", "button").on("click", BoardMessage.ClickedClose()).children("Close"),
       ),
-      ...Option.match(card, {
-        onNone: () => [h.p([h.Class("muted")], ["Starting…"])],
-        onSome: (card) => [
-          h.p(
-            [h.Class("muted")],
-            [statusText(card.task), model.isTimelineLive ? " · live" : " · catching up"],
-          ),
-          h.div([h.Class("actions")], actions(model, threadId, card, h)),
-        ],
-      }),
-      h.ol(
-        [h.Class("timeline")],
-        model.timeline.map((line) =>
-          h.keyed("li")(
-            line.seq,
-            [h.Class(`line ${line.kind}`)],
-            [
-              h.span([h.Class("author")], [line.author]),
-              h.span([h.Class("kind")], [line.kind]),
-              h.span([h.Class("muted")], [time(line.at)]),
-              h.p([], [line.text]),
-            ],
-          ),
-        ),
-      ),
-      h.form(
-        [h.Class("reply"), h.OnSubmit(Message.SubmittedReply())],
-        [
-          h.input([
-            h.Value(model.reply),
-            h.Placeholder("Reply"),
-            h.OnInput((value) => Message.ChangedReply({ value })),
-          ]),
-          h.button([h.Type("submit")], ["Post"]),
-        ],
-      ),
-    ],
-  );
-};
-
-const draftView = (model: Model, h: HtmlBuilder<Message>): Html =>
-  h.form(
-    [h.Class("draft"), h.OnSubmit(Message.SubmittedDraft())],
-    [
-      h.input([
-        h.Value(model.draft.title),
-        h.Placeholder("Title"),
-        h.OnInput((value) => Message.ChangedTitle({ value })),
-      ]),
-      h.input([
-        h.Value(model.draft.text),
-        h.Placeholder("What needs doing"),
-        h.OnInput((value) => Message.ChangedText({ value })),
-      ]),
-      h.input([
-        h.Value(model.draft.labels),
-        h.Placeholder("kind=bug, pr=812"),
-        h.OnInput((value) => Message.ChangedLabels({ value })),
-      ]),
-      h.label(
-        [],
-        [
-          h.input([
-            h.Type("checkbox"),
-            h.Checked(model.draft.isTask),
-            h.OnChange(() => Message.ToggledTask({ isTask: !model.draft.isTask })),
-          ]),
-          "Task",
-        ],
-      ),
-      h.button([h.Type("submit")], [model.draft.isTask ? "Create task" : "Start thread"]),
-    ],
-  );
-
-const signInView = (model: Model, h: HtmlBuilder<Message>): Html =>
-  h.main(
-    [h.Class("sign-in")],
-    [
-      h.h1([], ["Board"]),
-      h.form(
-        [h.OnSubmit(Message.SubmittedSignIn())],
-        [
-          h.input([
-            h.Value(model.signIn.actor),
-            h.Placeholder("Your name"),
-            h.OnInput((value) => Message.ChangedName({ value })),
-          ]),
-          h.input([
-            h.Type("password"),
-            h.Value(model.signIn.token),
-            h.Placeholder("Board token"),
-            h.OnInput((value) => Message.ChangedToken({ value })),
-          ]),
-          h.button([h.Type("submit"), h.Disabled(model.signIn.isSending)], ["Sign in"]),
-        ],
-      ),
-      h.p([h.Class("error")], [Option.getOrElse(model.signIn.error, () => "")]),
-      h.p(
-        [h.Class("muted")],
-        ["The token is the stack's token output. Agents use the same board over /mcp."],
-      ),
-    ],
-  );
-
-export const view = (model: Model, h: HtmlBuilder<Message>): Document =>
-  Option.match(model.actor, {
-    onNone: () => ({ title: "Board: sign in", body: signInView(model, h) }),
-    onSome: (actor) => ({
-      title: `#${model.channel}`,
-      body: h.main(
-        [h.Class("app")],
-        [
-          h.header(
-            [],
-            [
-              h.form(
-                [h.Class("channel"), h.OnSubmit(Message.SubmittedChannel())],
-                [
-                  h.span([], ["#"]),
-                  h.input([
-                    h.Value(model.channelDraft),
-                    h.OnInput((value) => Message.ChangedChannel({ value })),
-                  ]),
-                ],
-              ),
-              h.span(
-                [h.Class("muted")],
-                [model.boardState === "Live" ? "live" : model.boardState.toLowerCase()],
-              ),
-              h.span([h.Class("who")], [actor]),
-              h.button([h.Type("button"), h.OnClick(Message.ClickedSignOut())], ["Sign out"]),
-            ],
-          ),
-          draftView(model, h),
-          h.p([h.Class("error")], [Option.getOrElse(model.error, () => "")]),
-          h.div(
-            [h.Class("layout")],
-            [
-              boardView(model, h),
-              ...Option.toArray(Option.map(model.selected, (id) => threadView(model, id, h))),
-            ],
-          ),
-        ],
-      ),
+    ...Option.match(card, {
+      onNone: () => [h.p.class("muted").children("Starting…")],
+      onSome: (card) => [
+        h.p
+          .class("muted")
+          .children(statusText(card.task), model.isTimelineLive ? " · live" : " · catching up"),
+        h.div.class("actions").children(...actions(h, threadId, card)),
+      ],
     }),
-  });
+    h.ol.class("timeline").children(
+      ...model.timeline.map((line) =>
+        h.li
+          .key(String(line.seq))
+          .class("line", line.kind)
+          .children(
+            h.span.class("author").children(line.author),
+            h.span.class("kind").children(line.kind),
+            h.span.class("muted").children(time(line.at)),
+            h.p(line.text),
+          ),
+      ),
+    ),
+    h.form
+      .class("reply")
+      .on("submit", BoardMessage.SubmittedReply())
+      .children(
+        h.input
+          .value(model.reply)
+          .attr("placeholder", "Reply")
+          .on("input", ({ value }) => BoardMessage.ChangedReply({ value })),
+        h.button.attr("type", "submit").children("Post"),
+      ),
+  );
+});
+
+const draftView = BoardDef.fragment((h, model: Model) =>
+  h.form
+    .class("draft")
+    .on("submit", BoardMessage.SubmittedDraft())
+    .children(
+      h.input
+        .value(model.draft.title)
+        .attr("placeholder", "Title")
+        .on("input", ({ value }) => BoardMessage.ChangedTitle({ value })),
+      h.input
+        .value(model.draft.text)
+        .attr("placeholder", "What needs doing")
+        .on("input", ({ value }) => BoardMessage.ChangedText({ value })),
+      h.input
+        .value(model.draft.labels)
+        .attr("placeholder", "kind=bug, pr=812")
+        .on("input", ({ value }) => BoardMessage.ChangedLabels({ value })),
+      h.label.children(
+        h.input
+          .attr("type", "checkbox")
+          .checked(model.draft.isTask)
+          .on("input", ({ checked }) => BoardMessage.ToggledTask({ isTask: checked })),
+        "Task",
+      ),
+      h.button.attr("type", "submit").children(model.draft.isTask ? "Create task" : "Start thread"),
+    ),
+);
+
+const signInView = BoardDef.fragment((h, model: Model) =>
+  h.main.class("sign-in").children(
+    h.h1("Board"),
+    h.form.on("submit", BoardMessage.SubmittedSignIn()).children(
+      h.input
+        .value(model.signIn.actor)
+        .attr("placeholder", "Your name")
+        .on("input", ({ value }) => BoardMessage.ChangedName({ value })),
+      h.input
+        .attr("type", "password")
+        .value(model.signIn.token)
+        .attr("placeholder", "Board token")
+        .on("input", ({ value }) => BoardMessage.ChangedToken({ value })),
+      h.button.attr("type", "submit").disabled(model.signIn.isSending).children("Sign in"),
+    ),
+    h.p.class("error").children(Option.getOrElse(model.signIn.error, () => "")),
+    h.p
+      .class("muted")
+      .children("The token is the stack's token output. Agents use the same board over /mcp."),
+  ),
+);
+
+const isSignedIn = (props: BoardProps) => Option.isSome(props.actor);
+
+/** The board, without the Layers its Commands need. */
+export const BoardNoDeps = BoardDef.make({
+  init: ($) => ({
+    signIn: { token: "", actor: "", isSending: false, error: Option.none() },
+    started: 0,
+    channel: $.props.channel,
+    channelDraft: $.props.channel,
+    threads: {},
+    boardState: "Loading",
+    selected: Option.none(),
+    timeline: [],
+    timelineCursor: Option.none(),
+    isTimelineLive: false,
+    reply: "",
+    draft: emptyDraft,
+    error: Option.none(),
+  }),
+  update: {
+    ChangedToken: ($, { value }) => $.evolve({ signIn: UiStruct.evolve({ token: value }) }),
+    ChangedName: ($, { value }) => $.evolve({ signIn: UiStruct.evolve({ actor: value }) }),
+    SubmittedSignIn: ($) =>
+      $.evolve({ signIn: UiStruct.evolve({ isSending: true, error: Option.none() }) }).run(
+        SubmitSignIn.make({ token: $.model.signIn.token, actor: $.model.signIn.actor.trim() }),
+      ),
+    FailedSignIn: ($, { reason }) =>
+      $.evolve({ signIn: UiStruct.evolve({ isSending: false, error: Option.some(reason) }) }),
+    ClickedSignOut: ($) => $.run(SubmitSignOut.make()),
+    ChangedChannel: ($, { value }) => $.evolve({ channelDraft: value }),
+    SubmittedChannel: ($) => {
+      const channel = $.model.channelDraft.trim();
+      return channel.length === 0 || channel === $.model.channel
+        ? $.model
+        : $.evolve({
+            channel: ChannelId.make(channel),
+            threads: {},
+            boardState: "Loading",
+            selected: Option.none(),
+            timeline: [],
+            timelineCursor: Option.none(),
+            isTimelineLive: false,
+          });
+    },
+    ChangedTitle: ($, { value }) => $.evolve({ draft: UiStruct.evolve({ title: value }) }),
+    ChangedText: ($, { value }) => $.evolve({ draft: UiStruct.evolve({ text: value }) }),
+    ChangedLabels: ($, { value }) => $.evolve({ draft: UiStruct.evolve({ labels: value }) }),
+    ToggledTask: ($, { isTask }) => $.evolve({ draft: UiStruct.evolve({ isTask }) }),
+    SubmittedDraft: ($) => {
+      const { draft } = $.model;
+      if (draft.title.trim().length === 0) return $.model;
+      const threadId = ThreadId.make(`t-${$.props.session}-${$.model.started}`);
+      const input = {
+        threadId,
+        channel: $.model.channel,
+        title: draft.title.trim(),
+        text: draft.text.trim(),
+        labels: parseLabels(draft.labels),
+      };
+      const next = open(
+        UiStruct.evolve($.model, {
+          started: (started) => started + 1,
+          draft: emptyDraft,
+          error: Option.none(),
+        }),
+        threadId,
+      );
+      return $.set(next).run(
+        draft.isTask
+          ? sent(BoardUI.CreateTask.make({ input }))
+          : sent(BoardUI.StartThread.make({ input })),
+      );
+    },
+    ClickedThread: ($, { threadId }) =>
+      isOpen($.model, threadId) ? $.model : open($.model, threadId),
+    ClickedClose: ($) =>
+      $.evolve({
+        selected: Option.none(),
+        timeline: [],
+        timelineCursor: Option.none(),
+        isTimelineLive: false,
+      }),
+    ChangedReply: ($, { value }) => $.evolve({ reply: value }),
+    SubmittedReply: ($) => {
+      const text = $.model.reply.trim();
+      if (Option.isNone($.model.selected) || text.length === 0) return $.model;
+      const threadId = $.model.selected.value;
+      return $.evolve({ reply: "", error: Option.none() }).run(
+        sent(BoardUI.PostMessage.make({ input: { threadId, text } })),
+      );
+    },
+    ClickedClaim: ($, { threadId }) =>
+      $.evolve({ error: Option.none() }).run(sent(BoardUI.ClaimTask.make({ input: { threadId } }))),
+    ClickedRenew: ($, { threadId }) =>
+      $.evolve({ error: Option.none() }).run(
+        sent(BoardUI.RenewLease.make({ input: { threadId } })),
+      ),
+    ClickedComplete: ($, { threadId }) =>
+      $.evolve({ error: Option.none() }).run(
+        sent(BoardUI.CompleteTask.make({ input: { threadId } })),
+      ),
+    ClickedRelease: ($, { threadId }) =>
+      $.evolve({ error: Option.none() }).run(
+        sent(BoardUI.ReleaseTask.make({ input: { threadId } })),
+      ),
+    SucceededBoardCommand: ($) => $.evolve({ error: Option.none() }),
+    FailedBoardCommand: ($, { reason }) => $.evolve({ error: Option.some(reason) }),
+    ReceivedBoard: ($, { threads }) => $.evolve({ threads, boardState: "Live" }),
+    FailedBoard: ($, { reason }) => $.evolve({ boardState: "Failed", error: Option.some(reason) }),
+    // A line from a thread that is no longer open is dropped.
+    ReceivedLine: ($, { threadId, line }) =>
+      isOpen($.model, threadId)
+        ? $.evolve({
+            timeline: (lines) => [...lines, line],
+            timelineCursor: Option.some(line.seq),
+          })
+        : $.model,
+    CaughtUpTimeline: ($) => $.evolve({ isTimelineLive: true }),
+    FailedTimeline: ($, { reason }) => $.evolve({ error: Option.some(reason) }),
+  },
+  subscriptions: ({ model, props }) => [
+    // The channel's backlog, pushed whenever any of its threads changes.
+    isSignedIn(props) &&
+      BoardUI.ChannelBoard.watch<BoardMessage>(model.channel, {
+        onSnapshot: ({ state }) =>
+          BoardMessage.ReceivedBoard({
+            threads: Option.match(state, { onNone: () => ({}), onSome: (board) => board.threads }),
+          }),
+        onFailure: (error) => BoardMessage.FailedBoard({ reason: error._tag }),
+        onDefect: () => BoardMessage.FailedBoard({ reason: "Read defect" }),
+      }),
+    // The open thread's conversation, from where the Model has read to.
+    isSignedIn(props) &&
+      Option.isSome(model.selected) &&
+      BoardUI.ThreadTimeline.events<BoardMessage>(model.selected.value, {
+        after: model.timelineCursor,
+        onEntry: ({ event, envelope }) =>
+          BoardMessage.ReceivedLine({
+            threadId: ThreadId.make(envelope.id),
+            line: {
+              seq: envelope.seq,
+              at: DateTime.toEpochMillis(envelope.at),
+              kind: event.kind,
+              author: event.author,
+              text: event.text,
+            },
+          }),
+        onCaughtUp: () => BoardMessage.CaughtUpTimeline(),
+        onFailure: (error) => BoardMessage.FailedTimeline({ reason: error._tag }),
+        onDefect: () => BoardMessage.FailedTimeline({ reason: "Read defect" }),
+      }),
+  ],
+  head: ({ model, props }) => [
+    Head.title(isSignedIn(props) ? `#${model.channel}` : "Board: sign in"),
+  ],
+  view: (h, model) =>
+    Option.match(h.props.actor, {
+      onNone: () => signInView(h, model),
+      onSome: (actor) =>
+        h.main.class("app").children(
+          h.header.children(
+            h.form
+              .class("channel")
+              .on("submit", BoardMessage.SubmittedChannel())
+              .children(
+                h.span("#"),
+                h.input
+                  .value(model.channelDraft)
+                  .on("input", ({ value }) => BoardMessage.ChangedChannel({ value })),
+              ),
+            h.span
+              .class("muted")
+              .children(model.boardState === "Live" ? "live" : model.boardState.toLowerCase()),
+            h.span.class("who").children(actor),
+            h.button
+              .attr("type", "button")
+              .on("click", BoardMessage.ClickedSignOut())
+              .children("Sign out"),
+          ),
+          draftView(h, model),
+          h.p.class("error").children(Option.getOrElse(model.error, () => "")),
+          h.div
+            .class("layout")
+            .children(
+              boardView(h, model),
+              Option.isSome(model.selected) && threadView(h, model, model.selected.value),
+            ),
+        ),
+    }),
+});
+
+/** The board with its Commands; the entry provides the BoardApi client and HTTP. */
+export const Board = BoardNoDeps.pipe(
+  Component.provide(Layer.mergeAll(BoardUI.layer, SubmitSignIn.layer, SubmitSignOut.layer)),
+);

@@ -56,16 +56,16 @@ export const lintFlags = (config: ShoemakerConfig) => {
     tanstackQuery: start,
     playwright: start,
     testingLibrary: start,
-    web: start || hasApp(config, 'foldkit') || hasApp(config, 'effect-ui'),
+    web: start || hasApp(config, 'effect-ui'),
     effectUi: hasEffectUi(config),
   };
 };
 
-const TAILWIND_WEB_APPS = new Set(['tanstack-start', 'effect-ui', 'foldkit']);
+const TAILWIND_WEB_APPS = new Set(['tanstack-start', 'effect-ui']);
 
 // Tailwind v4 entry of the first web app; oxfmt sorts classes against it. It
-// matches plain calls only (`cn(…)`), so Effect UI's `h.div.class(…)` and
-// Foldkit's `h.Class(…)` stay unsorted.
+// matches plain calls only (`cn(…)`), so Effect UI's `h.div.class(…)` stays
+// unsorted.
 export const tailwindStylesheet = (config: ShoemakerConfig) =>
   pipe(
     Arr.findFirst(config.apps, (a) => TAILWIND_WEB_APPS.has(a.kind)),
@@ -137,13 +137,6 @@ const knipEntries = (
     case 'tanstack-start': {
       return ['src/router.tsx', 'src/routes/**/*.{ts,tsx}', 'src/server.ts'];
     }
-    case 'foldkit': {
-      // With no index.html, knip sees neither entry @foldkit/vite-plugin
-      // loads by its configured path.
-      return workspace.rendering === 'ssr'
-        ? ['src/entry.ts', 'src/entry.server.ts']
-        : ['src/main.ts'];
-    }
     case 'effect-ui': {
       // knip reads neither index.html nor HtmlServerVite's configured entry,
       // and alchemy.run.ts names the Cloudflare Worker by path.
@@ -185,12 +178,6 @@ const flowAndJsx =
 // Dependencies a workspace uses only through a tool knip has no plugin for,
 // each with the comment the generated knip.ts carries above it.
 const KNIP_UNSEEN: Partial<Record<Workspace['kind'], ReadonlyArray<Unseen>>> = {
-  foldkit: [
-    {
-      why: "Loaded by @foldkit/vite-plugin's devtools overlay; nothing imports it.",
-      name: '@foldkit/devtools',
-    },
-  ],
   'effect-ui': [
     {
       why: '@effect/ui-devtools/node requires it; nothing here imports it.',

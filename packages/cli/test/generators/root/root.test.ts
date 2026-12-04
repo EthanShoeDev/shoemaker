@@ -310,14 +310,12 @@ describe('flake.nix description', () => {
 });
 
 describe('knip config', () => {
-  it('ignores @foldkit/devtools only in foldkit workspaces, with a reason', () => {
+  it("lists an Effect UI app's entries and the devtools' peer, with a reason", () => {
     const full = render(preset('full')).text('knip.ts');
     assert.match(
       full,
-      /'apps\/site': \{\n\s+entry: \['src\/entry\.ts', 'src\/entry\.server\.ts'\],\n\s+\/\/ .+\n\s+ignoreDependencies: \['@foldkit\/devtools'\],/u,
+      /'apps\/site': \{\n\s+entry: \['src\/entry\.client\.ts', 'src\/entry\.server\.ts'\],\n\s+\/\/ .+\n\s+ignoreDependencies: \['@effect\/platform-node'\],/u,
     );
-    const web = render(preset('web')).text('knip.ts');
-    assert.notInclude(web, '@foldkit/devtools');
   });
 });
 
@@ -381,7 +379,7 @@ describe('Effect UI apps', () => {
   });
 
   it('sort Tailwind classes against the first web app stylesheet', () => {
-    for (const kind of ['effect-ui', 'foldkit'] as const) {
+    for (const kind of ['effect-ui', 'tanstack-start'] as const) {
       const rendered = render(withApps([{ name: 'site', kind }]));
       assert.include(
         rendered.text('oxfmt.config.ts'),
@@ -475,7 +473,7 @@ describe('Effect UI apps', () => {
       );
     }
     assert.notInclude(
-      render(withApps([{ name: 'site', kind: 'foldkit' }])).text(
+      render(withApps([{ name: 'web', kind: 'tanstack-start' }])).text(
         'oxlint.config.ts',
       ),
       'effectUi',
@@ -500,7 +498,9 @@ describe('Effect UI apps', () => {
       }
     }
     assert.notInclude(
-      render(withApps([{ name: 'site', kind: 'foldkit' }])).text('AGENTS.md'),
+      render(withApps([{ name: 'web', kind: 'tanstack-start' }])).text(
+        'AGENTS.md',
+      ),
       'Effect UI',
     );
   });

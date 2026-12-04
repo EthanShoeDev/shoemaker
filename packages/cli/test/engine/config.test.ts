@@ -23,7 +23,7 @@ const full: ShoemakerConfig = {
       kind: 'expo',
       androidRelease: { package: 'dev.listen.mobile' },
     },
-    { name: 'site', kind: 'foldkit', rendering: 'spa', domain: 'listen.dev' },
+    { name: 'site', kind: 'effect-ui', rendering: 'spa', domain: 'listen.dev' },
     { name: 'worker', kind: 'effect-api', runtime: 'bun' },
   ],
   packages: [
@@ -189,6 +189,23 @@ describe('shoemaker.config.ts', () => {
           assert.include(error.message, 'migration steps');
         }
       }).pipe(Effect.provide(BunServices.layer)),
+  );
+
+  it.effect('fails with RetiredAppKind on a Foldkit app before decoding', () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped();
+      yield* fs.writeFileString(
+        path.join(dir, CONFIG_PATH),
+        "export default { name: 'old', apps: [{ name: 'site', kind: 'foldkit' }] };\n",
+      );
+      const error = yield* Effect.flip(loadConfig(dir));
+      assert.strictEqual(error._tag, 'RetiredAppKind');
+      assert.include(error.message, 'apps.site.kind');
+      assert.include(error.message, "'effect-ui'");
+      assert.include(error.message, 'migration steps');
+    }).pipe(Effect.provide(BunServices.layer)),
   );
 
   it.effect('accepts Effect UI apps with their options', () =>
@@ -383,17 +400,17 @@ describe('shoemaker.config.ts', () => {
       'theme is reserved for the design tokens',
     ],
     [
-      'a rendering on an app that is neither foldkit nor effect-ui',
+      'a rendering on an app that is not effect-ui',
       [
         { name: 'web', kind: 'tanstack-start', rendering: 'spa' },
         { name: 'api', kind: 'effect-api' },
       ],
-      'only a foldkit or effect-ui app chooses how it renders',
+      'only an effect-ui app chooses how it renders',
     ],
     [
       'a rendering on an effect-api app',
       [{ name: 'api', kind: 'effect-api', rendering: 'ssr' }],
-      'only a foldkit or effect-ui app chooses how it renders',
+      'only an effect-ui app chooses how it renders',
     ],
     [
       'a rendering on an Effect UI native app',
@@ -401,7 +418,7 @@ describe('shoemaker.config.ts', () => {
         { name: 'mobile', kind: 'effect-ui-native', rendering: 'spa' },
         { name: 'api', kind: 'effect-api' },
       ],
-      'only a foldkit or effect-ui app chooses how it renders',
+      'only an effect-ui app chooses how it renders',
     ],
     [
       'a domain on an Effect UI native app',
@@ -409,12 +426,12 @@ describe('shoemaker.config.ts', () => {
         { name: 'mobile', kind: 'effect-ui-native', domain: 'listen.dev' },
         { name: 'api', kind: 'effect-api' },
       ],
-      'only a foldkit or effect-ui app takes a domain',
+      'only an effect-ui app takes a domain',
     ],
     [
       'a domain that is not a bare hostname',
       [
-        { name: 'site', kind: 'foldkit', domain: 'https://listen.dev' },
+        { name: 'site', kind: 'effect-ui', domain: 'https://listen.dev' },
         { name: 'api', kind: 'effect-api' },
       ],
       '["domain"]',

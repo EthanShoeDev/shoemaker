@@ -51,33 +51,6 @@ const cases: ReadonlyArray<{
     ],
   },
   {
-    app: { name: 'site', kind: 'foldkit' },
-    files: [
-      ['apps/site/package.json', 'json-merge'],
-      ['apps/site/tsconfig.json', 'owned'],
-      ['apps/site/vitest.config.ts', 'owned'],
-      ['apps/site/vite.config.ts', 'owned'],
-      ['apps/site/src/entry.ts', 'seed'],
-      ['apps/site/src/entry.server.ts', 'seed'],
-      ['apps/site/src/route.ts', 'seed'],
-      ['apps/site/src/main.ts', 'seed'],
-      ['apps/site/src/vitest-setup.ts', 'seed'],
-      ['apps/site/src/story.test.ts', 'seed'],
-      ['apps/site/src/scene.test.ts', 'seed'],
-    ],
-  },
-  {
-    app: { name: 'site', kind: 'foldkit', rendering: 'spa' },
-    files: [
-      ['apps/site/vite.config.ts', 'owned'],
-      ['apps/site/index.html', 'seed'],
-      ['apps/site/src/entry.ts', 'seed'],
-      ['apps/site/src/main.ts', 'seed'],
-      ['apps/site/src/story.test.ts', 'seed'],
-      ['apps/site/src/scene.test.ts', 'seed'],
-    ],
-  },
-  {
     app: { name: 'site', kind: 'effect-ui' },
     files: [
       ['apps/site/package.json', 'json-merge'],
@@ -217,8 +190,7 @@ describe.each(cases)(
       );
       assert.include(vitest, 'defineProject(');
       assert.notInclude(vitest, 'name:');
-      // A vitest.config replaces vite.config; only Start merges it back in
-      // (foldkit follows its upstream template, which does not).
+      // A vitest.config replaces vite.config; only Start merges it back in.
       assert.strictEqual(
         Str.includes("import viteConfig from './vite.config.ts'")(vitest),
         app.kind === 'tanstack-start',
@@ -363,7 +335,7 @@ describe('kind specifics', () => {
         apps: [
           { name: 'api', kind: 'effect-api' },
           { name: 'web', kind: 'tanstack-start' },
-          { name: 'site', kind: 'foldkit' },
+          { name: 'site', kind: 'effect-ui' },
           { name: 'tool', kind: 'effect-cli' },
         ],
       }),
@@ -453,44 +425,6 @@ describe('kind specifics', () => {
     assert.include(
       text('apps/mobile/app.config.ts'),
       'updates: { enabled: false }',
-    );
-  });
-
-  it('foldkit imports its stylesheet from the entry module', () => {
-    const { text } = allApps(
-      sampleConfig({
-        apps: [{ name: 'site', kind: 'foldkit', rendering: 'spa' }],
-      }),
-    );
-    assert.include(text('apps/site/src/entry.ts'), "import './styles.css';");
-    assert.notInclude(text('apps/site/index.html'), 'styles.css');
-  });
-
-  it('foldkit prerenders by default, with no index.html', () => {
-    const { byPath, text, json } = allApps(
-      sampleConfig({ apps: [{ name: 'site', kind: 'foldkit' }] }),
-    );
-    assert.isFalse(byPath.has('apps/site/index.html'));
-    const vite = text('apps/site/vite.config.ts');
-    assert.include(vite, "serverEntry: '/src/entry.server.ts'");
-    assert.include(vite, 'build: { prerender: true }');
-    assert.include(text('apps/site/src/entry.ts'), 'Runtime.hydrate(');
-    assert.include(text('apps/site/src/entry.server.ts'), 'prerenderPaths');
-    assert.strictEqual(
-      record(json('apps/site/package.json').scripts).start,
-      'vite preview --outDir dist/client',
-    );
-  });
-
-  it("foldkit prerenders on the site's domain when it has one", () => {
-    const { text } = allApps(
-      sampleConfig({
-        apps: [{ name: 'site', kind: 'foldkit', domain: 'example.com' }],
-      }),
-    );
-    assert.include(
-      text('apps/site/vite.config.ts'),
-      "prerender: { origin: 'https://example.com' }",
     );
   });
 

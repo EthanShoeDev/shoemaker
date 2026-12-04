@@ -112,7 +112,6 @@ export const versions = {
   nx: '^24.1.0',
   tsdown: '^0.23.7',
   vitest: '^5.1.2',
-  'happy-dom': '^21.0.4',
   '@types/node': '^26.6.11',
   'bun-types': '^1.4.5',
   '@changesets/cli': '^3.1.0',
@@ -169,11 +168,6 @@ export const versions = {
   // and JSX with these.
   'flow-remove-types': '^2.343.0',
   sucrase: '^3.35.1',
-
-  // foldkit (pre-1.0: pin minor)
-  foldkit: '~0.171.1',
-  '@foldkit/vite-plugin': '~0.29.1',
-  '@foldkit/devtools': '~0.171.1',
 
   // Expo family: let `expo install --fix` own the exact RN-side versions.
   expo: expoSdk,

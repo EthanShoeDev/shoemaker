@@ -162,7 +162,7 @@ export const boardInstallTests = (
 ) =>
   describe('shoemaker-board in a host', () => {
     it.effect(
-      'installs without Foldkit or Vite, its README files typecheck, and a host can emit declarations from it',
+      'installs without Vite, its README files typecheck, and a host can emit declarations from it',
       () =>
         Effect.gen(function* () {
           const fs = yield* FileSystem.FileSystem;
@@ -245,12 +245,8 @@ export const boardInstallTests = (
           }
 
           yield* run('bun', ['install'], { cwd: dir });
-          for (const name of ['foldkit', 'vite', '@foldkit/vite-plugin']) {
-            const installed = yield* fs.exists(
-              path.join(dir, 'node_modules', name),
-            );
-            assert.isFalse(installed, `${name} is installed`);
-          }
+          const vite = yield* fs.exists(path.join(dir, 'node_modules', 'vite'));
+          assert.isFalse(vite, 'vite is installed');
           yield* run('bunx', ['tsc', '--noEmit'], { cwd: dir });
           const problems = yield* unnameable(
             path.join(dir, 'node_modules', BOARD),

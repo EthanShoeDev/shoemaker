@@ -32,7 +32,7 @@ import { record, stringOf, textOf } from '../files.ts';
 
 const apps: ReadonlyArray<App> = [
   { name: 'web', kind: 'tanstack-start' },
-  { name: 'site', kind: 'foldkit' },
+  { name: 'site', kind: 'effect-ui' },
   { name: 'api', kind: 'effect-api' },
   { name: 'mobile', kind: 'expo' },
 ];
@@ -279,7 +279,7 @@ describe('deploy targets', () => {
   it('deploys sites and the API Worker to Cloudflare', () => {
     const source = run('cloudflare', 'local');
     assert.include(source, "Cloudflare.Website.Vite('Web'");
-    assert.include(source, "Cloudflare.Website.Foldkit('Site'");
+    assert.include(source, "Cloudflare.Website.StaticSite('Site'");
     assert.include(
       source,
       "rootDir: path.resolve(import.meta.dirname, 'apps/web')",
@@ -321,33 +321,10 @@ describe('deploy targets', () => {
   it('deploys sites to AWS, which has no Worker for the API', () => {
     const source = run('aws', 'aws');
     assert.include(source, "AWS.Website.TanStackStart('Web'");
-    assert.include(source, "AWS.Website.Foldkit('Site'");
+    assert.include(source, "AWS.Website.StaticSite('Site'");
     assert.notInclude(source, 'Api');
     const { contribution } = contribute(alchemyInfra, withInfra('aws', 'aws'));
     assert.deepStrictEqual(contribution.tasks, []);
-  });
-
-  it('deploys a server-rendered Foldkit site to AWS as a server', () => {
-    assert.include(run('aws', 'aws'), "output: 'server'");
-    const spa = contribute(
-      alchemyInfra,
-      sampleConfig({
-        apps: [{ name: 'site', kind: 'foldkit', rendering: 'spa' }],
-        infra: { kind: 'alchemy', deploy: 'aws', state: 'aws' },
-      }),
-    ).text('alchemy.run.ts');
-    assert.notInclude(spa, 'output:');
-  });
-
-  it("binds a Foldkit site's domain on Cloudflare", () => {
-    const source = contribute(
-      alchemyInfra,
-      sampleConfig({
-        apps: [{ name: 'site', kind: 'foldkit', domain: 'example.com' }],
-        infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'local' },
-      }),
-    ).text('alchemy.run.ts');
-    assert.include(source, "domain: host('example.com')");
   });
 
   describe('Effect UI apps', () => {
@@ -680,19 +657,17 @@ describe('credentials stack', () => {
     );
     assert.notInclude(plain, "'Zone Read'");
     assert.notInclude(plain, 'com.cloudflare.api.account.zone.*');
-    for (const kind of ['foldkit', 'effect-ui'] as const) {
-      const stack = contribute(
-        githubStack,
-        withCi('cloudflare', {
-          apps: [{ name: 'site', kind, domain: 'sample.dev' }],
-        }),
-      ).text('stacks/github.ts');
-      assert.include(
-        stack,
-        "permissionGroups: ['Zone Read', 'Workers Routes Write', 'DNS Write']",
-      );
-      assert.include(stack, "'com.cloudflare.api.account.zone.*': '*'");
-    }
+    const stack = contribute(
+      githubStack,
+      withCi('cloudflare', {
+        apps: [{ name: 'site', kind: 'effect-ui', domain: 'sample.dev' }],
+      }),
+    ).text('stacks/github.ts');
+    assert.include(
+      stack,
+      "permissionGroups: ['Zone Read', 'Workers Routes Write', 'DNS Write']",
+    );
+    assert.include(stack, "'com.cloudflare.api.account.zone.*': '*'");
   });
 
   it('marks which token groups only hand-added resources need', () => {
@@ -951,7 +926,7 @@ describe('deploy workflow', () => {
 });
 
 describe('the app Stack with previews', () => {
-  const site: App = { name: 'site', kind: 'foldkit', domain: 'sample.dev' };
+  const site: App = { name: 'site', kind: 'effect-ui', domain: 'sample.dev' };
 
   it.effect('comments the stage URLs on the pull request', () =>
     Effect.gen(function* () {

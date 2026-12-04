@@ -10,7 +10,7 @@ import { sampleConfig } from './helpers.ts';
 const themed = sampleConfig({
   apps: [
     { name: 'web', kind: 'tanstack-start' },
-    { name: 'site', kind: 'foldkit' },
+    { name: 'site', kind: 'effect-ui' },
     { name: 'mobile', kind: 'expo' },
   ],
 });

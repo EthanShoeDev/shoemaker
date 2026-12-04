@@ -44,12 +44,9 @@ import { appKinds, renderFiles } from '../engine/sync.ts';
 import { PROVIDERS } from '../generators/infra/target.ts';
 import { fail, style } from './shared.ts';
 
-// Effect UI is offered before Foldkit, which new web apps should no longer
-// start on.
 export const APP_KINDS: ReadonlyArray<AppKind> = [
   'tanstack-start',
   'effect-ui',
-  'foldkit',
   'expo',
   'effect-ui-native',
   'effect-api',
@@ -59,7 +56,6 @@ export const APP_KINDS: ReadonlyArray<AppKind> = [
 export const APP_DESCRIPTIONS: Readonly<Record<AppKind, string>> = {
   'tanstack-start': 'TanStack Start web app',
   'effect-ui': 'Effect UI web app',
-  foldkit: 'Foldkit site (legacy)',
   expo: 'Expo mobile app (React)',
   'effect-ui-native': 'Effect UI mobile app',
   'effect-api': 'Effect HTTP API',
@@ -69,7 +65,6 @@ export const APP_DESCRIPTIONS: Readonly<Record<AppKind, string>> = {
 export const DEFAULT_APP_NAME: Readonly<Record<AppKind, string>> = {
   'tanstack-start': 'web',
   'effect-ui': 'site',
-  foldkit: 'site',
   expo: 'mobile',
   'effect-ui-native': 'mobile',
   'effect-api': 'api',

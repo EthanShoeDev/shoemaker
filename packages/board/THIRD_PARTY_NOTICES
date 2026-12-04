@@ -7,7 +7,8 @@ https://github.com/alchemy-run/alchemy (examples/cloudflare-domain-board,
 pull request 3506), kept in its own layout. Changes: imports between the
 example's packages are relative, actor names are checked on each request,
 domain/src/Limits.ts is added and the Thread aggregate and its commands
-enforce it, and the story test no longer calls Domain.verify. README.md lists
+enforce it, the story test no longer calls Domain.verify, and the web app is
+ported from Foldkit to Effect UI. README.md lists
 each change.
 
 Alchemy's NOTICE:

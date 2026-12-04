@@ -8,11 +8,10 @@ import {
 } from '../../src/commands/init.ts';
 
 describe('the wizard app kinds', () => {
-  it('offer Effect UI before Foldkit, which is legacy', () => {
+  it('offer every kind, Effect UI as the web app after TanStack Start', () => {
     assert.deepStrictEqual(APP_KINDS, [
       'tanstack-start',
       'effect-ui',
-      'foldkit',
       'expo',
       'effect-ui-native',
       'effect-api',
@@ -23,7 +22,6 @@ describe('the wizard app kinds', () => {
       [
         'TanStack Start web app',
         'Effect UI web app',
-        'Foldkit site (legacy)',
         'Expo mobile app (React)',
         'Effect UI mobile app',
         'Effect HTTP API',
@@ -32,17 +30,17 @@ describe('the wizard app kinds', () => {
     );
   });
 
-  it('name Effect UI apps as Foldkit and Expo ones, suffixing clashes', () => {
+  it('name apps by kind, suffixing clashes', () => {
     assert.deepStrictEqual(
       nameApps([
         { kind: 'effect-ui' },
-        { kind: 'foldkit' },
+        { kind: 'effect-ui' },
         { kind: 'effect-ui-native' },
         { kind: 'expo' },
       ]),
       [
         { kind: 'effect-ui', name: 'site' },
-        { kind: 'foldkit', name: 'site-2' },
+        { kind: 'effect-ui', name: 'site-2' },
         { kind: 'effect-ui-native', name: 'mobile' },
         { kind: 'expo', name: 'mobile-2' },
       ],

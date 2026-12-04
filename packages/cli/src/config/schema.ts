@@ -8,7 +8,6 @@ import { Array as Arr, Option, Schema } from 'effect';
 export const AppKind = Schema.Literals([
   'tanstack-start',
   'effect-ui',
-  'foldkit',
   'expo',
   'effect-ui-native',
   'effect-api',
@@ -28,9 +27,6 @@ export const EFFECT_UI_KINDS: ReadonlyArray<AppKind> = [
   'effect-ui',
   'effect-ui-native',
 ];
-
-// Apps that choose how they render and take a domain.
-const RENDERED_KINDS: ReadonlySet<AppKind> = new Set(['foldkit', 'effect-ui']);
 
 // `frontend` is client code shared by the repo's frontends: the API's
 // endpoints as Effect atoms, with no React and no UI.
@@ -77,7 +73,7 @@ export const AndroidRelease = Schema.Struct({
 });
 export type AndroidRelease = typeof AndroidRelease.Type;
 
-// foldkit and effect-ui only. `ssr` (the default) builds a server entry that prerenders the
+// effect-ui only. `ssr` (the default) builds a server entry that prerenders the
 // paths it lists at build time and renders every other request on the host;
 // `spa` renders only in the browser, from index.html.
 export const Rendering = Schema.Literals(['ssr', 'spa']);
@@ -105,7 +101,7 @@ export const App = Schema.Struct({
   // installs and updates from.
   androidRelease: Schema.optionalKey(AndroidRelease),
   rendering: Schema.optionalKey(Rendering),
-  // foldkit and effect-ui only: where the site is served. Prerendering builds each page's
+  // effect-ui only: where the site is served. Prerendering builds each page's
   // Request.url on this origin, and a Cloudflare deploy binds the domain.
   domain: Schema.optionalKey(Hostname),
   runtime: Schema.optionalKey(ApiRuntime),
@@ -288,7 +284,6 @@ const frontendProblem = (config: typeof ShoemakerConfigFields.Type) => {
 export const UI_APP_KINDS: ReadonlyArray<AppKind> = [
   'tanstack-start',
   'effect-ui',
-  'foldkit',
   'expo',
 ];
 
@@ -324,15 +319,15 @@ const androidReleaseProblem = (config: typeof ShoemakerConfigFields.Type) => {
 };
 
 // Why an app's kind-specific option does not apply: rendering or domain on
-// an app that is neither foldkit nor effect-ui, runtime on a non-effect-api app, or a Worker-only API that
+// an app that is not effect-ui, runtime on a non-effect-api app, or a Worker-only API that
 // nothing deploys as a Worker.
 const appOptionProblem = (config: typeof ShoemakerConfigFields.Type) => {
   for (const app of config.apps) {
-    if (!RENDERED_KINDS.has(app.kind)) {
+    if (app.kind !== 'effect-ui') {
       if (app.rendering !== undefined)
-        return `apps.${app.name}.rendering: only a foldkit or effect-ui app chooses how it renders`;
+        return `apps.${app.name}.rendering: only an effect-ui app chooses how it renders`;
       if (app.domain !== undefined)
-        return `apps.${app.name}.domain: only a foldkit or effect-ui app takes a domain`;
+        return `apps.${app.name}.domain: only an effect-ui app takes a domain`;
     }
     if (app.runtime === undefined) continue;
     if (app.kind !== 'effect-api')

@@ -77,7 +77,7 @@ The tag is what lets another Worker bind the board. An Alchemy binding runs any 
 
 Logical ids are the example's (`BoardWorker`, `BoardApp`, `BoardToken`), because Alchemy's state, and the Durable Object namespaces with it, are keyed by them. Renaming any of them, or the `Board` model or `Thread` aggregate, would start an empty board. A test pins these names.
 
-`BoardWorker` names its own file as its `main` (`import.meta.url`), so `/alchemy` runs from source: Bun, which runs `alchemy` when Bun starts it, imports `src/alchemy.ts`, and TypeScript reads its built `.d.mts`. The web app is built when the package is packed, with Foldkit and Vite as devDependencies only, so a host needs neither (spec: "A host deploys the board into its own stack"). The app reaches `/api` on its own origin, so the build carries no URL.
+`BoardWorker` names its own file as its `main` (`import.meta.url`), so `/alchemy` runs from source: Bun, which runs `alchemy` when Bun starts it, imports `src/alchemy.ts`, and TypeScript reads its built `.d.mts`. The web app is built when the package is packed, with Vite as a devDependency only, so a host needs no bundler (spec: "A host deploys the board into its own stack"). It started as the example's Foldkit app and now runs on Effect UI, which ships in `effect`. The app reaches `/api` on its own origin, so the build carries no URL.
 
 *Alternatives.* `Cloudflare.Website.Foldkit` with `rootDir` inside `node_modules`: it builds from the host's install and needs Foldkit there. Exporting the Foldkit program for the host to build: every host maintains an app folder.
 
