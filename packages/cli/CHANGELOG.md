@@ -1,5 +1,165 @@
 # shoemaker
 
+## 0.2.16
+
+### Patch Changes
+
+- [`647d455`](https://github.com/EthanShoeDev/shoemaker/commit/647d4550a3e8858c00089798191101e4e25e3514) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Fixes from moving repos to 0.2.15, Postgres state, a managed `.envrc`, clearer
+  secrets rules, and stack files in `infra/`.
+  
+  - **Sync works mid-upgrade.** The published `shoemaker` bin bundles Effect. A
+    repo's root `overrides` pin every Effect package to the repo's version, so
+    the CLI used to run on the Effect the repo was leaving and
+    `bun run shoemaker:sync` crashed (`PathFilter`) during the sync that moves
+    it.
+  - **Every Effect package moves together.** Sync holds an Effect package the
+    repo added itself (`@effect/sql-d1`, `@effect/platform-browser`) at
+    `effect`'s version in the root catalog, as it already did in `overrides`.
+    Root catalog entries count even when no package uses them yet.
+  - **Postgres state.** `infra.state: 'postgres'` keeps Alchemy state with
+    Alchemy's own Postgres store (`@alchemy.run/sql`), its URL read as
+    `STATE_DATABASE_URL` from the stack's secrets. It is a remote store, so
+    `secrets: 'infisical'` accepts it; `infra.ci` with it needs
+    `secrets: 'infisical'`. `bun run infra:github` reads the URL from your
+    shell, since that stack may create the Infisical project. Remote state
+    (Cloudflare, AWS or Postgres) holds the values stacks write with
+    `Infisical.Secret` unencrypted unless the stack adds Alchemy's state
+    encryption.
+  - **`.envrc` is managed.** Sync owns only the `use flake` region; lines
+    below it are yours. A `.envrc` you never edited upgrades by itself. The
+    generated README shows an optional `alchemy-shell --only ... --timeout 5s
+    -- direnv dump` line for loading a few values into the shell, and what that
+    exposes.
+  - **Secrets rules in AGENTS.md.** Who writes a value and who reads it decides
+    how it is named: read a hand-entered value once where it is used; bind a
+    value a stack makes for its own Worker through `env` instead of publishing
+    it; for a published value, the reading module owns the name and the stack
+    imports it (infra imports down, never the reverse); a value for someone
+    else's code keeps that reader's name.
+  - **Doctor.** `monorepo-layout` now says where cross-package tests go
+    (a workspace package such as `packages/integration`). The secrets check
+    also fails on an `.envrc` or `flake.nix` that still runs varlock or
+    secretspec, and on the Infisical CLI's `.infisical.json`. A new
+    `infra-folder` check fails while `stacks/` remains.
+  - **BREAKING: stack files live in `infra/`.** `stacks/infisical.ts`,
+    `stacks/infisical-guard.ts` and `stacks/github.ts` move to `infra/`.
+  
+  Existing repos, in order:
+  
+  1. Bump `shoemaker` (and `shoemaker-alchemy`) to this release and run
+     `bun install`, then `bun run shoemaker:sync` and `bun install` again. The
+     newly installed CLI is the bundled one, so this works even while the repo
+     still pins the Effect it is leaving; no `bunx` is needed.
+  2. If sync reports a conflict on `.envrc`, run
+     `bun run shoemaker:sync --force .envrc`, then add your own lines back
+     below the `shoemaker:end dev-shell` marker. Replace any `varlock` or
+     `secretspec` line with the README's `alchemy-shell --only` line if the
+     repo needs values in its shell, or drop it.
+  3. Move the stack files sync can't move:
+     1. `git mv stacks/github.ts infra/github.ts` (if it exists).
+     2. In `alchemy.run.ts`, import `./infra/infisical.ts` instead of
+        `./stacks/infisical.ts`.
+     3. Move any other file in `stacks/` to `infra/` and fix its imports.
+     4. Delete the old `stacks/infisical.ts` and `stacks/infisical-guard.ts`
+        that sync reported as orphans, then the empty `stacks/` folder.
+     5. Run `bun run shoemaker:sync`, then `bun run shoemaker:sync --check`.
+  4. A repo that keeps Alchemy state in its own Postgres database:
+     1. Set `infra.state: 'postgres'` and `secrets: 'infisical'`, and sync.
+        `alchemy.run.ts` is a starter file sync never rewrites, so keep your
+        own state setup there or switch it to the generated
+        `postgresState({ url: Config.Redacted('STATE_DATABASE_URL') })`.
+     2. Put `STATE_DATABASE_URL` in Infisical. Values an older tool kept in a
+        subfolder move to the environment's root folder, which
+        `infra/infisical.ts` reads.
+     3. Delete `.infisical.json` and any Infisical address written in code;
+        it comes from `INFISICAL_DOMAIN` and your alchemy profile.
+     4. Set up the alchemy Infisical profile on each machine (README).
+     5. Upgrade every machine and CI job to the same Alchemy release together:
+        Postgres state's format follows Alchemy's.
+  5. Confirm your login reaches Infisical without touching infrastructure:
+     `bun run shell --stage prod -- true` logs `Loaded N values for stage prod`,
+     with N above zero.
+  6. Run `bunx shoemaker doctor`.
+
+- [`c159d9d`](https://github.com/EthanShoeDev/shoemaker/commit/c159d9ddac03a72e446a19294cec763c93003bf5) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Secrets defined in TypeScript, proven and set from the repo, and local state
+  for repos that only use secrets.
+  
+  - **Definitions.** With `secrets: 'infisical'`, sync creates a root
+    `secrets.ts` starter file for values a person holds that scripts, builds,
+    tools and CI read, and new repos' `alchemy.run.ts` exports
+    `secretDefinitions`, collecting it and shoemaker's own definitions
+    (`STATE_DATABASE_URL` under Postgres state, which the stack now reads
+    through that definition).
+  - **`secrets:check` and `secrets:set`.** Root scripts for
+    `alchemy-shell check` and `alchemy-shell set` (with `--profile` when
+    `infra.profile` is set). `bun run shell` checks a stage's definitions
+    before starting a command.
+  - **`infra/infisical.ts`** exports `infisicalTarget(stage)`, which
+    `stageSecrets` reads from and the new `infisicalStore` writes to,
+    `ownedSecrets`, and `StateDatabaseUrl` under Postgres state.
+  - **Local state for repos that deploy nothing.** `secrets: 'infisical'` now
+    accepts `state: 'local'` when `deploy` is `'none'` and `infra.ci` is
+    unset: loading secrets never touches state. `init` asks about secrets for
+    such a repo, and `adopt` infers it. The generated stack says beside its
+    state store that local state holds nothing while the stack makes no
+    resources.
+  - **AGENTS.md** tells agents to define each secret once with `Secret` beside
+    its reader (or in `secrets.ts`), to prove a stage with `secrets:check`, to
+    set values by piping a file into `secrets:set` and never by `echo`, and to
+    mark a value a stack writes `filledBy: 'stack'`.
+  - **README.** A new "Secrets and state" section says which state store each
+    kind of repo needs, what local state means across machines, how repos share
+    one remote store, how to define, check and set secrets, how CI outside
+    GitHub logs in, and how to use or adopt an existing Infisical project.
+  
+  Existing repos with `secrets: 'infisical'`, in order:
+  
+  1. Bump `shoemaker` and `shoemaker-alchemy` to this release, run
+     `bun install`, `bun run shoemaker:sync` and `bun install` again. Sync
+     rewrites `infra/infisical.ts`, creates `secrets.ts` if it is missing, and
+     adds the `secrets:check` and `secrets:set` scripts.
+  2. `alchemy.run.ts` is a starter file sync never rewrites. Add to it:
+  
+     ```ts
+     import { Secret } from 'shoemaker-alchemy/secrets';
+  
+     import {
+       infisicalStore,
+       ownedSecrets,
+       stageSecrets,
+     } from './infra/infisical.ts';
+     import * as RootSecrets from './secrets.ts';
+  
+     // after the default export:
+     export const secretDefinitions = Secret.all([RootSecrets, ownedSecrets], {
+       store: infisicalStore,
+     });
+     ```
+  
+     With Postgres state, also import `StateDatabaseUrl` there and pass it as
+     the store's URL: `postgresState({ url: StateDatabaseUrl })`.
+  3. For each value a person holds, define a `Secret` in the package that reads
+     it (or in `secrets.ts` for scripts, builds and tools), with a description,
+     and replace each inline `Config.Redacted('NAME')` or `Config.String('NAME')`
+     read of it with the definition (`yield* Name`). Add each package module
+     that defines one to the `Secret.all` list.
+  4. For each value a stack writes with `Infisical.Secret` for the repo's own
+     code, give the reader's definition `filledBy: 'stack'`, and in the stack
+     write under `Secret.nameOf(TheDefinition)` instead of a repeated string.
+  5. Run `bun run secrets:check --stage prod`, and once at a dev stage
+     (`bun run secrets:check`). Fill what is missing with
+     `bun run secrets:set NAME --stage <stage> < file`, never with `echo`.
+  6. Add `bun run secrets:check --stage prod` to CI before deploys and releases.
+  7. A repo whose stack makes no resources may set `infra.deploy: 'none'` and
+     `infra.state: 'local'` (with no `infra.ci`), sync, and point
+     `alchemy.run.ts` at `Alchemy.localState()`. Read the README's "Local state
+     across machines" first.
+  
+  Removing the `secretDefinitions` export turns the check and `set` off again;
+  the definitions keep reading as plain `Config`.
+- Updated dependencies []:
+  - shoemaker-oxfmt-config@0.2.16
+
 ## 0.2.15
 
 ### Patch Changes
