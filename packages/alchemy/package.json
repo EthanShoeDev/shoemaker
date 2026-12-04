@@ -1,6 +1,6 @@
 {
   "name": "shoemaker-alchemy",
-  "version": "0.2.15",
+  "version": "0.2.16",
   "description": "Alchemy resources upstream doesn't ship yet, written as upstream would, each deleted once it does",
   "repository": {
     "type": "git",

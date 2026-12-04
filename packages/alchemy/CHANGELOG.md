@@ -1,5 +1,34 @@
 # shoemaker-alchemy
 
+## 0.2.16
+
+### Patch Changes
+
+- [`647d455`](https://github.com/EthanShoeDev/shoemaker/commit/647d4550a3e8858c00089798191101e4e25e3514) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - `alchemy-shell` gains two flags:
+  
+  - `--only NAME,...` passes the command the shell's environment plus just the
+    named loaded values, without `ALCHEMY_STAGE`. It fails before starting the
+    command on a name the stage didn't load, and before loading anything on a
+    list that names nothing. A name listed twice is passed once.
+  - `--timeout DURATION` (`5s`, `500ms`, `2m`) fails before starting the command
+    when loading the stage's values takes longer. The command's own run time
+    doesn't count.
+  
+  Together they let direnv load a few values into a dev shell without hanging it.
+  The README shows the line and what it exposes: values loaded this way are
+  unmasked, readable by every command in that shell (coding agents included),
+  and override the stack's providers there, deploys included.
+
+- [`c159d9d`](https://github.com/EthanShoeDev/shoemaker/commit/c159d9ddac03a72e446a19294cec763c93003bf5) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Define secrets once, in TypeScript, then prove and set them:
+  
+  - **`shoemaker-alchemy/secrets`** exports `Secret`. `Secret.redacted(name, { description, schema?, stages?, filledBy? })` and `Secret.string(...)` return an Effect `Config` carrying its definition: Effect code reads the value with `yield*`. `Secret.optional(...)` makes a missing value read as `Option.none()`. Values are non-empty unless the schema accepts `""`. `Secret.all([modules], { store })` collects every exported definition; export it from the stack entrypoint as `secretDefinitions`. The entry imports only `effect`, so Workers can bundle it.
+  - **`alchemy-shell check --stage <stage>`** reports every definition that applies to the stage as present, unset, missing, empty or invalid, with its description, and exits 1 on any failure. It counts only what the stack's sources hold, never prints a value, and lists loaded names no definition names without failing.
+  - **`alchemy-shell set NAME --stage <stage>`** writes a value a person holds from standard input (or a prompt that doesn't echo), trimming one trailing newline unless `--raw` is passed. It refuses undefined names, values the stack fills, stages the definition excludes, empty or invalid values, and an existing value without `--replace`. It logs where it wrote, never the value.
+  - **Commands check first.** With `secretDefinitions` exported, `alchemy-shell -- <command>` checks the stage's definitions before starting the command (only the `--only` names under `--only`); `--no-check` skips it. A stack without the export behaves as before.
+  - **`InfisicalStore`** in `shoemaker-alchemy/infisical` writes through the same profile login and host guard reading uses.
+  
+  Never `echo` a value into `set`: pipe a file, or type it at the prompt.
+
 ## 0.2.15
 
 No changes in this release.
