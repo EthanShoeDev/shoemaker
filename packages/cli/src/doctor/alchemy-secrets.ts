@@ -4,8 +4,8 @@ import { fail, pass } from './shared.ts';
 import type { DoctorCheck, Finding } from './types.ts';
 
 // With `secrets: 'infisical'`, the Alchemy stacks read Infisical themselves
-// (stacks/infisical.ts, which sync rewrites) and CI logs in with GitHub's
-// OIDC token. alchemy.run.ts and stacks/github.ts are seeds sync never
+// (infra/infisical.ts, which sync rewrites) and CI logs in with GitHub's
+// OIDC token. alchemy.run.ts and infra/github.ts are seeds sync never
 // rewrites, so a repo from an older shoemaker may lack `secrets: stageSecrets`
 // or still copy Infisical client credentials into GitHub until someone follows
 // the changeset's migration steps.
@@ -32,11 +32,11 @@ export const alchemySecrets: DoctorCheck = {
       findings.push(
         fail('alchemy.run.ts loads no secrets from Infisical', {
           path: 'alchemy.run.ts',
-          fix: `set \`secrets: stageSecrets\` (from ./stacks/infisical.ts); ${MIGRATION}`,
+          fix: `set \`secrets: stageSecrets\` (from ./infra/infisical.ts); ${MIGRATION}`,
         }),
       );
     }
-    const modules = yield* repo.read('stacks/infisical.ts');
+    const modules = yield* repo.read('infra/infisical.ts');
     if (modules === undefined || Str.includes(UNSET_PROJECT)(modules)) {
       findings.push(
         fail('infra.infisicalProject is unset', {
@@ -45,16 +45,16 @@ export const alchemySecrets: DoctorCheck = {
         }),
       );
     }
-    const github = (yield* repo.read('stacks/github.ts')) ?? '';
+    const github = (yield* repo.read('infra/github.ts')) ?? '';
     if (
       Str.includes('INFISICAL_CLIENT_ID')(github) ||
       Str.includes('INFISICAL_CLIENT_SECRET')(github)
     ) {
       findings.push(
         fail(
-          'stacks/github.ts copies Infisical client credentials into GitHub',
+          'infra/github.ts copies Infisical client credentials into GitHub',
           {
-            path: 'stacks/github.ts',
+            path: 'infra/github.ts',
             fix: `create the CI identity with Infisical.ProjectIdentity instead; ${MIGRATION}`,
           },
         ),

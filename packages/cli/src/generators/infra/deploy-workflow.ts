@@ -23,7 +23,7 @@ const RUN_STAGE = `${IS_PR} && format('pr-{0}', ${PR_NUMBER}) || '${PROD_STAGE}'
 // reads no profile), on the steps that need them rather than the whole job.
 // With a secrets manager the job holds only what opens Infisical: alchemy
 // logs in with GitHub's OIDC token as INFISICAL_IDENTITY_ID, and the Stack
-// loads the Cloudflare credentials from there (stacks/infisical.ts).
+// loads the Cloudflare credentials from there (infra/infisical.ts).
 const credentialsEnv = (config: ShoemakerConfig, deploy: CiDeploy) => {
   const infisical = readsInfisical(config);
   const keys = [
@@ -51,7 +51,7 @@ const preflight = (config: ShoemakerConfig, deploy: CiDeploy) =>
     ? `alchemy provider check-env Infisical GitHub${deploy.cloud === 'aws' ? ' AWS' : ''}`
     : 'alchemy provider check-env';
 
-// OIDC: GitHub Actions trades its token for the role stacks/github.ts made,
+// OIDC: GitHub Actions trades its token for the role infra/github.ts made,
 // so no AWS key is stored.
 const awsSteps = (deploy: CiDeploy, gate: string) =>
   deploy.cloud === 'aws'
@@ -188,7 +188,7 @@ const deployWorkflow = (config: ShoemakerConfig, deploy: CiDeploy) => {
 # and closing it destroys that stage.`
       : ''
   } Credentials are the repository's Actions
-# secrets and variables, which stacks/github.ts writes (\`bun run infra:github\`).
+# secrets and variables, which infra/github.ts writes (\`bun run infra:github\`).
 on:
   workflow_run:
     workflows: [CI]
@@ -208,7 +208,7 @@ ${deployJob(config, deploy)}${previews ? cleanupJob(config, deploy) : ''}`;
 };
 
 // It runs on the setup action `ci: 'github'` writes; a repo with its own CI
-// deploys from its own workflow, with what stacks/github.ts writes.
+// deploys from its own workflow, with what infra/github.ts writes.
 export const deployWorkflowGenerator = (ctx: GenContext): Contribution => {
   const deploy = ciDeploy(ctx.config);
   return deploy === undefined || ctx.config.ci !== 'github'

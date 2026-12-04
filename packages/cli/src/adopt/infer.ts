@@ -5,6 +5,7 @@ import {
   pipe,
   Record as Rec,
   String as Str,
+  Struct,
 } from 'effect';
 import type { PlatformError } from 'effect/PlatformError';
 
@@ -156,9 +157,10 @@ const GITHUB_PROVIDER =
 const STATE_STORES: ReadonlyArray<readonly [StateStore, RegExp]> = [
   ['cloudflare', /\bCloudflare\.state\(/u],
   ['aws', /\bAWS\.state\(/u],
+  ['postgres', /\bpostgresState\(/u],
 ];
 
-// stacks/github.ts names the repository it writes credentials to, as
+// infra/github.ts names the repository it writes credentials to, as
 // `owner` and `repository` strings (a const or a prop).
 const STACK_OWNER = /\bowner\s*[:=]\s*['"]([^'"]+)['"]/u;
 const STACK_REPOSITORY = /\brepository\s*[:=]\s*['"]([^'"]+)['"]/u;
@@ -170,7 +172,7 @@ const inferCi = Effect.fnUntraced(function* (
   deploy: DeployTarget,
   state: StateStore,
 ) {
-  const stack = yield* repo.read('stacks/github.ts');
+  const stack = yield* repo.read('infra/github.ts');
   if (stack === undefined || deploy === 'none' || state === 'local')
     return undefined;
   const owner = STACK_OWNER.exec(stack)?.[1];
@@ -326,7 +328,7 @@ export const inferConfig = (
         ? ('nx' as const)
         : ('turbo' as const);
     const alchemySources = yield* Effect.forEach(
-      ['alchemy.run.ts', 'stacks/infisical.ts'],
+      ['alchemy.run.ts', 'infra/infisical.ts'],
       (file) => Effect.map(repo.read(file), (source) => source ?? ''),
       { concurrency: 1 },
     );
@@ -349,7 +351,14 @@ export const inferConfig = (
       ),
       taskRunner,
       secrets,
-      infra,
+      // CI reads Postgres state's URL from Infisical, so without it the repo
+      // can't have a CI deploy shoemaker generates.
+      infra:
+        infra.kind === 'alchemy' &&
+        infra.state === 'postgres' &&
+        secrets !== 'infisical'
+          ? pipe(infra, Struct.omit(['ci']))
+          : infra,
       ci: workflows.length > 0 ? 'github' : 'none',
       features: {
         changesets:

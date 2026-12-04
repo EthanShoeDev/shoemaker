@@ -1,4 +1,4 @@
 {
   "extends": "shoemaker-typescript-config/tsconfig.base.json",
-  "include": ["./*.ts", "scripts/**/*.ts", "stacks/**/*.ts"]
+  "include": ["./*.ts", "scripts/**/*.ts", "infra/**/*.ts"]
 }

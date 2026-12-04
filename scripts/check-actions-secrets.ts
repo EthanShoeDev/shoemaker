@@ -1,5 +1,5 @@
-// Fails when a workflow reads an Actions secret stacks/github.ts does not
-// declare (stacks/actions-secrets.ts), naming it: every secret is set from
+// Fails when a workflow reads an Actions secret infra/github.ts does not
+// declare (infra/actions-secrets.ts), naming it: every secret is set from
 // Infisical by that stack, never by hand.
 //
 //   bun scripts/check-actions-secrets.ts   (or `bun run actions-secrets:check`)
@@ -13,7 +13,7 @@ import {
   String as Str,
 } from 'effect';
 
-import { ACTIONS_SECRETS } from '../stacks/actions-secrets.ts';
+import { ACTIONS_SECRETS } from '../infra/actions-secrets.ts';
 import { undeclaredSecrets } from './lib/actions-secrets.ts';
 import { repoRoot } from './lib/packages.ts';
 import { runScript } from './lib/run.ts';
@@ -44,7 +44,7 @@ const check = Effect.gen(function* () {
   const undeclared = undeclaredSecrets(Rec.fromEntries(read), ACTIONS_SECRETS);
   if (Rec.isEmptyRecord(undeclared)) {
     yield* Effect.log(
-      'Every secret the workflows read is declared in stacks/actions-secrets.ts.',
+      'Every secret the workflows read is declared in infra/actions-secrets.ts.',
     );
     return;
   }
@@ -55,7 +55,7 @@ const check = Effect.gen(function* () {
   return yield* UndeclaredSecrets.make({
     message: Arr.join(
       [
-        'Secrets read by workflows but not declared in stacks/actions-secrets.ts (stacks/github.ts sets them from Infisical):',
+        'Secrets read by workflows but not declared in infra/actions-secrets.ts (infra/github.ts sets them from Infisical):',
         ...lines,
       ],
       '\n',

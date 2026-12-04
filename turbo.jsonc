@@ -125,13 +125,13 @@
       ]
     },
     "//#typecheck": {
-      "inputs": ["*.ts", "scripts/**", "stacks/**", "tsconfig.json"]
+      "inputs": ["*.ts", "scripts/**", "infra/**", "tsconfig.json"]
     },
     "//#oxlint:check": {
-      "inputs": ["*.ts", "scripts/**", "stacks/**"]
+      "inputs": ["*.ts", "scripts/**", "infra/**"]
     },
     "//#oxlint:fix": {
-      "inputs": ["*.ts", "scripts/**", "stacks/**"],
+      "inputs": ["*.ts", "scripts/**", "infra/**"],
       "cache": false
     },
     "//#oxfmt:check": {},
@@ -155,7 +155,7 @@
       "inputs": ["bun.lock"]
     },
     "//#actions-secrets:check": {
-      "inputs": [".github/workflows/**", "stacks/actions-secrets.ts"]
+      "inputs": [".github/workflows/**", "infra/actions-secrets.ts"]
     },
     "//#nix:fmt:check": {
       "inputs": ["flake.nix", "flake.lock"]

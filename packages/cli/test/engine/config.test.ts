@@ -5,6 +5,7 @@ import { Array as Arr, Effect, FileSystem, Path, String as Str } from 'effect';
 import { CONFIG_PATH, loadConfig } from '../../src/config/load.ts';
 import { renderConfigFile } from '../../src/config/render.ts';
 import {
+  ciDeployProblem,
   defaultConfig,
   hasTheme,
   type ShoemakerConfig,
@@ -116,6 +117,13 @@ describe('shoemaker.config.ts', () => {
       'github',
       'need a remote state store',
     ],
+    [
+      'with Postgres state and no secrets manager',
+      'cloudflare',
+      'postgres',
+      'github',
+      "needs secrets: 'infisical'",
+    ],
   ] as const)('rejects CI deploys %s', ([, deploy, state, ci, message]) =>
     Effect.gen(function* () {
       const error = yield* Effect.flip(
@@ -159,6 +167,7 @@ describe('shoemaker.config.ts', () => {
       assert.include(withLocalState.message, 'infra.state');
       assert.include(withLocalState.message, 'cloudflare');
       assert.include(withLocalState.message, 'aws');
+      assert.include(withLocalState.message, 'postgres');
 
       const secretsOnly: ShoemakerConfig = {
         ...defaultConfig('x'),
@@ -167,6 +176,27 @@ describe('shoemaker.config.ts', () => {
       };
       const loaded = yield* roundTrip(secretsOnly);
       assert.deepStrictEqual(loaded, secretsOnly);
+
+      const postgres: ShoemakerConfig = {
+        ...defaultConfig('x'),
+        secrets: 'infisical',
+        infra: { kind: 'alchemy', deploy: 'none', state: 'postgres' },
+      };
+      const postgresLoaded = yield* roundTrip(postgres);
+      assert.deepStrictEqual(postgresLoaded, postgres);
+
+      const postgresCi: ShoemakerConfig = {
+        ...defaultConfig('x'),
+        secrets: 'infisical',
+        infra: {
+          kind: 'alchemy',
+          deploy: 'cloudflare',
+          state: 'postgres',
+          ci: { repository: 'EthanShoeDev/listening' },
+        },
+      };
+      const postgresCiLoaded = yield* roundTrip(postgresCi);
+      assert.deepStrictEqual(postgresCiLoaded, postgresCi);
     }).pipe(Effect.provide(BunServices.layer)),
   );
 
@@ -500,4 +530,20 @@ describe('shoemaker.config.ts', () => {
       assert.include(error.message, message);
     }).pipe(Effect.provide(BunServices.layer)),
   );
+
+  it('offers a CI deploy only where the config allows one', () => {
+    const postgres = {
+      kind: 'alchemy',
+      deploy: 'cloudflare',
+      state: 'postgres',
+    } as const;
+    assert.isUndefined(ciDeployProblem(postgres, 'infisical'));
+    assert.include(
+      ciDeployProblem(postgres, 'none') ?? '',
+      'STATE_DATABASE_URL',
+    );
+    assert.isDefined(ciDeployProblem({ ...postgres, state: 'local' }, 'none'));
+    assert.isDefined(ciDeployProblem({ ...postgres, deploy: 'none' }, 'none'));
+    assert.isDefined(ciDeployProblem({ kind: 'none' }, 'none'));
+  });
 });

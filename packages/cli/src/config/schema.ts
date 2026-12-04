@@ -45,8 +45,14 @@ export const DeployTarget = Schema.Literals(['cloudflare', 'aws', 'none']);
 export type DeployTarget = typeof DeployTarget.Type;
 
 // Where alchemy keeps deploy state. `local` is the gitignored `.alchemy/`
-// folder; the remote stores are created on first use, even by a plan.
-export const StateStore = Schema.Literals(['local', 'cloudflare', 'aws']);
+// folder; the cloud stores are created on first use, even by a plan.
+// `postgres` is a database the repo runs, its URL in the stack's secrets.
+export const StateStore = Schema.Literals([
+  'local',
+  'cloudflare',
+  'aws',
+  'postgres',
+]);
 export type StateStore = typeof StateStore.Type;
 
 // Alchemy providers the Stack registers, for resources beyond the deployed
@@ -128,7 +134,7 @@ const GitHubRepository = Schema.String.check(
   ),
 );
 
-// Deploy from GitHub Actions, as alchemy's CI guide does: stacks/github.ts
+// Deploy from GitHub Actions, as alchemy's CI guide does: infra/github.ts
 // writes the repository's deploy credentials. With `ci: 'github'`, a
 // workflow deploys `prod` after CI passes on the default branch, and
 // `previews` (default on) also deploys each pull request to its own `pr-<n>`
@@ -143,9 +149,9 @@ export type InfraCi = typeof InfraCi.Type;
 
 // The Infisical project the stacks read their secrets from (and, with
 // `ci`, write the CI identity and Cloudflare credentials to). By slug,
-// stacks/github.ts creates the project at it; a project made by hand is
+// infra/github.ts creates the project at it; a project made by hand is
 // named by its UUID, which Infisical.ProjectIdentity and Infisical.Secret
-// need, so stacks/github.ts uses it as is. A UUID is read as one.
+// need, so infra/github.ts uses it as is. A UUID is read as one.
 const InfisicalProjectId = Schema.String.check(Schema.isUUID());
 const InfisicalProject = Schema.Union([
   InfisicalProjectId,
@@ -343,15 +349,23 @@ const appOptionProblem = (config: typeof ShoemakerConfigFields.Type) => {
 
 // Why CI deploys can't run: nothing to deploy, or state only this machine
 // can read.
-const infraCiProblem = (config: typeof ShoemakerConfigFields.Type) => {
-  if (config.infra.kind !== 'alchemy' || config.infra.ci === undefined)
-    return undefined;
-  if (config.infra.deploy === 'none')
+// Why this infra and secrets manager can't deploy from CI, if they can't.
+// `init` asks about a CI deploy only when this is undefined.
+export const ciDeployProblem = (infra: Infra, secrets: SecretsManager) => {
+  if (infra.kind !== 'alchemy') return 'infra.ci: needs infra.kind alchemy';
+  if (infra.deploy === 'none')
     return "infra.ci: needs infra.deploy 'cloudflare' or 'aws'";
-  if (config.infra.state === 'local')
-    return 'infra.ci: CI deploys need a remote state store (infra.state cloudflare or aws); local state lives on one machine';
+  if (infra.state === 'local')
+    return 'infra.ci: CI deploys need a remote state store (infra.state cloudflare, aws or postgres); local state lives on one machine';
+  if (infra.state === 'postgres' && secrets !== 'infisical')
+    return "infra.ci: CI reads the Postgres state URL (STATE_DATABASE_URL) from Infisical, so infra.state 'postgres' with infra.ci needs secrets: 'infisical'";
   return undefined;
 };
+
+const infraCiProblem = (config: typeof ShoemakerConfigFields.Type) =>
+  config.infra.kind === 'alchemy' && config.infra.ci !== undefined
+    ? ciDeployProblem(config.infra, config.secrets)
+    : undefined;
 
 // Infisical secrets are loaded by the Alchemy stack and tracked in its state
 // store, so they need alchemy with a remote state store.
@@ -360,7 +374,7 @@ const secretsProblem = (config: typeof ShoemakerConfigFields.Type) => {
   if (config.infra.kind !== 'alchemy')
     return "secrets: 'infisical' needs infra.kind 'alchemy' with a remote state store (use deploy: 'none' if the repo deploys nothing)";
   if (config.infra.state === 'local')
-    return "secrets: 'infisical' needs a remote infra.state ('cloudflare' or 'aws'); local state lives on one machine";
+    return "secrets: 'infisical' needs a remote infra.state ('cloudflare', 'aws' or 'postgres'); local state lives on one machine";
   return undefined;
 };
 

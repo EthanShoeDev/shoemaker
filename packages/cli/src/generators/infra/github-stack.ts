@@ -8,7 +8,11 @@ import type { Contribution, GenContext } from '../../engine/types.ts';
 import { catalogDeps, jsonMerge, seed } from '../shared.ts';
 import {
   bindsDomain,
+  postgresStateComment,
+  POSTGRES_STATE_IMPORT,
+  POSTGRES_STATE_PACKAGES,
   providersExpression,
+  stateExpression,
   workstationCommand,
 } from './alchemy.ts';
 import { readsInfisical } from './infisical.ts';
@@ -19,7 +23,7 @@ import { type CiDeploy, ciDeploy, PROD_STAGE } from './target.ts';
 // Actions. CI never runs it.
 // https://alchemy.run/environments/ci/#the-github-stack
 // https://alchemy.run/aws/tutorial/part-5/
-export const GITHUB_STACK = 'stacks/github.ts';
+export const GITHUB_STACK = 'infra/github.ts';
 
 // The permission groups alchemy's CI guide grants the deploy token, split by
 // who needs them. Every deploy needs the first: Secrets Store Write because
@@ -81,12 +85,14 @@ const infisicalStatements = `    const ci = yield* Infisical.ProjectIdentity('Ci
 `;
 
 // The token and account ID go where CI reads them: Infisical's prod /ci
-// folder (stacks/infisical.ts loads it only in GitHub Actions), or Actions
+// folder (infra/infisical.ts loads it only in GitHub Actions), or Actions
 // secrets without a secrets manager. Alchemy has no folder resource yet
 // (alchemy-run/alchemy#2206); shoemaker-alchemy's stands in until it does.
 const cloudflareCredentials = (infisical: boolean) =>
   infisical
-    ? `    const ciFolder = yield* ShoemakerInfisical.Folder('CiFolder', {
+    ? `    // Alchemy's Cloudflare provider reads these in CI, so they keep the
+    // names it expects.
+    const ciFolder = yield* ShoemakerInfisical.Folder('CiFolder', {
       project,
       environment: '${PROD_STAGE}',
       name: 'ci',
@@ -257,13 +263,15 @@ export const githubStackSource = (
   // The schema guarantees `owner/name`.
   const [owner, repository] = Str.split(deploy.ci.repository, '/');
   const cloud = PROVIDER[deploy.cloud];
-  const state = PROVIDER[deploy.state];
+  const postgres = deploy.state === 'postgres';
   const infisical = readsInfisical(config);
   const creates = createsProject(config);
   const shoemakerInfisical = usesShoemakerInfisical(config, deploy);
   const imports = Arr.dedupe([
     `import * as ${cloud.name} from '${cloud.pkg}';`,
-    `import * as ${state.name} from '${state.pkg}';`,
+    deploy.state === 'postgres'
+      ? POSTGRES_STATE_IMPORT
+      : `import * as ${PROVIDER[deploy.state].name} from '${PROVIDER[deploy.state].pkg}';`,
     "import * as GitHub from '@alchemy.run/github';",
     ...(infisical
       ? ["import * as Infisical from '@alchemy.run/infisical';"]
@@ -274,7 +282,7 @@ export const githubStackSource = (
       : []),
   ]);
   const effect = [
-    ...(infisical ? ['Config'] : []),
+    ...(infisical || postgres ? ['Config'] : []),
     'Effect',
     'Layer',
     ...(deploy.cloud === 'cloudflare' ? ['Redacted'] : []),
@@ -306,6 +314,13 @@ import { infisicalGuard } from './infisical-guard.ts';
       : `
 // The profile's AWS login needs IAM rights to create the OIDC provider and
 // role.`
+  }${
+    postgres
+      ? `
+// Its state is in Postgres at STATE_DATABASE_URL, which \`bun run infra:github\`
+// reads from your shell: this stack may create the Infisical project, so it
+// reads no values from it. Export it for that one command.`
+      : ''
   }
 const owner = '${owner}';
 const repository = '${repository}';${
@@ -325,7 +340,7 @@ export default Alchemy.Stack(
         ...(shoemakerInfisical ? ['ShoemakerInfisical.providers()'] : []),
       ],
     )},
-    state: ${state.name}.state(),${infisical ? '\n    // Checks the Infisical login goes to INFISICAL_DOMAIN.\n    secrets: [infisicalGuard],' : ''}
+${postgres ? postgresStateComment(infisical) : ''}    state: ${stateExpression(deploy.state)},${infisical ? '\n    // Checks the Infisical login goes to INFISICAL_DOMAIN.\n    secrets: [infisicalGuard],' : ''}
   },
   Effect.gen(function* () {
 ${infisical ? readProject(creates) : ''}${deploy.cloud === 'cloudflare' ? cloudflareBody(infisical, bindsDomain(config)) : awsBody(infisical)}
@@ -340,7 +355,9 @@ export const githubStack = (ctx: GenContext): Contribution => {
   // The CLI runs it from the root, like alchemy.run.ts.
   const devDependencies = Arr.dedupe([
     PROVIDER[deploy.cloud].pkg,
-    PROVIDER[deploy.state].pkg,
+    ...(deploy.state === 'postgres'
+      ? POSTGRES_STATE_PACKAGES
+      : [PROVIDER[deploy.state].pkg]),
     '@alchemy.run/github',
     ...(readsInfisical(ctx.config) ? ['@alchemy.run/infisical'] : []),
     ...(usesShoemakerInfisical(ctx.config, deploy)

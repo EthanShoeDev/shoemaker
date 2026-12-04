@@ -414,6 +414,32 @@ describe('tooling doctor checks', () => {
     }),
   );
 
+  it.effect(
+    'monorepo-layout: points cross-package tests at a workspace package',
+    () =>
+      Effect.gen(function* () {
+        const files = yield* jsonFiles({
+          'package.json': rootWith({
+            devDependencies: {
+              '@acme/model': 'workspace:*',
+              '@acme/layout': 'workspace:*',
+              '@acme/config': 'workspace:*',
+            },
+          }),
+          'packages/model/package.json': { name: '@acme/model' },
+          'packages/layout/package.json': { name: '@acme/layout' },
+          'packages/config/package.json': { name: '@acme/config' },
+        });
+        const found = yield* failures(monorepoLayout, files);
+        assert.lengthOf(found, 1);
+        assert.include(found[0]?.message ?? '', '@acme/model');
+        assert.include(found[0]?.message ?? '', '@acme/layout');
+        assert.notInclude(found[0]?.message ?? '', '@acme/config');
+        assert.include(found[0]?.fix ?? '', 'cross-package tests');
+        assert.include(found[0]?.fix ?? '', 'packages/integration');
+      }),
+  );
+
   it.effect('no-git-hooks and vscode', () =>
     Effect.gen(function* () {
       const husky = yield* rootOnly({ devDependencies: { husky: '^9' } });

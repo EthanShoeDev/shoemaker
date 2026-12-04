@@ -12,6 +12,7 @@ import {
   Layer,
   Logger,
   Path,
+  Record as Rec,
   References,
   Stream,
   String as Str,
@@ -510,6 +511,234 @@ describe('alchemy-shell process execution', () => {
         assert.notInclude(stderr, 'prod-secret-key-987654');
         assert.notInclude(stderr, '[object Object]');
       }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    '--only passes the shell environment plus just the named values',
+    () =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        let stdout = '';
+        const script =
+          'const e = process.env; process.stdout.write([e.API_KEY === "prod-secret-key-987654", "DATABASE_URL" in e, "ALCHEMY_STAGE" in e, e.SHELL_ONLY].join("|"))';
+        const code = yield* runCli(
+          [
+            '--stage',
+            'prod',
+            '-c',
+            fixtureStackPath(path),
+            '--only',
+            'API_KEY',
+            'bun',
+            '-e',
+            script,
+          ],
+          {
+            shellEnv: {
+              ...Rec.remove(readProcessEnv(), 'ALCHEMY_STAGE'),
+              SHELL_ONLY: 'kept',
+            },
+            stdoutIsTty: false,
+            stderrIsTty: false,
+            writeStdout: (chunk) => {
+              stdout += chunk;
+            },
+            forwardSignals: false,
+          },
+        );
+        assert.strictEqual(code, 0);
+        assert.strictEqual(stdout, 'true|false|false|kept');
+      }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
+  );
+
+  it.effect(
+    '--only fails without spawning on a name the stage did not load',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const dir = yield* fs.makeTempDirectoryScoped();
+        const marker = path.join(dir, 'spawned.txt');
+        let stderr = '';
+        const code = yield* runCli(
+          [
+            '--stage',
+            'prod',
+            '-c',
+            fixtureStackPath(path),
+            '--only',
+            'API_KEY, NOT_LOADED,NOT_LOADED',
+            '--',
+            'bun',
+            '-e',
+            `require('node:fs').writeFileSync('${marker}', 'ran')`,
+          ],
+          {
+            writeStderr: (chunk) => {
+              stderr += chunk;
+            },
+            forwardSignals: false,
+          },
+        );
+        assert.strictEqual(code, 1);
+        assert.include(stderr, 'did not load: NOT_LOADED\n');
+        assert.notInclude(stderr, 'prod-secret-key-987654');
+        const spawned = yield* fs.exists(marker);
+        assert.isFalse(spawned);
+      }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
+  );
+
+  // Stage `hang` never finishes loading, so only a check made before the
+  // load can fail.
+  it.effect('--only fails before loading on a list that names nothing', () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped();
+      const marker = path.join(dir, 'spawned.txt');
+      for (const only of ['', ' , ']) {
+        let stderr = '';
+        const code = yield* runCli(
+          [
+            '--stage',
+            'hang',
+            '-c',
+            fixtureStackPath(path),
+            '--only',
+            only,
+            '--',
+            'bun',
+            '-e',
+            `require('node:fs').writeFileSync('${marker}', 'ran')`,
+          ],
+          {
+            writeStderr: (chunk) => {
+              stderr += chunk;
+            },
+            forwardSignals: false,
+          },
+        );
+        assert.strictEqual(code, 1, only);
+        assert.include(stderr, '--only names no value', only);
+      }
+      const spawned = yield* fs.exists(marker);
+      assert.isFalse(spawned);
+    }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
+  );
+
+  it.effect('--only masks the values it passes', () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      let stdout = '';
+      const code = yield* runCli(
+        [
+          '--stage',
+          'prod',
+          '-c',
+          fixtureStackPath(path),
+          '--only',
+          'API_KEY',
+          '--',
+          'bun',
+          '-e',
+          'process.stdout.write("key:" + process.env.API_KEY)',
+        ],
+        {
+          shellEnv: Rec.remove(readProcessEnv(), 'ALCHEMY_STAGE'),
+          stdoutIsTty: false,
+          stderrIsTty: false,
+          writeStdout: (chunk) => {
+            stdout += chunk;
+          },
+          forwardSignals: false,
+        },
+      );
+      assert.strictEqual(code, 0);
+      assert.strictEqual(stdout, `key:${REDACTED}`);
+    }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
+  );
+
+  it.live('--timeout fails without spawning when the load hangs', () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped();
+      const marker = path.join(dir, 'spawned.txt');
+      let stderr = '';
+      const code = yield* runCli(
+        [
+          '--stage',
+          'hang',
+          '-c',
+          fixtureStackPath(path),
+          '--timeout',
+          '200ms',
+          '--',
+          'bun',
+          '-e',
+          `require('node:fs').writeFileSync('${marker}', 'ran')`,
+        ],
+        {
+          writeStderr: (chunk) => {
+            stderr += chunk;
+          },
+          forwardSignals: false,
+        },
+      );
+      assert.strictEqual(code, 1);
+      assert.include(stderr, '--timeout 200ms');
+      const spawned = yield* fs.exists(marker);
+      assert.isFalse(spawned);
+    }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
+  );
+
+  it.live('--timeout does not count the command run time', () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      let stdout = '';
+      const code = yield* runCli(
+        [
+          '--stage',
+          'prod',
+          '-c',
+          fixtureStackPath(path),
+          '--timeout',
+          '1s',
+          '--',
+          'bun',
+          '-e',
+          'setTimeout(() => process.stdout.write("done"), 1500)',
+        ],
+        {
+          stdoutIsTty: false,
+          stderrIsTty: false,
+          writeStdout: (chunk) => {
+            stdout += chunk;
+          },
+          forwardSignals: false,
+        },
+      );
+      assert.strictEqual(code, 0);
+      assert.strictEqual(stdout, 'done');
+    }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
+  );
+
+  it.effect('--timeout rejects a value that is not a positive duration', () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      let stderr = '';
+      const code = yield* runCli(
+        ['-c', fixtureStackPath(path), '--timeout', 'soon', '--', 'true'],
+        {
+          writeStderr: (chunk) => {
+            stderr += chunk;
+          },
+          forwardSignals: false,
+        },
+      );
+      assert.strictEqual(code, 1);
+      assert.include(stderr, "not 'soon'");
+    }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
   );
 
   it.effect(

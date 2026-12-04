@@ -725,7 +725,7 @@ export const monorepoLayout: DoctorCheck = {
       findings.push(
         fail(`root depends on internal packages: ${listSome(rootInternal)}`, {
           path: 'package.json',
-          fix: 'drop them from the root; only config/tooling packages belong there',
+          fix: 'only config/tooling packages belong in the root, so every dependency points down the workspace. Move what needs these into a workspace package that depends on them: cross-package tests go in one such as packages/integration',
         }),
       );
     }

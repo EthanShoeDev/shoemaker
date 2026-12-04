@@ -15,7 +15,15 @@ import * as Option from "effect/Option";
 import * as Predicate from "effect/Predicate";
 import * as References from "effect/References";
 import * as Schema from "effect/Schema";
-import { loadStackSecrets, STAGE_NAME_PATTERN } from "./load.ts";
+import {
+  LoadTimeoutError,
+  loadStackSecrets,
+  parseOnly,
+  parseTimeout,
+  readProcessEnv,
+  selectSecrets,
+  STAGE_NAME_PATTERN,
+} from "./load.ts";
 import { runWithSecrets } from "./run.ts";
 
 const logLevelChoices: ReadonlyArray<readonly [string, LogLevel.LogLevel]> = [
@@ -57,6 +65,26 @@ export const configFlag = Flag.String("config").pipe(
 export const logLevelFlag = Flag.ChoiceWithValue("log-level", logLevelChoices).pipe(
   Flag.withDescription("Lowest level printed on stderr"),
   Flag.withMetavar("<all|trace|debug|info|warn|error|fatal|none>"),
+  Flag.optional,
+  Flag.map(Option.getOrUndefined),
+);
+
+/** shoemaker's own: pass only these loaded values (comma-separated) to the command. */
+export const onlyFlag = Flag.String("only").pipe(
+  Flag.withDescription(
+    "Comma-separated names: the command gets the shell environment plus only these loaded values (no ALCHEMY_STAGE)",
+  ),
+  Flag.withMetavar("NAME,..."),
+  Flag.optional,
+  Flag.map(Option.getOrUndefined),
+);
+
+/** shoemaker's own: give up on loading after this long, so a direnv hook can't hang a shell. */
+export const timeoutFlag = Flag.String("timeout").pipe(
+  Flag.withDescription(
+    "Fail if loading the stage's values takes longer than this (5s, 500ms, 2m); the command's own run time doesn't count",
+  ),
+  Flag.withMetavar("DURATION"),
   Flag.optional,
   Flag.map(Option.getOrUndefined),
 );
@@ -112,6 +140,8 @@ export const makeAlchemyShellCommand = (hooks: CliHooks = {}) =>
       profile: profileFlag,
       config: configFlag,
       logLevel: logLevelFlag,
+      only: onlyFlag,
+      timeout: timeoutFlag,
       command: commandArg,
     },
     Effect.fn("alchemyShell.command")(function* (args) {
@@ -121,12 +151,34 @@ export const makeAlchemyShellCommand = (hooks: CliHooks = {}) =>
         hooks.onExitCode?.(1);
         return;
       }
-      const { loaded, env } = yield* loadStackSecrets({
+      const shellEnv = hooks.shellEnv ?? readProcessEnv();
+      const timeout = args.timeout === undefined ? undefined : yield* parseTimeout(args.timeout);
+      const only = args.only === undefined ? undefined : yield* parseOnly(args.only);
+      const load = loadStackSecrets({
         entrypoint: args.config ?? Alchemist.DEFAULT_ENTRYPOINT,
         stage: args.stage,
         profile: args.profile,
-        shellEnv: hooks.shellEnv,
+        shellEnv,
       }).pipe(Effect.provideService(References.MinimumLogLevel, level));
+      const all = yield* timeout === undefined
+        ? load
+        : load.pipe(
+            Effect.timeoutOrElse({
+              duration: timeout,
+              orElse: () =>
+                Effect.fail(
+                  new LoadTimeoutError({
+                    message: `Loading the stage's values took longer than --timeout ${args.timeout}`,
+                  }),
+                ),
+            }),
+          );
+      const { loaded, env } =
+        only === undefined
+          ? all
+          : yield* selectSecrets(all, only, shellEnv).pipe(
+              Effect.provideService(References.MinimumLogLevel, level),
+            );
 
       const code = yield* runWithSecrets({
         command: [executable, ...rest],
@@ -149,7 +201,7 @@ export const makeAlchemyShellCommand = (hooks: CliHooks = {}) =>
 
 export const alchemyShellCommand = makeAlchemyShellCommand();
 
-const VALUE_FLAGS = new Set(["--stage", "--profile", "--config", "-c", "--log-level"]);
+const VALUE_FLAGS = new Set(["--stage", "--profile", "--config", "-c", "--log-level", "--only", "--timeout"]);
 const BOOLEAN_FLAGS = new Set(["--help", "-h", "--version", "-v"]);
 
 /**

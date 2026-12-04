@@ -26,6 +26,22 @@ const RETIRED_FILES = [
   '**/secretspec.toml',
 ];
 
+// The Infisical CLI's config: it holds the instance address, which comes
+// from INFISICAL_DOMAIN and the alchemy profile instead.
+const INFISICAL_CLI_CONFIG = ['.infisical.json', '**/.infisical.json'];
+
+// A line that runs or installs a retired tool, outside comments: shell and
+// Nix both start one with `#` at a line's start or after whitespace.
+const RETIRED_TOOL = /(?:^|[^\w-])(varlock|secretspec)\b/u;
+const COMMENT = /(?:^|\s)#.*$/u;
+
+const retiredToolLines = (text: string) =>
+  pipe(
+    Str.split(text, '\n'),
+    Arr.map(Str.replace(COMMENT, '')),
+    Arr.filter((line) => RETIRED_TOOL.test(line)),
+  );
+
 const DOTENV_NAMES = Arr.flatMap(
   ['', '.development', '.staging', '.production', '.test'],
   (stage) => [`.env${stage}`, `.env${stage}.local`],
@@ -66,6 +82,35 @@ const retiredFindings = Effect.fnUntraced(function* (repo: Repo) {
       fail(`${path} belongs to a retired secrets manager`, {
         path,
         fix: `delete ${path} and ${RETIRED_MIGRATION}`,
+      }),
+    );
+  }
+  for (const path of yield* globAll(repo, INFISICAL_CLI_CONFIG)) {
+    findings.push(
+      fail(
+        `${path} is the Infisical CLI's config, which this repo doesn't use`,
+        {
+          path,
+          fix: `delete ${path}: the Infisical address comes from INFISICAL_DOMAIN and the alchemy profile, never a file in the repo`,
+        },
+      ),
+    );
+  }
+  const envrc = yield* repo.read('.envrc');
+  if (envrc !== undefined && retiredToolLines(envrc).length > 0) {
+    findings.push(
+      fail('.envrc runs a retired secrets manager, which now loads nothing', {
+        path: '.envrc',
+        fix: `remove the line; to load a few values into the shell, use the README's \`alchemy-shell --only\` direnv line, and ${RETIRED_MIGRATION}`,
+      }),
+    );
+  }
+  const flake = yield* repo.read('flake.nix');
+  if (flake !== undefined && retiredToolLines(flake).length > 0) {
+    findings.push(
+      fail('flake.nix installs a retired secrets manager', {
+        path: 'flake.nix',
+        fix: `remove varlock/secretspec from the dev shell's packages and ${RETIRED_MIGRATION}`,
       }),
     );
   }
@@ -149,7 +194,7 @@ const dotenvFindings = Effect.fnUntraced(function* (
 });
 
 const stackDotenvFindings = Effect.fnUntraced(function* (repo: Repo) {
-  const stacks = yield* globAll(repo, ['alchemy.run.ts', 'stacks/**/*.ts']);
+  const stacks = yield* globAll(repo, ['alchemy.run.ts', 'infra/**/*.ts']);
   const findings: Array<Finding> = [];
   for (const path of stacks) {
     const text = yield* repo.read(path);
@@ -161,7 +206,7 @@ const stackDotenvFindings = Effect.fnUntraced(function* (repo: Repo) {
       findings.push(
         fail(`${path} loads secrets from a dotenv file (Secrets.DotEnv)`, {
           path,
-          fix: 'remove Secrets.DotEnv from the stack and load values from Infisical (stacks/infisical.ts) instead',
+          fix: 'remove Secrets.DotEnv from the stack and load values from Infisical (infra/infisical.ts) instead',
         }),
       );
     }

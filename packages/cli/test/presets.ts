@@ -17,6 +17,20 @@ export const presets: Readonly<Record<string, ShoemakerConfig>> = {
     },
     ci: 'none',
   },
+  // A repo that deploys elsewhere and keeps Alchemy state in a Postgres
+  // database it runs, reading its secrets (and the state URL) from Infisical.
+  postgres: {
+    ...defaultConfig('sample-postgres'),
+    packages: [{ name: 'core', kind: 'library' }],
+    secrets: 'infisical',
+    infra: {
+      kind: 'alchemy',
+      deploy: 'none',
+      state: 'postgres',
+      infisicalProject: 'sample-postgres',
+    },
+    ci: 'none',
+  },
   web: {
     ...defaultConfig('sample-web'),
     apps: [
@@ -36,10 +50,10 @@ export const presets: Readonly<Record<string, ShoemakerConfig>> = {
       deploy: 'cloudflare',
       state: 'cloudflare',
       providers: ['cloudflare', 'github'],
-      // The full preset leaves it unset, so both forms of stacks/infisical.ts
+      // The full preset leaves it unset, so both forms of infra/infisical.ts
       // are typechecked.
       infisicalProject: '00000000-0000-4000-8000-000000000000',
-      // stacks/github.ts, the deploy workflow and pr-<n> previews.
+      // infra/github.ts, the deploy workflow and pr-<n> previews.
       ci: { repository: 'EthanShoeDev/sample-web' },
     },
   },

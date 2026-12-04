@@ -133,6 +133,7 @@ export const versions = {
   '@alchemy.run/github': alchemy,
   '@alchemy.run/frontend-frameworks': alchemy,
   '@alchemy.run/infisical': alchemy,
+  '@alchemy.run/sql': alchemy,
   // The SDK @alchemy.run/infisical pins: shoemaker-alchemy's Infisical
   // resources import it.
   '@distilled.cloud/infisical': distilled,
@@ -201,9 +202,19 @@ export const isAlchemyPackage = (name: string) =>
   Str.startsWith('@alchemy.run/')(name) ||
   Str.startsWith('@distilled.cloud/')(name);
 
+const effectPackages: ReadonlySet<string> = new Set(effectFamily);
+
+const isEffectPackage = (name: string) => effectPackages.has(name);
+
+// Packages released in lockstep with others, which the root catalog and
+// overrides hold to one version even when the repo added them itself.
+export const isFamilyPackage = (name: string) =>
+  isEffectPackage(name) || isAlchemyPackage(name);
+
 export const versionOf = (name: string): string => {
-  // An Alchemy package a repo added itself (its own `@alchemy.run/sql`) is
-  // held to the same release as those pinned here.
+  // A family package a repo added itself (its own `@alchemy.run/sql` or
+  // `@effect/sql-d1`) is held to the same release as those pinned here.
+  if (!isDependency(name) && isEffectPackage(name)) return effect;
   if (!isDependency(name) && isAlchemyPackage(name))
     return Str.startsWith('@distilled.cloud/')(name) ? distilled : alchemy;
   if (!isDependency(name)) {

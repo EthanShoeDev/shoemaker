@@ -208,10 +208,38 @@ const camelCase = (name: string) => Str.uncapitalize(pascalCase(name));
 
 // Remote stores are created on first use, even by a plan.
 // https://alchemy.run/state-store/
-const stateExpression = (state: StateStore) =>
-  state === 'local'
-    ? 'Alchemy.localState()'
-    : `${providerModules[state].name}.state()`;
+export const stateExpression = (state: StateStore) => {
+  switch (state) {
+    case 'local': {
+      return 'Alchemy.localState()';
+    }
+    case 'postgres': {
+      return "postgresState({ url: Config.Redacted('STATE_DATABASE_URL') })";
+    }
+    case 'cloudflare':
+    case 'aws': {
+      return `${providerModules[state].name}.state()`;
+    }
+  }
+};
+
+// Alchemy's own Postgres store, its URL read through the Stack's secrets. It
+// keeps what Infisical.Secret writes unencrypted unless the Stack adds a
+// state-encryption layer, so the comment says so where the store is chosen.
+export const POSTGRES_STATE_IMPORT =
+  "import { postgresState } from '@alchemy.run/sql/PostgresState';";
+export const POSTGRES_STATE_PACKAGES = ['@alchemy.run/sql', '@effect/sql-pg'];
+export const postgresStateComment = (infisical: boolean) =>
+  infisical
+    ? `    // State lives in Postgres at STATE_DATABASE_URL. It holds the values stacks
+    // write with Infisical.Secret unencrypted unless the Stack adds Alchemy's
+    // state encryption. https://alchemy.run/state-store/
+`
+    : `    // State lives in Postgres at STATE_DATABASE_URL, read from your shell's
+    // environment. It holds the secret values resources keep in state
+    // unencrypted unless the Stack adds Alchemy's state encryption.
+    // https://alchemy.run/state-store/
+`;
 
 // Cloudflare binds a hostname to one Worker, so a preview with production's
 // domain would fail or take it over: prod binds the domain, every other stage
@@ -258,6 +286,7 @@ const runSource = (config: ShoemakerConfig, state: StateStore) => {
   const needsStage = comment || domain;
   const infisical = readsInfisical(config);
   const effectImports = [
+    ...(state === 'postgres' ? ['Config'] : []),
     'Effect',
     ...(providers.length === 1 ? [] : ['Layer']),
     ...(hasWebsite ? ['Path'] : []),
@@ -269,6 +298,7 @@ const runSource = (config: ShoemakerConfig, state: StateStore) => {
       (provider) =>
         `import * as ${providerModules[provider].name} from '${providerModules[provider].pkg}';`,
     ),
+    ...(state === 'postgres' ? [POSTGRES_STATE_IMPORT] : []),
     "import * as Alchemy from 'alchemy';",
     ...(comment ? ["import * as Output from 'alchemy/Output';"] : []),
     `import { ${Arr.join(effectImports, ', ')} } from 'effect';`,
@@ -278,7 +308,7 @@ const runSource = (config: ShoemakerConfig, state: StateStore) => {
         `import ${pascalCase(app.name)} from './apps/${app.name}/src/worker.ts';`,
     ),
     ...(infisical
-      ? ["import { stageSecrets } from './stacks/infisical.ts';"]
+      ? ["import { stageSecrets } from './infra/infisical.ts';"]
       : []),
   ];
   const statements = [
@@ -307,7 +337,7 @@ const runSource = (config: ShoemakerConfig, state: StateStore) => {
 // alchemy resolves relative paths from where it runs.${
     infisical
       ? `
-// Its \`Config\` values come from Infisical (stacks/infisical.ts, which also
+// Its \`Config\` values come from Infisical (infra/infisical.ts, which also
 // says how to log in once).`
       : ''
   }
@@ -315,7 +345,7 @@ export default Alchemy.Stack(
   '${config.name}',
   {
     providers: ${providersExpression(providers)},
-    state: ${stateExpression(state)},${infisical ? '\n    secrets: stageSecrets,' : ''}
+${state === 'postgres' ? postgresStateComment(infisical) : ''}    state: ${stateExpression(state)},${infisical ? '\n    secrets: stageSecrets,' : ''}
   },
   ${program},
 );
@@ -337,7 +367,7 @@ const env: ReadonlyArray<EnvVar> = [
 ];
 
 // The scripts call alchemy directly: the Stack loads its own secrets
-// (stacks/infisical.ts), so no secrets manager wraps it.
+// (infra/infisical.ts), so no secrets manager wraps it.
 // \`infra:dev\` runs the Stack locally (AWS needs Docker):
 // https://alchemy.run/cli/dev/
 // https://alchemy.run/cloudflare/local-development/
@@ -415,6 +445,7 @@ export const alchemyInfra = (ctx: GenContext): Contribution => {
     // Optional alchemy peer that builds framework sites (Vite, TanStack Start)
     // for deployment.
     ...(buildsFramework ? ['@alchemy.run/frontend-frameworks'] : []),
+    ...(state === 'postgres' ? POSTGRES_STATE_PACKAGES : []),
     ...(readsInfisical(config)
       ? ['@alchemy.run/infisical', 'shoemaker-alchemy']
       : []),

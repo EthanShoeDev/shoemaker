@@ -20,15 +20,15 @@ import {
 import { SecureRandom } from 'effect/crypto';
 
 import { accountRefusal } from '../../../alchemy.account.ts';
+import { ACTIONS_SECRETS } from '../../../infra/actions-secrets.ts';
+import { infisicalGuard } from '../../../infra/infisical-guard.ts';
+import { stackSecrets } from '../../../infra/infisical.ts';
 import { undeclaredSecrets } from '../../../scripts/lib/actions-secrets.ts';
 import { repoRoot } from '../../../scripts/lib/packages.ts';
-import { ACTIONS_SECRETS } from '../../../stacks/actions-secrets.ts';
-import { infisicalGuard } from '../../../stacks/infisical-guard.ts';
-import { stackSecrets } from '../../../stacks/infisical.ts';
 import { formatContent } from '../src/engine/format.ts';
 import { guardSource } from '../src/generators/infra/infisical.ts';
 
-// This repo's own stacks (alchemy.run.ts, stacks/github.ts): typechecked by
+// This repo's own stacks (alchemy.run.ts, infra/github.ts): typechecked by
 // the root checks and never run here, so their guards are tested directly.
 
 describe("this repo's account guard", () => {
@@ -111,7 +111,7 @@ describe("this repo's Infisical guard", () => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* repoRoot;
-      const file = path.join(root, 'stacks', 'infisical-guard.ts');
+      const file = path.join(root, 'infra', 'infisical-guard.ts');
       const below = (text: string, header: number) =>
         Arr.join(Arr.drop(Str.split(text, '\n'), header), '\n');
       const generated = yield* formatContent(file, guardSource);

@@ -14,8 +14,8 @@ const generated = () => {
   return {
     'shoemaker.config.ts': renderConfigFile(config),
     'alchemy.run.ts': text('alchemy.run.ts'),
-    'stacks/infisical.ts': text('stacks/infisical.ts'),
-    'stacks/github.ts': text('stacks/github.ts'),
+    'infra/infisical.ts': text('infra/infisical.ts'),
+    'infra/github.ts': text('infra/github.ts'),
   };
 };
 
@@ -34,7 +34,7 @@ describe('alchemy-secrets doctor check', () => {
     Effect.gen(function* () {
       const found = yield* failures(alchemySecrets, {
         ...generated(),
-        'stacks/infisical.ts':
+        'infra/infisical.ts':
           'export const INFISICAL_PROJECT: string | undefined = undefined;\n',
       });
       assert.deepStrictEqual(
@@ -52,12 +52,12 @@ describe('alchemy-secrets doctor check', () => {
           ...generated(),
           'alchemy.run.ts':
             "export default Alchemy.Stack('sample', { providers, state }, program);\n",
-          'stacks/github.ts':
+          'infra/github.ts':
             "const names = ['INFISICAL_CLIENT_ID', 'INFISICAL_CLIENT_SECRET'];\n",
         });
         assert.deepStrictEqual(
           Arr.map(found, (f) => f.path),
-          ['alchemy.run.ts', 'stacks/github.ts'],
+          ['alchemy.run.ts', 'infra/github.ts'],
         );
       }),
   );

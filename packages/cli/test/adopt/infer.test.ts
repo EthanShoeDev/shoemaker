@@ -177,7 +177,7 @@ describe('inferConfig', () => {
   );
 
   it.effect(
-    'infers infisical from stacks/infisical.ts and none without Infisical.Secrets',
+    'infers infisical from infra/infisical.ts and none without Infisical.Secrets',
     () =>
       Effect.gen(function* () {
         const manifests = yield* compactJsonFiles({
@@ -205,12 +205,58 @@ describe('inferConfig', () => {
             ...manifests,
             'alchemy.run.ts':
               "import * as Cloudflare from '@alchemy.run/cloudflare';\nexport default Alchemy.Stack('x', { state: Cloudflare.state() });\n",
-            'stacks/infisical.ts':
+            'infra/infisical.ts':
               "import * as Infisical from '@alchemy.run/infisical';\nexport const stageSecrets = () => [Infisical.Secrets({ project: 'p', environment: 'dev' })];\n",
           }),
         );
         yield* decodeConfig(fromModule);
         assert.strictEqual(fromModule.secrets, 'infisical');
+      }),
+  );
+
+  it.effect('infers Postgres state from postgresState', () =>
+    Effect.gen(function* () {
+      const manifests = yield* compactJsonFiles({
+        'package.json': { name: 'pg-state' },
+      });
+      const config = yield* inferConfig(
+        makeMemoryRepo({
+          ...manifests,
+          'alchemy.run.ts':
+            "import { postgresState } from '@alchemy.run/sql/PostgresState';\nexport default Alchemy.Stack('x', { state: postgresState({ url: Config.Redacted('STATE_DATABASE_URL') }), secrets: stageSecrets });\n",
+          'infra/infisical.ts':
+            "import * as Infisical from '@alchemy.run/infisical';\nexport const stageSecrets = () => [Infisical.Secrets({ project: 'p', environment: 'dev' })];\n",
+        }),
+      );
+      yield* decodeConfig(config);
+      assert.include(config.infra, { kind: 'alchemy', state: 'postgres' });
+      assert.strictEqual(config.secrets, 'infisical');
+    }),
+  );
+
+  it.effect(
+    'drops the CI deploy of Postgres state without Infisical, which CI needs',
+    () =>
+      Effect.gen(function* () {
+        const manifests = yield* compactJsonFiles({
+          'package.json': { name: 'pg-plain' },
+        });
+        const config = yield* inferConfig(
+          makeMemoryRepo({
+            ...manifests,
+            'alchemy.run.ts':
+              "import * as Cloudflare from '@alchemy.run/cloudflare';\nimport { postgresState } from '@alchemy.run/sql/PostgresState';\nexport default Alchemy.Stack('x', { providers: Cloudflare.providers(), state: postgresState({ url: Config.Redacted('STATE_DATABASE_URL') }) });\n",
+            'infra/github.ts':
+              "const owner = 'acme';\nconst repository = 'pg-plain';\n",
+          }),
+        );
+        yield* decodeConfig(config);
+        assert.strictEqual(config.secrets, 'none');
+        assert.deepStrictEqual(config.infra, {
+          kind: 'alchemy',
+          deploy: 'cloudflare',
+          state: 'postgres',
+        });
       }),
   );
 
@@ -237,7 +283,7 @@ describe('inferConfig', () => {
   );
 
   it.effect(
-    'reads a CI deploy from stacks/github.ts and the deploy workflow',
+    'reads a CI deploy from infra/github.ts and the deploy workflow',
     () =>
       Effect.gen(function* () {
         const manifests = yield* compactJsonFiles({
@@ -248,7 +294,7 @@ describe('inferConfig', () => {
         const files = {
           ...manifests,
           'alchemy.run.ts': stack,
-          'stacks/github.ts':
+          'infra/github.ts':
             "const owner = 'EthanShoeDev';\nconst repository = 'deployed';\n",
           '.github/workflows/deploy.yml': 'on:\n  workflow_run:\n',
         };

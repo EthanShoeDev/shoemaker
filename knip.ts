@@ -11,12 +11,12 @@ export default defineKnipConfig({
   workspaces: {
     '.': {
       // Root scripts run by path from package.json, turbo and CI, and the
-      // stacks alchemy deploys by path (`infra:github`, `infra:infisical`).
+      // stack files alchemy deploys by path (`infra:github`, `infra:infisical`).
       entry: [
         '*.ts',
         'scripts/**/*.ts',
-        'stacks/github.ts',
-        'stacks/infisical-project.ts',
+        'infra/github.ts',
+        'infra/infisical-project.ts',
       ],
       // scripts/publish-package.ts spawns the pinned npm for trusted
       // publishing; knip does not see binaries run from child processes.

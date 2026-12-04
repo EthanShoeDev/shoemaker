@@ -48,7 +48,7 @@ const secretsRegion = (config: ShoemakerConfig) => {
   if (config.secrets !== 'infisical') return '';
   const rule = `## Secrets
 
-- The Alchemy stack's \`secrets\` list (\`stacks/infisical.ts\`) is the only
+- The Alchemy stack's \`secrets\` list (\`infra/infisical.ts\`) is the only
   source of secrets for deploys, local app processes and one-off commands.
 - Read values in Effect code through \`Config\` (and \`Config.Redacted\` for
   secrets), never raw \`process.env\` (\`effecttsgo/process-env-in-effect\`
@@ -60,11 +60,27 @@ const secretsRegion = (config: ShoemakerConfig) => {
   expanded by your shell before the runner loads anything, so reference
   loaded values inside \`sh -c '...'\` (\`-- sh -c 'psql "$DATABASE_URL"'\`).
   Piped output shows loaded values as \`<redacted>\`. Never wrap \`infra:*\`
-  scripts in the runner: Alchemy loads \`stacks/infisical.ts\` itself.
-- Values a stack creates (minted tokens, generated passwords, identity IDs)
-  are written to Infisical by that stack with \`Infisical.Secret\`. Values
-  only a person holds (third-party API keys) are entered in the Infisical UI;
-  if one is missing, ask the user to add it there.
+  scripts in the runner: Alchemy loads \`infra/infisical.ts\` itself.
+- Who writes a value and who reads it decides how it is named and passed:
+  - A value only a person holds (a third-party API key, a database URL) is
+    entered in the Infisical UI; if one is missing, ask the user to add it
+    there. Read it once, with \`Config\`, in the module or layer that uses it
+    (the database URL in the database package), and pass the typed value on.
+    Other code imports that layer instead of repeating the name.
+  - A value a stack creates for a runtime the same stack deploys (a Worker, a
+    Lambda) is bound, not published: pass the resource's \`Output\` in that
+    Worker's \`env\`. A process \`bun run shell\` starts (a Bun app's \`dev\`,
+    a script) is not such a runtime.
+  - A value a stack creates for our own code outside its bindings is written
+    by that stack with \`Infisical.Secret\`. The module that reads it owns the
+    name: it exports the name and its \`Config\` (\`BOARD_TOKEN\` and
+    \`BoardToken = Config.Redacted(BOARD_TOKEN)\`), and the stack imports the
+    name downward (from a root \`infra/\` file, by relative path), never the
+    other way round. Never add a central secrets file.
+  - A value a stack creates for someone else's code (Alchemy's providers in
+    CI, a GitHub Action) is written with \`Infisical.Secret\` under the name
+    that reader expects, as \`infra/github.ts\` writes
+    \`CLOUDFLARE_API_TOKEN\`.
 - Never put a secret or setting in a dotenv file (\`.env\`, \`.env.local\`,
   etc.) or list \`Alchemy.Secrets.DotEnv\` in a stack.
 - Infisical's URL comes from \`INFISICAL_DOMAIN\`, which every machine of the
@@ -161,7 +177,7 @@ or update it, edit \`shoemaker.config.ts\` or bump \`shoemaker-*\`, then run
 \`shoemaker:end\` markers: the next sync rewrites it.
 
 Every TypeScript file is typechecked, linted and dead-code checked wherever it
-sits: a new folder (\`stacks/\`, \`scripts/\`, \`apps/web/e2e/\`) needs no config
+sits: a new folder (\`infra/\`, \`scripts/\`, \`apps/web/e2e/\`) needs no config
 change. \`bun run ts-coverage:check\` fails on any file no tsconfig includes.
 
 Generated tooling never decides where the user's files go. Put a file where

@@ -6,13 +6,13 @@ import { ciDeploy, PROD_STAGE } from './target.ts';
 // The repo's alchemy stacks read their `Config` from Infisical through
 // @alchemy.run/infisical, in two owned files every stack imports, so a fix
 // here reaches every repo on its next sync:
-// - stacks/infisical-guard.ts refuses a login that would not reach the
+// - infra/infisical-guard.ts refuses a login that would not reach the
 //   self-hosted instance, before anything is sent;
-// - stacks/infisical.ts names the project and lists each stage's sources.
+// - infra/infisical.ts names the project and lists each stage's sources.
 // https://alchemy.run/environments/secret-providers/
 // https://alchemy.run/environments/infisical/
-export const INFISICAL_MODULE = 'stacks/infisical.ts';
-export const INFISICAL_GUARD_MODULE = 'stacks/infisical-guard.ts';
+export const INFISICAL_MODULE = 'infra/infisical.ts';
+export const INFISICAL_GUARD_MODULE = 'infra/infisical-guard.ts';
 
 // Alchemy reads Infisical when the repo sets `secrets: 'infisical'`.
 export const readsInfisical = (config: ShoemakerConfig) =>
@@ -133,11 +133,11 @@ export const INFISICAL_PROJECT: string | undefined = undefined;`
 // identities, which CI's OIDC login and the profile's universal-auth are.
 export const INFISICAL_PROJECT: string | undefined = '${project}';`;
 
-// The Cloudflare credentials stacks/github.ts mints live in prod's /ci folder,
+// The Cloudflare credentials infra/github.ts mints live in prod's /ci folder,
 // read only in GitHub Actions: locally they would override the profile.
 const ciFolder = `
 // GitHub Actions only: the Cloudflare deploy token and account ID
-// stacks/github.ts writes to the prod environment's /ci folder. Locally they
+// infra/github.ts writes to the prod environment's /ci folder. Locally they
 // would replace the profile's own Cloudflare login.
 const passThrough = passing(Effect.void);
 
@@ -152,7 +152,7 @@ const ciFolder = (project: string) =>
   );
 `;
 
-// For stacks/github.ts, which manages what is in the project.
+// For infra/github.ts, which manages what is in the project.
 const projectEffect = `
 // The project, for stacks that manage what is in it. A Stack's body may only
 // fail with a ConfigError, so a missing project stops it as a defect, with

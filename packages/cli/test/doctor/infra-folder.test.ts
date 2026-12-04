@@ -1,0 +1,46 @@
+import { assert, describe, it } from '@effect/vitest';
+import { Array as Arr, Effect } from 'effect';
+
+import { infraFolder } from '../../src/doctor/infra-folder.ts';
+import { failures, runCheck } from './helpers.ts';
+
+describe('infra-folder doctor check', () => {
+  it.effect('passes stack files in infra/', () =>
+    Effect.gen(function* () {
+      const found = yield* failures(infraFolder, {
+        'alchemy.run.ts':
+          "import { stageSecrets } from './infra/infisical.ts';\n",
+        'infra/github.ts': '// credentials stack\n',
+      });
+      assert.lengthOf(found, 0);
+    }),
+  );
+
+  it.effect('fails while a stacks/ folder remains, with the steps', () =>
+    Effect.gen(function* () {
+      const found = yield* failures(infraFolder, {
+        'alchemy.run.ts':
+          "import { stageSecrets } from './stacks/infisical.ts';\n",
+        'infra/infisical.ts': '// rewritten by sync\n',
+        'stacks/github.ts': '// seed, not moved yet\n',
+        'stacks/infisical.ts': '// orphan\n',
+      });
+      assert.lengthOf(found, 1);
+      assert.include(found[0]?.message ?? '', 'stacks/github.ts');
+      assert.include(
+        found[0]?.fix ?? '',
+        'git mv stacks/github.ts infra/github.ts',
+      );
+      assert.isTrue(Arr.every(found, (f) => f.path === 'stacks/'));
+    }),
+  );
+
+  it.effect('ignores a stacks/ folder in a repo without Alchemy', () =>
+    Effect.gen(function* () {
+      const findings = yield* runCheck(infraFolder, {
+        'stacks/cdk.ts': '// some other tool\n',
+      });
+      assert.lengthOf(findings, 0);
+    }),
+  );
+});

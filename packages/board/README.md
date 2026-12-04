@@ -88,7 +88,7 @@ them on their own: `BoardWorker` (a tag) with its implementation
 without its web app is the Worker and the token:
 
 ```ts
-// stacks/board.ts
+// infra/board.ts
 import * as Cloudflare from '@alchemy.run/cloudflare';
 import * as DomainCloudflare from '@alchemy.run/domain/Cloudflare';
 import * as Alchemy from 'alchemy';

@@ -25,7 +25,7 @@ env:
 jobs:
   publish:
     name: Publish preview packages
-    # Skipped until stacks/github.ts sets it, after the registry is deployed.
+    # Skipped until infra/github.ts sets it, after the registry is deployed.
     if: vars.PKG_REGISTRY_READY == 'true'
     runs-on: ubuntu-latest
     steps:

@@ -311,7 +311,9 @@ const flakeLock = (android: boolean) => ({
 
 export const nixFiles: Generator = (ctx) => ({
   files: [
-    owned('.envrc', 'use flake\n'),
+    // Managed: a repo adds its own lines (an alchemy-shell direnv_load, say)
+    // outside the region, and sync keeps them.
+    managed('.envrc', `${nixRegion('dev-shell', 'use flake', '')}\n`),
     seedJson('flake.lock', flakeLock(hasAndroid(ctx.config))),
     ...(hasAndroid(ctx.config) ? [owned('nix/android.nix', androidNix)] : []),
   ],

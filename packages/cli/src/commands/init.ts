@@ -30,6 +30,7 @@ import {
   type Package,
   type SecretsManager,
   type StateStore,
+  ciDeployProblem,
   decodeConfig,
   defaultConfig,
   hasAgentToolingSync,
@@ -76,7 +77,12 @@ const DEPLOY_TARGETS: ReadonlyArray<DeployTarget> = [
   'aws',
   'none',
 ];
-const STATE_STORES: ReadonlyArray<StateStore> = ['local', 'cloudflare', 'aws'];
+const STATE_STORES: ReadonlyArray<StateStore> = [
+  'local',
+  'cloudflare',
+  'aws',
+  'postgres',
+];
 const EXTRAS = ['changesets', 'agents', 'vscode', 'openspec'] as const;
 const KEBAB = /^[a-z][a-z0-9-]*$/u;
 
@@ -415,6 +421,12 @@ const alchemyPrompt = (picked: ReadonlyArray<AlchemyProvider>) => {
           value: 'aws' as const,
           description: 'shared; a DynamoDB table is created on first use',
         },
+        {
+          title: 'Postgres',
+          value: 'postgres' as const,
+          description:
+            'shared; a database you run, its URL (STATE_DATABASE_URL) in your secrets',
+        },
       ],
     }),
   ]).pipe(
@@ -550,13 +562,13 @@ const config = {
   ),
   ciDeploy: Flag.String('ci-deploy').pipe(
     Flag.withDescription(
-      "owner/name: deploy from GitHub Actions as alchemy's CI guide does (stacks/github.ts, plus a deploy workflow with --ci github), or none. Asked when infra and CI allow it",
+      "owner/name: deploy from GitHub Actions as alchemy's CI guide does (infra/github.ts, plus a deploy workflow with --ci github), or none. Asked when infra and CI allow it",
     ),
     Flag.optional,
   ),
   infisicalProject: Flag.String('infisical-project').pipe(
     Flag.withDescription(
-      "Slug of the Infisical project the alchemy stacks read secrets from, which stacks/github.ts creates (or a hand-made project's UUID). Asked when secrets is infisical",
+      "Slug of the Infisical project the alchemy stacks read secrets from, which infra/github.ts creates (or a hand-made project's UUID). Asked when secrets is infisical",
     ),
     Flag.optional,
   ),
@@ -660,9 +672,10 @@ const withCiDeploy = Effect.fnUntraced(function* (
   input: InitInput,
   infra: Infra,
   ci: Ci,
+  secrets: SecretsManager,
   root: string,
 ) {
-  const answer = yield* ciDeployAnswer(input, infra, ci, root);
+  const answer = yield* ciDeployAnswer(input, infra, ci, secrets, root);
   return answer === undefined || infra.kind !== 'alchemy'
     ? infra
     : { ...infra, ci: answer };
@@ -712,7 +725,7 @@ const withInfisicalProject = Effect.fnUntraced(function* (
       ? yield* Prompt.run(
           Prompt.String({
             message:
-              "Infisical project slug for the alchemy stacks; stacks/github.ts creates it (or a hand-made project's UUID; blank to set later)",
+              "Infisical project slug for the alchemy stacks; infra/github.ts creates it (or a hand-made project's UUID; blank to set later)",
             default: name,
           }),
         ).pipe(Effect.catchTag('QuitError', () => fail('Cancelled')))
@@ -768,6 +781,7 @@ const ciDeployAnswer = Effect.fnUntraced(function* (
   input: InitInput,
   infra: Infra,
   ci: Ci,
+  secrets: SecretsManager,
   root: string,
 ) {
   const flagged = Option.map(input.ciDeploy, Str.trim);
@@ -783,10 +797,8 @@ const ciDeployAnswer = Effect.fnUntraced(function* (
   const { canPrompt } = yield* TerminalCapabilities.TerminalCapabilities;
   if (
     !canPrompt ||
-    infra.kind !== 'alchemy' ||
-    infra.deploy === 'none' ||
-    infra.state === 'local' ||
-    ci !== 'github'
+    ci !== 'github' ||
+    ciDeployProblem(infra, secrets) !== undefined
   )
     return undefined;
   const origin = yield* originRepository(root);
@@ -841,7 +853,7 @@ export const runInit = Effect.fnUntraced(function* (input: InitInput) {
         : libraries,
     taskRunner: Option.getOrElse(input.taskRunner, () => defaults.taskRunner),
     secrets,
-    infra: yield* withCiDeploy(input, withProject, ci, root),
+    infra: yield* withCiDeploy(input, withProject, ci, secrets, root),
     ci,
     features: Option.getOrElse(input.extras, () => defaults.features),
     nixPackages: Option.getOrElse(

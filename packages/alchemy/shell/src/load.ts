@@ -10,8 +10,10 @@ import { UserFacingError } from "alchemy/UserFacingError";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
 import * as Data from "effect/Data";
+import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 
 export const STAGE_NAME_PATTERN = /^[a-z0-9]+([-_a-z0-9]+)*$/i;
 const PROCESS_ENV_TAG = "alchemy/SecretProvider::ProcessEnv";
@@ -21,6 +23,70 @@ export class InvalidStageError extends Data.TaggedError("InvalidStageError")<{
 }> {
   readonly [UserFacingError] = true;
 }
+
+export class UnloadedSecretError extends Data.TaggedError("UnloadedSecretError")<{
+  readonly message: string;
+}> {
+  readonly [UserFacingError] = true;
+}
+
+export class InvalidTimeoutError extends Data.TaggedError("InvalidTimeoutError")<{
+  readonly message: string;
+}> {
+  readonly [UserFacingError] = true;
+}
+
+export class LoadTimeoutError extends Data.TaggedError("LoadTimeoutError")<{
+  readonly message: string;
+}> {
+  readonly [UserFacingError] = true;
+}
+
+const SHORT_UNITS: Readonly<Record<string, Duration.Unit>> = { ms: "millis", s: "seconds", m: "minutes" };
+const SHORT_DURATION = /^(\d+(?:\.\d+)?)(ms|s|m)$/;
+
+/**
+ * `--timeout`'s value: `5s`, `500ms` or `2m`, or any Effect duration string
+ * (`5 seconds`). It must be positive and finite.
+ */
+export const parseTimeout = Effect.fn("alchemyShell.parseTimeout")(function* (value: string) {
+  const trimmed = value.trim();
+  const short = SHORT_DURATION.exec(trimmed);
+  const unit = short?.[2] === undefined ? undefined : SHORT_UNITS[short[2]];
+  const input = short === null || unit === undefined ? trimmed : `${short[1]} ${unit}`;
+  const duration = Option.filter(
+    Duration.fromInput(input as Duration.Input),
+    (d) => Duration.isPositive(d) && Duration.isFinite(d),
+  );
+  if (Option.isNone(duration)) {
+    return yield* new InvalidTimeoutError({
+      message: `--timeout must be a positive duration such as 5s, 500ms or 2m, not '${value}'`,
+    });
+  }
+  return duration.value;
+});
+
+/**
+ * `--only`'s value: comma-separated names, each once. A list that names
+ * nothing fails here, before the stack loads, so a slow backend can't delay
+ * the error.
+ */
+export const parseOnly = Effect.fn("alchemyShell.parseOnly")(function* (value: string) {
+  const names = [
+    ...new Set(
+      value
+        .split(",")
+        .map((name) => name.trim())
+        .filter((name) => name.length > 0),
+    ),
+  ];
+  if (names.length === 0) {
+    return yield* new UnloadedSecretError({
+      message: "--only names no value; list the values to pass, comma-separated",
+    });
+  }
+  return names;
+});
 
 /** Snapshot of the current process environment with undefined values stripped. */
 export const readProcessEnv = (): Record<string, string> => {
@@ -225,4 +291,40 @@ export const loadStackSecrets = Effect.fn("alchemyShell.loadStackSecrets")(funct
   }
 
   return { stage, loaded, env } satisfies LoadedStackSecrets;
+});
+
+/**
+ * Keep only the named loaded values: the child gets the shell environment as
+ * it is plus those, and nothing else from the stack (not even
+ * `ALCHEMY_STAGE`). A caller that keeps the child's whole environment, as
+ * `direnv dump` does, takes in just these. A name the stack did not load fails,
+ * so a typo can't leave a value silently unset.
+ */
+export const selectSecrets = Effect.fn("alchemyShell.selectSecrets")(function* (
+  secrets: LoadedStackSecrets,
+  requested: ReadonlyArray<string>,
+  shellEnv: Readonly<Record<string, string>>,
+) {
+  const names = [...new Set(requested)];
+  if (names.length === 0) {
+    return yield* new UnloadedSecretError({
+      message: `--only names no value; list the values stage ${secrets.stage} should pass, comma-separated`,
+    });
+  }
+  const missing = names.filter((name) => !Object.hasOwn(secrets.loaded, name));
+  if (missing.length > 0) {
+    return yield* new UnloadedSecretError({
+      message: `--only names values stage ${secrets.stage} did not load: ${missing.join(", ")}`,
+    });
+  }
+  const loaded: Record<string, string> = {};
+  const env: Record<string, string> = { ...shellEnv };
+  for (const name of names) {
+    const value = secrets.loaded[name];
+    const merged = secrets.env[name];
+    if (value !== undefined) loaded[name] = value;
+    if (merged !== undefined) env[name] = merged;
+  }
+  yield* Effect.logDebug(`Passing only ${names.join(", ")}`);
+  return { stage: secrets.stage, loaded, env } satisfies LoadedStackSecrets;
 });

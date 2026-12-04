@@ -8,7 +8,7 @@ import {
 
 import type { ShoemakerConfig } from '../config/schema.ts';
 import { generators, renderers } from '../generators/index.ts';
-import { isAlchemyPackage, versionOf } from '../versions.ts';
+import { isFamilyPackage, versionOf } from '../versions.ts';
 import { matchesAny } from './glob.ts';
 import {
   type Aggregate,
@@ -21,9 +21,10 @@ export interface GenerateOptions {
   // Replace pinned versions, e.g. point `shoemaker-*` at local tarballs
   // (`file:/tmp/packs/oxlint-config.tgz`) for end-to-end tests before publish.
   readonly versionOverrides?: Readonly<Record<string, string>>;
-  // What the repo's manifests already depend on, as sync reads them. The
-  // Alchemy packages among them join the root catalog and overrides, so one
-  // the repo added itself is held to the same build as the generated ones.
+  // What the repo's manifests and root catalog already name, as sync reads
+  // them. The Effect and Alchemy packages among them join the root catalog
+  // (and Alchemy's the overrides), so one the repo added itself is held to the
+  // same build as the generated ones.
   readonly installed?: ReadonlyArray<string>;
 }
 
@@ -108,7 +109,7 @@ export const generate = (
   const contributions = Arr.map(generators, (g) => g(ctx));
   const agg = aggregate([
     ...contributions,
-    { catalog: Arr.filter(options.installed ?? [], isAlchemyPackage) },
+    { catalog: Arr.filter(options.installed ?? [], isFamilyPackage) },
   ]);
   const files = Arr.map(
     Arr.filter(

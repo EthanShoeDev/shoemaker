@@ -258,8 +258,8 @@ export const knipConfig: Renderer = (ctx, aggregate) => {
       "// tsconfig's `types`, the task runner only through `bunx`.",
       tsArray('ignoreDependencies', unseen, 0),
       'workspaces: {',
-      // alchemy loads stacks/*.ts by path (`--config`), which knip can't see.
-      `  '.': { entry: [${ciDeploy(ctx.config) === undefined ? "'*.ts'" : "'*.ts', 'stacks/*.ts'"}] },`,
+      // alchemy loads infra/*.ts by path (`--config`), which knip can't see.
+      `  '.': { entry: [${ciDeploy(ctx.config) === undefined ? "'*.ts'" : "'*.ts', 'infra/*.ts'"}] },`,
       ...Arr.flatMap(workspaces(ctx), (workspace) =>
         knipWorkspace(workspace, deployTarget(ctx.config)),
       ),

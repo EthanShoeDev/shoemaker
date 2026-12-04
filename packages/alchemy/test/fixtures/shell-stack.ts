@@ -29,6 +29,26 @@ const explodingState = Layer.effectDiscard(
   Effect.die(new Error('state layer must not be built')),
 );
 
+// The stage picks the source: a guard that rejects it, a backend that never
+// answers, or the fake values.
+const sourceFor = (stage: string) => {
+  switch (stage) {
+    case 'broken': {
+      return ConfigProvider.layer(
+        FixtureGuardError.make({
+          message: 'Fixture guard rejected this stage',
+        }),
+      );
+    }
+    case 'hang': {
+      return ConfigProvider.layerAdd(Effect.never, { asPrimary: true });
+    }
+    default: {
+      return fakeProvider;
+    }
+  }
+};
+
 export default Alchemy.Stack(
   'fixture-app',
   {
@@ -36,15 +56,7 @@ export default Alchemy.Stack(
     state: explodingState as never,
     secrets: ({ stage }) => [
       ConfigProvider.layer(ConfigProvider.ConfigProvider),
-      ...(stage === 'broken'
-        ? [
-            ConfigProvider.layer(
-              FixtureGuardError.make({
-                message: 'Fixture guard rejected this stage',
-              }),
-            ),
-          ]
-        : [fakeProvider]),
+      sourceFor(stage),
     ],
   },
   Effect.succeed({}),

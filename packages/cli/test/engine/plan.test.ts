@@ -220,6 +220,60 @@ describe('plan', () => {
     );
   });
 
+  describe('a file that was owned and is now managed', () => {
+    const owned = file('.envrc', 'use flake\n');
+    const managed = file(
+      '.envrc',
+      `${region('dev-shell', 'use flake', '#')}\n`,
+      'managed',
+    );
+
+    it.effect('replaces the untouched owned file with one region', () =>
+      Effect.gen(function* () {
+        const repo = makeMemoryRepo({ '.envrc': 'use flake\n' });
+        const lock = yield* lockOf([[owned, 'use flake\n']]);
+        const plan = yield* makePlan(repo, [managed], lock);
+        const planned = plan.files[0];
+        assert.strictEqual(planned?.action, 'update');
+        assert.strictEqual(planned?.after, managed.content);
+        assert.lengthOf(
+          Arr.filter(Str.split(planned?.after ?? '', '\n'), (line) =>
+            Str.includes('use flake')(line),
+          ),
+          1,
+        );
+      }),
+    );
+
+    it.effect('conflicts when the owned file was edited, writing nothing', () =>
+      Effect.gen(function* () {
+        const repo = makeMemoryRepo({
+          '.envrc': 'use flake\neval "$(varlock load)"\n',
+        });
+        const lock = yield* lockOf([[owned, 'use flake\n']]);
+        const plan = yield* makePlan(repo, [managed], lock);
+        const planned = plan.files[0];
+        assert.strictEqual(planned?.action, 'conflict');
+        assert.include(planned?.reason ?? '', 'now manages');
+      }),
+    );
+
+    it.effect('--force writes the managed file over an edited one', () =>
+      Effect.gen(function* () {
+        const repo = makeMemoryRepo({
+          '.envrc': 'use flake\neval "$(varlock load)"\n',
+        });
+        const lock = yield* lockOf([[owned, 'use flake\n']]);
+        const plan = yield* makePlan(repo, [managed], lock, {
+          force: ['.envrc'],
+        });
+        const planned = plan.files[0];
+        assert.strictEqual(planned?.action, 'update');
+        assert.strictEqual(planned?.after, managed.content);
+      }),
+    );
+  });
+
   describe('json-merge', () => {
     const owned = (version: string) =>
       jsonMerge('config.json', { name: 'x', scripts: { build: version } });

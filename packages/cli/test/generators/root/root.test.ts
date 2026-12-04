@@ -49,7 +49,7 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
       ['.jscpd.json', 'owned'],
       ['vitest.config.ts', 'owned'],
       ['flake.nix', 'managed'],
-      ['.envrc', 'owned'],
+      ['.envrc', 'managed'],
       ['.gitignore', 'managed'],
       ['README.md', 'seed'],
       ['AGENTS.md', 'managed'],
@@ -221,6 +221,26 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
     assert.isUndefined(overrides.zod);
   });
 
+  it("catalogs an Effect package the repo added itself at effect's version", () => {
+    const added = render(config, [
+      '@effect/sql-d1',
+      '@effect/platform-browser',
+    ]).json('package.json');
+    const overrides = record(added.overrides);
+    const catalog = record(record(added.workspaces).catalog);
+    for (const dep of ['@effect/sql-d1', '@effect/platform-browser']) {
+      assert.strictEqual(catalog[dep], versionOf('effect'), dep);
+      assert.strictEqual(overrides[dep], catalog[dep], dep);
+    }
+  });
+
+  it('writes .envrc as one dev-shell region holding use flake', () => {
+    assert.strictEqual(
+      text('.envrc'),
+      '# shoemaker:begin dev-shell\nuse flake\n# shoemaker:end dev-shell\n',
+    );
+  });
+
   it('balances every managed region', () => {
     for (const f of Arr.filter(files, (g) => g.strategy === 'managed')) {
       const content = textOf(f);
@@ -343,15 +363,45 @@ describe('AGENTS.md and README.md secrets rules', () => {
   it('document Config, bun run shell, Infisical.Secret and the Infisical UI', () => {
     const rendered = render(preset('web'));
     const agents = rendered.text('AGENTS.md');
-    assert.include(agents, '`stacks/infisical.ts`');
+    assert.include(agents, '`infra/infisical.ts`');
     assert.include(agents, '`~/.alchemy`');
     assert.include(agents, '`Config`');
     assert.include(agents, '`bun run shell --stage <stage> -- <command>`');
     assert.include(agents, '`Infisical.Secret`');
     assert.include(agents, 'Infisical UI');
+    assert.include(agents, 'Read it once, with `Config`');
+    assert.include(agents, "pass the resource's `Output` in that");
+    assert.include(agents, 'The module that reads it owns the');
+    assert.include(agents, 'Never add a central secrets file.');
+    assert.include(agents, 'under the name\n    that reader expects');
     const readme = rendered.text('README.md');
-    assert.include(readme, '`stacks/infisical.ts`');
+    assert.include(readme, '`infra/infisical.ts`');
     assert.include(readme, '`bun run shell --stage <stage> -- <command>`');
+  });
+
+  it('README shows the guarded direnv line and what it exposes', () => {
+    const web = preset('web');
+    const readme = render(web).text('README.md');
+    assert.include(readme, 'direnv_load node_modules/.bin/alchemy-shell');
+    assert.include(readme, '--timeout 5s');
+    assert.include(readme, '--only NAME_ONE,NAME_TWO -- direnv dump ||');
+    assert.include(readme, 'log_error');
+    assert.include(readme, 'unmasked');
+    assert.include(readme, 'coding agents included');
+    assert.include(readme, 'deploys included');
+    assert.notInclude(render(web).text('.envrc'), 'alchemy-shell');
+    const withProfile =
+      web.infra.kind === 'alchemy'
+        ? { ...web, infra: { ...web.infra, profile: 'personal' } }
+        : web;
+    assert.include(
+      render(withProfile).text('README.md'),
+      'alchemy-shell --profile personal --stage dev',
+    );
+    assert.notInclude(
+      render(preset('minimal')).text('README.md'),
+      'direnv_load',
+    );
   });
 });
 

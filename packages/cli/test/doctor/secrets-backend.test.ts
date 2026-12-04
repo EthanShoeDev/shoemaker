@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect } from 'effect';
+import { Array as Arr, Effect, Option } from 'effect';
 
 import { secretsBackend } from '../../src/doctor/secrets-backend.ts';
 import { failures, jsonFiles, runCheck } from './helpers.ts';
@@ -14,7 +14,7 @@ describe('secrets-backend doctor check', () => {
         const findings = yield* runCheck(secretsBackend, {
           'shoemaker.config.ts': "export default { secrets: 'infisical' };\n",
           'alchemy.run.ts':
-            "import { stageSecrets } from './stacks/infisical.ts';\nexport default Alchemy.Stack('app', { secrets: stageSecrets }, program);\n",
+            "import { stageSecrets } from './infra/infisical.ts';\nexport default Alchemy.Stack('app', { secrets: stageSecrets }, program);\n",
           '.env.example':
             'DATABASE_URL=postgres://localhost/example\nPORT=3000\n',
         });
@@ -102,6 +102,46 @@ describe('secrets-backend doctor check', () => {
         ['apps/api/.env.custom'],
       );
     }),
+  );
+
+  it.effect(
+    'rejects an .envrc or flake.nix that still uses a retired tool, and .infisical.json',
+    () =>
+      Effect.gen(function* () {
+        const found = yield* failures(secretsBackend, {
+          'shoemaker.config.ts': "export default { secrets: 'infisical' };\n",
+          '.envrc':
+            '# shoemaker:begin dev-shell\nuse flake\n# shoemaker:end dev-shell\neval "$(varlock load --format shell)"\n',
+          'flake.nix': '{\n  packages = [ pkgs.bun pkgs.secretspec ];\n}\n',
+          '.infisical.json': '{"workspaceId":"x"}\n',
+        });
+        assert.sameMembers(
+          Arr.map(found, (f) => f.path ?? ''),
+          ['.envrc', 'flake.nix', '.infisical.json'],
+        );
+        const fixFor = (path: string) =>
+          Option.match(
+            Arr.findFirst(found, (f) => f.path === path),
+            { onNone: () => '', onSome: (f) => f.fix ?? '' },
+          );
+        assert.include(fixFor('.envrc'), 'alchemy-shell --only');
+        assert.include(fixFor('.infisical.json'), 'INFISICAL_DOMAIN');
+      }),
+  );
+
+  it.effect(
+    'passes a plain .envrc, and a comment that names a retired tool',
+    () =>
+      Effect.gen(function* () {
+        const found = yield* failures(secretsBackend, {
+          'shoemaker.config.ts': "export default { secrets: 'infisical' };\n",
+          '.envrc':
+            '# shoemaker:begin dev-shell\nuse flake # replaced varlock\n# shoemaker:end dev-shell\n# replaced varlock with alchemy-shell\n',
+          'flake.nix':
+            '{\n  # secretspec is gone\n  packages = [ pkgs.bun ]; # secretspec removed\n}\n',
+        });
+        assert.lengthOf(found, 0);
+      }),
   );
 
   it.effect("names secrets: 'infisical' in the fix when secrets is none", () =>

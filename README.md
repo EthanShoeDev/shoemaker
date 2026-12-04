@@ -61,7 +61,7 @@ they're the setup I use for my own repos.
 - **Tooling**: Effect 4, strict TypeScript, oxlint with every rule at error,
   oxfmt, knip and jscpd. Every TypeScript file is typechecked and linted
   wherever it sits: the root's tsconfig takes any folder outside `apps/` and
-  `packages/` (`stacks/`, `scripts/`), and each package's takes its whole
+  `packages/` (`infra/`, `scripts/`), and each package's takes its whole
   folder but its build output, so a new folder needs no config.
   `bun run ts-coverage:check` (`shoemaker check ts-coverage`) fails on any
   tracked `.ts`/`.tsx`/`.mts`/`.cts` file no tsconfig includes. tsc doesn't
@@ -71,28 +71,35 @@ they're the setup I use for my own repos.
   `shoemaker doctor` (and `adopt`) names the folder to move.
 - **Task runner**: turbo or nx
 - **Secrets**: `secrets: 'infisical' | 'none'`. With `infisical` (which
-  requires `infra.kind: 'alchemy'` and a remote state store; use `deploy: 'none'`
-  for a repo that deploys nothing), the Alchemy stack's `secrets` list
-  (`stacks/infisical.ts`) is the only source of values for deploys, local app
+  requires `infra.kind: 'alchemy'` and a remote state store, `cloudflare`, `aws`
+  or `postgres`; use `deploy: 'none'` for a repo that deploys nothing), the Alchemy stack's `secrets` list
+  (`infra/infisical.ts`) is the only source of values for deploys, local app
   processes and one-off commands. Effect code reads values through `Config`
   (`effecttsgo/process-env-in-effect` enforces it); code outside Effect (Vite,
   Expo, plain scripts) reads `process.env`, which `alchemy-shell` fills.
 - **Remote secrets only**: values live in the self-hosted Infisical (or as
   Effect `Config` defaults in code), never in a dotenv file, gitignored or not.
   AGENTS.md tells coding agents the rule, and `doctor` (`secrets-backend`)
-  fails on any leftover retired secrets-manager config or packages,
-  any dotenv assignment (except `.env.example`), or a stack that lists
-  `Secrets.DotEnv`. The credential that opens the store comes from the
+  fails on any leftover retired secrets-manager config or packages (an
+  `.envrc` or `flake.nix` that still runs varlock or secretspec included), the
+  Infisical CLI's `.infisical.json`, any dotenv assignment (except
+  `.env.example`), or a stack that lists `Secrets.DotEnv`. The credential that opens the store comes from the
   environment or alchemy's profile (`~/.alchemy`, mode 0600, outside every
   repo). Infisical's URL comes from `INFISICAL_DOMAIN`, set on every machine,
   so no repo contains it.
 - **Alchemy manages secrets end to end**: `infra.infisicalProject` (the
   project's slug, the repo's name unless you answer otherwise; the wizard asks)
   names the project, and the stacks load it through `@alchemy.run/infisical`
-  (`stacks/infisical.ts`, which sync rewrites). Stage `prod` reads Infisical's
-  `prod` environment, every other stage `dev`. Values a stack creates are
-  written back with `Infisical.Secret`; values only a person holds go in the
-  Infisical UI. The `infra:*` scripts call alchemy directly, and local
+  (`infra/infisical.ts`, which sync rewrites). Stage `prod` reads Infisical's
+  `prod` environment, every other stage `dev`. Who writes a value and who
+  reads it decides how it is named, and AGENTS.md gives agents the rules:
+  a value only a person holds goes in the Infisical UI and is read once, with
+  `Config`, in the layer that uses it; a value a stack creates for a Worker
+  it deploys is bound through the Worker's `env`, never published; one it
+  creates for the repo's own code elsewhere is written with
+  `Infisical.Secret`, under a name the reading module exports and the stack
+  imports (so infra imports down, never the reverse); one for someone else's
+  code keeps the name that reader expects. The `infra:*` scripts call alchemy directly, and local
   processes (`dev` for Bun `effect-api` and non-Cloudflare `tanstack-start`,
   `apk:<app>` at stage `prod`, and one-off commands like
   `bun run shell --stage prod -- sh -c 'psql "$DATABASE_URL"'`) run through
@@ -108,14 +115,14 @@ they're the setup I use for my own repos.
     --set apiBaseUrl=env:INFISICAL_DOMAIN
   ```
 
-  Before any login, every stack checks (`stacks/infisical-guard.ts`) that it
+  Before any login, every stack checks (`infra/infisical-guard.ts`) that it
   goes to `INFISICAL_DOMAIN`: a profile left without the API URL would send the
   secret to Infisical's cloud. Values exported in your shell win over
   Infisical's, and `--log-level debug` lists the keys each source loaded.
   `doctor` (`alchemy-secrets`) fails while `infra.infisicalProject` is unset,
   or on a Stack or credentials stack from an older shoemaker.
 - **The Infisical project is created by the credentials stack**: with a CI
-  deploy, `stacks/github.ts` (`bun run infra:github`, run before the first
+  deploy, `infra/github.ts` (`bun run infra:github`, run before the first
   `infra:deploy`) creates the project at its slug with `Infisical.Project`
   from [`shoemaker-alchemy`](packages/alchemy/README.md), with delete
   protection on, and the CI identity in it. Your profile's Infisical
@@ -124,7 +131,14 @@ they're the setup I use for my own repos.
   to its UUID and the stack uses it as is. Without a CI deploy there is no
   credentials stack, so create the project by hand.
 - **Infra**: alchemy, deploying to Cloudflare or AWS, plus GitHub for repos
-  and Actions secrets. The app Stack is the root `alchemy.run.ts`.
+  and Actions secrets. The app Stack is the root `alchemy.run.ts`; every other
+  stack file lives in `infra/` (`doctor` fails while a `stacks/` folder
+  remains). State lives in `.alchemy/` (`local`), Cloudflare, AWS, or a
+  Postgres database the repo runs (`postgres`, Alchemy's own store, its URL
+  read as `STATE_DATABASE_URL` from the stack's secrets; `infra.ci` with it
+  needs `secrets: 'infisical'`). Remote state holds the values stacks write
+  with `Infisical.Secret` unencrypted unless the stack adds Alchemy's state
+  encryption.
   `infra:deploy`, `infra:plan` and `infra:destroy` target stage `prod`, and
   `infra:dev` targets `dev`, instead of alchemy's per-user `live_$USER` and
   `dev_$USER`. `infra:deploy` doesn't ask to confirm (you ran it, so you meant
@@ -145,7 +159,7 @@ they're the setup I use for my own repos.
   follows [alchemy's CI guide](https://alchemy.run/environments/ci/). A repo
   with its own CI (`ci: 'none'`) gets the credentials stack and deploys from
   its own workflow; the deploy workflow comes only with `ci: 'github'`.
-  - `stacks/github.ts` is the credentials stack. On Cloudflare it mints a
+  - `infra/github.ts` is the credentials stack. On Cloudflare it mints a
     scoped account API token. A comment marks which permission groups every
     deploy needs (Workers Scripts, Account Settings, Secrets Store, Workers
     Tail) and which only hand-added KV, R2, D1, Queues or Pages resources
@@ -184,7 +198,12 @@ they're the setup I use for my own repos.
     URLs, and is destroyed when the pull request closes. Forks never deploy.
 - **Environment**: a Nix dev shell, GitHub Actions CI that runs in that same
   shell (its bun, `nixPackages` and shellHook), and an AGENTS.md for coding
-  agents
+  agents. Sync owns only the `use flake` region of `.envrc`; lines below it
+  are yours. With `secrets: 'infisical'` the generated README shows an
+  optional line that loads a few named values into the shell through
+  `alchemy-shell --only ... --timeout 5s -- direnv dump`, and what that
+  exposes (unmasked values, readable by agents, overriding the stack's
+  providers in that shell).
 - **MCP servers and skills**: Claude Code, Antigravity CLI and Codex share
   one set of project MCP servers and skills. You edit them in `.rulesync/`
   (`mcp.jsonc`, and `skills/<name>/` with each skill's files), and
@@ -242,6 +261,11 @@ never drops a list entry from a file it merges into (`package.json`): the file
 is a conflict naming the entries until you remove them by hand, and `--force`
 does not override that. Files shoemaker owns whole (`turbo.jsonc`, tsconfigs)
 are still replaced by `--force`.
+
+A file shoemaker owned whole and now manages only regions of (`.envrc`)
+becomes the managed file if you never edited it; an edited one is a conflict
+that `--force` replaces, after which you add your lines back outside the
+regions.
 
 Delete a file shoemaker wrote and sync leaves it deleted. A starter file is
 skipped from then on. A file shoemaker owns is a conflict until you either add
@@ -368,18 +392,18 @@ into `.pkg/`, to inspect it locally.
 
 Three Alchemy stacks, deployed by hand at stage `prod` and never from CI:
 
-- `stacks/infisical-project.ts`, the `shoemaker` Infisical project the other
+- `infra/infisical-project.ts`, the `shoemaker` Infisical project the other
   two read their secrets from, with delete protection on.
 - `alchemy.run.ts`, the preview registry: a Worker, an R2 bucket, a D1
   database and a KV namespace on the personal Cloudflare account, all within
   the Workers plan's included amounts at this repo's size.
-- `stacks/github.ts`, this repository's Actions secrets (`RELEASE_TOKEN`) and
+- `infra/github.ts`, this repository's Actions secrets (`RELEASE_TOKEN`) and
   the `PKG_REGISTRY_READY` variable that turns the preview workflow on.
 
 The last two read `GH_APP_ID`, `GH_APP_PRIVATE_KEY` and `RELEASE_TOKEN` from
 the `shoemaker` project in Infisical, environment `prod`, by its slug. All
 three refuse any alchemy profile but `personal`. Every secret a workflow reads is
-listed in `stacks/actions-secrets.ts`; `bun run actions-secrets:check`, part of
+listed in `infra/actions-secrets.ts`; `bun run actions-secrets:check`, part of
 the root checks, fails on one that isn't.
 
 Once:
@@ -388,8 +412,8 @@ Once:
    and install it on this repository.
 2. With `INFISICAL_DOMAIN` set in the shell, add the logins to the `personal`
    profile: Cloudflare (personal account), GitHub
-   (`alchemy profile edit --profile personal --add GitHub --config stacks/github.ts`),
-   and Infisical (the command in `stacks/infisical.ts`). The Infisical
+   (`alchemy profile edit --profile personal --add GitHub --config infra/github.ts`),
+   and Infisical (the command in `infra/infisical.ts`). The Infisical
    identity needs permission to create projects in its organization.
 3. `bun run infra:infisical` creates the project. The profile's identity
    becomes the project's admin. Add the three secrets to its `prod` environment.

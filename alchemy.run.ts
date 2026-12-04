@@ -4,8 +4,8 @@ import * as Alchemy from 'alchemy';
 import { ByteSize, Config, Duration, Effect } from 'effect';
 
 import { refuseOtherAccounts } from './alchemy.account.ts';
+import { stackSecrets } from './infra/infisical.ts';
 import { PREVIEW_REGISTRY } from './scripts/lib/pack-preview.ts';
-import { stackSecrets } from './stacks/infisical.ts';
 
 refuseOtherAccounts();
 

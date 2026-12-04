@@ -87,11 +87,12 @@ export const planRepo = Effect.fnUntraced(function* (
   const installed =
     workspace === undefined
       ? []
-      : Arr.dedupe(
-          Arr.flatMap(allManifests(workspace), (manifest) =>
+      : Arr.dedupe([
+          ...Arr.flatMap(allManifests(workspace), (manifest) =>
             Rec.keys(allDeps(manifest.pkg)),
           ),
-        );
+          ...Rec.keys(workspace.catalog),
+        ]);
   const files = yield* renderFiles(config, installed);
   const plan = yield* makePlan(repo, files, lock, {
     ...options,

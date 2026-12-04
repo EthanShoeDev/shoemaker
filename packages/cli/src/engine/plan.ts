@@ -438,6 +438,29 @@ const classify = Effect.fnUntraced(function* (
   if (problem === undefined && after === disk) {
     return { ...base, after, action: 'unchanged' } satisfies PlannedFile;
   }
+  // shoemaker owned the whole file last time and owns only regions now. Its
+  // unmarked copy is no region, so merging would report every region missing
+  // and keep the old body beside the new one: replace the file instead.
+  if (file.strategy === 'managed' && baseline?.strategy === 'owned') {
+    const managed = withEol(file.content, usesCrlf(disk));
+    if (sha256(toLf(disk)) === baseline.sha256) {
+      return {
+        ...base,
+        after: managed,
+        action: 'update',
+        reason: 'shoemaker now manages only its regions',
+      } satisfies PlannedFile;
+    }
+    const forced = matchesAny(file.path, options.force ?? []);
+    return {
+      ...base,
+      after: managed,
+      action: forced ? 'update' : 'conflict',
+      reason:
+        'edited since the last sync, and shoemaker now manages only its regions: --force to write the new file, then add your lines back outside the regions',
+      ...(forced ? { forced } : {}),
+    } satisfies PlannedFile;
+  }
   const dropped = droppedByAdoption(file, disk, after, baseline);
   if (dropped.length > 0) {
     const reason = yield* droppedReason(dropped);
