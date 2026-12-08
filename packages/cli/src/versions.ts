@@ -8,14 +8,14 @@ import { cliVersion } from './engine/meta.ts';
 // as one edit. `bun run update:generated-versions` moves every pin here to
 // npm's latest.
 
-const effect = '4.2.0';
+const effect = '4.2.1';
 const oxlint = '1.96.0';
 // Alchemy releases every package at one version, and its packages pin the
 // @distilled.cloud SDKs at one version of theirs. Exact pins: a beta moves
 // APIs between releases.
 const alchemy = '2.0.0-beta.88';
 const distilled = '1.0.0-rc.23';
-const tanstackRouter = '^1.170.46';
+const tanstackRouter = '^1.171.0';
 const expoSdk = '~58.1.1';
 // Changesets releases the shoemaker packages as one fixed group, so the CLI's
 // own version is theirs. On 0.x a caret only admits patches, so a literal here
@@ -99,16 +99,16 @@ export const versions = {
   oxlint,
   '@oxlint/plugins': oxlint,
   'oxlint-tsgolint': '7.0.2009',
-  oxfmt: '0.81.0',
-  knip: '^6.51.0',
+  oxfmt: '0.82.0',
+  knip: '^6.53.0',
   jscpd: '^5.4.3',
-  '@tanstack/eslint-plugin-query': '^5.108.4',
+  '@tanstack/eslint-plugin-query': '^5.108.6',
   'eslint-plugin-playwright': '^2.12.2',
   'eslint-plugin-testing-library': '^7.16.3',
 
   // Toolchain
   typescript: '^7.0.2',
-  turbo: '^2.11.13',
+  turbo: '^2.11.14',
   nx: '^24.1.1',
   tsdown: '^0.23.8',
   vitest: '^5.1.2',
@@ -124,7 +124,7 @@ export const versions = {
   // Project MCP servers and skills for Claude Code, Antigravity CLI and Codex
   // (.rulesync/). Exact: a release can change what its adapters write, which
   // `agents:check` would report as drift.
-  rulesync: '43.20.0',
+  rulesync: '43.20.1',
 
   // Infra: every Alchemy package at one release.
   alchemy,
@@ -153,10 +153,10 @@ export const versions = {
   '@babel/core': '^7.29.0',
   tailwindcss: '^4.3.5',
   '@tailwindcss/vite': '^4.3.5',
-  '@tanstack/react-start': '^1.170.0',
+  '@tanstack/react-start': '^1.170.1',
   '@tanstack/react-router': tanstackRouter,
-  '@tanstack/router-plugin': '^1.170.0',
-  '@tanstack/react-query': '^5.108.4',
+  '@tanstack/router-plugin': '^1.170.1',
+  '@tanstack/react-query': '^5.108.6',
   '@tanstack/react-router-ssr-query': '^1.167.3',
   // Pre-1.0: pin minor.
   'raf-effect-atom': '~0.3.3',
@@ -167,7 +167,7 @@ export const versions = {
   '@effect/ui-native': effect,
   // @effect/ui-native's Node tests (NativeVitest) strip React Native's Flow
   // and JSX with these.
-  'flow-remove-types': '^2.343.0',
+  'flow-remove-types': '^2.346.0',
   sucrase: '^3.35.1',
 
   // Expo family: let `expo install --fix` own the exact RN-side versions.
@@ -181,7 +181,7 @@ export const versions = {
   'react-native-safe-area-context': '~5.11.1',
   'react-native-screens': '~4.30.1',
   'react-native': '0.88.1',
-  uniwind: '^1.14.0',
+  uniwind: '^1.14.1',
 } as const;
 
 // A pin update-versions can move: exact, `^` or `~`, with an optional
