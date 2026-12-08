@@ -110,15 +110,15 @@ A secrets provider's failure while loading a stage (rejected credentials, an unr
 - **THEN** the script fails naming stage `prod` with Infisical's message
 
 ### Requirement: Generated repos export the profile from the entrypoint
-For a repo with `secrets: 'infisical'`, the generated `infra/infisical.ts` SHALL export `alchemyProfile`, set to `infra.profile` or `undefined`, and the `alchemy.run.ts` seed SHALL re-export it.
+For a repo with Alchemy infra, the generated `infra/profile.ts` SHALL export `alchemyProfile`, set to `infra.profile` or `undefined`. With `secrets: 'infisical'`, the `alchemy.run.ts` seed SHALL re-export it.
 
 #### Scenario: A new repo with a profile
-- **WHEN** `shoemaker init` generates a repo with `infra.profile: 'personal'`
-- **THEN** `infra/infisical.ts` exports `alchemyProfile = 'personal'` and `alchemy.run.ts` re-exports it
+- **WHEN** `shoemaker init` generates a repo with `infra.profile: 'personal'` and `secrets: 'infisical'`
+- **THEN** `infra/profile.ts` exports `alchemyProfile = 'personal'` and `alchemy.run.ts` re-exports it
 
 #### Scenario: The profile is set later
 - **WHEN** an existing repo adds `infra.profile` and runs `shoemaker sync`
-- **THEN** the owned `infra/infisical.ts` changes and the seed's re-export picks the new value up unchanged
+- **THEN** the owned `infra/profile.ts` changes and the seed's re-export picks the new value up unchanged
 
 ### Requirement: Agents are told how Effect scripts read secrets
 The generated AGENTS.md secrets region SHALL say that Effect scripts read a stage's secrets with the stack-secrets layer and list the definitions they require, and that `bun run shell` is for commands outside Effect.

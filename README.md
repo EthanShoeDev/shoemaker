@@ -143,13 +143,25 @@ they're the setup I use for my own repos.
   `infra:deploy`, `infra:plan` and `infra:destroy` target stage `prod`, and
   `infra:dev` targets `dev`, instead of alchemy's per-user `live_$USER` and
   `dev_$USER`. `infra:deploy` doesn't ask to confirm (you ran it, so you meant
-  it); `infra:destroy` still does. Set `infra.profile` to run them, and
-  `infra:github`, under that alchemy profile (`--profile`) instead of your
-  default one. A `.env` file can't choose it: alchemy reads
-  `ALCHEMY_PROFILE` only from your shell. Any other stage is
+  it); `infra:destroy` still does. Any other stage is
   `bun run alchemy deploy --stage <name>`. An Effect UI `domain` is bound
   as-is only on `prod`; every other stage gets `<stage>.<domain>`
   (`pr-42.example.com`), so a preview never takes production's hostname.
+- **Alchemy profile.** `infra.profile` names the alchemy profile the repo
+  deploys with, so a side project never lands on a work account; `init` asks
+  for it (`--alchemy-profile`, default `personal`). The `infra:*` scripts and
+  `shell` pass it to `--profile`, and the managed region of `.envrc` exports
+  it as `ALCHEMY_PROFILE`, so a bare `bunx alchemy` or `alchemy profile edit`
+  in the dev shell uses it too (a `.env` file can't: alchemy reads
+  `ALCHEMY_PROFILE` only from the shell). Both stacks call
+  `refuseOtherProfiles()` from `infra/profile.ts` (owned) at import, before
+  alchemy opens the state store or logs in to Infisical: under any other
+  profile, from `--profile`, `ALCHEMY_PROFILE` or alchemy's `default`, they
+  throw. CI is exempt, since alchemy reads no profile there. `doctor` fails
+  while `infra.profile` is unset or a stack doesn't call the guard. The guard
+  checks the profile's name, not the account behind it, and credentials
+  exported in the shell (`CLOUDFLARE_API_TOKEN`, AWS keys) still override
+  any profile.
   An Effect UI web app deploys as a static site that runs its own
   `bun run build`. On Cloudflare, files in the build are served as they are,
   and every other request goes to a Worker (`src/worker.ts`) over the build's
@@ -353,8 +365,10 @@ other command gets it as env vars from `alchemy-shell`:
   values into the command's environment and masks them in piped output.
 
 A script run directly logs in with `infra.profile`, which `alchemy.run.ts`
-re-exports as `alchemyProfile`, as the package scripts pass it to
-`--profile`. In CI it logs in from the same variables Alchemy uses.
+re-exports as `alchemyProfile` from `infra/profile.ts`, as the package scripts
+pass it to `--profile`. Importing `alchemy.run.ts` runs its profile guard, so
+run such a script in the dev shell, which exports the profile. In CI it logs in
+from the same variables Alchemy uses.
 
 ### CI outside GitHub
 
@@ -364,8 +378,8 @@ on GitHub Actions, GitLab CI, Vercel and GCP (elsewhere, put the token in
 `INFISICAL_OIDC_TOKEN`). With `CI=true` and neither, the login fails, because
 profiles are skipped in CI; without `CI`, the runner account's alchemy profile
 is used. A runner without OIDC therefore either mints `INFISICAL_TOKEN` with a
-universal-auth login before the job, or runs with a profile under the
-runner's account and `CI` unset. Either way `INFISICAL_API_URL` must name the
+universal-auth login before the job, or runs with the repo's profile
+(`infra.profile`) under the runner's account and `CI` unset. Either way `INFISICAL_API_URL` must name the
 self-hosted instance, or the guard refuses the login.
 
 ### An existing Infisical project

@@ -21,6 +21,7 @@ import { deployWorkflowGenerator } from '../../../src/generators/infra/deploy-wo
 import { githubStack } from '../../../src/generators/infra/github-stack.ts';
 import { infraGenerators } from '../../../src/generators/infra/index.ts';
 import { infisicalModules } from '../../../src/generators/infra/infisical.ts';
+import { profileModule } from '../../../src/generators/infra/profile.ts';
 import { readmeFile } from '../../../src/generators/root/readme.ts';
 import {
   assertCatalogComplete,
@@ -111,7 +112,7 @@ describe.each(combos)(
         );
         assert.include(
           source,
-          "export { alchemyProfile } from './infra/infisical.ts';",
+          "export { alchemyProfile } from './infra/profile.ts';",
         );
         assert.strictEqual(byPath.get('secrets.ts')?.strategy, 'seed');
         assert.include(devDeps, {
@@ -119,6 +120,16 @@ describe.each(combos)(
           'shoemaker-alchemy': 'catalog:',
         });
       }
+    });
+
+    it('refuses other alchemy profiles before the Stack', () => {
+      const source = text('alchemy.run.ts');
+      assert.include(
+        source,
+        "import { refuseOtherProfiles } from './infra/profile.ts';",
+      );
+      const [beforeStack] = Str.split(source, 'Alchemy.Stack(');
+      assert.include(beforeStack, 'refuseOtherProfiles();');
     });
 
     it('lists every dependency in the catalog', () => {
@@ -170,6 +181,37 @@ describe('infra under a named alchemy profile', () => {
     );
     assert.include(deploy, 'alchemy deploy --yes --stage');
     assert.notInclude(deploy, '--profile');
+  });
+
+  it('names it in an owned infra/profile.ts that both stacks call', () => {
+    const { byPath, text } = contribute(profileModule, config);
+    assertStrategies(byPath, [['infra/profile.ts', 'owned']]);
+    assert.include(
+      text('infra/profile.ts'),
+      "export const alchemyProfile: string | undefined = 'work';",
+    );
+    const github = contribute(githubStack, config).text('infra/github.ts');
+    assert.include(
+      github,
+      "import { refuseOtherProfiles } from './profile.ts';",
+    );
+    const [beforeStack] = Str.split(github, 'Alchemy.Stack(');
+    assert.include(beforeStack, 'refuseOtherProfiles();');
+  });
+
+  it('writes infra/profile.ts unset without one, and none without alchemy', () => {
+    const unset = sampleConfig({
+      apps,
+      infra: { kind: 'alchemy', deploy: 'none', state: 'local' },
+    });
+    assert.include(
+      contribute(profileModule, unset).text('infra/profile.ts'),
+      'export const alchemyProfile: string | undefined = undefined;',
+    );
+    assert.deepStrictEqual(
+      contribute(profileModule, sampleConfig({ apps })).files,
+      [],
+    );
   });
 });
 
@@ -242,25 +284,15 @@ describe('Infisical modules', () => {
     assert.include(unset, '[infisicalGuard, missingProject]');
   });
 
-  it('export the configured profile for in-process stage reads', () => {
-    const profiled = modules({
-      kind: 'alchemy',
-      deploy: 'aws',
-      state: 'aws',
-      profile: 'personal',
-    }).text('infra/infisical.ts');
-    assert.include(
-      profiled,
-      "export const alchemyProfile: string | undefined = 'personal';",
-    );
-    const unprofiled = modules({
-      kind: 'alchemy',
-      deploy: 'aws',
-      state: 'aws',
-    }).text('infra/infisical.ts');
-    assert.include(
-      unprofiled,
-      'export const alchemyProfile: string | undefined = undefined;',
+  it('leave the profile to infra/profile.ts', () => {
+    assert.notInclude(
+      modules({
+        kind: 'alchemy',
+        deploy: 'aws',
+        state: 'aws',
+        profile: 'personal',
+      }).text('infra/infisical.ts'),
+      'alchemyProfile',
     );
   });
 

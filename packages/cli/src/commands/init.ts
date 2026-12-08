@@ -456,6 +456,10 @@ const fallback = <B>(option: string, prompt: Prompt.Prompt<B>) =>
 
 const defaults = defaultConfig('repo');
 
+// The profile a new alchemy repo deploys with unless told otherwise: the
+// one that keeps side projects on their own accounts.
+const DEFAULT_PROFILE = 'personal';
+
 // Each answer is a flag that falls back to a prompt, and to the default when
 // prompting is off (`--yes`, or no TTY). Struct order is prompt order.
 const config = {
@@ -546,6 +550,12 @@ const config = {
       `Comma list of extra alchemy providers (${Arr.join(PROVIDERS, ', ')}), or none; the deploy target's is always included`,
     ),
     Flag.mapEffect(parseProviders),
+    Flag.optional,
+  ),
+  alchemyProfile: Flag.String('alchemy-profile').pipe(
+    Flag.withDescription(
+      `The alchemy profile this repo deploys with; its stacks refuse any other (default: ${DEFAULT_PROFILE}). Asked when infra is alchemy`,
+    ),
     Flag.optional,
   ),
   ci: Flag.Literals('ci', ['github', 'none']).pipe(
@@ -715,6 +725,30 @@ const withSecretsAnswer = Effect.fnUntraced(function* (
   ).pipe(Effect.catchTag('QuitError', () => fail('Cancelled')));
 });
 
+// `--alchemy-profile` wins; otherwise asked when alchemy is on and prompting
+// is, and otherwise the default. Blank leaves alchemy's own default profile,
+// which doctor reports.
+const withAlchemyProfile = Effect.fnUntraced(function* (
+  input: InitInput,
+  infra: Infra,
+) {
+  if (infra.kind !== 'alchemy') return infra;
+  const flagged = Option.map(input.alchemyProfile, Str.trim);
+  const { canPrompt } = yield* TerminalCapabilities.TerminalCapabilities;
+  const prompted =
+    Option.isNone(flagged) && canPrompt
+      ? yield* Prompt.run(
+          Prompt.String({
+            message:
+              "Alchemy profile this repo deploys with; its stacks refuse any other (blank for alchemy's default)",
+            default: DEFAULT_PROFILE,
+          }),
+        ).pipe(Effect.catchTag('QuitError', () => fail('Cancelled')))
+      : DEFAULT_PROFILE;
+  const answer = Option.getOrElse(flagged, () => Str.trim(prompted));
+  return answer === '' ? infra : { ...infra, profile: answer };
+});
+
 // `--infisical-project` wins; otherwise asked when alchemy and a secrets
 // manager are on and prompting is, offering the repo's name as the slug.
 // Blank leaves it for later (doctor says so).
@@ -839,10 +873,11 @@ export const runInit = Effect.fnUntraced(function* (input: InitInput) {
   }));
   const apps = input.serveApi ? answer.apps : serveApi(answer.apps, false);
   const libraries = Option.getOrElse(input.libraries, () => defaults.packages);
-  const infra = yield* withProviders(
+  const chosen = yield* withProviders(
     Option.getOrElse(input.infra, () => defaults.infra),
     input.alchemyProviders,
   );
+  const infra = yield* withAlchemyProfile(input, chosen);
   const ci = Option.getOrElse(input.ci, () => defaults.ci);
   const secrets = yield* withSecretsAnswer(input, infra);
   const withProject = yield* withInfisicalProject(input, infra, secrets, name);

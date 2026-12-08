@@ -15,6 +15,7 @@ import {
 } from '../../../src/config/schema.ts';
 import { makeContext } from '../../../src/engine/generate.ts';
 import type { FileStrategy } from '../../../src/engine/types.ts';
+import { profileOf } from '../../../src/generators/infra/profile.ts';
 import { alchemyProviders } from '../../../src/generators/infra/target.ts';
 import { MCP_SOURCE } from '../../../src/generators/root/agent-tooling.ts';
 import { CLOUDFLARE_OBSERVABILITY_MCP } from '../../../src/generators/root/mcp.ts';
@@ -234,11 +235,24 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
     }
   });
 
-  it('writes .envrc as one dev-shell region holding use flake', () => {
+  it('writes .envrc as one dev-shell region holding use flake and the profile', () => {
+    const profile = profileOf(config);
     assert.strictEqual(
       text('.envrc'),
-      '# shoemaker:begin dev-shell\nuse flake\n# shoemaker:end dev-shell\n',
+      `# shoemaker:begin dev-shell\nuse flake\n${
+        profile === undefined
+          ? ''
+          : `# The alchemy profile this repo deploys with (infra.profile).\nexport ALCHEMY_PROFILE=${profile}\n`
+      }# shoemaker:end dev-shell\n`,
     );
+  });
+
+  it('tells agents never to get past the profile guard', () => {
+    const profile = profileOf(config);
+    const rule = `Alchemy runs only under the \`${profile ?? ''}\` profile`;
+    if (profile === undefined)
+      assert.notInclude(text('AGENTS.md'), 'Alchemy runs only under');
+    else assert.include(text('AGENTS.md'), rule);
   });
 
   it('balances every managed region', () => {

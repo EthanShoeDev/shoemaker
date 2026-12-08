@@ -28,6 +28,7 @@ export const presets: Readonly<Record<string, ShoemakerConfig>> = {
       deploy: 'none',
       state: 'local',
       infisicalProject: 'sample-secrets-only',
+      profile: 'personal',
     },
     ci: 'none',
   },
@@ -42,6 +43,7 @@ export const presets: Readonly<Record<string, ShoemakerConfig>> = {
       deploy: 'none',
       state: 'postgres',
       infisicalProject: 'sample-postgres',
+      profile: 'personal',
     },
     ci: 'none',
   },
@@ -69,6 +71,9 @@ export const presets: Readonly<Record<string, ShoemakerConfig>> = {
       infisicalProject: '00000000-0000-4000-8000-000000000000',
       // infra/github.ts, the deploy workflow and pr-<n> previews.
       ci: { repository: 'EthanShoeDev/sample-web' },
+      // minimal and full leave it unset, so both forms of infra/profile.ts
+      // are typechecked.
+      profile: 'personal',
     },
   },
   full: {

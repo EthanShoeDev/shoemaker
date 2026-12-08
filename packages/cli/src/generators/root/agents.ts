@@ -7,6 +7,7 @@ import {
   type ShoemakerConfig,
 } from '../../config/schema.ts';
 import type { Generator } from '../../engine/types.ts';
+import { profileOf } from '../infra/profile.ts';
 import { hasOpenspec } from '../openspec/index.ts';
 import { managed, owned, region } from '../shared.ts';
 
@@ -14,6 +15,18 @@ const verifyCommand = (config: ShoemakerConfig) =>
   config.taskRunner === 'nx'
     ? 'bunx nx run-many -t lint:check typecheck -p <affected-package>'
     : 'bunx turbo lint:check typecheck --filter=<affected-package>';
+
+// The stacks refuse any other profile; an agent that meets the refusal
+// must not talk its way past it.
+const profileRule = (config: ShoemakerConfig) => {
+  const profile = profileOf(config);
+  return profile === undefined
+    ? ''
+    : `
+- Alchemy runs only under the \`${profile}\` profile (\`infra.profile\`). If a
+  stack refuses the profile, stop and tell the user: never pass another
+  \`--profile\` or change \`ALCHEMY_PROFILE\` to get past it.`;
+};
 
 const workflow = (config: ShoemakerConfig) => `## Workflow
 
@@ -23,7 +36,7 @@ const workflow = (config: ShoemakerConfig) => `## Workflow
 - Never run \`infra:dev\`, \`infra:plan\`, \`infra:deploy\` or
   \`infra:destroy\` without the user's permission: a remote state store is
   created on first use, even by a plan, and local cloud credentials make that
-  real.
+  real.${profileRule(config)}
 - Before creating a pull request or declaring a code-changing task complete,
   run lint and typecheck on each affected package:
 

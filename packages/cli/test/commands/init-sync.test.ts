@@ -137,11 +137,13 @@ describe('init + sync', () => {
         );
         const config = yield* loadConfig(dir);
         assert.strictEqual(config.secrets, 'none');
+        // Without a prompt, the profile side projects deploy with.
         assert.deepStrictEqual(config.infra, {
           kind: 'alchemy',
           deploy: 'none',
           state: 'local',
           providers: ['github'],
+          profile: 'personal',
         });
         assert.include(Arr.join(out, '\n'), '  bun install');
 
@@ -158,6 +160,8 @@ describe('init + sync', () => {
             'infisical',
             '--infisical-project',
             'secrets-only',
+            '--alchemy-profile',
+            'side',
             secretsOnly,
           ],
           [],
@@ -167,6 +171,7 @@ describe('init + sync', () => {
         assert.include(secretsOnlyConfig.infra, {
           deploy: 'none',
           state: 'local',
+          profile: 'side',
         });
 
         const error = yield* Effect.flip(

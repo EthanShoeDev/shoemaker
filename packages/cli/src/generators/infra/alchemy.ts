@@ -14,6 +14,7 @@ import type { EnvVar } from '../secrets/model.ts';
 import { catalogDeps, jsonMerge, seed, shellRunner } from '../shared.ts';
 import type { TaskDef } from '../task-runner/model.ts';
 import { readsInfisical } from './infisical.ts';
+import { PROFILE_MODULE } from './profile.ts';
 import {
   alchemyProviders,
   ciDeploy,
@@ -330,6 +331,7 @@ const runSource = (config: ShoemakerConfig, state: StateStore) => {
           "import * as RootSecrets from './secrets.ts';",
         ]
       : []),
+    `import { refuseOtherProfiles } from './${PROFILE_MODULE}';`,
   ];
   const statements = [
     ...(hasWebsite ? ['    const path = yield* Path.Path;'] : []),
@@ -351,6 +353,8 @@ const runSource = (config: ShoemakerConfig, state: StateStore) => {
       ? 'Effect.succeed({})'
       : `Effect.gen(function* () {\n${Arr.join(statements, '\n')}\n    return {\n${Arr.join(outputs, '\n')}\n    };\n  })`;
   return `${Arr.join(imports, '\n')}
+
+refuseOtherProfiles();
 
 // The repo's app Stack. \`infra:dev\` runs it locally as stage dev,
 // \`infra:deploy\` deploys stage prod. Paths are anchored to this file because
@@ -382,7 +386,7 @@ export const secretDefinitions = Secret.all([RootSecrets, ownedSecrets], {
 
 // The profile shoemaker-alchemy/stack-secrets logs in with when a script
 // reads a stage itself.
-export { alchemyProfile } from './infra/infisical.ts';
+export { alchemyProfile } from './infra/profile.ts';
 `;
 
 // The root \`secrets.ts\` seed: values a person holds that no package reads.
@@ -411,7 +415,7 @@ export {};
 // Credentials come from alchemy profiles, so no provider credential vars.
 // The profile itself is no env var here: alchemy reads ALCHEMY_PROFILE only
 // from the shell, never a .env file, while the stack declares `secrets`, so
-// `infra.profile` puts it on the scripts instead.
+// `infra.profile` puts it on the scripts and in .envrc instead.
 // https://alchemy.run/environments/stages/
 // https://alchemy.run/environments/profiles/
 const env: ReadonlyArray<EnvVar> = [

@@ -1,4 +1,5 @@
 import { agentChecks } from './agents.ts';
+import { alchemyProfile } from './alchemy-profile.ts';
 import { alchemySecrets } from './alchemy-secrets.ts';
 import { effectUiChecks } from './effect-ui.ts';
 import { ignoredSources } from './ignored-sources.ts';
@@ -15,6 +16,7 @@ export const doctorChecks: ReadonlyArray<DoctorCheck> = [
   ...securityChecks,
   secretsBackend,
   alchemySecrets,
+  alchemyProfile,
   infraFolder,
   ...lintChecks,
   ...toolingChecks,

@@ -6,7 +6,7 @@ Effect scripts read a stage's secrets in their own process with
 `StackSecrets.layer` from `shoemaker-alchemy/stack-secrets`, instead of
 running under `bun run shell`.
 
-- **`infra/infisical.ts`** exports `alchemyProfile`, set from
+- **`infra/profile.ts`** exports `alchemyProfile`, set from
   `infra.profile` (or `undefined`), and new repos' `alchemy.run.ts`
   re-exports it, so a script run directly logs in with the same profile the
   package scripts pass to `--profile`.
@@ -20,15 +20,15 @@ running under `bun run shell`.
 Existing repos with `secrets: 'infisical'`, in order:
 
 1. Bump `shoemaker` and `shoemaker-alchemy` to this release, run
-   `bun install`, then `bun run shoemaker:sync`. Sync rewrites
-   `infra/infisical.ts`, which gains `alchemyProfile`.
+   `bun install`, then `bun run shoemaker:sync`. Sync writes
+   `infra/profile.ts`, which exports `alchemyProfile`.
 2. `alchemy.run.ts` is a starter file sync never rewrites. Add after
    `secretDefinitions`:
 
    ```ts
    // The profile shoemaker-alchemy/stack-secrets logs in with when a script
    // reads a stage itself.
-   export { alchemyProfile } from './infra/infisical.ts';
+   export { alchemyProfile } from './infra/profile.ts';
    ```
 
 3. For each Effect script a package script runs as

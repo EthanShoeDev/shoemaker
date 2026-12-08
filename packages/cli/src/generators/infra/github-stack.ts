@@ -293,10 +293,13 @@ ${
   infisical
     ? `
 import { infisicalProject } from './infisical.ts';
-import { infisicalGuard } from './infisical-guard.ts';
-`
+import { infisicalGuard } from './infisical-guard.ts';`
     : ''
 }
+import { refuseOtherProfiles } from './profile.ts';
+
+refuseOtherProfiles();
+
 // The repository's deploy credentials, as alchemy's CI guide sets them up:
 // https://alchemy.run/environments/ci/#the-github-stack
 // Deploy it from a workstation with \`bun run infra:github\`, once and again to

@@ -221,3 +221,22 @@ With `state: 'postgres'`, the credentials stack SHALL keep its state in Postgres
 #### Scenario: Generated stack
 - **WHEN** sync generates a Cloudflare repo with `infra.ci`, `state: 'postgres'` and `secrets: 'infisical'`
 - **THEN** `infra/github.ts` uses the Postgres state store, its header says `STATE_DATABASE_URL` comes from the shell for `infra:github`, and the repo typechecks
+
+### Requirement: Each repo deploys with one alchemy profile
+`init` SHALL ask which alchemy profile a repo with Alchemy infra deploys with (`--alchemy-profile`, default `personal`) and write it to `infra.profile`. With `infra.profile` set, the managed `.envrc` region SHALL export it as `ALCHEMY_PROFILE`, and both stacks SHALL call `refuseOtherProfiles()` from the owned `infra/profile.ts` at import, which throws unless the profile alchemy would select (`--profile`, else `ALCHEMY_PROFILE`, else `default`) is `infra.profile`. With `CI` set, alchemy reads no profile and the guard SHALL pass. `doctor` SHALL fail while `infra.profile` is unset or a stack does not call the guard.
+
+#### Scenario: A bare alchemy command outside the dev shell
+- **WHEN** a repo with `infra.profile: 'personal'` runs `bunx alchemy deploy --stage prod` in a shell without `ALCHEMY_PROFILE`
+- **THEN** importing `alchemy.run.ts` throws, naming profile `default` and the repo's profile, before any state store or secrets backend is reached
+
+#### Scenario: Another profile in the dev shell
+- **WHEN** a developer runs `bun run infra:deploy` with `ALCHEMY_PROFILE=work` exported
+- **THEN** the script's `--profile personal` wins and the deploy proceeds under `personal`
+
+#### Scenario: CI
+- **WHEN** the deploy workflow runs with `CI=true` and no profile
+- **THEN** the guard passes and alchemy logs in from the environment
+
+#### Scenario: An older repo
+- **WHEN** a repo synced before the guard existed runs `shoemaker doctor`
+- **THEN** it fails on the unset profile or on each stack that doesn't call `refuseOtherProfiles()`, pointing at the changeset's steps

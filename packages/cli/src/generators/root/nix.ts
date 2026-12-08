@@ -14,6 +14,7 @@ import {
   androidToolchain,
   nixpkgsLock,
 } from '../../versions.ts';
+import { profileOf } from '../infra/profile.ts';
 import { hasOpenspec } from '../openspec/index.ts';
 import { hasExpoProject, managed, owned, seedJson } from '../shared.ts';
 
@@ -309,11 +310,22 @@ const flakeLock = (android: boolean) => ({
   version: 7,
 });
 
+// With `infra.profile`, every alchemy command run in the repo (a bare
+// `bunx alchemy`, `alchemy profile edit`, a script) logs in with the repo's
+// profile. Here, not in the flake: CI may enter the dev shell, and alchemy in
+// CI logs in from the environment. Leaving the folder restores the old value.
+const envrcBody = (config: ShoemakerConfig) => {
+  const profile = profileOf(config);
+  return profile === undefined
+    ? 'use flake'
+    : `use flake\n# The alchemy profile this repo deploys with (infra.profile).\nexport ALCHEMY_PROFILE=${profile}`;
+};
+
 export const nixFiles: Generator = (ctx) => ({
   files: [
     // Managed: a repo adds its own lines (an alchemy-shell direnv_load, say)
     // outside the region, and sync keeps them.
-    managed('.envrc', `${nixRegion('dev-shell', 'use flake', '')}\n`),
+    managed('.envrc', `${nixRegion('dev-shell', envrcBody(ctx.config), '')}\n`),
     seedJson('flake.lock', flakeLock(hasAndroid(ctx.config))),
     ...(hasAndroid(ctx.config) ? [owned('nix/android.nix', androidNix)] : []),
   ],
