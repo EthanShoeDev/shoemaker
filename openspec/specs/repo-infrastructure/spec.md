@@ -46,5 +46,12 @@ The Infisical project, registry and GitHub stacks SHALL be deployed from a works
 Every TypeScript file of the stacks SHALL be typechecked, linted and dead-code checked by the root checks.
 
 #### Scenario: Type error in a stack
-- **WHEN** `stacks/github.ts` has a type error
+- **WHEN** `infra/github.ts` has a type error
 - **THEN** `bunx turbo run lint:check` fails
+
+### Requirement: This repo's stacks live in infra/
+This repository's own stack files SHALL live in `infra/`, as generated repos' do, and its scripts, checks and task inputs SHALL name that folder.
+
+#### Scenario: Deploying the GitHub stack
+- **WHEN** Ethan runs `bun run infra:github`
+- **THEN** alchemy deploys `infra/github.ts`

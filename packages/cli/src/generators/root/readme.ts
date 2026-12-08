@@ -13,7 +13,7 @@ const run = (config: ShoemakerConfig, args: string) =>
 const secretsLine = (config: ShoemakerConfig) => {
   switch (config.secrets) {
     case 'infisical': {
-      return '- Secrets: Alchemy + Infisical (`infra/infisical.ts`), read via Effect `Config` and run locally with `bun run shell --stage <stage> -- <command>`\n';
+      return '- Secrets: Alchemy + Infisical (`infra/infisical.ts`), read via Effect `Config`. An Effect script loads a stage in-process with `StackSecrets.layer`; other commands run with `bun run shell --stage <stage> -- <command>`\n';
     }
     case 'none': {
       return '';

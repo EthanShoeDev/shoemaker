@@ -8,6 +8,7 @@ export default defineConfig({
     secrets: 'secrets/src/index.ts',
     shell: 'shell/src/index.ts',
     'shell-bin': 'shell/src/bin.ts',
+    'stack-secrets': 'stack-secrets/src/index.ts',
   },
   dts: { sourcemap: true },
   sourcemap: true,

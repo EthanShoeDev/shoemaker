@@ -379,6 +379,10 @@ const DEFINITIONS_EXPORT = `
 export const secretDefinitions = Secret.all([RootSecrets, ownedSecrets], {
   store: infisicalStore,
 });
+
+// The profile shoemaker-alchemy/stack-secrets logs in with when a script
+// reads a stage itself.
+export { alchemyProfile } from './infra/infisical.ts';
 `;
 
 // The root \`secrets.ts\` seed: values a person holds that no package reads.

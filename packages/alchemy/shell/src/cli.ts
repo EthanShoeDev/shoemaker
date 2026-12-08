@@ -22,11 +22,11 @@ import {
   parseTimeout,
   readProcessEnv,
   selectSecrets,
-  STAGE_NAME_PATTERN,
 } from "./load.ts";
+import { formatFinding } from "../../secrets/src/Check.ts";
+import { STAGE_NAME_PATTERN } from "../../stack-secrets/src/Load.ts";
 import {
   checkDefinitions,
-  formatFinding,
   formatReport,
   rejectDuplicates,
   requireDefinitions,

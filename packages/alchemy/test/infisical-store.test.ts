@@ -11,7 +11,7 @@ import {
 } from 'effect';
 
 import { InfisicalStore } from '../infisical/src/index.ts';
-import { secretsServices } from '../shell/src/index.ts';
+import { secretsServices } from '../stack-secrets/src/Load.ts';
 import { fakeApi, notFound, writes } from './fake-infisical.ts';
 
 const PROJECT = '00000000-0000-4000-8000-000000000000';

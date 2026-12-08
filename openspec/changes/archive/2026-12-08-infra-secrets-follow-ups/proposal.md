@@ -63,11 +63,7 @@ This change records the answers, ships the fixes, and moves stack files from `st
 - Doctor fails while a `stacks/` folder remains.
 - This repo's own `stacks/` moves too.
 
-**Held, pending a question to Alchemy upstream:**
-- typed in-process stage reads for Effect scripts (`StackSecrets.at`);
-- `--only ALIAS=stage:NAME`, for two stages in one command.
-
-The design records both, so they can be built as specified if Alchemy has no plans of its own.
+**Superseded by `stack-secrets`:** this change once held two shapes for a question to Alchemy upstream. No question is filed. `stack-secrets` builds typed in-process stage reads for Effect scripts (`StackSecrets.layer`, `loader` and `at`), and `--only ALIAS=stage:NAME` is dropped: a command that needs two stages becomes an Effect script.
 
 ## Capabilities
 
@@ -105,4 +101,4 @@ The design records both, so they can be built as specified if Alchemy has no pla
 - **Existing repos:**
   - sync handles the managed `.envrc`, the moved owned stack files, the catalog pins and Postgres state;
   - the changeset's agent steps handle `infra/github.ts` and the import in `alchemy.run.ts`.
-- **Upstream:** a question to Alchemy about one-off scripts and multi-stage reads.
+- **Upstream:** nothing. Multi-stage reads moved to `stack-secrets`.

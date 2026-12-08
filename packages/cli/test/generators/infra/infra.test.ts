@@ -109,6 +109,10 @@ describe.each(combos)(
           source,
           'export const secretDefinitions = Secret.all([RootSecrets, ownedSecrets], {\n  store: infisicalStore,\n});',
         );
+        assert.include(
+          source,
+          "export { alchemyProfile } from './infra/infisical.ts';",
+        );
         assert.strictEqual(byPath.get('secrets.ts')?.strategy, 'seed');
         assert.include(devDeps, {
           '@alchemy.run/infisical': 'catalog:',
@@ -236,6 +240,28 @@ describe('Infisical modules', () => {
       'export const INFISICAL_PROJECT: string | undefined = undefined;',
     );
     assert.include(unset, '[infisicalGuard, missingProject]');
+  });
+
+  it('export the configured profile for in-process stage reads', () => {
+    const profiled = modules({
+      kind: 'alchemy',
+      deploy: 'aws',
+      state: 'aws',
+      profile: 'personal',
+    }).text('infra/infisical.ts');
+    assert.include(
+      profiled,
+      "export const alchemyProfile: string | undefined = 'personal';",
+    );
+    const unprofiled = modules({
+      kind: 'alchemy',
+      deploy: 'aws',
+      state: 'aws',
+    }).text('infra/infisical.ts');
+    assert.include(
+      unprofiled,
+      'export const alchemyProfile: string | undefined = undefined;',
+    );
   });
 
   it('load /ci only for a Cloudflare CI deploy', () => {

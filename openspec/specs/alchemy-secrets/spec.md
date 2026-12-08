@@ -98,19 +98,27 @@ The deploy workflow SHALL authenticate to Infisical with GitHub's OIDC token for
 - **THEN** it reports a failure that names `alchemy.run.ts` and points to the changeset's migration steps
 
 ### Requirement: The config names the secrets backend
-`secrets` in `shoemaker.config.ts` SHALL be `'infisical'` or `'none'`. `'infisical'` SHALL require `infra.kind: 'alchemy'` with a remote state store (`cloudflare` or `aws`), whatever its deploy target, so nothing a stack records about secrets lives on one machine. No other secrets tool SHALL be generated: a stack's `secrets` list is where every value comes from.
+`secrets` in `shoemaker.config.ts` SHALL be `'infisical'` or `'none'`. `'infisical'` SHALL require `infra.kind: 'alchemy'`. It SHALL also require a remote state store (`cloudflare`, `aws` or `postgres`) unless the repo deploys nothing (`deploy: 'none'` without `infra.ci`), because loading, checking and setting secrets never touch state. No other secrets tool SHALL be generated: a stack's `secrets` list is where every value comes from.
 
 #### Scenario: Infisical without alchemy
 - **WHEN** a config sets `secrets: 'infisical'` with `infra: { kind: 'none' }`
-- **THEN** loading it fails with a message that names `infra.kind` and suggests `deploy: 'none'` with a remote state store
+- **THEN** loading it fails with a message that names `infra.kind` and suggests `deploy: 'none'`
 
 #### Scenario: Infisical with local state
-- **WHEN** a config sets `secrets: 'infisical'` with `infra.state: 'local'`
-- **THEN** loading it fails with a message that names `infra.state` and its remote values
+- **WHEN** a config sets `secrets: 'infisical'` with `infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'local' }`
+- **THEN** loading it fails with a message that names `infra.state`, its remote values (`postgres` among them), and that local state lives on one machine
+
+#### Scenario: A repo that only uses secrets
+- **WHEN** a config sets `secrets: 'infisical'` with `infra: { kind: 'alchemy', deploy: 'none', state: 'local' }` and no `infra.ci`
+- **THEN** loading it succeeds, and sync generates the stack with its Infisical `secrets`, local state and the runner scripts, and deploys no app
 
 #### Scenario: Secrets only
 - **WHEN** a config sets `secrets: 'infisical'` with `infra: { kind: 'alchemy', deploy: 'none', state: 'cloudflare' }`
 - **THEN** sync generates the stack with its Infisical `secrets` and the runner scripts, and deploys no app
+
+#### Scenario: Postgres state
+- **WHEN** a config sets `secrets: 'infisical'` with `infra: { kind: 'alchemy', deploy: 'none', state: 'postgres' }`
+- **THEN** loading it succeeds, and sync adds no Cloudflare or AWS provider for the state store
 
 ### Requirement: A retired secrets manager fails with migration steps
 A config whose `secrets` is `'varlock'` or `'secretspec'` SHALL fail to load. The message SHALL name the field and its new values, and point to the changeset's migration steps.
@@ -120,11 +128,24 @@ A config whose `secrets` is `'varlock'` or `'secretspec'` SHALL fail to load. Th
 - **THEN** it writes nothing and fails with a message naming `secrets`, `'infisical' | 'none'`, and the migration steps
 
 ### Requirement: Doctor rejects a retired secrets manager's files
-`shoemaker doctor` SHALL fail while `.env.schema` or `secretspec.toml` exists anywhere in the repo, or while any package depends on `varlock` or an `@varlock/*` package.
+`shoemaker doctor` SHALL fail while any of these remain:
+- `.env.schema` or `secretspec.toml` anywhere in the repo;
+- a package that depends on `varlock` or an `@varlock/*` package;
+- `.envrc` running `varlock` or `secretspec`, which loads nothing once they are uninstalled;
+- `flake.nix` installing `varlock` or `secretspec`;
+- `.infisical.json`, the Infisical CLI's config, which holds the instance address the repo must not contain.
 
 #### Scenario: Leftover schema
 - **WHEN** doctor runs on a repo that still has `.env.schema`
 - **THEN** it reports a failure naming the file and the migration steps
+
+#### Scenario: A silent .envrc
+- **WHEN** `.envrc` still runs `varlock load` after varlock was removed
+- **THEN** doctor fails naming `.envrc`, and the fix points to the README's `alchemy-shell --only` line
+
+#### Scenario: Infisical CLI config
+- **WHEN** the repo has `.infisical.json`
+- **THEN** doctor fails naming the file, and the fix says the address comes from `INFISICAL_DOMAIN` and the alchemy profile
 
 ### Requirement: Values live only in the backend
 `shoemaker doctor` SHALL fail when a dotenv file anywhere in the repo (`.env`, `.env.local`, `.env.<name>`, `.env.<name>.local`; not `.env.example`) assigns any variable. Bun, Vite and Expo load these files themselves, so a value there bypasses the stack's list. In a repo with `secrets: 'none'`, the fix SHALL name `secrets: 'infisical'`. A stack that loads secrets SHALL NOT list a dotenv source.
@@ -156,12 +177,52 @@ A config whose `secrets` is `'varlock'` or `'secretspec'` SHALL fail to load. Th
 - **WHEN** e2e lints every generated preset
 - **THEN** no generated file reports the rule
 
-### Requirement: Stacks write the secrets they create
-A value a stack creates (a minted token, a generated password, an identity's ID) SHALL be written to the backend by that stack, as `stacks/github.ts` writes the Cloudflare deploy token with `Infisical.Secret`. The generated AGENTS.md SHALL tell agents this, along with three more rules:
-- read values with Effect `Config`;
-- run local commands with `bun run shell`;
-- never put a value in a file.
+### Requirement: A value a person holds is read once, where it is used
+A value only a person holds SHALL be defined once with `Secret`, in the module or package that uses it, or in root `secrets.ts` when no package reads it. Effect code SHALL read it by yielding that definition, and several readers SHALL share the definition, not repeat the name. It SHALL be entered with `bun run secrets:set` or the Infisical UI. The generated AGENTS.md SHALL say so.
 
 #### Scenario: Agent instructions
 - **WHEN** sync generates AGENTS.md for a repo with `secrets: 'infisical'`
-- **THEN** its secrets region names `Config` for reading, `bun run shell --stage <stage> -- <command>` for running, `Infisical.Secret` for values a stack creates, and the Infisical UI for values only a person holds
+- **THEN** its secrets region says to define a hand-entered value with `Secret` beside the code that reads it (a database URL in the database package, say), or in root `secrets.ts` for scripts, builds and tools, to set it with `bun run secrets:set` piping a file and never echoing a value, and to prove a stage with `bun run secrets:check`
+
+### Requirement: A value the stack makes for a runtime it binds is bound, not published
+A value a stack creates for a runtime the same stack deploys and binds (a Worker, a Lambda) SHALL reach it through the resource's bindings (the `Output` in its `env`), not through the backend. The generated AGENTS.md SHALL say so. It SHALL also say that a process the runner starts (a Bun app's `dev`, a script) is not such a runtime.
+
+#### Scenario: Agent instructions
+- **WHEN** sync generates AGENTS.md for a repo with `secrets: 'infisical'`
+- **THEN** its secrets region says to pass a stack-created value to a Worker through its `env`, and to publish it instead when a process under `bun run shell` needs it
+
+### Requirement: A published value's name belongs to its reader
+A value a stack creates for our own code outside its bindings SHALL be written to the backend by that stack with `Infisical.Secret`. The module that reads it SHALL export its `Secret` definition with `filledBy: 'stack'`. The stack SHALL take the name from that definition instead of repeating it. A root `infra/` file SHALL import it by relative path. The generated AGENTS.md SHALL say so.
+
+#### Scenario: Agent instructions
+- **WHEN** sync generates AGENTS.md for a repo with `secrets: 'infisical'`
+- **THEN** its secrets region says that the reading package exports a `Secret` with `filledBy: 'stack'`, and that the stack imports it downward and writes the value under its name with `Infisical.Secret`
+
+#### Scenario: A renamed secret
+- **WHEN** a developer renames the secret in the reading package's definition
+- **THEN** the stack writes the value under the new name with no edit to the stack file, and removing the definition fails the stack's typecheck
+
+### Requirement: A value for someone else's code keeps that reader's name
+A value a stack creates for code the repo doesn't own (Alchemy's providers in CI, a GitHub Action) SHALL be written with the name that reader expects, as `infra/github.ts` writes `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to the `/ci` folder. The generated AGENTS.md SHALL say so. It SHALL also keep the rules to run local commands with `bun run shell` and never put a value in a file.
+
+#### Scenario: Agent instructions
+- **WHEN** sync generates AGENTS.md for a repo with `secrets: 'infisical'`
+- **THEN** its secrets region says such a value keeps the reader's name, and names `bun run shell --stage <stage> -- <command>` for running and no value in any file
+
+### Requirement: Local state says what it can hold
+When a repo with `secrets: 'infisical'` uses local state, the generated stack SHALL say beside its state store that local state holds nothing while the stack makes no resources, and that adding a resource means moving to a remote state store.
+
+#### Scenario: Generated stack
+- **WHEN** sync generates a repo with `secrets: 'infisical'`, `deploy: 'none'` and `state: 'local'`
+- **THEN** `alchemy.run.ts` uses local state with that comment, and the repo typechecks
+
+### Requirement: Generated repos define their secrets
+When `secrets` is `infisical`, sync SHALL create a root `secrets.ts` seed. `alchemy.run.ts` SHALL export `secretDefinitions` collecting it and the shoemaker-owned definitions, with the Infisical store. With `state: 'postgres'`, `STATE_DATABASE_URL` SHALL be one of the owned definitions, so `check` covers it.
+
+#### Scenario: A new repo
+- **WHEN** sync generates a repo with `secrets: 'infisical'`
+- **THEN** `bun run secrets:check --stage prod` runs, and its report lists every definition in `secrets.ts`
+
+#### Scenario: Postgres state
+- **WHEN** sync generates a repo with `secrets: 'infisical'` and `state: 'postgres'`
+- **THEN** `secrets:check` reports `STATE_DATABASE_URL` missing until the backend holds it

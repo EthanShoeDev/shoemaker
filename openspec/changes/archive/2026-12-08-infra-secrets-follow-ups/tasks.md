@@ -62,5 +62,5 @@
 
 ## Workflow follow-up
 
-- Ask Alchemy upstream how one-off local scripts should get a stage's secrets, and two stages at once (design Decision 10). Build `StackSecrets.at` and `--only ALIAS=stage:NAME` as specified there only if they have no plan.
+- Multi-stage reads (design Decision 10) moved to `stack-secrets`; no upstream question is filed.
 - A separate change for state encryption on Cloudflare, AWS and Postgres state.

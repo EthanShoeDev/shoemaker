@@ -367,6 +367,12 @@ describe('AGENTS.md and README.md secrets rules', () => {
     assert.include(agents, '`~/.alchemy`');
     assert.include(agents, '`Config`');
     assert.include(agents, '`bun run shell --stage <stage> -- <command>`');
+    assert.include(
+      agents,
+      "`StackSecrets.layer({ stage: 'prod', require: [...] })`",
+    );
+    assert.include(agents, 'Never wrap an Effect script in `bun run shell`');
+    assert.include(agents, '`StackSecrets.at(stage)`');
     assert.include(agents, '`Infisical.Secret`');
     assert.include(agents, 'Infisical UI');
     assert.include(agents, "`Secret.redacted('NAME', { description })`");
@@ -384,6 +390,7 @@ describe('AGENTS.md and README.md secrets rules', () => {
     const readme = rendered.text('README.md');
     assert.include(readme, '`infra/infisical.ts`');
     assert.include(readme, '`bun run shell --stage <stage> -- <command>`');
+    assert.include(readme, '`StackSecrets.layer`');
   });
 
   it('README shows the guarded direnv line and what it exposes', () => {

@@ -16,6 +16,7 @@ import { writeAgentToolingFixture } from './agent-tooling-fixture.ts';
 import { boardInstallTests } from './board-install.ts';
 import { presets } from './presets.ts';
 import { previewBuildTests } from './preview-builds.ts';
+import { writeStackSecretsFixture } from './stack-secrets-fixture.ts';
 
 // Proves generated repos work through the real CLI path, against locally
 // packed packages: write shoemaker.config.ts -> `shoemaker sync` -> bun
@@ -84,6 +85,9 @@ const checkPreset = Effect.fnUntraced(function* (name: string) {
     yield* writeAgentToolingFixture(dir);
     yield* run('bun', ['run', 'agents:sync'], { cwd: dir, env });
   }
+  // A script reading prod in-process, which the checks below typecheck and
+  // lint in a repo that only uses secrets.
+  if (name === 'secrets-only') yield* writeStackSecretsFixture(dir);
   yield* run('git', ['add', '-A'], { cwd: dir });
 
   yield* config.taskRunner === 'turbo'

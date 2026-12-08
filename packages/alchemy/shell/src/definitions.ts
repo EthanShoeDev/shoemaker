@@ -2,14 +2,15 @@ import { UserFacingError } from "alchemy/UserFacingError";
 import * as Data from "effect/Data";
 import * as Effect from "effect/Effect";
 import * as Redacted from "effect/Redacted";
-import { checkAll, isFailure, type Finding } from "../../secrets/src/Check.ts";
+import { checkAll, formatFinding, isFailure, type Finding } from "../../secrets/src/Check.ts";
 import {
   appliesTo,
   type Collection,
   type Definition,
   type Store,
 } from "../../secrets/src/Secret.ts";
-import { secretsServices, type LoadedStackSecrets } from "./load.ts";
+import { secretsServices } from "../../stack-secrets/src/Load.ts";
+import type { LoadedStackSecrets } from "./load.ts";
 
 export class SecretDefinitionsError extends Data.TaggedError("SecretDefinitionsError")<{
   readonly message: string;
@@ -50,17 +51,6 @@ export const requireDefinitions = Effect.fn("alchemyShell.requireDefinitions")(f
  */
 export const sourcedValues = (secrets: LoadedStackSecrets) =>
   secrets.shellIsSource === true ? secrets.env : secrets.loaded;
-
-const pad = (text: string, width: number) => text + " ".repeat(Math.max(1, width - text.length));
-
-/** One report line. Never holds a value: an invalid value's reason is redacted. */
-export const formatFinding = (finding: Finding) => {
-  const { name, description, filledBy } = finding.definition;
-  const reason = finding.reason === undefined ? "" : ` (${finding.reason})`;
-  const filler =
-    filledBy === "stack" && isFailure(finding) ? " [the stack writes it: deploy that stack]" : "";
-  return `  ${pad(finding.status, 9)}${name} - ${description}${reason}${filler}`;
-};
 
 /** Names the stage loaded that no definition names, for `check` to note. */
 export const undefinedNames = (collection: Collection<unknown>, values: Readonly<Record<string, string>>) => {

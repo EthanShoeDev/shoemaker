@@ -218,20 +218,12 @@ The edited case is expected in repos that added a varlock line by hand. Their ch
   - `flake.nix` installing them;
   - `.infisical.json`, which exists only for the Infisical CLI and carries the instance address.
 
-### 10. Held until Alchemy answers: multi-stage reads
+### 10. Multi-stage reads: superseded by `stack-secrets`
 
-Two shapes are specified here but not built. They will be built as described if Alchemy says it has no plan:
+This decision held two shapes until Alchemy upstream answered how one-off scripts should get a stage's secrets: `StackSecrets.at(stage)` for Effect scripts, and `--only ALIAS=stage:NAME` for any other command. No question is filed, and upstream has no stateless loader.
 
-- **`StackSecrets.at(stage)`**, for Effect scripts.
-  - It is a combinator that answers a `Config` read from a chosen stage's `secrets`, loading the entrypoint by path (as `--config` does, so nothing imports upward).
-  - It loads each stage once, in-process, and the values stay `Redacted` and never reach `process.env`.
-  - A copy script then reads `Config.Redacted('DATABASE_URL').pipe(StackSecrets.at('prod'))` and the same for staging.
-  - **Pinned reads ignore the shell.** A stage written in code is a stronger statement than an inherited environment, and a direnv shell holding dev's value must not make a prod read silently return dev.
-- **`--only ALIAS=stage:NAME`**, for any other command.
-  - Several stages are loaded, and each named value is exported under its alias.
-  - Masking covers every stage's values.
-
-**The question for Alchemy upstream:** how should one-off local scripts get a stage's secrets, and two stages at once? An `alchemy shell [--stage] [--only] -- cmd` command, or a programmatic loader returning a stage's `ConfigProvider` without state, would let shoemaker delete `packages/alchemy/shell`.
+- **`stack-secrets`** builds in-process stage reads for Effect code: `StackSecrets.layer({ stage })` replaces a program's configuration with one stage's, and `StackSecrets.loader()` with `at(stage)` reads several. Pinned reads ignore the shell, as specified here.
+- **`--only ALIAS=stage:NAME` is dropped.** A command that needs two stages is written as an Effect script.
 
 ## Risks / Trade-offs
 
@@ -272,4 +264,4 @@ Rollback: pin the previous shoemaker version and restore the old files from git.
 
 ## Open Questions
 
-- What Alchemy upstream plans for one-off scripts and multi-stage reads (Decision 10). The answer decides whether the held shapes are built here or replaced by theirs. It doesn't change anything else in this change.
+None. Multi-stage reads (Decision 10) moved to `stack-secrets`.

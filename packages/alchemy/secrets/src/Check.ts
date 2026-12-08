@@ -39,6 +39,17 @@ export const describeIssue = (error: unknown, raw: string) => {
   return variants.reduce((text, variant) => text.split(variant).join(REDACTED), first.trim());
 };
 
+const pad = (text: string, width: number) => text + " ".repeat(Math.max(1, width - text.length));
+
+/** One report line. Never holds a value: an invalid value's reason is redacted. */
+export const formatFinding = (finding: Finding) => {
+  const { name, description, filledBy } = finding.definition;
+  const reason = finding.reason === undefined ? "" : ` (${finding.reason})`;
+  const filler =
+    filledBy === "stack" && isFailure(finding) ? " [the stack writes it: deploy that stack]" : "";
+  return `  ${pad(finding.status, 9)}${name} - ${description}${reason}${filler}`;
+};
+
 /** Check one definition against a raw value, as code reading it would see it. */
 export const checkOne = Effect.fn("secrets.checkOne")(function* (
   definition: Definition,

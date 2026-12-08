@@ -64,7 +64,16 @@ const secretsRegion = (config: ShoemakerConfig) => {
   needs has a valid value in Infisical, without printing any. Run it when a
   command fails for a missing value; \`bun run shell\` runs it before starting
   a command.
-- Run local commands with a stage's secrets via
+- An Effect script reads a stage's secrets in its own process: provide
+  \`StackSecrets.layer({ stage: 'prod', require: [...] })\`
+  (\`shoemaker-alchemy/stack-secrets\`), listing every definition it reads so
+  a missing value fails before any work, and run it directly with \`bun\`.
+  Never wrap an Effect script in \`bun run shell\`. The layer never reads the
+  shell's environment, so a dev value exported there can't stand in for
+  prod's. A script that reads two stages provides \`StackSecrets.loader()\`
+  and reads each value with \`StackSecrets.at(stage)\`.
+- Run commands outside Effect (shell scripts, Vite, build tools) with a
+  stage's secrets via
   \`bun run shell --stage <stage> -- <command>\` (default stage \`dev_$USER\`;
   pass \`--stage prod\` for production). A \`$VAR\` in that command line is
   expanded by your shell before the runner loads anything, so reference

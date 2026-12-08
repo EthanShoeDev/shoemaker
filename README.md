@@ -326,6 +326,36 @@ only with `--replace`. Never `echo` a value into it: pipe a file. A value a
 stack writes with `Infisical.Secret` is defined with `filledBy: 'stack'` in
 the package that reads it; `check` covers it and `set` refuses it.
 
+### Reading secrets: Effect code and everything else
+
+Each stage has one set of values, built from the stack's `secrets` list as a
+deploy of that stage builds it. Effect code reads it in its own process; every
+other command gets it as env vars from `alchemy-shell`:
+
+- **An Effect script** provides
+  [`StackSecrets.layer`](packages/alchemy/README.md#reading-a-stage-in-effect-code)
+  from `shoemaker-alchemy/stack-secrets` and runs directly with `bun`. It names
+  its stage, lists the definitions it needs so a missing value fails before any
+  work, and never reads the shell, so a dev value exported there can't stand in
+  for prod's. A script that reads two stages (copying prod's database to
+  staging) uses `StackSecrets.loader()` and `StackSecrets.at(stage)`.
+
+  ```ts
+  release.pipe(
+    Effect.provide(
+      StackSecrets.layer({ stage: 'prod', require: [MacSigningP12] }),
+    ),
+  );
+  ```
+
+- **Anything else** (shell scripts, Vite, game-engine builds, MCP servers) runs
+  under `bun run shell --stage <stage> -- <command>`, which flattens the same
+  values into the command's environment and masks them in piped output.
+
+A script run directly logs in with `infra.profile`, which `alchemy.run.ts`
+re-exports as `alchemyProfile`, as the package scripts pass it to
+`--profile`. In CI it logs in from the same variables Alchemy uses.
+
 ### CI outside GitHub
 
 Credentials in the environment always win, in CI or not: `INFISICAL_TOKEN`,

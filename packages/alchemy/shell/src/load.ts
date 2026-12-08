@@ -1,12 +1,4 @@
-import * as Alchemy from "alchemy";
 import * as Alchemist from "alchemy/Alchemist";
-import { StackModuleLoader } from "alchemy/Alchemist/Entrypoint";
-import {
-  resolveSecretsOption,
-  type Provider as SecretsProvider,
-  type SecretsEntry,
-  type SecretsLayer,
-} from "alchemy/Secrets/Provider";
 import { UserFacingError } from "alchemy/UserFacingError";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Context from "effect/Context";
@@ -15,16 +7,15 @@ import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import { isCollection, type Collection } from "../../secrets/src/Secret.ts";
-
-export const STAGE_NAME_PATTERN = /^[a-z0-9]+([-_a-z0-9]+)*$/i;
-const PROCESS_ENV_TAG = "alchemy/SecretProvider::ProcessEnv";
-
-export class InvalidStageError extends Data.TaggedError("InvalidStageError")<{
-  readonly message: string;
-}> {
-  readonly [UserFacingError] = true;
-}
+import type { Collection } from "../../secrets/src/Secret.ts";
+import {
+  entryLayer,
+  importEntrypoint,
+  isProcessEnvEntry,
+  resolveEntries,
+  secretsServices,
+  validateStage,
+} from "../../stack-secrets/src/Load.ts";
 
 export class UnloadedSecretError extends Data.TaggedError("UnloadedSecretError")<{
   readonly message: string;
@@ -116,22 +107,10 @@ export const resolveStage = Effect.fn("alchemyShell.resolveStage")(function* (op
   readonly shellEnv?: Readonly<Record<string, string>> | undefined;
 }) {
   const shellEnv = options.shellEnv ?? readProcessEnv();
-  if (options.stage !== undefined) {
-    if (!STAGE_NAME_PATTERN.test(options.stage)) {
-      return yield* new InvalidStageError({
-        message: `Invalid --stage '${options.stage}'. Must match [a-z0-9]+([-_a-z0-9]+)*.`,
-      });
-    }
-    return options.stage;
-  }
+  if (options.stage !== undefined) return yield* validateStage(options.stage, "--stage");
   const configured = shellEnv.ALCHEMY_STAGE;
   if (configured !== undefined && configured !== "") {
-    if (!STAGE_NAME_PATTERN.test(configured)) {
-      return yield* new InvalidStageError({
-        message: `Invalid $ALCHEMY_STAGE '${configured}'. Must match [a-z0-9]+([-_a-z0-9]+)*.`,
-      });
-    }
-    return configured;
+    return yield* validateStage(configured, "$ALCHEMY_STAGE");
   }
   return defaultDevStage(shellEnv);
 });
@@ -172,40 +151,6 @@ export const walkEnvProvider = (provider: ConfigProvider.ConfigProvider) => {
   );
 };
 
-const isSecretsProvider = (entry: SecretsEntry): entry is SecretsProvider =>
-  "_tag" in entry && "layer" in entry;
-
-const isProcessEnvEntry = (entry: SecretsEntry): boolean =>
-  isSecretsProvider(entry) && entry._tag === PROCESS_ENV_TAG;
-
-export const pinnedBaseProvider = (profile: string | undefined): ConfigProvider.ConfigProvider => {
-  const pinned = ConfigProvider.fromEnv({
-    env: profile === undefined ? {} : { ALCHEMY_PROFILE: profile },
-  });
-  return ConfigProvider.make((path) =>
-    path[0] === "ALCHEMY_PROFILE" ? pinned.load(path) : Effect.succeed(undefined),
-  );
-};
-
-/**
- * What a `secrets` entry builds against: the stage, a stack spec without
- * resources, an empty auth registry, and a configuration that holds only the
- * pinned profile. A secrets store uses the same, so it logs in as loading does.
- */
-export const secretsServices = (stackName: string, stage: string, profile: string | undefined) =>
-  Layer.mergeAll(
-    Layer.succeed(Alchemy.Stage, stage),
-    Layer.succeed(Alchemy.Stack, {
-      name: stackName,
-      stage,
-      resources: {},
-      bindings: {},
-      actions: {},
-    }),
-    Layer.succeed(Alchemy.AuthProviders, {}),
-    ConfigProvider.layer(pinnedBaseProvider(profile)),
-  );
-
 export interface LoadStackSecretsOptions {
   readonly entrypoint?: string | undefined;
   readonly stage?: string | undefined;
@@ -244,50 +189,22 @@ export const loadStackSecrets = Effect.fn("alchemyShell.loadStackSecrets")(funct
   const entrypoint = options.entrypoint ?? Alchemist.DEFAULT_ENTRYPOINT;
   const profile = options.profile ?? (shellEnv.ALCHEMY_PROFILE || undefined);
 
-  // Keep the module `importStack` imports, so `secretDefinitions` is read
-  // from the one evaluation of the entrypoint.
-  const loader = yield* StackModuleLoader;
-  let module: Readonly<Record<string, unknown>> | undefined;
-  const stack = yield* Alchemist.importStack(entrypoint).pipe(
-    Effect.provideService(StackModuleLoader, {
-      import: (url) =>
-        loader.import(url).then((imported) => {
-          module = imported;
-          return imported;
-        }),
-    }),
-  );
-  const exported = module?.secretDefinitions;
-  const definitions = isCollection(exported) ? exported : undefined;
-  const stackSpec = {
-    name: stack.stackName,
-    stage,
-    resources: {},
-    bindings: {},
-    actions: {},
-  };
-
-  const stackServices = Layer.mergeAll(
-    Layer.succeed(Alchemy.Stage, stage),
-    Layer.succeed(Alchemy.Stack, stackSpec),
-    Layer.succeed(Alchemy.AuthProviders, {}),
-  );
+  const imported = yield* importEntrypoint(entrypoint);
+  const { definitions, stackName } = imported;
+  const entries = yield* resolveEntries(imported, stage);
 
   const loaded: Record<string, string> = {};
   const env: Record<string, string> = {};
   let shellIsSource = false;
 
-  if (stack.secrets === undefined) {
+  if (entries === undefined) {
     Object.assign(env, shellEnv);
   } else {
-    const declared = yield* resolveSecretsOption(stack.secrets).pipe(Effect.provide(stackServices));
-    const entries = Array.isArray(declared) ? [...declared] : [declared];
     let sawProcessEnv = false;
 
     for (const entry of entries) {
-      const entryLayer: SecretsLayer = isSecretsProvider(entry) ? entry.layer : entry;
-      const base = Layer.mergeAll(stackServices, ConfigProvider.layer(pinnedBaseProvider(profile)));
-      const built = yield* Layer.build(Layer.fresh(entryLayer)).pipe(Effect.provide(base));
+      const base = secretsServices(stackName, stage, profile);
+      const built = yield* Layer.build(Layer.fresh(entryLayer(entry))).pipe(Effect.provide(base));
       const provider = Context.get(built, ConfigProvider.ConfigProvider);
       const values = yield* walkEnvProvider(provider);
 
@@ -342,7 +259,7 @@ export const loadStackSecrets = Effect.fn("alchemyShell.loadStackSecrets")(funct
     definitions,
     profile,
     shellIsSource,
-    stackName: stack.stackName,
+    stackName,
   } satisfies LoadedStackSecrets;
 });
 

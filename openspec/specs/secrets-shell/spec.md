@@ -44,11 +44,15 @@ The runner SHALL merge values in the order of the stack's `secrets` list, later 
 - **THEN** the command's `API_KEY` comes from Infisical, not the file
 
 ### Requirement: The command learns its stage
-The runner SHALL set `ALCHEMY_STAGE` in the command's environment to the stage it loaded.
+The runner SHALL set `ALCHEMY_STAGE` in the command's environment to the stage it loaded. Under `--only` it SHALL NOT: the command gets the shell's environment and the named values, and nothing else from the runner.
 
 #### Scenario: A nested alchemy command
 - **WHEN** `alchemy-shell --stage prod -- <command>` runs a command that reads `ALCHEMY_STAGE`
 - **THEN** it reads `prod`
+
+#### Scenario: A selection leaves the stage out
+- **WHEN** `alchemy-shell --stage prod --only BOARD_TOKEN -- env` runs with no `ALCHEMY_STAGE` in the shell
+- **THEN** the command's environment has `BOARD_TOKEN` and no `ALCHEMY_STAGE`
 
 ### Requirement: The runner never touches infrastructure
 The runner SHALL NOT plan, deploy or destroy anything, and SHALL NOT read or write the stack's state store. It SHALL need no credentials beyond what the stack's secret sources need.
@@ -124,15 +128,20 @@ When the shell's environment replaces a value a secrets source loaded, the runne
 - **THEN** it reads `work`
 
 ### Requirement: The stack is the runner's only configuration
-The runner SHALL read no configuration file of its own: what it loads comes only from the stack's `secrets` and the Alchemy profile. Changing a stack's backend SHALL need no change to any script that calls the runner.
+The runner SHALL read no configuration file of its own: what it loads comes only from the stack's `secrets` and the Alchemy profile, and what it checks and writes only from the entrypoint's `secretDefinitions`. Changing a stack's backend SHALL need no change to any script that calls the runner.
 
 #### Scenario: Switching backends
 - **WHEN** a stack's `secrets` swaps `Infisical.Secrets(...)` for another provider
 - **THEN** `bun run shell` and every generated `dev` script load from the new provider unchanged
 
+#### Scenario: No definitions
+- **WHEN** the entrypoint exports no `secretDefinitions`
+- **THEN** the runner loads and starts commands as before, and `check` and `set` fail saying the entrypoint defines no secrets
+
 ### Requirement: Generated repos call the runner
 When `secrets` is `infisical`, sync SHALL:
 - add a root `shell` script that runs the runner;
+- add root `secrets:check` and `secrets:set` scripts that run its `check` and `set`;
 - wrap in it every script that starts an app process locally: each Bun `effect-api` app's `dev`, a non-Cloudflare `tanstack-start` app's `dev`, and `apk:<app>` at stage `prod`.
 
 With `infra.profile` set, each of these SHALL pass that profile.
@@ -141,6 +150,10 @@ With `infra.profile` set, each of these SHALL pass that profile.
 - **WHEN** sync generates a repo with `secrets: 'infisical'`
 - **THEN** `bun run shell --stage prod -- <command>` runs `<command>` under the runner, and shoemaker-alchemy is a root devDependency
 
+#### Scenario: Secrets scripts
+- **WHEN** sync generates a repo with `secrets: 'infisical'` and `infra.profile: 'work'`
+- **THEN** `bun run secrets:check --stage prod` and `bun run secrets:set NAME --stage prod` run the runner's `check` and `set` with `--profile work`
+
 #### Scenario: App dev script
 - **WHEN** sync generates a Bun `effect-api` app `api` with `secrets: 'infisical'`
 - **THEN** its `dev` script runs `bun --watch src/bin.ts` under the runner, pointed at the root `alchemy.run.ts`
@@ -148,3 +161,58 @@ With `infra.profile` set, each of these SHALL pass that profile.
 #### Scenario: No secrets
 - **WHEN** sync generates a repo with `secrets: 'none'`
 - **THEN** no script calls the runner and shoemaker-alchemy is not added for it
+
+### Requirement: --only passes just the named values
+`alchemy-shell --only NAME,... -- <command>` SHALL start the command with the shell's environment plus only the named values. Each value SHALL be the one an unfiltered run would pass for that name, shell overrides included. A name the stage did not load, or a list that names nothing, SHALL fail before the command starts, naming the problem and the stage. Masking SHALL cover the named values.
+
+#### Scenario: Two values for a direnv dump
+- **WHEN** `alchemy-shell --stage prod --only BOARD_URL,BOARD_TOKEN -- direnv dump` runs and the stage loads ten values
+- **THEN** the dump holds the shell's own environment, `PATH` included, plus `BOARD_URL` and `BOARD_TOKEN`, and none of the other eight
+
+#### Scenario: An empty list
+- **WHEN** `alchemy-shell --only "" -- true` or `--only " , "` runs
+- **THEN** the runner exits non-zero saying `--only` names no value, and the command never starts
+
+#### Scenario: A misspelled name
+- **WHEN** `alchemy-shell --only BORD_TOKEN -- true` runs and the stage loaded no `BORD_TOKEN`
+- **THEN** the runner exits non-zero naming `BORD_TOKEN` and the stage, and the command never starts
+
+### Requirement: --timeout bounds the load
+`alchemy-shell --timeout <duration> -- <command>` SHALL fail when loading the stage's values takes longer than the duration. It SHALL exit non-zero, name the timeout, and not start the command. The command's own run time SHALL NOT count, and without the flag the load SHALL NOT time out.
+
+#### Scenario: Unreachable backend
+- **WHEN** `alchemy-shell --timeout 5s -- direnv dump` runs while the secrets backend does not answer
+- **THEN** the runner exits non-zero after about five seconds naming the timeout, and starts nothing
+
+#### Scenario: A long command
+- **WHEN** `alchemy-shell --timeout 5s -- bun --watch src/bin.ts` loads its values in one second
+- **THEN** the command keeps running past five seconds
+
+### Requirement: The runner shows that the stage loaded
+The runner SHALL log, at info, how many values it loaded for the stage, never their names or values at that level. A repo can then confirm its login reaches the backend without touching infrastructure.
+
+#### Scenario: Checking a fresh login
+- **WHEN** a developer runs `bun run shell --stage prod -- true` after setting up their alchemy profile
+- **THEN** the runner logs `Loaded N values for stage prod`, with N above zero when the backend has values
+
+### Requirement: The runner checks definitions before starting a command
+When the entrypoint exports `secretDefinitions`, the runner SHALL check every definition that applies to the stage before starting the command, as `check` does. If any fails, it SHALL report all failures together and not start the command. `--no-check` SHALL skip the check.
+
+#### Scenario: A missing value
+- **WHEN** `bun run shell --stage prod -- pwsh ./sign.ps1` runs and `MAC_SIGNING_P12_BASE64` is missing in `prod`
+- **THEN** the runner names it with its description, exits non-zero, and the script never starts
+
+#### Scenario: Bootstrapping
+- **WHEN** a stack-filled definition is missing before the first deploy and the developer runs `bun run shell --no-check -- <command>`
+- **THEN** the command starts with whatever loaded
+
+### Requirement: --only checks just the named values
+Under `--only`, the runner SHALL check only the definitions whose names `--only` lists. Names `--only` lists without a definition SHALL still pass if the stage loaded them.
+
+#### Scenario: A direnv shell on a machine without signing
+- **WHEN** `alchemy-shell --stage prod --only SENTRY_AUTH_TOKEN -- direnv dump` runs and `MAC_SIGNING_P12_BASE64` is missing in `prod`
+- **THEN** the dump succeeds with `SENTRY_AUTH_TOKEN`
+
+#### Scenario: An empty selected value
+- **WHEN** `--only SENTRY_AUTH_TOKEN` runs and the backend holds it empty
+- **THEN** the runner fails naming `SENTRY_AUTH_TOKEN` as empty and the command never starts

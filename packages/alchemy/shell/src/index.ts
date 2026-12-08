@@ -16,7 +16,6 @@ export {
 } from "./cli.ts";
 export {
   checkDefinitions,
-  formatFinding,
   formatReport,
   SecretDefinitionsError,
   setSecret,
@@ -26,7 +25,6 @@ export {
 export { readHiddenLine, readPipedStdin, SecretInputError } from "./input.ts";
 export {
   defaultDevStage,
-  InvalidStageError,
   InvalidTimeoutError,
   loadStackSecrets,
   LoadTimeoutError,
@@ -34,9 +32,7 @@ export {
   parseTimeout,
   readProcessEnv,
   resolveStage,
-  secretsServices,
   selectSecrets,
-  STAGE_NAME_PATTERN,
   UnloadedSecretError,
   walkEnvProvider,
   type LoadedStackSecrets,

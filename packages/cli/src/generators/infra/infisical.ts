@@ -175,9 +175,19 @@ export const StateDatabaseUrl = Secret.redacted('STATE_DATABASE_URL', {
 });
 `;
 
+// infra.profile, for scripts that read a stage's secrets in-process
+// (shoemaker-alchemy/stack-secrets), which alchemy.run.ts re-exports it to.
+const profileSource = (profile: string | undefined) =>
+  `// The alchemy profile a script run directly logs in with: infra.profile in
+// shoemaker.config.ts. alchemy.run.ts re-exports it for
+// shoemaker-alchemy/stack-secrets, as package scripts pass it to --profile.
+export const alchemyProfile: string | undefined = ${profile === undefined ? 'undefined' : `'${profile}'`};`;
+
 export const infisicalSource = (config: ShoemakerConfig) => {
   const project =
     config.infra.kind === 'alchemy' ? config.infra.infisicalProject : undefined;
+  const profile =
+    config.infra.kind === 'alchemy' ? config.infra.profile : undefined;
   const ci = ciDeploy(config) !== undefined;
   const cloudflareCi = ciDeploy(config)?.cloud === 'cloudflare';
   const postgres =
@@ -197,6 +207,8 @@ import { infisicalGuard${cloudflareCi ? ', shellValue' : ''} } from './infisical
 //   ${PROFILE_COMMAND}
 // Values exported in the shell still win.
 ${projectSource(project)}
+
+${profileSource(profile)}
 
 export class MissingInfisicalProject extends Schema.TaggedError<
   MissingInfisicalProject,

@@ -17,6 +17,8 @@
     "secrets/UPSTREAM.md",
     "shell/src",
     "shell/UPSTREAM.md",
+    "stack-secrets/src",
+    "stack-secrets/UPSTREAM.md",
     "dist",
     "README.md"
   ],
@@ -26,6 +28,7 @@
     "./infisical": "./infisical/src/index.ts",
     "./secrets": "./secrets/src/index.ts",
     "./shell": "./shell/src/index.ts",
+    "./stack-secrets": "./stack-secrets/src/index.ts",
     "./package.json": "./package.json"
   },
   "publishConfig": {
@@ -44,6 +47,10 @@
       "./shell": {
         "types": "./dist/shell.d.mts",
         "default": "./dist/shell.mjs"
+      },
+      "./stack-secrets": {
+        "types": "./dist/stack-secrets.d.mts",
+        "default": "./dist/stack-secrets.mjs"
       },
       "./package.json": "./package.json"
     }
