@@ -30,11 +30,10 @@ const flatten = (
 
 /** `cmd a | cmd b`, for logs. */
 export const describeCommand = (command: ChildProcess.Command) =>
-  Arr.join(
-    Arr.map(flatten(command), (part) =>
-      CommandLine.display([part.command, ...part.args]),
-    ),
-    ' | ',
+  command.pipe(
+    flatten,
+    Arr.map((part) => CommandLine.display([part.command, ...part.args])),
+    Arr.join(' | '),
   );
 
 /** Outputs to the terminal; inside a pipe only the last stdout is inherited. */

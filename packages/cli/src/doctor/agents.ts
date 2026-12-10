@@ -121,7 +121,9 @@ export const openspec: DoctorCheck = {
     const config = yield* repo.read('openspec/config.yaml');
     if (config === undefined) return [];
     const findings: Array<Finding> = [];
-    if (Option.isNone(Option.flatMap(parseYaml(config), decodeProjectScope))) {
+    if (
+      parseYaml(config).pipe(Option.flatMap(decodeProjectScope), Option.isNone)
+    ) {
       findings.push(
         fail('openspec/config.yaml lacks `skillsScope: project`', {
           path: 'openspec/config.yaml',

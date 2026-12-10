@@ -4,6 +4,7 @@ import {
   Context,
   Effect,
   Layer,
+  Number as Num,
   Ref,
   Schema,
   String as Str,
@@ -145,7 +146,7 @@ const trail = <A>(use: (trail: AuditTrail['Service']) => Effect.Effect<A>) =>
 
 const setup = Effect.gen(function* () {
   const calls = yield* Ref.make(0);
-  const called = Ref.update(calls, (n) => n + 1);
+  const called = Ref.update(calls, Num.increment);
   const ProjectHandlers = HttpApiBuilder.group(
     ProjectApi,
     'project',

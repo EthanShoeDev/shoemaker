@@ -1,5 +1,11 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect, Ref, String as Str } from 'effect';
+import {
+  Array as Arr,
+  Effect,
+  Number as Num,
+  Ref,
+  String as Str,
+} from 'effect';
 import { SqlClient, Statement } from 'effect/sql';
 import { equals } from 'shoemaker-utils/testing/assertions';
 import { d1, sqlite } from 'shoemaker-utils/testing/databases';
@@ -56,7 +62,7 @@ describe('a role that changes while admin is granted', () => {
           Effect.gen(function* () {
             const [text] = statement.compile();
             if (Str.startsWith('UPDATE')(text)) {
-              const grant = yield* Ref.updateAndGet(grants, (n) => n + 1);
+              const grant = yield* Ref.updateAndGet(grants, Num.increment);
               yield* Effect.orDie(between(grant));
             }
             return statement;

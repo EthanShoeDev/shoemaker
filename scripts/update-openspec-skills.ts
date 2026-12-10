@@ -15,4 +15,4 @@ const updateSkills = Command.make('update-openspec-skills', {}, () =>
   vendorOpenspecSkills(versions['@fission-ai/openspec']),
 ).pipe(Command.withDescription('Vendor the pinned OpenSpec agent skills'));
 
-runScript(Command.run(updateSkills, { version: '0.0.0' }));
+updateSkills.pipe(Command.run({ version: '0.0.0' }), runScript);

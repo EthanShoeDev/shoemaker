@@ -270,9 +270,8 @@ describe('AdminAccess', () => {
       const log = yield* AuditLog;
       const acted = yield* Deferred.make<void>();
       const proceed = yield* Deferred.make<void>();
-      const operation = Effect.andThen(
-        Deferred.succeed(acted, undefined),
-        Deferred.await(proceed),
+      const operation = Deferred.succeed(acted, undefined).pipe(
+        Effect.andThen(Deferred.await(proceed)),
       );
       const fiber = yield* admin
         .run(write(), operation, () => true)

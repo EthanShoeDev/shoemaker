@@ -48,23 +48,26 @@ const captureSpans = Effect.gen(function* () {
   const tracer = Tracer.make({
     span: (options) => {
       const span = new Tracer.NativeSpan(options);
-      Effect.runSyncWith(context)(Ref.update(spans, Arr.append(span)));
+      spans.pipe(Ref.update(Arr.append(span)), Effect.runSyncWith(context));
       return span;
     },
   });
   return {
     layer: Layer.succeed(Tracer.Tracer, tracer),
-    text: Effect.map(Ref.get(spans), (all) =>
-      Arr.join(
-        Arr.map(all, (span) =>
-          Inspectable.toStringUnknown([
-            span.name,
-            [...span.attributes],
-            span.events,
-            span.status,
-          ]),
+    text: spans.pipe(
+      Ref.get,
+      Effect.map((all) =>
+        Arr.join(
+          Arr.map(all, (span) =>
+            Inspectable.toStringUnknown([
+              span.name,
+              [...span.attributes],
+              span.events,
+              span.status,
+            ]),
+          ),
+          '\n',
         ),
-        '\n',
       ),
     ),
   };

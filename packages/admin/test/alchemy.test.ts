@@ -149,7 +149,7 @@ describe('migrate', () => {
         identity: 'db-1',
         client: Effect.gen(function* () {
           const read = yield* url;
-          return Layer.unwrap(Effect.as(read, sqlite));
+          return read.pipe(Effect.as(sqlite), Layer.unwrap);
         }),
       });
       const { node } = yield* register(action);

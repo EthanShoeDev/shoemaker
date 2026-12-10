@@ -172,10 +172,9 @@ export const hasDep = (pkg: PackageJson, name: string) =>
 // `@scope/name` -> `scope`.
 export const scopeOf = (name: string | undefined) =>
   name !== undefined && Str.startsWith('@')(name)
-    ? Option.getOrUndefined(
-        Option.map(Str.indexOf('/')(name), (slash) =>
-          Str.slice(1, slash)(name),
-        ),
+    ? Str.indexOf('/')(name).pipe(
+        Option.map((slash) => Str.slice(1, slash)(name)),
+        Option.getOrUndefined,
       )
     : undefined;
 
@@ -202,9 +201,9 @@ const versionOf = (spec: string) =>
   );
 
 export const isNewerVersion = (a: string, b: string) =>
-  Option.getOrElse(
-    Option.zipWith(versionOf(a), versionOf(b), SemVer.isGreaterThan),
-    () => false,
+  versionOf(a).pipe(
+    Option.zipWith(versionOf(b), SemVer.isGreaterThan),
+    Option.getOrElse(() => false),
   );
 
 // Whether a range admits a version. A spec that is not a range (`latest`, a
@@ -217,8 +216,9 @@ export const admits = (range: string, version: string) =>
   });
 
 export const majorOf = (version: string) =>
-  Option.getOrUndefined(
-    Option.map(versionOf(version), (parsed) => parsed.major),
+  versionOf(version).pipe(
+    Option.map((parsed) => parsed.major),
+    Option.getOrUndefined,
   );
 
 const indentOf = (text: string) => /\n([ \t]+)"/u.exec(text)?.[1] ?? '  ';

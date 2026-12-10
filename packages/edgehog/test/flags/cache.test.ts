@@ -94,8 +94,9 @@ describe('cached definitions', () => {
   it.effect('are loaded once by many first readers', () =>
     Effect.gen(function* () {
       const { storage, read } = make();
-      const readers = yield* Effect.forkChild(
-        Effect.replicateEffect(read, 50, { concurrency: 'unbounded' }),
+      const readers = yield* read.pipe(
+        Effect.replicateEffect(50, { concurrency: 'unbounded' }),
+        Effect.forkChild,
       );
       yield* TestClock.adjust('1 second');
       const found = yield* Fiber.join(readers);
@@ -111,8 +112,9 @@ describe('cached definitions', () => {
       yield* Ref.set(storage.held, second);
       yield* Ref.set(storage.outage, 'slow');
       yield* TestClock.adjust('8 hours');
-      const readers = yield* Effect.forkChild(
-        Effect.replicateEffect(read, 20, { concurrency: 'unbounded' }),
+      const readers = yield* read.pipe(
+        Effect.replicateEffect(20, { concurrency: 'unbounded' }),
+        Effect.forkChild,
       );
       yield* TestClock.adjust('1900 millis');
       assert.isUndefined(readers.pollUnsafe());
@@ -130,8 +132,9 @@ describe('cached definitions', () => {
       yield* read;
       yield* TestClock.adjust('1 minute');
       yield* Ref.set(storage.outage, 'hanging');
-      const readers = yield* Effect.forkChild(
-        Effect.replicateEffect(read, 3, { concurrency: 'unbounded' }),
+      const readers = yield* read.pipe(
+        Effect.replicateEffect(3, { concurrency: 'unbounded' }),
+        Effect.forkChild,
       );
       yield* TestClock.adjust('5 seconds');
       const found = yield* Fiber.join(readers);
@@ -294,10 +297,10 @@ describe('cached definitions', () => {
           return new Tracer.NativeSpan(options);
         },
       });
-      const readers = yield* Effect.forkChild(
-        Effect.replicateEffect(read, 20, { concurrency: 'unbounded' }).pipe(
-          Effect.withTracer(tracer),
-        ),
+      const readers = yield* read.pipe(
+        Effect.replicateEffect(20, { concurrency: 'unbounded' }),
+        Effect.withTracer(tracer),
+        Effect.forkChild,
       );
       yield* TestClock.adjust('3 seconds');
       yield* Fiber.join(readers);

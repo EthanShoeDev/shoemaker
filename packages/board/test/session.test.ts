@@ -36,9 +36,9 @@ const Refusal = Schema.Struct({ _tag: Schema.String });
 /** The text of a tool call's first block, parsed. */
 const refusalOf = Effect.fnUntraced(function* (answer: unknown) {
   const result = yield* Schema.decodeUnknownEffect(ToolResult)(answer);
-  const text = Option.getOrElse(
-    Option.map(Arr.head(result.content), (block) => block.text),
-    () => '',
+  const text = Arr.head(result.content).pipe(
+    Option.map((block) => block.text),
+    Option.getOrElse(() => ''),
   );
   const json = yield* parseJson(text);
   return {

@@ -19,16 +19,18 @@ const isolate = { loads: 0, delay: 0, shift: 0 };
 export const instrument = <E, R>(
   flags: Layer.Layer<FlagDefinitions | FlagStore, E, R>,
 ) =>
-  Layer.effect(
-    FlagDefinitions,
-    Effect.map(Effect.service(FlagDefinitions), (definitions) => ({
+  FlagDefinitions.pipe(
+    Effect.service,
+    Effect.map((definitions) => ({
       load: Effect.fnUntraced(function* (projectId: number) {
         isolate.loads += 1;
         yield* Effect.sleep(isolate.delay);
         return yield* definitions.load(projectId);
       }),
     })),
-  ).pipe(Layer.provideMerge(flags));
+    Layer.effect(FlagDefinitions),
+    Layer.provideMerge(flags),
+  );
 
 // Lets a test pass a minute without waiting for one.
 export const shifted = <A, E, R>(effect: Effect.Effect<A, E, R>) =>

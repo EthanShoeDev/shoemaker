@@ -243,10 +243,11 @@ describe('a lazy provider', () => {
     Effect.gen(function* () {
       const { client, storage } = yield* setup('up', { lazy: true });
       yield* Ref.set(storage.outage, 'slow');
-      const asking = yield* Effect.forkChild(
-        Effect.replicateEffect(ask(client, 'on'), 20, {
+      const asking = yield* ask(client, 'on').pipe(
+        Effect.replicateEffect(20, {
           concurrency: 'unbounded',
         }),
+        Effect.forkChild,
       );
       yield* settle;
       yield* TestClock.adjust('3 seconds');
@@ -269,13 +270,14 @@ describe('a lazy provider', () => {
           run: (effect) => {
             const stopped = first;
             first = false;
-            return run(
-              Effect.provideService(effect, FlagDefinitions, {
+            return effect.pipe(
+              Effect.provideService(FlagDefinitions, {
                 // Not even its timers go on.
                 load: stopped
                   ? () => Effect.uninterruptible(Effect.never)
                   : storage.load,
               }),
+              run,
             );
           },
         }),
@@ -415,18 +417,18 @@ describe('handing over', () => {
       // Always due, as if a minute passed between any two evaluations.
       let version = 0;
       const load = () =>
-        Effect.map(
+        TestClock.adjust('1 minute').pipe(
           Effect.andThen(
-            TestClock.adjust('1 minute'),
             Effect.sync(() => {
               version += 1;
               return version;
             }),
           ),
-          (at) =>
+          Effect.map((at) =>
             definitions(
               ...Arr.map(['a', 'b'], (key) => define(key, text(`v${at}`))),
             ),
+          ),
         );
       const provider = yield* makeProvider({ lazy: true }).pipe(
         Effect.provideService(FlagDefinitions, { load }),

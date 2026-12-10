@@ -116,17 +116,20 @@ const serve = Effect.fnUntraced(function* (worker: string) {
             .catch(() => 'gone'),
         );
       const timed = (path: string) =>
-        Effect.map(Effect.timed(send(path)), ([took, body]) => ({
-          body,
-          millis: Math.round(Duration.toMillis(took)),
-        }));
+        send(path).pipe(
+          Effect.timed,
+          Effect.map(([took, body]) => ({
+            body,
+            millis: Math.round(Duration.toMillis(took)),
+          })),
+        );
       return yield* use({ send, timed });
     }).pipe(Effect.scoped);
 
   const together = (send: Effect.Effect<string>) =>
-    Effect.map(
-      Effect.replicateEffect(send, REQUESTS, { concurrency: 'unbounded' }),
-      Arr.dedupe,
+    send.pipe(
+      Effect.replicateEffect(REQUESTS, { concurrency: 'unbounded' }),
+      Effect.map(Arr.dedupe),
     );
 
   // One that has served nothing, over a database that has the flag, in a
@@ -137,12 +140,9 @@ const serve = Effect.fnUntraced(function* (worker: string) {
   ) =>
     Effect.gen(function* () {
       const runtime = yield* runtimeLayer;
-      return yield* Effect.provide(
-        Effect.andThen(
-          isolate(database, ({ send }) => send('/migrate')),
-          isolate(database, use),
-        ),
-        runtime,
+      return yield* isolate(database, ({ send }) => send('/migrate')).pipe(
+        Effect.andThen(isolate(database, use)),
+        Effect.provide(runtime),
       );
     }).pipe(Effect.scoped);
 

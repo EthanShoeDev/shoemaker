@@ -15,9 +15,9 @@ import { mcpClient } from '../server/test/harness.ts';
 export const TOKEN = 'test-token';
 
 /** This stage's token, as the Worker reads it from its state. */
-export const StageToken = Layer.succeed(
-  BoardToken,
-  Effect.succeed(Redacted.make(TOKEN)),
+export const StageToken = Redacted.make(TOKEN).pipe(
+  Effect.succeed,
+  Layer.succeed(BoardToken),
 );
 
 /** The shared-token Session the board's Worker serves with. */

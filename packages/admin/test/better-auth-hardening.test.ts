@@ -332,8 +332,9 @@ describe('stopping an impersonation', () => {
           ),
         list: () => Effect.die('not read'),
       });
-      const fiber = yield* Effect.forkChild(
-        Effect.provide(send(it_.auth, { ...stop, cookie }), slow),
+      const fiber = yield* send(it_.auth, { ...stop, cookie }).pipe(
+        Effect.provide(slow),
+        Effect.forkChild,
       );
       yield* Deferred.await(begun);
       const interruption = yield* fiber.pipe(Fiber.interrupt, Effect.forkChild);

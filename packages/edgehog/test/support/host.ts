@@ -24,8 +24,8 @@ const access = defineAccess({
 // Whoever the test says: the cookie is a role.
 const Sessions = Layer.succeed(AdminSessions, {
   find: (headers) =>
-    Effect.succeed(
-      Option.map(Headers.get(headers, 'cookie'), (role) => ({
+    Headers.get(headers, 'cookie').pipe(
+      Option.map((role) => ({
         user: {
           id: `id-${role}`,
           email: `${role}@example.com`,
@@ -34,6 +34,7 @@ const Sessions = Layer.succeed(AdminSessions, {
         },
         impersonatedBy: null,
       })),
+      Effect.succeed,
     ),
 });
 

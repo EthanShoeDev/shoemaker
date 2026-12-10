@@ -56,10 +56,11 @@ const tell = (
 const earlier = (date: Date, limit: Date) => (date > limit ? limit : date);
 
 const hourAfter = (date: Date) =>
-  DateTime.toDateUtc(
-    DateTime.add(DateTime.fromDateUnsafe(date), {
+  DateTime.fromDateUnsafe(date).pipe(
+    DateTime.add({
       seconds: IMPERSONATION_SECONDS,
     }),
+    DateTime.toDateUtc,
   );
 
 const isImpersonation = (
@@ -89,12 +90,9 @@ const plain = <T>(model: string, row: T): T => {
 };
 
 const tokenIn = (where: Where) =>
-  Option.filter(
-    Option.map(
-      Arr.findFirst(where, (clause) => clause.field === 'token'),
-      (clause) => clause.value,
-    ),
-    Predicate.isString,
+  Arr.findFirst(where, (clause) => clause.field === 'token').pipe(
+    Option.map((clause) => clause.value),
+    Option.filter(Predicate.isString),
   );
 
 const guardMethods = (

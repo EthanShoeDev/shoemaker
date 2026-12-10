@@ -132,7 +132,10 @@ const decodeId = Schema.decodeUnknownEffect(HasId);
 
 // All that a cached user may be trusted for: its dates have become strings.
 export const toUserId = (row: unknown) =>
-  Effect.map(Effect.orDie(decodeId(row)), ({ id }) => id);
+  decodeId(row).pipe(
+    Effect.orDie,
+    Effect.map(({ id }) => id),
+  );
 
 export const toStoredUsers = (rows: unknown) =>
   Effect.orDie(decodeUserList(rows));

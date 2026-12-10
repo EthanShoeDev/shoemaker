@@ -49,8 +49,9 @@ export const MemoryAuditLog = Layer.effect(
         );
       }),
       list: Effect.fnUntraced(function* ({ limit, cursor }) {
-        const from = Option.getOrNull(
-          Option.filter(Num.parse(cursor ?? '0'), Num.isNumber),
+        const from = Num.parse(cursor ?? '0').pipe(
+          Option.filter(Num.isNumber),
+          Option.getOrNull,
         );
         if (from === null) return yield* InvalidCursor.make({});
         const all = yield* Ref.get(entries);

@@ -199,9 +199,9 @@ describe.skipIf(!available)(
               const error = yield* Effect.flip(deploy);
               assert.deepInclude(error, { migration: '2' });
               yield* SqlClient.SqlClient.use((sql) =>
-                Effect.andThen(
-                  fails(sql`SELECT extra FROM probe_a`),
-                  sql`DELETE FROM probe_kill`,
+                sql`SELECT extra FROM probe_a`.pipe(
+                  fails,
+                  Effect.andThen(sql`DELETE FROM probe_kill`),
                 ),
               ).pipe(Effect.provide(database));
               yield* equals(deploy, ['2']);

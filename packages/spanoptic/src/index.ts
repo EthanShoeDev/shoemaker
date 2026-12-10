@@ -20,6 +20,7 @@ import {
   Formatter,
   Layer,
   Logger,
+  Number as Num,
   Predicate,
   Queue,
   Record as Rec,
@@ -259,10 +260,10 @@ class SpanopticTUI {
 
   moveSelection(delta: number) {
     if (this.#flatSpans.length === 0) return;
-    this.#selectedIndex = Math.max(
-      0,
-      Math.min(this.#flatSpans.length - 1, this.#selectedIndex + delta),
-    );
+    this.#selectedIndex = Num.clamp(this.#selectedIndex + delta, {
+      minimum: 0,
+      maximum: this.#flatSpans.length - 1,
+    });
     this.render();
     this.renderDetails();
     this.#renderLogsPanel();

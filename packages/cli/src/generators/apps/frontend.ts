@@ -49,13 +49,13 @@ export const apiTransport = (options: {
   readonly baseUrl: string;
   readonly fetch?: (request: Request) => Promise<Response>;
 }) =>
-  Layer.effect(
-    HttpClient.HttpClient,
+  HttpClient.HttpClient.pipe(
     Effect.map(
-      HttpClient.HttpClient,
       HttpClient.mapRequest(HttpClientRequest.prependUrl(options.baseUrl)),
     ),
-  ).pipe(Layer.provide(fetchLayer(options.fetch)));
+    Layer.effect(HttpClient.HttpClient),
+    Layer.provide(fetchLayer(options.fetch)),
+  );
 
 // Each app seeds its atom registry with its own transport
 // (\`withApiTransport\`): a web app per request and per tab, a mobile app once.

@@ -291,11 +291,9 @@ const updateVersions = Command.make(
     if (dryRun) return;
     yield* fs.writeFileString(file, applyChanges(source, changes));
     const movedTo = (constant: string) =>
-      Option.getOrUndefined(
-        Option.map(
-          Arr.findFirst(changes, ({ name }) => name === `const ${constant}`),
-          ({ to }) => to,
-        ),
+      Arr.findFirst(changes, ({ name }) => name === `const ${constant}`).pipe(
+        Option.map(({ to }) => to),
+        Option.getOrUndefined,
       );
     const moved = {
       alchemy: movedTo('alchemy'),
@@ -334,4 +332,4 @@ const updateVersions = Command.make(
   }),
 ).pipe(Command.withDescription("Move versions.ts pins to npm's latest"));
 
-runScript(Command.run(updateVersions, { version: '0.0.0' }));
+updateVersions.pipe(Command.run({ version: '0.0.0' }), runScript);

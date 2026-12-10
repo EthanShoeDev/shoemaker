@@ -126,8 +126,9 @@ describe('an interrupted migration', () => {
       const server = makeD1Server();
       const database = d1({ server });
       server.abandon('ADD COLUMN target_id');
-      const error = yield* Effect.flip(
-        Effect.provide(runMigrations(adminMigrations), database),
+      const error = yield* runMigrations(adminMigrations).pipe(
+        Effect.provide(database),
+        Effect.flip,
       );
       assert.deepInclude(error, { migration: '0002_audit_target' });
       yield* Effect.provide(

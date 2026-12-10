@@ -225,7 +225,8 @@ const makeWorld = Effect.fnUntraced(function* (mode: Mode) {
     });
 
   const attempt = (call: () => Promise<unknown>) =>
-    Effect.map(Effect.exit(Effect.promise(call)), (exit) => {
+    Effect.gen(function* () {
+      const exit = yield* Effect.exit(Effect.promise(call));
       if (Exit.isFailure(exit)) threw = true;
     });
 
@@ -295,9 +296,8 @@ const makeWorld = Effect.fnUntraced(function* (mode: Mode) {
     [
       /^the connection is (lost|restored)$/u,
       ([state]) =>
-        Effect.andThen(
-          Ref.set(storage.outage, state === 'lost' ? 'down' : 'up'),
-          traffic,
+        Ref.set(storage.outage, state === 'lost' ? 'down' : 'up').pipe(
+          Effect.andThen(traffic),
         ),
     ],
     [

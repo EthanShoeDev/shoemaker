@@ -66,4 +66,4 @@ const tryWizard = Command.make(
   Command.withDescription('Run the init wizard into tmp/ with local packages'),
 );
 
-runScript(Command.run(tryWizard, { version: '0.0.0' }));
+tryWizard.pipe(Command.run({ version: '0.0.0' }), runScript);

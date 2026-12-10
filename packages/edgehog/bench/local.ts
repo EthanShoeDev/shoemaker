@@ -54,8 +54,9 @@ const runAll = Effect.fnUntraced(function* (database: string, meter: Meter) {
     const before = yield* meter.rowsWritten;
     const outcome = yield* runWorkload(work, index + 1);
     const after = yield* meter.rowsWritten;
-    const measuredRows = Option.getOrNull(
-      Option.zipWith(after, before, (to, from) => to - from),
+    const measuredRows = after.pipe(
+      Option.zipWith(before, (to, from) => to - from),
+      Option.getOrNull,
     );
     const line = yield* toLine({ database, ...outcome, measuredRows });
     yield* Console.log(line);

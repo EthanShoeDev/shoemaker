@@ -204,7 +204,7 @@ describe('A missing audit entry is never silent', () => {
     Effect.gen(function* () {
       const logs = yield* captureLogs;
       const { asAda, customer, services } = yield* setupWith(logs.layer);
-      yield* Ref.set(Context.get(services, AuditOutage), true);
+      yield* services.pipe(Context.get(AuditOutage), Ref.set(true));
       const response = yield* asAda(
         `/users/${customer.id}/impersonate`,
         post(),

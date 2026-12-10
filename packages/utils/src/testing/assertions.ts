@@ -17,12 +17,14 @@ export const sameMembers = <A, E, R>(
 
 // Ends in an error of its own; a defect or an interruption does not count.
 export const fails = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  Effect.map(Effect.exit(effect), (exit) => {
+  Effect.gen(function* () {
+    const exit = yield* Effect.exit(effect);
     assert.isTrue(Exit.hasFails(exit));
   });
 
 // Ends in a defect: a mistake in the host's code, not something to handle.
 export const dies = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  Effect.map(Effect.exit(effect), (exit) => {
+  Effect.gen(function* () {
+    const exit = yield* Effect.exit(effect);
     assert.isTrue(Exit.hasDies(exit));
   });

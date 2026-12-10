@@ -864,8 +864,9 @@ export const runInit = Effect.fnUntraced(function* (input: InitInput) {
     }
   }
 
-  const name = Option.getOrElse(blankToNone(input.name), () =>
-    toKebab(path.basename(root)),
+  const name = input.name.pipe(
+    blankToNone,
+    Option.getOrElse(() => toKebab(path.basename(root))),
   );
   const answer = Option.getOrElse(input.apps, (): AppsAnswer => ({
     apps: defaults.apps,
@@ -883,7 +884,10 @@ export const runInit = Effect.fnUntraced(function* (input: InitInput) {
   const withProject = yield* withInfisicalProject(input, infra, secrets, name);
   const draft = {
     name,
-    scope: Option.getOrElse(blankToNone(input.scope), () => name),
+    scope: input.scope.pipe(
+      blankToNone,
+      Option.getOrElse(() => name),
+    ),
     description: Option.getOrElse(
       input.description,
       () => defaults.description,

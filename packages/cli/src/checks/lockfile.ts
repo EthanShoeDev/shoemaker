@@ -1,11 +1,12 @@
 import {
   Array as Arr,
   Effect,
+  Number as Num,
   Option,
-  pipe,
   Record as Rec,
   Schema,
   String as Str,
+  pipe,
 } from 'effect';
 
 import type { Repo } from '../engine/repo.ts';
@@ -40,7 +41,7 @@ export const readLockResolutions = Effect.fnUntraced(function* (repo: Repo) {
 export const splitResolved = (resolved: string) =>
   pipe(
     Str.indexOf('@')(Str.slice(1)(resolved)),
-    Option.map((at) => at + 1),
+    Option.map(Num.increment),
     Option.map((at) => ({
       name: Str.slice(0, at)(resolved),
       version: Str.slice(at + 1)(resolved),

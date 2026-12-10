@@ -40,4 +40,4 @@ const publishManifest = Command.make(
   Command.withDescription('Swap publishConfig into package.json for packing'),
 );
 
-runScript(Command.run(publishManifest, { version: '0.0.0' }));
+publishManifest.pipe(Command.run({ version: '0.0.0' }), runScript);

@@ -214,9 +214,9 @@ export const keepRaisedVersions = (
     const mine = floorOf(value);
     const theirs = floorOf(current);
     return isFloor(key, inMap, top) &&
-      Option.exists(
-        Option.zipWith(theirs, mine, SemVer.isGreaterThan),
-        (raised) => raised,
+      theirs.pipe(
+        Option.zipWith(mine, SemVer.isGreaterThan),
+        Option.exists((raised) => raised),
       )
       ? current
       : value;

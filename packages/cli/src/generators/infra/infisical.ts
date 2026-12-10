@@ -145,11 +145,13 @@ const passThrough = passing(Effect.void);
 
 const ciFolder = (project: string) =>
   Layer.unwrap(
-    Effect.map(shellValue('GITHUB_ACTIONS'), (actions) =>
-      Option.getOrElse(actions, () => '') === 'true'
-        ? // oxlint-disable-next-line effecttsgo/any-unknown-in-error-context -- alchemy types every secrets layer's error as unknown (SecretsLayer)
-          Infisical.Secrets({ project, environment: '${PROD_STAGE}', path: '/ci' }).layer
-        : passThrough,
+    shellValue('GITHUB_ACTIONS').pipe(
+      Effect.map((actions) =>
+        Option.getOrElse(actions, () => '') === 'true'
+          ? // oxlint-disable-next-line effecttsgo/any-unknown-in-error-context -- alchemy types every secrets layer's error as unknown (SecretsLayer)
+            Infisical.Secrets({ project, environment: '${PROD_STAGE}', path: '/ci' }).layer
+          : passThrough,
+      ),
     ),
   );
 `;

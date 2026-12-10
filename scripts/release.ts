@@ -60,4 +60,4 @@ const release = Command.make(
   }),
 ).pipe(Command.withDescription('Publish packages that are not on npm yet'));
 
-runScript(Command.run(release, { version: '0.0.0' }));
+release.pipe(Command.run({ version: '0.0.0' }), runScript);

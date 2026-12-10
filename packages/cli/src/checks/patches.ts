@@ -1,10 +1,11 @@
 import {
   Array as Arr,
   Effect,
+  Number as Num,
   Option,
-  pipe,
   Record as Rec,
   String as Str,
+  pipe,
 } from 'effect';
 
 import type { Repo } from '../engine/repo.ts';
@@ -62,7 +63,7 @@ const checkPatch = Effect.fnUntraced(function* (
     key,
     Str.slice(1),
     Str.indexOf('@'),
-    Option.map((index) => index + 1),
+    Option.map(Num.increment),
     Option.getOrElse(() => -1),
   );
   const pkgName = Str.slice(0, at)(key);

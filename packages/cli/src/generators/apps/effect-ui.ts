@@ -102,8 +102,8 @@ import { Counter } from './Counter.ts';
 import './styles.css';
 
 const Main = Layer.unwrap(
-  Effect.map(Effect.fromNullishOr(document.querySelector('#root')), (root) =>
-    BrowserHost.mount(Counter, {}, root),
+  Effect.fromNullishOr(document.querySelector('#root')).pipe(
+    Effect.map((root) => BrowserHost.mount(Counter, {}, root)),
   ),
 );
 

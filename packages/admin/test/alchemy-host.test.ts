@@ -16,7 +16,8 @@ const AppDb = Cloudflare.D1.Database('AppDb');
 
 const deployDatabase = Effect.map(AppDb, (db) => ({
   identity: db.databaseId,
-  client: Effect.map(Cloudflare.D1.QueryDatabase(db), SQL.D1Layer).pipe(
+  client: Cloudflare.D1.QueryDatabase(db).pipe(
+    Effect.map(SQL.D1Layer),
     Effect.provide(Cloudflare.D1.QueryDatabaseLocal),
   ),
 }));

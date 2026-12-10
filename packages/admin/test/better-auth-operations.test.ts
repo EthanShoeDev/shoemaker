@@ -39,10 +39,10 @@ import { captureLogs } from './support/logs.ts';
 const account = { email: 'new@example.com', name: 'New', roles: ['user'] };
 
 const linksOf = (auth: TestAuth) =>
-  Effect.map(Layer.build(auth.ports), Context.get(PasswordLinks));
+  auth.ports.pipe(Layer.build, Effect.map(Context.get(PasswordLinks)));
 
 const directoryOf = (auth: TestAuth) =>
-  Effect.map(Layer.build(auth.ports), Context.get(UserDirectory));
+  auth.ports.pipe(Layer.build, Effect.map(Context.get(UserDirectory)));
 
 describe('PasswordLinks', () => {
   it.effect('dies rather than mail a link that would not work', () =>

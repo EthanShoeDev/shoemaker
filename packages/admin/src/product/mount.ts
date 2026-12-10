@@ -9,8 +9,8 @@ export const mountAt =
   <A, E, R>(product: Layer.Layer<A, E, R>) =>
     Layer.provide(
       product,
-      Layer.effect(
-        HttpRouter.HttpRouter,
-        Effect.map(HttpRouter.HttpRouter, (router) => router.prefixed(prefix)),
+      HttpRouter.HttpRouter.pipe(
+        Effect.map((router) => router.prefixed(prefix)),
+        Layer.effect(HttpRouter.HttpRouter),
       ),
     );
