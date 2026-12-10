@@ -9,9 +9,6 @@ export type AnyStatement = Statement.Statement<any>;
 // deploy-time one. Spelled out so that the package needs neither.
 const D1_CLIENT = '~@effect/sql-d1/D1Client';
 
-const isD1 = (sql: SqlClient.SqlClient) =>
-  Predicate.hasProperty(sql, D1_CLIENT);
-
 // Statements that happen together or not at all. D1 has no transactions but
 // runs a batch as one, and the others are the reverse.
 export class AtomicWrites extends Context.Service<
@@ -24,7 +21,8 @@ export class AtomicWrites extends Context.Service<
 >()('shoemaker-admin/product/atomic/AtomicWrites') {
   static readonly make = Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
-    const run = isD1(sql)
+    const isD1 = Predicate.hasProperty(sql, D1_CLIENT);
+    const run = isD1
       ? (statements: ReadonlyArray<AnyStatement>) =>
           Effect.asVoid(sql.batch(statements))
       : (statements: ReadonlyArray<AnyStatement>) =>

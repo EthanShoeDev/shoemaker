@@ -13,14 +13,6 @@ import type { SpanEvent } from './trace.ts';
 
 const toMillis = (nanos: bigint) => Duration.toMillis(Duration.nanos(nanos));
 
-// Trace exports are JSON, so anything else (bigints, class instances) is text.
-const attributeValue = (value: unknown) =>
-  Predicate.isString(value) ||
-  Predicate.isNumber(value) ||
-  Predicate.isBoolean(value)
-    ? value
-    : Formatter.format(value);
-
 // An interrupted span is not an error, as in Effect's own exporters.
 const errorOf = (exit: Exit.Exit<unknown, unknown>) =>
   Exit.isFailure(exit) && !Cause.hasInterruptsOnly(exit.cause)
@@ -68,7 +60,14 @@ class LiveSpan extends Tracer.NativeSpan {
       type: 'attribute',
       spanId: this.spanId,
       key,
-      value: attributeValue(value),
+      // Trace exports are JSON, so anything else (bigints, class instances) is
+      // text.
+      value:
+        Predicate.isString(value) ||
+        Predicate.isNumber(value) ||
+        Predicate.isBoolean(value)
+          ? value
+          : Formatter.format(value),
     });
   }
 

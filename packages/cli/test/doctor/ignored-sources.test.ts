@@ -5,16 +5,6 @@ import { ignoredSources } from '../../src/doctor/ignored-sources.ts';
 import { makeRepo } from '../../src/engine/repo-live.ts';
 import { git, run, scratch, withBun, writeText } from '../commands/helpers.ts';
 
-const failed = (dir: string) =>
-  Effect.gen(function* () {
-    const repo = yield* makeRepo(dir);
-    const findings = yield* ignoredSources.run(repo);
-    return Arr.map(
-      Arr.filter(findings, (f) => !f.ok),
-      (f) => f.path,
-    );
-  });
-
 describe('ignored-sources', () => {
   it.effect(
     'reports ignored TypeScript folders outside .external/ and nothing else',
@@ -50,8 +40,16 @@ describe('ignored-sources', () => {
           assert.deepStrictEqual(outside, []);
 
           yield* git(dir, 'init', '-q');
-          const inside = yield* failed(dir);
-          assert.deepStrictEqual(inside, ['docs/cloned-repos-as-docs']);
+          const inside = yield* makeRepo(dir).pipe(
+            Effect.flatMap(ignoredSources.run),
+          );
+          assert.deepStrictEqual(
+            Arr.map(
+              Arr.filter(inside, (f) => !f.ok),
+              (f) => f.path,
+            ),
+            ['docs/cloned-repos-as-docs'],
+          );
         }),
       ),
   );

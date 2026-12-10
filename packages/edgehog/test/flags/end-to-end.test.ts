@@ -10,7 +10,7 @@ import { makeProvider, register } from '../support/openfeature.ts';
 const FLAGS = '/projects/1/flags';
 const on = boolean([{ conditions: [], variant: 'on' }]);
 
-const decodeFlag = Schema.decodeEffect(Schema.fromJsonString(Flag));
+const FlagJson = Schema.fromJsonString(Flag);
 
 describe('an embedded project', () => {
   it.effect('evaluates what its admin set, and stops within a minute', () =>
@@ -20,7 +20,7 @@ describe('an embedded project', () => {
         key: 'new-checkout',
         config: on,
       });
-      const flag = yield* decodeFlag(created.body);
+      const flag = yield* Schema.decodeEffect(FlagJson)(created.body);
       const provider = yield* Effect.provide(makeProvider(), services);
       const { client } = yield* register(provider);
       const ask = Effect.promise(() =>

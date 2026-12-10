@@ -72,9 +72,7 @@ const makeD1 = (options: D1Options = {}) => {
     if (loseReplies) throw new Error('The reply was lost.');
     return { result };
   };
-  const transport: D1QueryTransport = (body) =>
-    Effect.runPromise(Effect.sync(() => answer(body)));
-  return makeD1DatabaseFromTransport(transport);
+  return makeD1DatabaseFromTransport((body) => Promise.try(() => answer(body)));
 };
 
 export const sqlite = SqliteClient.layer({ filename: ':memory:' });

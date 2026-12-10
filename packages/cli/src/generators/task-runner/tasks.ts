@@ -109,6 +109,7 @@ const packageTasks: ReadonlyArray<TaskDef> = [
 const agentChecks = (ctx: GenContext) =>
   hasAgentToolingSync(ctx.config) ? ['agents:check'] : [];
 
+// oxlint-disable-next-line indirection/no-needless-indirection -- one of two parallel lists, kept side by side so a check and its fix stay in step
 const rootChecks = (ctx: GenContext) => [
   'typecheck',
   'oxlint:check',
@@ -122,6 +123,7 @@ const rootChecks = (ctx: GenContext) => [
   ...agentChecks(ctx),
 ];
 
+// oxlint-disable-next-line indirection/no-needless-indirection -- one of two parallel lists, kept side by side so a check and its fix stay in step
 const rootFixes = (ctx: GenContext) => [
   'typecheck',
   'oxlint:fix',

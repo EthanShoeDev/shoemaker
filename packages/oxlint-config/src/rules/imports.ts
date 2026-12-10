@@ -9,9 +9,9 @@ export type BannedImport = {
   message: string;
 };
 
-// The replacement must not be an experimental Effect API, which
-// effecttsgo/experimental-api-usage rejects: that is why fast-xml-parser
-// (`Xml`) and the glob packages (`Glob`) are not here.
+// A ban's replacement must not be an experimental Effect API: using one is
+// allowed, not required. That is why fast-xml-parser (`Xml`) and the glob
+// packages (`Glob`) are not here.
 
 /** Packages whose job Effect already does. */
 export const effectReplacements: Array<BannedImport> = [

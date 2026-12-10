@@ -35,15 +35,6 @@ import { contractName } from '../generators/apps/mount.ts';
 
 const MAX_SOURCE_FILES = 200;
 
-const sourcesOf = Effect.fnUntraced(function* (repo: Repo, dir: string) {
-  const files = yield* repo.glob(`${dir}/src/**/*.{ts,tsx}`);
-  const contents: Array<string> = [];
-  for (const file of files.slice(0, MAX_SOURCE_FILES)) {
-    contents.push((yield* repo.read(file)) ?? '');
-  }
-  return contents;
-});
-
 // Server-side markers only: HttpApi/HttpApiClient also appear in clients.
 const HTTP_SERVER =
   /\bHttpApiBuilder\b|\b(?:Bun|Node)HttpServer\b|\bHttp(?:Layer)?Router\.serve\b|\bHttpServer\.serve\b/u;
@@ -65,7 +56,11 @@ export const appKindOf = Effect.fnUntraced(function* (
   if (!hasDep(pkg, 'effect')) return undefined;
   const platform =
     hasDep(pkg, '@effect/platform-bun') || hasDep(pkg, '@effect/platform-node');
-  const sources = yield* sourcesOf(repo, manifest.dir);
+  const files = yield* repo.glob(`${manifest.dir}/src/**/*.{ts,tsx}`);
+  const sources: Array<string> = [];
+  for (const file of files.slice(0, MAX_SOURCE_FILES)) {
+    sources.push((yield* repo.read(file)) ?? '');
+  }
   if (platform && Arr.some(sources, (source) => HTTP_SERVER.test(source)))
     return 'effect-api' as const;
   if (
@@ -97,22 +92,6 @@ const servedApiOf = Effect.fnUntraced(function* (
     ).pipe(Option.map(({ app }) => app.name)),
   );
 });
-
-// A package under packages/ that ships a binary or a framework app is not a
-// library even if it exports code (HttpApi contracts are libraries).
-const isAppShaped = (manifest: Manifest) =>
-  manifest.pkg.bin !== undefined ||
-  Arr.some(
-    [
-      '@tanstack/react-start',
-      'foldkit',
-      'expo',
-      '@effect/ui',
-      '@effect/ui-devtools',
-      '@effect/ui-native',
-    ],
-    (dep) => hasDep(manifest.pkg, dep),
-  );
 
 // Config and tooling packages are rendered by shoemaker itself (or replaced by
 // shoemaker-*), and env/infra come from the secrets/infra generators.
@@ -279,13 +258,28 @@ export const inferConfig = (
     const packages: Array<Package> = [];
     for (const manifest of workspace.packages) {
       const dirName = kebab(Arr.lastNonEmpty(Str.split(manifest.dir, '/')));
+      // A package under packages/ that ships a binary or a framework app is not
+      // a library even if it exports code (HttpApi contracts are libraries).
+      const isAppShaped =
+        manifest.pkg.bin !== undefined ||
+        Arr.some(
+          [
+            '@tanstack/react-start',
+            'foldkit',
+            'expo',
+            '@effect/ui',
+            '@effect/ui-devtools',
+            '@effect/ui-native',
+          ],
+          (dep) => hasDep(manifest.pkg, dep),
+        );
       if (Str.startsWith('apps/')(manifest.dir)) {
         const kind = yield* appKindOf(repo, manifest);
         if (kind !== undefined)
           found.push({ app: { name: dirName, kind }, manifest });
       } else if (
         Str.startsWith('packages/')(manifest.dir) &&
-        !isAppShaped(manifest) &&
+        !isAppShaped &&
         (yield* looksLikeLibrary(repo, manifest))
       ) {
         packages.push({ name: dirName, kind: 'library' });

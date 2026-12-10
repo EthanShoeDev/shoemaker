@@ -6,11 +6,12 @@ import {
   Option,
   Path,
   Record as Rec,
+  Schema,
 } from 'effect';
 
 import { coverage, tsCoverageCheck } from '../../src/checks/ts-coverage.ts';
 import { doctorChecks } from '../../src/doctor/index.ts';
-import { encodeJson } from '../../src/engine/json.ts';
+import { JsonText } from '../../src/engine/json.ts';
 import { makeRepo } from '../../src/engine/repo-live.ts';
 import { packageTsconfig } from '../../src/generators/shared.ts';
 import { git, scratch, withBun, writeText } from '../commands/helpers.ts';
@@ -47,12 +48,12 @@ const fixture = (files: Readonly<Record<string, string>>) =>
 const tsconfigs = (pkg: unknown) =>
   Effect.all(
     {
-      'tsconfig.json': encodeJson({
+      'tsconfig.json': Schema.encodeUnknownEffect(JsonText)({
         compilerOptions,
         include: ['**/*'],
         exclude: ['apps'],
       }),
-      'apps/web/tsconfig.json': encodeJson(pkg),
+      'apps/web/tsconfig.json': Schema.encodeUnknownEffect(JsonText)(pkg),
     },
     { concurrency: 1 },
   );

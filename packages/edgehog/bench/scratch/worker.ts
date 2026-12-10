@@ -124,8 +124,6 @@ export class BenchCollector extends Cloudflare.DurableObject<BenchCollector>()(
   }).pipe(Effect.provide(Cloudflare.D1.QueryDatabaseBinding)),
 ) {}
 
-const decodeIndex = Schema.decodeUnknownOption(Schema.FiniteFromString);
-
 export default class BenchWorker extends Cloudflare.Worker<BenchWorker>()(
   'BenchWorker',
   { main: import.meta.url },
@@ -156,7 +154,9 @@ export default class BenchWorker extends Cloudflare.Worker<BenchWorker>()(
         }
         const collector = collectors.getByName('bench');
         if (url.pathname === '/run') {
-          const index = decodeIndex(url.searchParams.get('work'));
+          const index = Schema.decodeUnknownOption(Schema.FiniteFromString)(
+            url.searchParams.get('work'),
+          );
           if (Option.isNone(index))
             return HttpServerResponse.empty({ status: 400 });
           const outcome = yield* collector.run(index.value);

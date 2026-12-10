@@ -361,6 +361,7 @@ export const ciDeployProblem = (infra: Infra, secrets: SecretsManager) => {
   return undefined;
 };
 
+// oxlint-disable-next-line indirection/no-needless-indirection -- one of the parallel checks ShoemakerConfig lists by name
 const infraCiProblem = (config: typeof ShoemakerConfigFields.Type) =>
   config.infra.kind === 'alchemy' && config.infra.ci !== undefined
     ? ciDeployProblem(config.infra, config.secrets)
@@ -419,5 +420,3 @@ export const defaultConfig = (name: string): ShoemakerConfig => ({
   nixPackages: [],
   unmanaged: [],
 });
-
-export const decodeConfig = Schema.decodeUnknownEffect(ShoemakerConfig);

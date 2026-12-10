@@ -56,9 +56,6 @@ export class InvalidLimit extends Schema.TaggedError<
   }
 }
 
-const isLimit = (value: unknown) =>
-  Predicate.isNumber(value) && Number.isSafeInteger(value) && value > 0;
-
 // The limits of a project that configures some. Takes what a config may really
 // hold: a limit set to nothing would otherwise be read as its default, and one
 // with a misspelled name would be ignored.
@@ -68,7 +65,9 @@ export const resolveLimits = Effect.fnUntraced(function* (
   for (const [limit, value] of Rec.toEntries<string, unknown>({
     ...configured,
   })) {
-    if (!known.has(limit) || !isLimit(value)) {
+    const isLimit =
+      Predicate.isNumber(value) && Number.isSafeInteger(value) && value > 0;
+    if (!known.has(limit) || !isLimit) {
       return yield* InvalidLimit.make({ limit, value });
     }
   }

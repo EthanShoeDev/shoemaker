@@ -85,7 +85,13 @@ export const providersExpression = (
 // alchemy.run.ts so it resolves the same wherever alchemy runs.
 // https://alchemy.run/cloudflare/frontend/vite/
 // https://alchemy.run/aws/frontend/tanstack-start/
-type Website = (id: string, dir: string, app: App) => string;
+// `host` writes the hostname a stage binds for a domain.
+type Website = (
+  id: string,
+  dir: string,
+  app: App,
+  host: (domain: string) => string,
+) => string;
 
 const anchored = (file: string) =>
   `path.resolve(import.meta.dirname, '${file}')`;
@@ -108,15 +114,15 @@ const website =
   (id, dir) =>
     declaration(constructor, id, [`rootDir: ${anchored(dir)}`]);
 
-const domainProp = (app: App) =>
-  app.domain === undefined ? [] : [`domain: host('${app.domain}')`];
+const domainProp = (app: App, host: (domain: string) => string) =>
+  app.domain === undefined ? [] : [`domain: ${host(app.domain)}`];
 
 // An Effect UI app builds itself (`bun run build`); alchemy has no Effect UI
 // constructor, so the generic static site deploys the build. On Cloudflare
 // an ssr app's Worker (src/worker.ts) hands every request no built file
 // answers to the build's web handler, and a SPA's misses get the app shell.
 // https://alchemy.run/cloudflare/frontend/static-site/
-const effectUiCloudflare: Website = (id, dir, app) =>
+const effectUiCloudflare: Website = (id, dir, app, host) =>
   declaration(
     'Cloudflare.Website.StaticSite',
     id,
@@ -126,14 +132,14 @@ const effectUiCloudflare: Website = (id, dir, app) =>
           "command: 'bun run build'",
           "outdir: 'dist/client'",
           `main: ${anchored(`${dir}/src/worker.ts`)}`,
-          ...domainProp(app),
+          ...domainProp(app, host),
         ]
       : [
           `cwd: ${anchored(dir)}`,
           "command: 'bun run build'",
           "outdir: 'dist'",
           "assets: { notFoundHandling: 'single-page-application' }",
-          ...domainProp(app),
+          ...domainProp(app, host),
         ],
   );
 
@@ -158,8 +164,8 @@ const effectUiAws: Website = (id, dir, app) =>
   );
 
 // A domain string binds the custom domain (alchemy owns its DNS record and
-// certificate), through `host` so only prod holds the domain itself; AWS takes
-// a router instead, so its domain stays hand-written.
+// certificate), through `hostname` so only prod holds the domain itself; AWS
+// takes a router instead, so its domain stays hand-written.
 const websites: Readonly<Record<Cloud, Partial<Record<App['kind'], Website>>>> =
   {
     cloudflare: {
@@ -186,10 +192,31 @@ type Deployed =
   | { readonly app: App; readonly kind: 'website'; readonly statement: string }
   | { readonly app: App; readonly kind: 'worker' };
 
+// Cloudflare binds a hostname to one Worker, so a preview with production's
+// domain would fail or take it over: prod binds the domain, every other stage
+// a subdomain of it (a hostname can't hold the `_` of dev_$USER).
+const hostname = (domain: string, subdomain: string) =>
+  `stage === '${PROD_STAGE}' ? ${domain} : \`\${Str.replaceAll('_', '-')(stage)}.${subdomain}\``;
+
+// The Stack names it only when several apps bind a domain.
+const HOST = `    const host = (domain: string) =>
+      ${hostname('domain', `\${domain}`)};`;
+
+// The apps that bind a custom domain: Effect UI ones with `domain`, on
+// Cloudflare.
+const domainApps = (config: ShoemakerConfig) =>
+  deployTarget(config) === 'cloudflare'
+    ? Arr.filter(
+        config.apps,
+        (app) => app.kind === 'effect-ui' && app.domain !== undefined,
+      )
+    : [];
+
 const deployed = (config: ShoemakerConfig): ReadonlyArray<Deployed> => {
   const target = deployTarget(config);
   if (target === 'none') return [];
   const workers = new Set(workerApps(config));
+  const isShared = domainApps(config).length > 1;
   return Arr.flatMap(config.apps, (app): ReadonlyArray<Deployed> => {
     if (workers.has(app)) return [{ app, kind: 'worker' }];
     const declare = websites[target][app.kind];
@@ -199,7 +226,15 @@ const deployed = (config: ShoemakerConfig): ReadonlyArray<Deployed> => {
           {
             app,
             kind: 'website',
-            statement: declare(pascalCase(app.name), `apps/${app.name}`, app),
+            statement: declare(
+              pascalCase(app.name),
+              `apps/${app.name}`,
+              app,
+              (domain) =>
+                isShared
+                  ? `host('${domain}')`
+                  : hostname(`'${domain}'`, domain),
+            ),
           },
         ];
   });
@@ -258,20 +293,9 @@ const stateComment = (state: StateStore, infisical: boolean) => {
   return state === 'local' && infisical ? LOCAL_STATE_COMMENT : '';
 };
 
-// Cloudflare binds a hostname to one Worker, so a preview with production's
-// domain would fail or take it over: prod binds the domain, every other stage
-// a subdomain of it (a hostname can't hold the `_` of dev_$USER).
-const HOST = `    const host = (domain: string) =>
-      stage === '${PROD_STAGE}' ? domain : \`\${Str.replaceAll('_', '-')(stage)}.\${domain}\`;`;
-
-// Whether the Stack binds a custom domain: a Cloudflare Effect UI app with
-// `domain`.
+// Whether the Stack binds a custom domain.
 export const bindsDomain = (config: ShoemakerConfig) =>
-  deployTarget(config) === 'cloudflare' &&
-  Arr.some(
-    deployed(config),
-    ({ app }) => app.kind === 'effect-ui' && app.domain !== undefined,
-  );
+  domainApps(config).length > 0;
 
 // A preview deploy keeps one comment on its pull request listing the stage's
 // URLs; the stable logical ID makes each deploy edit it in place. GitHubEnv is
@@ -336,7 +360,7 @@ const runSource = (config: ShoemakerConfig, state: StateStore) => {
   const statements = [
     ...(hasWebsite ? ['    const path = yield* Path.Path;'] : []),
     ...(needsStage ? ['    const stage = yield* Alchemy.Stage;'] : []),
-    ...(domain ? [HOST] : []),
+    ...(domainApps(config).length > 1 ? [HOST] : []),
     ...Arr.map(list, (entry) =>
       entry.kind === 'worker'
         ? `    const ${camelCase(entry.app.name)} = yield* ${pascalCase(entry.app.name)};`
@@ -466,19 +490,16 @@ const infraScripts = (config: ShoemakerConfig) => ({
     : {}),
 });
 
-// The root typecheck and lint read alchemy.run.ts, which imports each
-// Worker's source and, through it, the API's contract, so those sources are
-// part of their cache key.
-const rootInputs = (config: ShoemakerConfig) =>
-  Arr.flatMap(workerApps(config), (app) => [
+const rootTasks = (config: ShoemakerConfig): ReadonlyArray<TaskDef> => {
+  // The root typecheck and lint read alchemy.run.ts, which imports each
+  // Worker's source and, through it, the API's contract, so those sources are
+  // part of their cache key.
+  const inputs = Arr.flatMap(workerApps(config), (app) => [
     `apps/${app.name}/package.json`,
     `apps/${app.name}/src/**`,
     `packages/${contractName(app)}/package.json`,
     `packages/${contractName(app)}/src/**`,
   ]);
-
-const rootTasks = (config: ShoemakerConfig): ReadonlyArray<TaskDef> => {
-  const inputs = rootInputs(config);
   return inputs.length === 0
     ? []
     : Arr.map(['typecheck', 'oxlint:check', 'oxlint:fix'], (name) => ({

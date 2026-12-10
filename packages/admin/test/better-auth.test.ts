@@ -327,9 +327,6 @@ describe('stopping an impersonation', () => {
 });
 
 describe('the hour of an impersonation', () => {
-  const expiry = (it_: { readonly db: TestDb }, id: string) =>
-    Arr.map(sessionsOf(it_.db, id), (row) => row.expiresAt.getTime());
-
   const impersonations = (it_: { readonly db: TestDb }) =>
     Arr.filterMap(it_.db.session, (row) =>
       row.impersonatedBy === null || row.impersonatedBy === undefined
@@ -372,8 +369,8 @@ describe('the hour of an impersonation', () => {
         row.expiresAt = new Date(Date.now() + HOUR);
       }
       yield* it_.send({ path: '/api/auth/get-session', method: 'GET', cookie });
-      for (const time of expiry(it_, it_.bob.id)) {
-        if (time > Date.now() + 2 * HOUR) return;
+      for (const row of sessionsOf(it_.db, it_.bob.id)) {
+        if (row.expiresAt.getTime() > Date.now() + 2 * HOUR) return;
       }
       assert.fail('no session was refreshed');
     }),

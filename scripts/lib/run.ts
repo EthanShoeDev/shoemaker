@@ -23,17 +23,6 @@ export interface RunOptions {
   readonly env?: Record<string, string>;
 }
 
-const make = (
-  command: string,
-  args: ReadonlyArray<string>,
-  options: RunOptions,
-) =>
-  ChildProcess.make(command, args, {
-    cwd: options.cwd,
-    env: options.env,
-    extendEnv: true,
-  });
-
 // Runs a command quietly and returns its exit code and combined output.
 export const capture = Effect.fnUntraced(function* (
   command: string,
@@ -43,7 +32,13 @@ export const capture = Effect.fnUntraced(function* (
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   return yield* Effect.scoped(
     Effect.gen(function* () {
-      const handle = yield* spawner.spawn(make(command, args, options));
+      const handle = yield* spawner.spawn(
+        ChildProcess.make(command, args, {
+          cwd: options.cwd,
+          env: options.env,
+          extendEnv: true,
+        }),
+      );
       const [output, code] = yield* Effect.all(
         [handle.all.pipe(Stream.decodeText, Stream.mkString), handle.exitCode],
         { concurrency: 2 },

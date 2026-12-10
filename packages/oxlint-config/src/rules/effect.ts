@@ -19,6 +19,9 @@ export const effect: OxlintRules = {
   // effect/http, effect/reactivity, effect/persistence, effect/sql), which is
   // the chosen stack; it marks upstream maturity, not a defect at the call site.
   'effecttsgo/unstable-api-usage': 'off',
+  // Same for single APIs tagged experimental (Glob, TextDiff, all of Effect
+  // UI): new Effect APIs are used on purpose, and Effect is pinned exactly.
+  'effecttsgo/experimental-api-usage': 'off',
   // Companion to unstable-api-usage: reports exports whose types expose those
   // same unstable modules.
   'effecttsgo/api-stability-leak': 'off',
@@ -39,6 +42,12 @@ export const custom: OxlintRules = {
   'import-boundaries/no-cross-package-relative-imports': 'error',
   // A dynamic import() must carry a `dynamic-import -- reason` comment.
   'dynamic-import/no-unexplained-dynamic-import': 'error',
+  // A held codec, a second name or a small helper used once hides its code
+  // from the Effect rules, which match whole expressions.
+  'indirection/no-needless-indirection': 'error',
+  // effecttsgo/run-effect-inside-effect stops at a function's name and at the
+  // callbacks of Effect's operators; this one goes on from there.
+  'detached-run/no-detached-effect-run': 'error',
 };
 
 /** anti-slop (vendored jsPlugin), every rule at error minus the rejected ones. */

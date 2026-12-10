@@ -20,7 +20,6 @@ import {
 
 import { AdminAuth } from '../src/contract.ts';
 import {
-  type AuditEntry,
   AuditLog,
   AuditPage,
   AuditTrail,
@@ -228,9 +227,6 @@ const setup = Effect.gen(function* () {
   };
 });
 
-const actions = (entries: ReadonlyArray<typeof AuditEntry.Type>) =>
-  Arr.map(entries, (entry) => entry.action);
-
 describe('Every admin write is recorded', () => {
   it.effect('Project action', () =>
     Effect.gen(function* () {
@@ -321,7 +317,10 @@ describe('Every admin write is recorded', () => {
       const { asAda, entries } = yield* setup;
       yield* asAda('/export');
       const recorded = yield* entries;
-      assert.deepStrictEqual(actions(recorded), ['customers.export']);
+      assert.deepStrictEqual(
+        Arr.map(recorded, (entry) => entry.action),
+        ['customers.export'],
+      );
     }),
   );
 });

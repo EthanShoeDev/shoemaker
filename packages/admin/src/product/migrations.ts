@@ -42,11 +42,7 @@ const ProductName = Schema.String.check(
   Schema.isMaxLength(MAX_PRODUCT_LENGTH),
 );
 
-const decodeProduct = Schema.decodeUnknownEffect(ProductName);
-
-const decodeNames = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ name: Schema.String })),
-);
+const Names = Schema.Array(Schema.Struct({ name: Schema.String }));
 
 export const migrationNames = (product: ProductMigrations) =>
   Arr.map(product.migrations, (migration) => migration.name);
@@ -68,7 +64,9 @@ export const runMigrations = Effect.fn('runMigrations')(function* (
 ) {
   const sql = yield* SqlClient.SqlClient;
   const atomic = yield* AtomicWrites.make;
-  const name = yield* Effect.orDie(decodeProduct(product.product));
+  const name = yield* Effect.orDie(
+    Schema.decodeEffect(ProductName)(product.product),
+  );
   yield* checkNames(product);
   const history = sql(`${name}_migrations`);
 
@@ -77,7 +75,9 @@ export const runMigrations = Effect.fn('runMigrations')(function* (
 
   const recorded = Effect.gen(function* () {
     const rows = yield* sql`SELECT name FROM ${history}`;
-    const decoded = yield* Effect.orDie(decodeNames(rows));
+    const decoded = yield* Effect.orDie(
+      Schema.decodeUnknownEffect(Names)(rows),
+    );
     return new Set(Arr.map(decoded, (row) => row.name));
   });
 
@@ -103,22 +103,21 @@ export const runMigrations = Effect.fn('runMigrations')(function* (
     pg: () => [sql`LOCK TABLE ${history} IN EXCLUSIVE MODE`],
   });
 
-  const render = (statement: MigrationStatement) =>
-    sql.unsafe(
-      Predicate.isString(statement)
-        ? statement
-        : sql.onDialectOrElse({
-            orElse: () => statement.sqlite,
-            pg: () => statement.pg,
-          }),
-    );
-
   const apply = Effect.fnUntraced(function* (migration: Migration) {
     const now = yield* DateTime.now;
     return yield* atomic
       .run([
         ...takeTurns,
-        ...Arr.map(migration.statements, render),
+        ...Arr.map(migration.statements, (statement) =>
+          sql.unsafe(
+            Predicate.isString(statement)
+              ? statement
+              : sql.onDialectOrElse({
+                  orElse: () => statement.sqlite,
+                  pg: () => statement.pg,
+                }),
+          ),
+        ),
         sql`INSERT INTO ${history} (name, applied_at)
           VALUES (${migration.name}, ${DateTime.formatIso(now)})`,
       ])

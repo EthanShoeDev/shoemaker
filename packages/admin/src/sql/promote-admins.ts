@@ -29,13 +29,11 @@ export class AdminRoleContended extends Schema.TaggedError<
   }
 }
 
-const decodeAccounts = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({
-      email: Schema.String,
-      role: Schema.NullOr(Schema.String),
-    }),
-  ),
+const Accounts = Schema.Array(
+  Schema.Struct({
+    email: Schema.String,
+    role: Schema.NullOr(Schema.String),
+  }),
 );
 
 // `ADMIN_EMAILS`, separated by commas or whitespace. Sorted and without
@@ -66,7 +64,9 @@ export const promoteAdmins = Effect.fn('promoteAdmins')(function* (
   const find = (list: ReadonlyArray<string>) =>
     sql`SELECT email, role FROM ${sql('user')}
       WHERE LOWER(email) IN ${sql.in(list)}`.pipe(
-      Effect.flatMap((rows) => Effect.orDie(decodeAccounts(rows))),
+      Effect.flatMap((rows) =>
+        Effect.orDie(Schema.decodeUnknownEffect(Accounts)(rows)),
+      ),
     );
 
   const grant = Effect.fnUntraced(function* (account: {

@@ -23,9 +23,6 @@ class UndeclaredSecrets extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()('UndeclaredSecrets', { message: Schema.String }) {}
 
-const isWorkflow = (file: string) =>
-  Str.endsWith('.yml')(file) || Str.endsWith('.yaml')(file);
-
 const check = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -33,7 +30,10 @@ const check = Effect.gen(function* () {
   const dir = path.join(root, '.github', 'workflows');
   const entries = yield* fs.readDirectory(dir);
   const read = yield* Effect.forEach(
-    Arr.filter(entries, isWorkflow),
+    Arr.filter(
+      entries,
+      (file) => Str.endsWith('.yml')(file) || Str.endsWith('.yaml')(file),
+    ),
     (file) =>
       Effect.map(
         fs.readFileString(path.join(dir, file)),

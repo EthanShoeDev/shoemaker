@@ -257,14 +257,6 @@ describe('a flag', () => {
 });
 
 describe('an operator', () => {
-  const holds = (condition: FlagCondition, context: FlagContext) =>
-    value(
-      evaluateFlag(
-        define('f', boolean([{ conditions: [condition], variant: 'on' }])),
-        context,
-      ),
-    );
-
   it.each<[FlagCondition, unknown, boolean]>([
     [{ property: 'p', operator: 'in', values: ['a', 1] }, 1, true],
     [{ property: 'p', operator: 'in', values: ['1'] }, 1, false],
@@ -297,10 +289,12 @@ describe('an operator', () => {
     [{ property: 'p', operator: 'missing' }, undefined, true],
     [{ property: 'p', operator: 'missing' }, '', false],
   ])('%j against %j', (condition, actual, expected) => {
-    assert.strictEqual(
-      holds(condition, actual === undefined ? {} : { p: actual }),
-      expected,
+    const flag = define(
+      'f',
+      boolean([{ conditions: [condition], variant: 'on' }]),
     );
+    const context = actual === undefined ? {} : { p: actual };
+    assert.strictEqual(value(evaluateFlag(flag, context)), expected);
   });
 });
 

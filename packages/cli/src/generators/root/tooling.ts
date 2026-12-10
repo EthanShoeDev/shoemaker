@@ -199,8 +199,6 @@ const KNIP_UNSEEN: Partial<Record<Workspace['kind'], ReadonlyArray<Unseen>>> = {
   ],
 };
 
-const knipUnseen = (workspace: Workspace) => KNIP_UNSEEN[workspace.kind] ?? [];
-
 // The reason above the list when there is one, else above each group of
 // dependencies it covers.
 const unseenLines = (unseen: ReadonlyArray<Unseen>) => {
@@ -222,22 +220,19 @@ const unseenLines = (unseen: ReadonlyArray<Unseen>) => {
   ];
 };
 
-// `#server` resolves to the build (typecheck reads src/server.d.ts), so
-// knip only finds it after `vite build`.
-const knipUnresolved = (workspace: Workspace) =>
-  workspace.kind === 'effect-ui' && workspace.rendering === 'ssr'
-    ? [
-        "    // The build's web handler (dist/server), absent until `vite build`.",
-        tsArray('ignoreUnresolved', ['#server'], 2),
-      ]
-    : [];
-
 const knipWorkspace = (workspace: Workspace, target: DeployTarget) => {
   const entry = knipEntries(workspace, target);
   const lines = [
     ...(entry.length > 0 ? [tsArray('entry', entry, 2)] : []),
-    ...unseenLines(knipUnseen(workspace)),
-    ...knipUnresolved(workspace),
+    ...unseenLines(KNIP_UNSEEN[workspace.kind] ?? []),
+    // `#server` resolves to the build (typecheck reads src/server.d.ts), so
+    // knip only finds it after `vite build`.
+    ...(workspace.kind === 'effect-ui' && workspace.rendering === 'ssr'
+      ? [
+          "    // The build's web handler (dist/server), absent until `vite build`.",
+          tsArray('ignoreUnresolved', ['#server'], 2),
+        ]
+      : []),
   ];
   return lines.length === 0
     ? []

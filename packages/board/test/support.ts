@@ -46,10 +46,8 @@ export const servedWith = (session: Layer.Layer<Session | BoardToken>) =>
       handler(new Request(input, init))) as typeof globalThis.fetch;
   });
 
-const Json = Schema.fromJsonString(Schema.Unknown);
-
-/** A JSON text the board printed or answered, parsed. */
-export const parseJson = Schema.decodeUnknownEffect(Json);
+/** A JSON text the board printed or answered. */
+export const Json = Schema.fromJsonString(Schema.Unknown);
 
 /** What an MCP `tools/call` answers. */
 export const ToolResult = Schema.Struct({

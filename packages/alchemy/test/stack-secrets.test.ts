@@ -34,7 +34,7 @@ import stageStack, {
 
 const ENTRYPOINT = `${import.meta.dirname}/fixtures/stage-stack.ts`;
 
-const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
+const Json = Schema.fromJsonString(Schema.Unknown);
 
 /** Set process environment variables for the effect, then restore them. */
 const withProcessEnv =
@@ -467,11 +467,11 @@ describe('StackSecrets with Infisical', () => {
       Effect.gen(function* () {
         const requests: Array<string> = [];
         const server = yield* fakeInfisicalServer(requests, {
-          ok: yield* encodeJson({
+          ok: yield* Schema.encodeEffect(Json)({
             secrets: [secretRow('FROM_INFISICAL', 'infisical-value-123456')],
             imports: [],
           }),
-          unauthorized: yield* encodeJson({
+          unauthorized: yield* Schema.encodeEffect(Json)({
             statusCode: 401,
             message: 'bad token',
             error: 'Unauthorized',

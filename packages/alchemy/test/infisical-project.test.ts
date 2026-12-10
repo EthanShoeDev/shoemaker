@@ -72,11 +72,6 @@ const makeInfisical = () => {
   const projects = new Map<string, Stored>();
   let next = 0;
 
-  const live = (id: string) => {
-    const project = projects.get(id);
-    return project === undefined || project.deleted ? undefined : project;
-  };
-
   const route = Effect.fnUntraced(function* ({ method, path, body }: Request) {
     const segments = Str.split(path, '/');
     const id = segments[4] ?? '';
@@ -110,8 +105,10 @@ const makeInfisical = () => {
         onSome: (found) => Response.json(wire(found)),
       });
     }
-    const project = live(id);
-    if (project === undefined) return notFound('Project not found');
+    const project = projects.get(id);
+    if (project === undefined || project.deleted) {
+      return notFound('Project not found');
+    }
     if (method === 'GET') return Response.json({ project: wire(project) });
     if (method === 'PATCH') {
       const update = yield* Schema.decodeEffect(UpdateBody)(body);

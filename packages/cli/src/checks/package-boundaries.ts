@@ -37,12 +37,6 @@ const FIELDS = [
   'optionalDependencies',
 ] as const;
 
-// A TanStack Start site with an /api splat route serves an API in-process.
-const mountsApi = (repo: Repo, manifest: Manifest) =>
-  hasDep(manifest.pkg, '@tanstack/react-start')
-    ? repo.exists(`${manifest.dir}/src/routes/api.$.ts`)
-    : Effect.succeed(false);
-
 const runPackageBoundaries = Effect.fnUntraced(function* (repo: Repo) {
   const workspace = yield* readWorkspace(repo);
   if (workspace === undefined) {
@@ -62,7 +56,13 @@ const runPackageBoundaries = Effect.fnUntraced(function* (repo: Repo) {
   );
   const mounting = new Set<Manifest>();
   for (const manifest of manifests) {
-    if (yield* mountsApi(repo, manifest)) mounting.add(manifest);
+    // A TanStack Start site with an /api splat route serves an API in-process.
+    if (
+      hasDep(manifest.pkg, '@tanstack/react-start') &&
+      (yield* repo.exists(`${manifest.dir}/src/routes/api.$.ts`))
+    ) {
+      mounting.add(manifest);
+    }
   }
   const edges = Arr.flatMap(manifests, (manifest) =>
     Arr.flatMap(FIELDS, (field) =>

@@ -87,11 +87,14 @@ describe('Alchemy versions', () => {
 
   it('are npm releases, one version per family', () => {
     assert.include(pinnedAlchemy, '@alchemy.run/infisical');
-    const family = (name: string) =>
-      Str.startsWith('@distilled.cloud/')(name) ? 'distilled' : 'alchemy';
     for (const kind of ['alchemy', 'distilled']) {
       const pins = Arr.map(
-        Arr.filter(pinnedAlchemy, (name) => family(name) === kind),
+        Arr.filter(
+          pinnedAlchemy,
+          (name) =>
+            Str.startsWith('@distilled.cloud/')(name) ===
+            (kind === 'distilled'),
+        ),
         (name) => versions[name],
       );
       assert.strictEqual(new Set(pins).size, 1, kind);

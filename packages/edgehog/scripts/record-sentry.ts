@@ -54,7 +54,6 @@ class Drifted extends Schema.TaggedError<
 }
 
 const json = Schema.fromJsonString(Schema.Unknown, { space: 2 });
-const encode = Schema.encodeEffect(json);
 
 const bundle = Effect.gen(function* () {
   const path = yield* Path.Path;
@@ -106,15 +105,6 @@ const listen = (
     (server) => Effect.promise(() => server.stop(true)),
   );
 
-const serve = (socket: string, scenario: Scenario, inbox: Inbox) => {
-  const answer = answering(scenario, inbox);
-  return listen(socket, (request) => {
-    // Before the body is read, so nothing arrives unseen.
-    inbox.reading += 1;
-    return Effect.runPromise(answer(request), { signal: request.signal });
-  });
-};
-
 interface Place {
   readonly name: string;
   readonly scenario: Scenario;
@@ -124,8 +114,6 @@ interface Place {
   readonly done: string;
 }
 
-const quoted = (text: string) => `"${text}"`;
-
 const serviceOf = ({ name, scenario, ingest, done }: Place) => `
     ( name = "ingest-${name}",
       external = ( address = "unix:${ingest}", http = () ) ),
@@ -134,7 +122,7 @@ const serviceOf = ({ name, scenario, ingest, done }: Place) => `
     ( name = "${name}",
       worker = (
         modules = [ ( name = "worker.js", esModule = embed "worker.js" ) ],
-        compatibilityDate = ${quoted(compatibilityDate)},
+        compatibilityDate = "${compatibilityDate}",
         bindings = [
           ( name = "SCENARIO", text = "${name}" ),
           ( name = "DSN", text = "https://${KEY}@ingest.test/${PROJECT}" ),
@@ -179,25 +167,15 @@ const call = Effect.fnUntraced(function* (
   return { status: response.status, text: yield* response.text };
 });
 
-const decodeText = (bytes: Uint8Array) =>
-  Result.try(() => new TextDecoder('utf-8', { fatal: true }).decode(bytes));
-
 // Bytes as text and back, one character for each.
 const toLatin1 = (bytes: Uint8Array) => Buffer.from(bytes).toString('latin1');
 
 const ids = /[0-9a-f]{16,32}|\d+/gu;
 
-// Envelopes of one flush are sent at once, so they arrive in any order.
-const inOrder = (sent: ReadonlyArray<Sent>) =>
-  Arr.sort(
-    sent,
-    Order.mapInput(Str.Order, (one: Sent) =>
-      Str.replaceAll(ids, '')(toLatin1(one.body)),
-    ),
-  );
-
 const toFixture = (sent: Sent, normalize: (text: string) => string) => {
-  const text = decodeText(sent.body);
+  const text = Result.try(() =>
+    new TextDecoder('utf-8', { fatal: true }).decode(sent.body),
+  );
   return {
     method: sent.method,
     url: normalize(sent.url),
@@ -223,13 +201,6 @@ class Unfinished extends Schema.TaggedError<
   }
 }
 
-// Every request the Worker made is answered or hangs once the SDK is done,
-// but it can still be on its way in.
-const allRead = (inbox: Inbox) =>
-  Effect.suspend(() =>
-    inbox.reading === 0 ? Effect.void : Effect.fail('reading' as const),
-  ).pipe(Effect.retry({ schedule: Schedule.spaced('10 millis') }));
-
 const recordOne = (place: Place, inbox: Inbox, done: Queue.Dequeue<void>) =>
   Effect.gen(function* () {
     const normalize = normalizer();
@@ -238,13 +209,25 @@ const recordOne = (place: Place, inbox: Inbox, done: Queue.Dequeue<void>) =>
       const before = inbox.sent.length;
       const answer = yield* call(place, request);
       yield* Queue.take(done).pipe(
-        Effect.andThen(allRead(inbox)),
+        // Every request the Worker made is answered or hangs once the SDK is
+        // done, but it can still be on its way in.
+        Effect.andThen(
+          Effect.suspend(() =>
+            inbox.reading === 0 ? Effect.void : Effect.fail('reading' as const),
+          ).pipe(Effect.retry({ schedule: Schedule.spaced('10 millis') })),
+        ),
         Effect.timeoutOrElse({
           duration: FINISHING,
           orElse: () => Unfinished.make({ scenario: place.name }),
         }),
       );
-      const sent = inOrder(Arr.drop(inbox.sent, before));
+      // Envelopes of one flush are sent at once, so they arrive in any order.
+      const sent = Arr.sort(
+        Arr.drop(inbox.sent, before),
+        Order.mapInput(Str.Order, (one: Sent) =>
+          Str.replaceAll(ids, '')(toLatin1(one.body)),
+        ),
+      );
       steps.push({
         request: { method: 'GET', path: '/', ...request },
         worker: { status: answer.status, says: normalize(answer.text) },
@@ -283,9 +266,18 @@ const recordAll = Effect.gen(function* () {
   yield* fs.writeFileString(path.join(dir, 'worker.js'), source);
   const file = path.join(dir, 'config.capnp');
   yield* fs.writeFileString(file, config(places));
+  const services = yield* Effect.context();
+  const runPromise = Effect.runPromiseWith(services);
   yield* Effect.forEach(
     Arr.filter(places, (place) => place.scenario.answer !== 'unreachable'),
-    (place) => serve(place.ingest, place.scenario, place.inbox),
+    ({ ingest, scenario, inbox }) => {
+      const answer = answering(scenario, inbox);
+      return listen(ingest, (request) => {
+        // Before the body is read, so nothing arrives unseen.
+        inbox.reading += 1;
+        return runPromise(answer(request), { signal: request.signal });
+      });
+    },
     { concurrency: 1 },
   );
   yield* Effect.forEach(
@@ -343,7 +335,7 @@ const record = Command.make(
     const drifted: Array<string> = [];
     for (const [name, fixture] of recorded) {
       const file = path.join(dir, `${name}.gen.json`);
-      const text = `${yield* encode(fixture)}\n`;
+      const text = `${yield* Schema.encodeEffect(json)(fixture)}\n`;
       if (!check) {
         yield* fs.writeFileString(file, text);
         continue;

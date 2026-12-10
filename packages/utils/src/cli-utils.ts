@@ -36,14 +36,6 @@ export const describeCommand = (command: ChildProcess.Command) =>
     Arr.join(' | '),
   );
 
-/** Outputs to the terminal; inside a pipe only the last stdout is inherited. */
-const inheritOutput = (command: ChildProcess.Command) =>
-  mapOptions(command, (options, isLast) => ({
-    ...options,
-    ...(isLast ? { stdout: 'inherit' as const } : {}),
-    stderr: 'inherit',
-  }));
-
 const withLog = <A, E, R>(
   command: ChildProcess.Command,
   runner: (command: ChildProcess.Command) => Effect.Effect<A, E, R>,
@@ -59,7 +51,13 @@ const withLog = <A, E, R>(
 const runCommandInherit = (command: ChildProcess.Command) =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-    return yield* spawner.exitCode(inheritOutput(command));
+    // Outputs to the terminal; inside a pipe only the last stdout is inherited.
+    const inherited = mapOptions(command, (options, isLast) => ({
+      ...options,
+      ...(isLast ? { stdout: 'inherit' as const } : {}),
+      stderr: 'inherit',
+    }));
+    return yield* spawner.exitCode(inherited);
   });
 
 export const CommandUtils = {

@@ -17,7 +17,7 @@ import {
 import { runCli } from '../server/test/harness.ts';
 import {
   mcpOver,
-  parseJson,
+  Json,
   servedWith,
   SharedSession,
   StageToken,
@@ -40,7 +40,7 @@ const refusalOf = Effect.fnUntraced(function* (answer: unknown) {
     Option.map((block) => block.text),
     Option.getOrElse(() => ''),
   );
-  const json = yield* parseJson(text);
+  const json = yield* Schema.decodeEffect(Json)(text);
   return {
     isError: result.isError,
     refusal: yield* Schema.decodeUnknownEffect(Refusal)(json),

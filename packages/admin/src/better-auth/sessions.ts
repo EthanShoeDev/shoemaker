@@ -24,8 +24,6 @@ const SessionResult = Schema.NullOr(
   }),
 );
 
-const decodeSession = Schema.decodeUnknownEffect(SessionResult);
-
 // Better Auth's own reading of the headers. A visitor is `null`; anything else
 // that goes wrong is a defect.
 export const readSession = (
@@ -42,7 +40,10 @@ export const readSession = (
         disableRefresh: true,
       },
     }),
-  ).pipe(Effect.flatMap(decodeSession), Effect.orDie);
+  ).pipe(
+    Effect.flatMap(Schema.decodeUnknownEffect(SessionResult)),
+    Effect.orDie,
+  );
 
 export const toBan = (user: StoredUser): Ban | null =>
   user.banned === true
@@ -56,7 +57,6 @@ export const toBan = (user: StoredUser): Ban | null =>
     : null;
 
 const StoredSession = Schema.NullOr(Schema.Struct({ expiresAt: Schema.Date }));
-const decodeStoredSession = Schema.decodeUnknownEffect(StoredSession);
 
 type Context = Awaited<AnyAuth['$context']>;
 
@@ -71,7 +71,10 @@ const storedUser = Effect.fnUntraced(function* (
       model: 'session',
       where: [{ field: 'token', value: token }],
     }),
-  ).pipe(Effect.flatMap(decodeStoredSession), Effect.orDie);
+  ).pipe(
+    Effect.flatMap(Schema.decodeUnknownEffect(StoredSession)),
+    Effect.orDie,
+  );
   const now = yield* DateTime.now;
   if (
     session === null ||

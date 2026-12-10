@@ -31,8 +31,6 @@ const span = (
 const table = (...spans: Array<SpanInfo>) =>
   new Map(Arr.map(spans, (s) => [s.spanId, s] as const));
 
-const ids = (spans: ReadonlyArray<SpanInfo>) => Arr.map(spans, (s) => s.spanId);
-
 describe('span tree', () => {
   it('orders roots and children by start time, parents first', () => {
     const spans = table(
@@ -42,13 +40,10 @@ describe('span tree', () => {
       span('child-a', 20, 'root'),
       span('grandchild', 25, 'child-a'),
     );
-    assert.deepStrictEqual(ids(flattenTree(buildSpanTree(spans))), [
-      'root',
-      'child-a',
-      'grandchild',
-      'child-b',
-      'late-root',
-    ]);
+    assert.deepStrictEqual(
+      Arr.map(flattenTree(buildSpanTree(spans)), (s) => s.spanId),
+      ['root', 'child-a', 'grandchild', 'child-b', 'late-root'],
+    );
   });
 
   it('shows a span whose parent is not tracked as a root', () => {

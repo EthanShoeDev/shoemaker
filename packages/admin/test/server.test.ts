@@ -396,28 +396,28 @@ describe('A missing choice fails before requests are served', () => {
       usersLive({ invite: linkTo('/welcome') }),
       usersLive({ passwordLink: linkTo('/reset') }),
     ]) {
-      const missing = () =>
+      // Without links it still needs them.
+      assert.isFunction(() =>
         needs(
           operation.pipe(Layer.provide([choices, anyDirectory])),
           PasswordLinks,
           true,
-        );
-      const complete = () =>
+        ),
+      );
+      assert.isFunction(() =>
         needs(
           operation.pipe(Layer.provide([choices, anyDirectory, anyLinks])),
           PasswordLinks,
           false,
-        );
-      assert.isFunction(missing);
-      assert.isFunction(complete);
+        ),
+      );
     }
     // @ts-expect-error -- where links land is not optional
-    const nowhere = () => usersLive({ invite: linkTo() });
-    assert.isFunction(nowhere);
+    assert.isFunction(() => usersLive({ invite: linkTo() }));
   });
 
   it('No session source', () => {
-    const complete = () =>
+    assert.isFunction(() =>
       HttpRouter.toWebHandler(
         UsersLive.pipe(
           Layer.provide(AccessLive),
@@ -425,8 +425,10 @@ describe('A missing choice fails before requests are served', () => {
           Layer.provide(anyDirectory),
           Layer.provide(HttpServer.layerServices),
         ),
-      );
-    const missing = () =>
+      ),
+    );
+    // Without sessions it still needs them.
+    assert.isFunction(() =>
       needs(
         UsersLive.pipe(
           Layer.provide(AccessLive),
@@ -435,8 +437,7 @@ describe('A missing choice fails before requests are served', () => {
         ),
         AdminSessions,
         true,
-      );
-    assert.isFunction(complete);
-    assert.isFunction(missing);
+      ),
+    );
   });
 });

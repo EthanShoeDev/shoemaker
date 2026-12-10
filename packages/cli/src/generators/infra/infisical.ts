@@ -177,6 +177,12 @@ export const StateDatabaseUrl = Secret.redacted('STATE_DATABASE_URL', {
 });
 `;
 
+// With CI two places fail with it, so the module names it; otherwise one does.
+const MISSING_PROJECT = `MissingInfisicalProject.make({
+    message:
+      'Set infra.infisicalProject in shoemaker.config.ts to the Infisical project slug, then run \`shoemaker sync\`.',
+  })`;
+
 export const infisicalSource = (config: ShoemakerConfig) => {
   const project =
     config.infra.kind === 'alchemy' ? config.infra.infisicalProject : undefined;
@@ -205,13 +211,7 @@ export class MissingInfisicalProject extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()('MissingInfisicalProject', { message: Schema.String }) {}
 
-const missing = () =>
-  MissingInfisicalProject.make({
-    message:
-      'Set infra.infisicalProject in shoemaker.config.ts to the Infisical project slug, then run \`shoemaker sync\`.',
-  });
-
-${ci ? projectEffect : ''}
+${ci ? `const missing = () =>\n  ${MISSING_PROJECT};\n${projectEffect}` : ''}
 // A \`secrets\` entry that passes the configuration through unchanged, once
 // \`check\` passes.
 const passing = <E, R>(check: Effect.Effect<void, E, R>) =>
@@ -228,7 +228,7 @@ const passing = <E, R>(check: Effect.Effect<void, E, R>) =>
 const missingProject = passing(
   Effect.gen(function* () {
     if (yield* SuppressMissingProviderConfig) return;
-    return yield* missing();
+    return yield* ${ci ? 'missing()' : MISSING_PROJECT};
   }),
 );
 ${cloudflareCi ? ciFolder : ''}

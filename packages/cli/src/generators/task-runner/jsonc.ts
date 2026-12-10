@@ -4,11 +4,11 @@ import {
   Predicate,
   Record as Rec,
   Result,
-  type Schema,
+  Schema,
   String as Str,
 } from 'effect';
 
-import { encodeJson } from '../../engine/json.ts';
+import { JsonText } from '../../engine/json.ts';
 
 // A tiny JSONC printer that writes the layout oxfmt would: objects always
 // expanded, arrays inline when they fit in 80 columns, trailing commas, and
@@ -50,7 +50,8 @@ export const isList = (value: Jsonc): value is ReadonlyArray<Jsonc> =>
 const inline = Effect.fnUntraced(function* (
   value: Jsonc,
 ): Effect.fn.Return<string | undefined, Schema.SchemaError> {
-  if (isScalar(value)) return yield* encodeJson(value);
+  if (isScalar(value))
+    return yield* Schema.encodeUnknownEffect(JsonText)(value);
   if (value instanceof Commented) return undefined;
   if (isList(value)) {
     const items = yield* Effect.forEach(value, inline, { concurrency: 1 });
@@ -103,7 +104,7 @@ const print = Effect.fnUntraced(function* (
               line === '' ? `${inner}//` : `${inner}// ${line}`,
             )
           : [];
-      const quoted = yield* encodeJson(key);
+      const quoted = yield* Schema.encodeUnknownEffect(JsonText)(key);
       const head = `${inner}${quoted}: `;
       const printed = yield* print(entry, inner, head.length, comma);
       return { comments, line: `${head}${printed}` };

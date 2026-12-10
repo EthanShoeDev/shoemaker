@@ -35,11 +35,6 @@ const TARGETING_KEY = 'targetingKey';
 const own = (context: FlagContext, property: string) =>
   Rec.has(context, property) ? context[property] : undefined;
 
-const isScalar = (value: unknown) =>
-  Predicate.isString(value) ||
-  Predicate.isNumber(value) ||
-  Predicate.isBoolean(value);
-
 const compareText = (
   operator: 'contains' | 'ends_with' | 'starts_with',
   text: string,
@@ -72,9 +67,12 @@ const matches = (condition: FlagCondition, context: FlagContext): boolean => {
       return Arr.some(condition.values, (value) => value === actual);
     }
     case 'not_in': {
+      const isScalar =
+        Predicate.isString(actual) ||
+        Predicate.isNumber(actual) ||
+        Predicate.isBoolean(actual);
       return (
-        isScalar(actual) &&
-        !Arr.some(condition.values, (value) => value === actual)
+        isScalar && !Arr.some(condition.values, (value) => value === actual)
       );
     }
     case 'contains':

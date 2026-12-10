@@ -209,12 +209,6 @@ const pinProblems = (packages: ReadonlyArray<LockPackage>, pins: Pins) => {
   return Arr.sort(Arr.dedupe(problems), Order.String);
 };
 
-// A pin on another major is a package kept there on purpose (an Effect 3
-// island), and a range that already admits the version needs no edit.
-const isBehind = (pinned: string, expected: string) =>
-  majorOf(pinned) === majorOf(expected) &&
-  (EXACT.test(pinned) ? pinned !== expected : !admits(pinned, expected));
-
 // Root catalog pins that disagree with their family's version: the fix
 // moves them, and the next `bun install` resolves the family once.
 const catalogFixes = Effect.fnUntraced(function* (repo: Repo, pins: Pins) {
@@ -228,7 +222,13 @@ const catalogFixes = Effect.fnUntraced(function* (repo: Repo, pins: Pins) {
     Order.mapInput(Order.String, ([name]: readonly [string, string]) => name),
   )) {
     const expected = pins(name);
-    if (expected === undefined || !isBehind(pinned, expected)) continue;
+    if (expected === undefined) continue;
+    // A pin on another major is a package kept there on purpose (an Effect 3
+    // island), and a range that already admits the version needs no edit.
+    const isBehind =
+      majorOf(pinned) === majorOf(expected) &&
+      (EXACT.test(pinned) ? pinned !== expected : !admits(pinned, expected));
+    if (!isBehind) continue;
     editor.update(workspace.root.path, (text) =>
       editJson(text, [...at, name], expected),
     );

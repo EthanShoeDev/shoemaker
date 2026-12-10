@@ -53,9 +53,6 @@ const COLOR: Readonly<Record<Action, keyof Style>> = {
   skip: 'dim',
 };
 
-const label = (action: Action, style: Style) =>
-  style[COLOR[action]](Str.padEnd(9)(action));
-
 export const countActions = (plan: Plan) => {
   const counts: Record<Action, number> = {
     create: 0,
@@ -84,6 +81,7 @@ export const renderSummary = (
   );
   for (const action of ORDER) {
     const quiet = action === 'unchanged' || action === 'skip';
+    const label = style[COLOR[action]](Str.padEnd(9)(action));
     const shown = Arr.filter(
       plan.files,
       (f) =>
@@ -96,7 +94,7 @@ export const renderSummary = (
         file.reason !== undefined && file.forced !== true
           ? style.dim(` - ${file.reason}`)
           : '';
-      lines.push(`  ${label(action, style)} ${file.path}${note}${reason}`);
+      lines.push(`  ${label} ${file.path}${note}${reason}`);
     }
   }
   for (const removed of plan.removed) {
@@ -125,10 +123,7 @@ export const renderSummary = (
 };
 
 export const renderDiff = (file: PlannedFile, style: Style) => {
-  // TextDiff is experimental, but the diff is display-only: churn costs nothing.
-  // oxlint-disable-next-line effecttsgo/experimental-api-usage -- display-only diff
   const edits = TextDiff.lines(file.before ?? '', file.after);
-  // oxlint-disable-next-line effecttsgo/experimental-api-usage -- display-only diff
   const diff = TextDiff.unified(edits, {
     fromFile: file.before === undefined ? '/dev/null' : `a/${file.path}`,
     toFile: `b/${file.path}`,

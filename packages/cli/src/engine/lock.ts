@@ -39,8 +39,6 @@ export class LockParseError extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()('LockParseError', { message: Schema.String }) {}
 
-const decodeLock = Schema.decodeUnknownEffect(Lock);
-
 export const parseLock = Effect.fnUntraced(function* (text: string) {
   // Json5 for its trailing commas; Effect's Jsonc rejects them.
   const parsed = Json5.parse(text);
@@ -49,7 +47,7 @@ export const parseLock = Effect.fnUntraced(function* (text: string) {
       message: `${LOCK_PATH} is not valid JSONC`,
     });
   }
-  return yield* decodeLock(parsed.success).pipe(
+  return yield* Schema.decodeUnknownEffect(Lock)(parsed.success).pipe(
     Effect.mapError((issue) =>
       LockParseError.make({ message: `${LOCK_PATH}: ${issue.message}` }),
     ),

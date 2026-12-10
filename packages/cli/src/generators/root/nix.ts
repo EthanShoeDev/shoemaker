@@ -191,22 +191,6 @@ const OPENSPEC_BIN = `          # The OpenSpec bun.lock pins, as the command its
             exec "$root/node_modules/.bin/openspec" "$@"
           '')`;
 
-const shellHook = (config: ShoemakerConfig) =>
-  Arr.join(
-    [
-      '          export TZ=UTC',
-      ...(hasOpenspec(config)
-        ? [
-            '          # OpenSpec skills stay in the repo: ones in the home directory load in',
-            '          # every project. Upgrades come from shoemaker.',
-            '          export OPENSPEC_SKILLS_SCOPE=project',
-            '          export OPENSPEC_NO_UPDATE_CHECK=1',
-          ]
-        : []),
-    ],
-    '\n',
-  );
-
 export const flake: Renderer = (ctx, aggregate) => {
   const packages = Arr.dedupe([
     'bun',
@@ -219,6 +203,20 @@ export const flake: Renderer = (ctx, aggregate) => {
       ? ctx.config.name
       : `${ctx.config.name}: ${ctx.config.description}`;
   const android = hasAndroid(ctx.config);
+  const shellHook = Arr.join(
+    [
+      '          export TZ=UTC',
+      ...(hasOpenspec(ctx.config)
+        ? [
+            '          # OpenSpec skills stay in the repo: ones in the home directory load in',
+            '          # every project. Upgrades come from shoemaker.',
+            '          export OPENSPEC_SKILLS_SCOPE=project',
+            '          export OPENSPEC_NO_UPDATE_CHECK=1',
+          ]
+        : []),
+    ],
+    '\n',
+  );
   const content = `{
   description = ${nixString(description)};
 ${android ? ANDROID_INPUTS : '\n  inputs.nixpkgs.url = "github:nixos/nixpkgs/nixpkgs-unstable";\n'}
@@ -252,7 +250,7 @@ ${nixRegion(
           # Project packages go below the region.
         ];
         shellHook = ''
-${nixRegion('shell-hook', shellHook(ctx.config), '          ')}
+${nixRegion('shell-hook', shellHook, '          ')}
         '';
       };${android ? ANDROID_SHELL : ''}
     });
@@ -282,33 +280,34 @@ const nixpkgsNode = {
   },
 };
 
-const sortKeys = (nodes: Readonly<Record<string, Schema.Json>>) =>
-  Rec.fromEntries(
-    Arr.sort(
-      Rec.toEntries(nodes),
-      Order.mapInput(Str.Order, ([key]: readonly [string, Schema.Json]) => key),
-    ),
-  );
-
-const flakeLock = (android: boolean) => ({
-  // Keys sorted, as nix writes them.
-  nodes: sortKeys(
-    android
-      ? {
-          ...androidLockNodes,
-          nixpkgs: nixpkgsNode,
-          root: {
-            inputs: {
-              'android-nixpkgs': 'android-nixpkgs',
-              nixpkgs: 'nixpkgs',
-            },
+const flakeLock = (android: boolean) => {
+  const nodes: Readonly<Record<string, Schema.Json>> = android
+    ? {
+        ...androidLockNodes,
+        nixpkgs: nixpkgsNode,
+        root: {
+          inputs: {
+            'android-nixpkgs': 'android-nixpkgs',
+            nixpkgs: 'nixpkgs',
           },
-        }
-      : { nixpkgs: nixpkgsNode, root: { inputs: { nixpkgs: 'nixpkgs' } } },
-  ),
-  root: 'root',
-  version: 7,
-});
+        },
+      }
+    : { nixpkgs: nixpkgsNode, root: { inputs: { nixpkgs: 'nixpkgs' } } };
+  return {
+    // Keys sorted, as nix writes them.
+    nodes: Rec.fromEntries(
+      Arr.sort(
+        Rec.toEntries(nodes),
+        Order.mapInput(
+          Str.Order,
+          ([key]: readonly [string, Schema.Json]) => key,
+        ),
+      ),
+    ),
+    root: 'root',
+    version: 7,
+  };
+};
 
 // With `infra.profile`, every alchemy command run in the repo (a bare
 // `bunx alchemy`, `alchemy profile edit`, a script) logs in with the repo's

@@ -27,11 +27,8 @@ export const releasingApps = (ctx: GenContext) =>
       isExpoKind(app.kind) && app.androidRelease !== undefined,
   );
 
-const envPrefix = (app: App) =>
-  `${Str.toUpperCase(Str.replaceAll('-', '_')(app.name))}_ANDROID`;
-
 const signingKeys = (app: App) => {
-  const prefix = envPrefix(app);
+  const prefix = `${Str.toUpperCase(Str.replaceAll('-', '_')(app.name))}_ANDROID`;
   return {
     keystore: `${prefix}_KEYSTORE_BASE64`,
     password: `${prefix}_KEYSTORE_PASSWORD`,
@@ -227,30 +224,17 @@ export const androidRelease = (
 
 const expr = (body: string) => `\${{ ${body} }}`;
 
-const versionOutputs = (apps: ReadonlyArray<App>) =>
-  Arr.join(
-    Arr.map(
-      apps,
-      (app) => `      ${app.name}: ${expr(`steps.tags.outputs.${app.name}`)}`,
-    ),
-    '\n',
-  );
-
-const tagLines = (ctx: GenContext, apps: ReadonlyArray<App>) =>
-  Arr.join(
-    Arr.map(
-      apps,
-      (app) =>
-        `          echo "${app.name}=$(jq -r '.[] | select(.name == "${ctx.pkg(app.name)}") | "\\(.name)@\\(.version)"' <<<"$PUBLISHED")" >> "$GITHUB_OUTPUT"`,
-    ),
-    '\n',
-  );
-
 const androidJob = (app: App) => {
   const dir = appDir(app);
   const keys = signingKeys(app);
   const tag = `needs.version.outputs.${app.name}`;
-  const secret = (key: string) => `          ${key}: ${expr(`secrets.${key}`)}`;
+  const secrets = Arr.join(
+    Arr.map(
+      [keys.keystore, keys.password, keys.alias],
+      (key) => `          ${key}: ${expr(`secrets.${key}`)}`,
+    ),
+    '\n',
+  );
   return `
   android-${app.name}:
     needs: version
@@ -270,7 +254,7 @@ const androidJob = (app: App) => {
       - name: Build the signed APK
         run: nix develop .#android --command bun run --cwd ${dir} build:apk
         env:
-${Arr.join(Arr.map([keys.keystore, keys.password, keys.alias], secret), '\n')}
+${secrets}
       # Created only now, with the APK attached, so Obtainium never sees a
       # release without one. A prerelease version stays out of its default feed.
       - name: Publish the GitHub Release
@@ -291,10 +275,23 @@ ${Arr.join(Arr.map([keys.keystore, keys.password, keys.alias], secret), '\n')}
 `;
 };
 
-export const releaseWorkflow = (
-  ctx: GenContext,
-  apps: ReadonlyArray<App>,
-) => `name: Release
+export const releaseWorkflow = (ctx: GenContext, apps: ReadonlyArray<App>) => {
+  const versionOutputs = Arr.join(
+    Arr.map(
+      apps,
+      (app) => `      ${app.name}: ${expr(`steps.tags.outputs.${app.name}`)}`,
+    ),
+    '\n',
+  );
+  const tagLines = Arr.join(
+    Arr.map(
+      apps,
+      (app) =>
+        `          echo "${app.name}=$(jq -r '.[] | select(.name == "${ctx.pkg(app.name)}") | "\\(.name)@\\(.version)"' <<<"$PUBLISHED")" >> "$GITHUB_OUTPUT"`,
+    ),
+    '\n',
+  );
+  return `name: Release
 
 # Pending changesets keep a "chore: version packages" PR open. Merging it tags
 # every bumped package, and each Android app released gets a GitHub Release
@@ -315,7 +312,7 @@ jobs:
       contents: write
       pull-requests: write
     outputs:
-${versionOutputs(apps)}
+${versionOutputs}
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
@@ -335,8 +332,9 @@ ${versionOutputs(apps)}
         env:
           PUBLISHED: ${expr("steps.changesets.outputs['published-packages']")}
         run: |
-${tagLines(ctx, apps)}
+${tagLines}
 ${Arr.join(Arr.map(apps, androidJob), '')}`;
+};
 
 export const releaseGenerator: Generator = (ctx) => {
   const apps = releasingApps(ctx);

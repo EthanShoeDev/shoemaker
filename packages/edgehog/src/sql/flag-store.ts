@@ -30,17 +30,14 @@ import {
 } from '../core/flag-store.ts';
 
 const StoredConfig = Schema.fromJsonString(FlagConfig);
-// A field this version does not know could be one that limits a rule.
-const decodeStored = Schema.decodeOption(StoredConfig, {
-  onExcessProperty: 'error',
-});
-// Text nested deep enough makes a decoder throw.
 const decodeConfig = (text: string) =>
-  Option.liftThrowable(decodeStored)(text).pipe(
-    Option.flatten,
-    Option.getOrNull,
-  );
-const encodeConfig = Schema.encodeEffect(StoredConfig);
+  // Text nested deep enough makes a decoder throw.
+  Option.liftThrowable(
+    Schema.decodeOption(StoredConfig, {
+      // A field this version does not know could be one that limits a rule.
+      onExcessProperty: 'error',
+    }),
+  )(text).pipe(Option.flatten, Option.getOrNull);
 
 const Row = Schema.Struct({
   id: Schema.String,
@@ -50,7 +47,7 @@ const Row = Schema.Struct({
   createdAt: Schema.DateTimeUtcFromString,
   updatedAt: Schema.DateTimeUtcFromString,
 });
-const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Row));
+const Rows = Schema.Array(Row);
 
 const DefinitionRow = Schema.Struct({
   id: Schema.String,
@@ -58,12 +55,10 @@ const DefinitionRow = Schema.Struct({
   version: Schema.Int,
   definition: Schema.String,
 });
-const decodeDefinitions = Schema.decodeUnknownEffect(
-  Schema.Array(DefinitionRow),
-);
+const DefinitionRows = Schema.Array(DefinitionRow);
 
 const Usage = Schema.Struct({ flags: Schema.Int });
-const decodeUsage = Schema.decodeUnknownEffect(Schema.Array(Usage));
+const UsageRows = Schema.Array(Usage);
 
 const toFlag = ({ definition, ...row }: typeof Row.Type): Flag => ({
   ...row,
@@ -105,7 +100,7 @@ const make = Effect.gen(function* () {
     function* (projectId: number) {
       const rows = yield* sql`SELECT id, key, version, definition
         FROM edgehog_flag WHERE project_id = ${projectId}`;
-      const decoded = yield* decodeDefinitions(rows);
+      const decoded = yield* Schema.decodeUnknownEffect(DefinitionRows)(rows);
       return new Map(
         Arr.map(decoded, ({ definition, ...row }) => [
           row.key,
@@ -119,7 +114,7 @@ const make = Effect.gen(function* () {
   const find = Effect.fnUntraced(function* (projectId: number, id: string) {
     const rows = yield* sql`SELECT ${columns} FROM edgehog_flag
       WHERE id = ${id} AND project_id = ${projectId}`.pipe(
-      Effect.flatMap(decodeRows),
+      Effect.flatMap(Schema.decodeUnknownEffect(Rows)),
       Effect.orDie,
     );
     return Arr.head(rows);
@@ -137,7 +132,7 @@ const make = Effect.gen(function* () {
   const list = Effect.fn('FlagStore.list')(function* (projectId: number) {
     const rows = yield* sql`SELECT ${columns} FROM edgehog_flag
       WHERE project_id = ${projectId}`.pipe(
-      Effect.flatMap(decodeRows),
+      Effect.flatMap(Schema.decodeUnknownEffect(Rows)),
       Effect.orDie,
     );
     return Arr.sort(
@@ -150,7 +145,7 @@ const make = Effect.gen(function* () {
     // Postgres counts in bigint, which its driver gives as one.
     const [row] = yield* sql`SELECT CAST(COUNT(*) AS INTEGER) AS flags
       FROM edgehog_flag WHERE project_id = ${projectId}`.pipe(
-      Effect.flatMap(decodeUsage),
+      Effect.flatMap(Schema.decodeUnknownEffect(UsageRows)),
       Effect.orDie,
     );
     return row?.flags ?? 0;
@@ -162,7 +157,9 @@ const make = Effect.gen(function* () {
   ) {
     const id = yield* random.uuidV7();
     const now = yield* Effect.map(DateTime.now, DateTime.formatIso);
-    const definition = yield* Effect.orDie(encodeConfig(flag.config));
+    const definition = yield* Effect.orDie(
+      Schema.encodeEffect(StoredConfig)(flag.config),
+    );
     const size = sizeOf(flag.key, definition);
     const [row] = yield* alone(
       sql`INSERT INTO edgehog_flag
@@ -174,7 +171,7 @@ const make = Effect.gen(function* () {
           AND ${otherBytes(projectId, id)} + ${size} <= ${MAX_FLAG_BYTES}
         ON CONFLICT (project_id, key) DO NOTHING
         RETURNING ${columns}`,
-    ).pipe(Effect.flatMap(decodeRows), Effect.orDie);
+    ).pipe(Effect.flatMap(Schema.decodeUnknownEffect(Rows)), Effect.orDie);
     if (row !== undefined) return toFlag(row);
     const taken = yield* sql`SELECT id FROM edgehog_flag
       WHERE project_id = ${projectId} AND key = ${flag.key}`.pipe(Effect.orDie);
@@ -200,7 +197,9 @@ const make = Effect.gen(function* () {
       return yield* FlagTypeFixed.make({ id });
     }
     const now = yield* Effect.map(DateTime.now, DateTime.formatIso);
-    const definition = yield* Effect.orDie(encodeConfig(change.config));
+    const definition = yield* Effect.orDie(
+      Schema.encodeEffect(StoredConfig)(change.config),
+    );
     const size = sizeOf(before.key, definition);
     const [row] = yield* alone(
       sql`UPDATE edgehog_flag
@@ -210,7 +209,7 @@ const make = Effect.gen(function* () {
           AND version = ${change.version}
           AND ${otherBytes(projectId, id)} + ${size} <= ${MAX_FLAG_BYTES}
         RETURNING ${columns}`,
-    ).pipe(Effect.flatMap(decodeRows), Effect.orDie);
+    ).pipe(Effect.flatMap(Schema.decodeUnknownEffect(Rows)), Effect.orDie);
     if (row !== undefined) return toFlag(row);
     const after = yield* get(projectId, id);
     if (after.version !== change.version)
@@ -228,7 +227,10 @@ const make = Effect.gen(function* () {
   ) {
     const [row] = yield* sql`DELETE FROM edgehog_flag
       WHERE id = ${id} AND project_id = ${projectId} AND version = ${version}
-      RETURNING ${columns}`.pipe(Effect.flatMap(decodeRows), Effect.orDie);
+      RETURNING ${columns}`.pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(Rows)),
+      Effect.orDie,
+    );
     if (row !== undefined) return toFlag(row);
     yield* get(projectId, id);
     return yield* FlagChanged.make({ id });

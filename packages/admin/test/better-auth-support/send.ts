@@ -28,11 +28,10 @@ export interface Sent {
 }
 
 const Body = Schema.fromJsonString(Schema.Unknown);
-const encode = Schema.encodeEffect(Body);
 
 export const toRequest = Effect.fnUntraced(function* (sent: Sent) {
   const method = sent.method ?? 'POST';
-  const body = yield* Effect.orDie(encode(sent.body ?? {}));
+  const body = yield* Effect.orDie(Schema.encodeEffect(Body)(sent.body ?? {}));
   return new Request(`${BASE}${sent.path}`, {
     method,
     headers: {

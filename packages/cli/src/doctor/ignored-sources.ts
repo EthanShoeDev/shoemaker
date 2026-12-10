@@ -11,12 +11,6 @@ const TS_PATHSPECS = ['ts', 'tsx', 'mts', 'cts'];
 // dot-folders (.external among them) and build output.
 const SKIPPED = /^(?:node_modules|dist|tmp|coverage|build)$/u;
 
-const skipped = (dir: string) =>
-  Arr.some(
-    Str.split(dir, '/'),
-    (segment) => Str.startsWith('.')(segment) || SKIPPED.test(segment),
-  );
-
 const lines = (text: string) =>
   Arr.filter(Str.split(text, '\n'), (line) => line !== '');
 
@@ -44,8 +38,10 @@ export const ignoredSourceDirs = Effect.fnUntraced(function* (repo: Repo) {
   const dirs = Arr.filter(
     listedDirs,
     (dir) =>
-      !skipped(dir) &&
-      !Arr.some(listedDirs, (other) => Str.startsWith(`${dir}/`)(other)),
+      !Arr.some(
+        Str.split(dir, '/'),
+        (segment) => Str.startsWith('.')(segment) || SKIPPED.test(segment),
+      ) && !Arr.some(listedDirs, (other) => Str.startsWith(`${dir}/`)(other)),
   );
   return yield* Effect.filter(
     dirs,

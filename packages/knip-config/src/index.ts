@@ -28,9 +28,6 @@ export const sharedIgnore = [
   '.claude/**',
 ];
 
-const asArray = (value: string | Array<string> | undefined) =>
-  value === undefined ? [] : Array.isArray(value) ? value : [value];
-
 /**
  * knip.ts with the shared ignores merged in front of the repo's own. The repo's
  * scalar options win; its list options are appended.
@@ -42,6 +39,6 @@ export const defineKnipConfig = (
   // interfaces, schema-derived types) are part of the module's surface.
   ignoreExportsUsedInFile: true,
   ...config,
-  ignore: [...sharedIgnore, ...asArray(config.ignore)],
+  ignore: [...sharedIgnore, ...[config.ignore ?? []].flat()],
   ignoreBinaries: [...sharedIgnoreBinaries, ...(config.ignoreBinaries ?? [])],
 });

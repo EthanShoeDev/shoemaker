@@ -459,7 +459,7 @@ describe('deploy targets', () => {
             source,
             "main: path.resolve(import.meta.dirname, 'apps/site/src/worker.ts')",
           );
-          assert.include(source, "domain: host('example.com')");
+          assert.include(source, "domain: stage === 'prod' ? 'example.com' : ");
           assert.include(source, 'const stage = yield* Alchemy.Stage;');
           // StaticSite builds with the app's own command.
           assert.notProperty(
@@ -1171,10 +1171,31 @@ describe('the app Stack with previews', () => {
       assert.include(
         source,
         // oxlint-disable-next-line eslint/no-template-curly-in-string -- the generated template literal is the expected output
+        "domain: stage === 'prod' ? 'sample.dev' : `${Str.replaceAll('_', '-')(stage)}.sample.dev`",
+      );
+      assert.notInclude(source, 'const host =');
+      assert.include(source, 'String as Str');
+      yield* assertSourcesParse(files);
+    }),
+  );
+
+  it.effect('names the hostname once several apps bind a domain', () =>
+    Effect.gen(function* () {
+      const { files, text } = contribute(
+        alchemyInfra,
+        sampleConfig({
+          apps: [site, { name: 'docs', kind: 'effect-ui', domain: 'docs.dev' }],
+          infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'local' },
+        }),
+      );
+      const source = text('alchemy.run.ts');
+      assert.include(
+        source,
+        // oxlint-disable-next-line eslint/no-template-curly-in-string -- the generated template literal is the expected output
         "stage === 'prod' ? domain : `${Str.replaceAll('_', '-')(stage)}.${domain}`",
       );
       assert.include(source, "domain: host('sample.dev')");
-      assert.include(source, 'String as Str');
+      assert.include(source, "domain: host('docs.dev')");
       yield* assertSourcesParse(files);
     }),
   );

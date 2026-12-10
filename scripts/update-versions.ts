@@ -78,15 +78,6 @@ const fetchJson = Effect.fnUntraced(function* <S extends Schema.Top>(
   return yield* Schema.decodeEffect(schema)(body);
 });
 
-const latestOf = (name: string) =>
-  Effect.map(
-    fetchJson(
-      `https://registry.npmjs.org/-/package/${name}/dist-tags`,
-      DistTags,
-    ),
-    (tags) => tags.latest,
-  );
-
 // `name` -> the constant its entry names (`effect,` or `'x': tanstackRouter`).
 const constantsOf = (source: string) => {
   const literals = new Map(
@@ -144,7 +135,14 @@ const proposeChanges = Effect.fnUntraced(function* (source: string) {
   ];
   const lookedUp = yield* Effect.forEach(
     lookups,
-    (name) => Effect.map(latestOf(name), (version) => [name, version] as const),
+    (name) =>
+      Effect.map(
+        fetchJson(
+          `https://registry.npmjs.org/-/package/${name}/dist-tags`,
+          DistTags,
+        ),
+        (tags) => [name, tags.latest] as const,
+      ),
     { concurrency: 8 },
   );
   const latest = new Map(lookedUp);

@@ -48,9 +48,6 @@ const ownerOf = (rules: Rules, file: string) =>
     ),
   ).pipe(Option.map(([name]) => name));
 
-const isPackage = (specifier: string, name: string) =>
-  specifier === name || Str.startsWith(`${name}/`)(specifier);
-
 // Every import an entry's files may not make, types included: a declaration
 // file asks for them all the same. Follows relative imports from each entry.
 export const violations = Effect.fnUntraced(function* (
@@ -86,7 +83,11 @@ export const violations = Effect.fnUntraced(function* (
             ),
           );
         } else if (
-          !Arr.some(entry.packages, (allowed) => isPackage(specifier, allowed))
+          !Arr.some(
+            entry.packages,
+            (allowed) =>
+              specifier === allowed || Str.startsWith(`${allowed}/`)(specifier),
+          )
         ) {
           found.push(`${name} reaches '${specifier}' in ${file}`);
         }

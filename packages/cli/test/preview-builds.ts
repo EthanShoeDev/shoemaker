@@ -63,11 +63,6 @@ const PackageJson = Schema.fromJsonString(
   Schema.Record(Schema.String, Schema.Unknown),
 );
 
-const packedJson = Effect.fnUntraced(function* (tarball: string) {
-  const text = yield* run('tar', ['-xzOf', tarball, 'package/package.json']);
-  return yield* Schema.decodeEffect(PackageJson)(text);
-});
-
 const freshDir = Effect.fnUntraced(function* (out: string, name: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -119,7 +114,12 @@ const previewBuildsMatchTheRelease = Effect.fnUntraced(function* (
   );
   let linked = 0;
   for (const pkg of packages) {
-    const json = yield* packedJson(path.join(dir, pkg.file));
+    const text = yield* run('tar', [
+      '-xzOf',
+      path.join(dir, pkg.file),
+      'package/package.json',
+    ]);
+    const json = yield* Schema.decodeEffect(PackageJson)(text);
     for (const section of SECTIONS) {
       const specs = stringRecord(json[section]);
       for (const spec of Rec.values(specs)) {

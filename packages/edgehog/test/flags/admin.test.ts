@@ -9,7 +9,7 @@ import { makeHost } from '../support/host.ts';
 
 const FLAGS = '/projects/1/flags';
 
-const decodeFlag = Schema.decodeEffect(Schema.fromJsonString(Flag));
+const FlagJson = Schema.fromJsonString(Flag);
 
 const on = boolean([{ conditions: [], variant: 'on' }]);
 
@@ -20,7 +20,7 @@ const setup = Effect.gen(function* () {
     config: on,
   });
   assert.strictEqual(created.status, 201, created.body);
-  const flag = yield* decodeFlag(created.body);
+  const flag = yield* Schema.decodeEffect(FlagJson)(created.body);
   const path = `${FLAGS}/${flag.id}`;
   const actions = Effect.map(
     host.entries,
@@ -95,7 +95,7 @@ describe('the flags API', () => {
         config: on,
       });
       assert.strictEqual(same.status, 200);
-      const flag = yield* decodeFlag(same.body);
+      const flag = yield* Schema.decodeEffect(FlagJson)(same.body);
       assert.strictEqual(flag.version, 1);
       yield* equals(actions, ['flag.create']);
     }),

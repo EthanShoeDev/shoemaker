@@ -95,31 +95,20 @@ export interface VitestOptions {
   }>;
 }
 
-const list = (items: ReadonlyArray<string>) =>
-  `[${pipe(
-    items,
-    Arr.map((item) => `'${item}'`),
+const testBlock = (options: VitestOptions, indent: string) => {
+  const include = pipe(
+    options.include ?? ['test/**/*.test.{ts,tsx}'],
+    Arr.map((pattern) => `'${pattern}'`),
     Arr.join(', '),
-  )}]`;
-
-const testBlock = (options: VitestOptions, indent: string) =>
-  `${indent}test: {
+  );
+  return `${indent}test: {
 ${pipe(
-  [
-    `include: ${list(options.include ?? ['test/**/*.test.{ts,tsx}'])}`,
-    ...(options.extra ?? []),
-  ],
+  [`include: [${include}]`, ...(options.extra ?? [])],
   Arr.map((entry) => `${indent}  ${entry},`),
   Arr.join('\n'),
 )}
 ${indent}},`;
-
-const pluginImports = (options: VitestOptions) =>
-  pipe(
-    options.plugins ?? [],
-    Arr.map((plugin) => `${plugin.imports}\n`),
-    Arr.join(''),
-  );
+};
 
 const pluginsEntry = (options: VitestOptions) =>
   options.plugins === undefined || options.plugins.length === 0
@@ -132,8 +121,13 @@ const pluginsEntry = (options: VitestOptions) =>
 
 // A project config, so the root vitest `projects` list can hold every
 // package; Vitest names each project after its package.json name.
-export const vitestConfig = (dir: string, options: VitestOptions = {}) =>
-  owned(
+export const vitestConfig = (dir: string, options: VitestOptions = {}) => {
+  const pluginImports = pipe(
+    options.plugins ?? [],
+    Arr.map((plugin) => `${plugin.imports}\n`),
+    Arr.join(''),
+  );
+  return owned(
     `${dir}/vitest.config.${options.extension ?? 'ts'}`,
     options.mergeViteConfig === true
       ? `import { defineProject, mergeConfig } from 'vitest/config';
@@ -149,13 +143,14 @@ ${testBlock(options, '    ')}
   }),
 );
 `
-      : `${pluginImports(options)}import { defineProject } from 'vitest/config';
+      : `${pluginImports}import { defineProject } from 'vitest/config';
 
 export default defineProject({
 ${pluginsEntry(options)}${testBlock(options, '  ')}
 });
 `,
   );
+};
 
 export const pascalCase = (name: string) =>
   pipe(name, Str.split('-'), Arr.map(Str.capitalize), Arr.join(''));

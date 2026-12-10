@@ -103,13 +103,6 @@ const findSecrets = (
   return [];
 };
 
-// The MCP table alone: the rest of the file is not about servers.
-const codexServers = (text: string) =>
-  Result.match(Toml.parse(text), {
-    onFailure: () => undefined,
-    onSuccess: (doc) => ({ [CODEX_SERVERS]: doc[CODEX_SERVERS] }),
-  });
-
 export const mcpSecrets: DoctorCheck = {
   id: 'mcp-secrets',
   description: 'MCP configs contain no literal bearer tokens or API keys',
@@ -131,7 +124,16 @@ export const mcpSecrets: DoctorCheck = {
       ...json,
       ...(codex === undefined
         ? []
-        : [{ path: CODEX_CONFIG, value: codexServers(codex) }]),
+        : [
+            {
+              path: CODEX_CONFIG,
+              // The MCP table alone: the rest of the file is not about servers.
+              value: Result.match(Toml.parse(codex), {
+                onFailure: () => undefined,
+                onSuccess: (doc) => ({ [CODEX_SERVERS]: doc[CODEX_SERVERS] }),
+              }),
+            },
+          ]),
     ];
     for (const { path, value } of documents) {
       const hits = findSecrets(value, []);

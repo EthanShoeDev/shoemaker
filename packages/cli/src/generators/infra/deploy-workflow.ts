@@ -43,14 +43,6 @@ const credentialsEnv = (config: ShoemakerConfig, deploy: CiDeploy) => {
   );
 };
 
-// \`check-env\` sees only the job's environment, not the Stack's secrets, so
-// with Infisical it checks what opens it (and GitHub's, and AWS's from the
-// role step), not the Cloudflare credentials Infisical holds.
-const preflight = (config: ShoemakerConfig, deploy: CiDeploy) =>
-  readsInfisical(config)
-    ? `alchemy provider check-env Infisical GitHub${deploy.cloud === 'aws' ? ' AWS' : ''}`
-    : 'alchemy provider check-env';
-
 // OIDC: GitHub Actions trades its token for the role infra/github.ts made,
 // so no AWS key is stored.
 const awsSteps = (deploy: CiDeploy, gate: string) =>
@@ -88,11 +80,6 @@ const binPath = (
         run: echo "$PWD/node_modules/.bin" >> "$GITHUB_PATH"
 `;
 
-// The job's STAGE: prod, or a preview's pr-<n>. The Stack picks each stage's
-// Infisical environment itself.
-const deployCommand = (previews: boolean) =>
-  alchemyCommand('deploy --yes', previews ? '"$STAGE"' : PROD_STAGE);
-
 const deployJob = (config: ShoemakerConfig, deploy: CiDeploy) => {
   const previews = previewsOn(deploy.ci);
   // A workflow_run job holds the repository's secrets, so only CI runs on
@@ -117,6 +104,18 @@ const deployJob = (config: ShoemakerConfig, deploy: CiDeploy) => {
     : '';
   const gate = previews ? "\n        if: steps.pr.outputs.open != 'false'" : '';
   const stage = previews ? `\${{ ${RUN_STAGE} }}` : PROD_STAGE;
+  // \`check-env\` sees only the job's environment, not the Stack's secrets, so
+  // with Infisical it checks what opens it (and GitHub's, and AWS's from the
+  // role step), not the Cloudflare credentials Infisical holds.
+  const preflight = readsInfisical(config)
+    ? `alchemy provider check-env Infisical GitHub${deploy.cloud === 'aws' ? ' AWS' : ''}`
+    : 'alchemy provider check-env';
+  // The job's STAGE: prod, or a preview's pr-<n>. The Stack picks each stage's
+  // Infisical environment itself.
+  const deployCommand = alchemyCommand(
+    'deploy --yes',
+    previews ? '"$STAGE"' : PROD_STAGE,
+  );
   return `  deploy:
     if: >-
       github.event_name == 'workflow_run' &&
@@ -138,10 +137,10 @@ ${permissions(config, deploy, previews)}
           ref: \${{ ${RUN}.head_sha }}
 ${open}      - uses: ./.github/actions/setup${gate}
 ${binPath(gate)}${awsSteps(deploy, gate)}      - name: Check credentials${gate}
-        run: ${preflight(config, deploy)}
+        run: ${preflight}
 ${env}
       - name: Deploy${gate}
-        run: ${deployCommand(previews)}
+        run: ${deployCommand}
 ${env}
 `;
 };

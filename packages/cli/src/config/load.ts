@@ -10,7 +10,7 @@ import {
 } from 'effect';
 
 import { sha256 } from '../engine/hash.ts';
-import { decodeConfig } from './schema.ts';
+import { ShoemakerConfig } from './schema.ts';
 
 export const CONFIG_PATH = 'shoemaker.config.ts';
 
@@ -45,11 +45,10 @@ const AppKinds = Schema.Struct({
     Schema.Struct({ name: Schema.String, kind: Schema.String }),
   ),
 });
-const appKindsOf = Schema.decodeUnknownOption(AppKinds);
 
 // The first app still on a kind shoemaker no longer generates.
 const foldkitAppOf = (loaded: unknown) =>
-  appKindsOf(loaded).pipe(
+  Schema.decodeUnknownOption(AppKinds)(loaded).pipe(
     Option.flatMap(({ apps }) =>
       Arr.findFirst(apps, (app) => app.kind === 'foldkit'),
     ),
@@ -59,9 +58,6 @@ const foldkitAppOf = (loaded: unknown) =>
 
 const DEFINE_IMPORT =
   /import\s*\{\s*defineConfig\s*\}\s*from\s*['"]shoemaker\/config['"];?/u;
-
-const describe = (error: unknown) =>
-  error instanceof Error ? error.message : String(error);
 
 const importDefault = Effect.fnUntraced(function* (
   file: string,
@@ -77,7 +73,7 @@ const importDefault = Effect.fnUntraced(function* (
     try: (): Promise<{ readonly default?: unknown }> => import(url),
     catch: (error) =>
       ConfigError.make({
-        message: `Could not load ${file}: ${describe(error)}`,
+        message: `Could not load ${file}: ${error instanceof Error ? error.message : String(error)}`,
       }),
   }).pipe(Effect.map((module) => module.default));
 });
@@ -139,7 +135,7 @@ export const loadConfig = Effect.fnUntraced(function* (root: string) {
       message: `Invalid ${file}: apps.${foldkitApp}.kind \`'foldkit'\` has been removed. Port the app to Effect UI, set its kind to 'effect-ui' and follow the migration steps in the shoemaker changelog, then run \`shoemaker sync\` and \`shoemaker doctor\`.`,
     });
   }
-  return yield* decodeConfig(loaded).pipe(
+  return yield* Schema.decodeUnknownEffect(ShoemakerConfig)(loaded).pipe(
     Effect.mapError((error) =>
       ConfigError.make({ message: `Invalid ${file}:\n${error.message}` }),
     ),

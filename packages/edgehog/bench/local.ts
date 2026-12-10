@@ -40,7 +40,6 @@ const DEADLINE_SECONDS = 120;
 const MOST_DOLLARS = 0.25;
 
 const Json = Schema.fromJsonString(Schema.Unknown);
-const toLine = Schema.encodeEffect(Json);
 
 interface Meter {
   readonly rowsWritten: Effect.Effect<Option.Option<number>>;
@@ -58,7 +57,11 @@ const runAll = Effect.fnUntraced(function* (database: string, meter: Meter) {
       Option.zipWith(before, (to, from) => to - from),
       Option.getOrNull,
     );
-    const line = yield* toLine({ database, ...outcome, measuredRows });
+    const line = yield* Schema.encodeEffect(Json)({
+      database,
+      ...outcome,
+      measuredRows,
+    });
     yield* Console.log(line);
   }
 });

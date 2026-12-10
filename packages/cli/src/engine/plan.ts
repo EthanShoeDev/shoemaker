@@ -200,11 +200,6 @@ export const fingerprint = Effect.fnUntraced(function* (
   }
 });
 
-const scopeOf = (file: RenderedFile, baseline: LockEntry | undefined) =>
-  baseline?.owned !== undefined && baseline.strategy === file.strategy
-    ? { owned: baseline.owned }
-    : { generated: file };
-
 // The baseline for `written`, as shoemaker wrote it from `file`.
 export const lockEntry = Effect.fnUntraced(function* (
   file: RenderedFile,
@@ -471,7 +466,10 @@ const classify = Effect.fnUntraced(function* (
       reason,
     } satisfies PlannedFile;
   }
-  const scope = scopeOf(file, baseline);
+  const scope =
+    baseline?.owned !== undefined && baseline.strategy === file.strategy
+      ? { owned: baseline.owned }
+      : { generated: file };
   // Locks written before versions were masked hashed them exactly, and
   // before the package version was masked, hashed it exactly.
   const current = yield* Effect.forEach(

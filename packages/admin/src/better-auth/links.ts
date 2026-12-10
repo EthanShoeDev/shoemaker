@@ -36,14 +36,6 @@ const unsafe = (message: string) =>
 
 type Context = Awaited<AnyAuth['$context']>;
 
-// Better Auth takes a missing base URL from the request it serves, and a link
-// made here has none: it would have no address.
-const hasAddress = ({ baseURL, options }: Context) =>
-  baseURL !== '' ||
-  (Predicate.hasProperty(options, 'baseURL') &&
-    Predicate.hasProperty(options.baseURL, 'fallback') &&
-    Predicate.isString(options.baseURL.fallback));
-
 // What the mailer is watched through, once a link is known to be worth sending.
 const prepare = Effect.fnUntraced(function* (
   context: Context,
@@ -55,7 +47,15 @@ const prepare = Effect.fnUntraced(function* (
       'Better Auth cannot email links: enable emailAndPassword with sendResetPassword.',
     );
   }
-  if (!hasAddress(context)) {
+  // Better Auth takes a missing base URL from the request it serves, and a link
+  // made here has none: it would have no address.
+  const { baseURL, options } = context;
+  const hasAddress =
+    baseURL !== '' ||
+    (Predicate.hasProperty(options, 'baseURL') &&
+      Predicate.hasProperty(options.baseURL, 'fallback') &&
+      Predicate.isString(options.baseURL.fallback));
+  if (!hasAddress) {
     return yield* unsafe(
       'Better Auth needs a baseURL, or a fallback of a dynamic one, to email links.',
     );

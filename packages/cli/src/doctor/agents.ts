@@ -107,10 +107,7 @@ export const cloudflareObservabilityMcp: DoctorCheck = {
   }),
 };
 
-const parseYaml = (text: string) => Result.getSuccess(Yaml.parse(text));
-const decodeProjectScope = Schema.decodeUnknownOption(
-  Schema.Struct({ skillsScope: Schema.Literal('project') }),
-);
+const ProjectScope = Schema.Struct({ skillsScope: Schema.Literal('project') });
 
 // Only repos that use OpenSpec: one that doesn't should carry none of it.
 export const openspec: DoctorCheck = {
@@ -122,7 +119,10 @@ export const openspec: DoctorCheck = {
     if (config === undefined) return [];
     const findings: Array<Finding> = [];
     if (
-      parseYaml(config).pipe(Option.flatMap(decodeProjectScope), Option.isNone)
+      Result.getSuccess(Yaml.parse(config)).pipe(
+        Option.flatMap(Schema.decodeUnknownOption(ProjectScope)),
+        Option.isNone,
+      )
     ) {
       findings.push(
         fail('openspec/config.yaml lacks `skillsScope: project`', {

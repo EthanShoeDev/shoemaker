@@ -22,7 +22,7 @@ const Fixture = Schema.Struct({
     }),
   ),
 });
-const decode = Schema.decodeEffect(Schema.fromJsonString(Fixture));
+const FixtureJson = Schema.fromJsonString(Fixture);
 
 const load = Effect.fnUntraced(function* (name: string) {
   const fs = yield* FileSystem.FileSystem;
@@ -30,7 +30,7 @@ const load = Effect.fnUntraced(function* (name: string) {
   const text = yield* fs.readFileString(
     path.join(import.meta.dirname, `../fixtures/sentry/${name}.gen.json`),
   );
-  return yield* decode(text);
+  return yield* Schema.decodeEffect(FixtureJson)(text);
 });
 
 const bodies = (fixture: typeof Fixture.Type) =>

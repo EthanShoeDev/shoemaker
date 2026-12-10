@@ -55,7 +55,6 @@ const LockDependencies = Schema.Struct({
     Schema.Record(Schema.String, Schema.String),
   ),
 });
-const decodeLockDependencies = Schema.decodeUnknownOption(LockDependencies);
 
 // Each resolved package with the dependency specs its own manifest declares
 // (bun.lock keeps them in the entry's third element).
@@ -67,7 +66,9 @@ export const readLockPackages = Effect.fnUntraced(function* (repo: Repo) {
   return Arr.flatMap(Rec.values(lock.value.packages), (entry) => {
     const parsed = splitResolved(entry[0]);
     if (parsed === undefined) return [];
-    const meta = Option.getOrUndefined(decodeLockDependencies(entry[2]));
+    const meta = Option.getOrUndefined(
+      Schema.decodeUnknownOption(LockDependencies)(entry[2]),
+    );
     return [
       {
         ...parsed,

@@ -94,12 +94,6 @@ const manifestOf = Effect.fnUntraced(function* (
   );
 });
 
-const installedNames = (manifest: Record<string, unknown>) =>
-  Arr.flatMap(INSTALLED, (section) => {
-    const deps = manifest[section];
-    return Predicate.isObject(deps) ? Rec.keys(deps) : [];
-  });
-
 // Points every installed dependency found in `links` at its URL. Key order is
 // kept: it is part of the tarball's bytes.
 const rewriteDependencies = (
@@ -200,7 +194,10 @@ const readRaw = Effect.fnUntraced(function* (raw: RawTarball) {
     bytes,
     name: String(manifest.name),
     version: String(manifest.version),
-    deps: installedNames(manifest),
+    deps: Arr.flatMap(INSTALLED, (section) => {
+      const deps = manifest[section];
+      return Predicate.isObject(deps) ? Rec.keys(deps) : [];
+    }),
   };
 });
 

@@ -60,37 +60,33 @@ const rulesyncConfig = (version: string) => `{
 }
 `;
 
-const indent = (text: string, prefix: string) =>
-  Arr.join(
-    Arr.map(Str.split(text, '\n'), (line) =>
-      line === '' ? line : `${prefix}${line}`,
+const mcpSource = (config: ShoemakerConfig, version: string) => {
+  // The region sits first in the map, and every entry in it ends with a comma,
+  // so the servers written after it stay valid JSONC whether it is empty or
+  // not. The formatter ignores the file: it would drop the last comma.
+  // Shoemaker's servers hold only plain string fields (mcp.ts).
+  const servers = Arr.map(Rec.toEntries(mcpServers(config)), ([name, server]) =>
+    Arr.join(
+      [
+        `"${name}": {`,
+        Arr.join(
+          Arr.map(
+            Rec.toEntries(server),
+            ([key, value]) => `  "${key}": "${value}"`,
+          ),
+          ',\n',
+        ),
+        '},',
+      ],
+      '\n',
+    ),
+  );
+  const serversRegion = Arr.join(
+    Arr.map(
+      Str.split(region(MCP_REGION, Arr.join(servers, '\n')), '\n'),
+      (line) => (line === '' ? line : `    ${line}`),
     ),
     '\n',
-  );
-
-// The region sits first in the map, and every entry in it ends with a comma,
-// so the servers written after it stay valid JSONC whether it is empty or
-// not. The formatter ignores the file: it would drop the last comma.
-// Shoemaker's servers hold only plain string fields (mcp.ts).
-const serverEntry = (name: string, server: Readonly<Record<string, string>>) =>
-  Arr.join(
-    [
-      `"${name}": {`,
-      Arr.join(
-        Arr.map(
-          Rec.toEntries(server),
-          ([key, value]) => `  "${key}": "${value}"`,
-        ),
-        ',\n',
-      ),
-      '},',
-    ],
-    '\n',
-  );
-
-const mcpSource = (config: ShoemakerConfig, version: string) => {
-  const servers = Arr.map(Rec.toEntries(mcpServers(config)), ([name, server]) =>
-    serverEntry(name, server),
   );
   return `// Project MCP servers for Claude Code, Antigravity CLI and Codex. Edit this
 // file, then run \`bun run agents:sync\`: it rewrites .mcp.json,
@@ -99,7 +95,7 @@ const mcpSource = (config: ShoemakerConfig, version: string) => {
 {
   "$schema": "${schemaUrl(version, 'mcp-schema.json')}",
   "mcpServers": {
-${indent(region(MCP_REGION, Arr.join(servers, '\n')), '    ')}
+${serversRegion}
   }
 }
 `;

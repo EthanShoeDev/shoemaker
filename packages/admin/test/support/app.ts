@@ -84,15 +84,15 @@ export const as = (cookie: string, init: RequestInit = {}): RequestInit => ({
   },
 });
 
-// oxlint-disable-next-line effecttsgo/schema-sync -- the bodies are literals in the tests
-const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+const Json = Schema.fromJsonString(Schema.Unknown);
 
 export const post = (body?: unknown, method = 'POST'): RequestInit => ({
   method,
   ...(body === undefined
     ? {}
     : {
-        body: encodeJson(body),
+        // oxlint-disable-next-line effecttsgo/schema-sync -- the bodies are literals in the tests
+        body: Schema.encodeSync(Json)(body),
         headers: { 'content-type': 'application/json' },
       }),
 });

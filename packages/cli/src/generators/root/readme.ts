@@ -21,17 +21,16 @@ const secretsLine = (config: ShoemakerConfig) => {
   }
 };
 
-const profileFlag = (config: ShoemakerConfig) =>
-  config.infra.kind === 'alchemy' && config.infra.profile !== undefined
-    ? ` --profile ${config.infra.profile}`
-    : '';
-
 // The line a repo may add below the .envrc region to load a few values into
 // its dev shell. Sync never writes it: loading secrets into the shell is the
 // repo's choice, and what it exposes is spelled out here.
-const devShellSecrets = (config: ShoemakerConfig) =>
-  config.secrets === 'infisical'
-    ? `
+const devShellSecrets = (config: ShoemakerConfig) => {
+  if (config.secrets !== 'infisical') return '';
+  const profileFlag =
+    config.infra.kind === 'alchemy' && config.infra.profile !== undefined
+      ? ` --profile ${config.infra.profile}`
+      : '';
+  return `
 ## Secrets in the dev shell (optional)
 
 \`bun run shell --stage <stage> -- <command>\` is the default way to run something
@@ -49,15 +48,15 @@ line below the shoemaker region of \`.envrc\`:
 
 \`\`\`sh
 watch_file alchemy.run.ts infra/infisical.ts
-direnv_load node_modules/.bin/alchemy-shell${profileFlag(config)} --stage dev --timeout 5s \\
+direnv_load node_modules/.bin/alchemy-shell${profileFlag} --stage dev --timeout 5s \\
   --only NAME_ONE,NAME_TWO -- direnv dump ||
   log_error "alchemy-shell: secrets not loaded"
 \`\`\`
 
 A failed or slow load logs the error and leaves the rest of the dev shell
 loaded.
-`
-    : '';
+`;
+};
 
 // Where a Postgres state store's URL comes from, which differs for the
 // credentials stack: it may create the Infisical project the URL lives in.

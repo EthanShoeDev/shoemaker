@@ -8,19 +8,8 @@ import type { ESTree } from '@oxlint/plugins';
 
 const reasonMarker = /\bdynamic-import\s+--\s+\S/u;
 
-const isStatement = (node: ESTree.Node) =>
-  node.type.endsWith('Statement') ||
-  node.type === 'VariableDeclaration' ||
-  node.type === 'ExportNamedDeclaration' ||
-  node.type === 'ExportDefaultDeclaration';
-
-const enclosingStatement = (node: ESTree.ImportExpression) => {
-  let current: ESTree.Node = node;
-  while (!isStatement(current) && current.type !== 'Program') {
-    current = current.parent;
-  }
-  return current;
-};
+const STATEMENT =
+  /Statement$|^(?:VariableDeclaration|Export(?:Default|Named)Declaration)$/u;
 
 const rule = defineRule({
   meta: {
@@ -42,11 +31,18 @@ const rule = defineRule({
 
     return {
       ImportExpression(node) {
-        const statement = enclosingStatement(node);
+        let statement: ESTree.Node = node;
+        while (
+          statement.type !== 'Program' &&
+          !STATEMENT.test(statement.type)
+        ) {
+          statement = statement.parent;
+        }
+        const { start } = statement.loc;
         const explained = comments.some(
           (comment) =>
             reasonMarker.test(comment.value) &&
-            (comment.loc.end.line === statement.loc.start.line - 1 ||
+            (comment.loc.end.line === start.line - 1 ||
               comment.loc.end.line === node.loc.start.line - 1 ||
               (comment.loc.start.line <= node.loc.end.line &&
                 comment.loc.end.line >= node.loc.start.line)),

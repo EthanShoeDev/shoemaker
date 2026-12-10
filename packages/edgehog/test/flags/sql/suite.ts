@@ -25,7 +25,6 @@ import { boolean, text } from '../../support/definitions.ts';
 const TIMED_OUT = 60_000;
 
 const Json = Schema.fromJsonString(Schema.Unknown);
-const encodeJson = Schema.encodeEffect(Json);
 
 const tagOf = <A, E extends { readonly _tag: string }, R>(
   effect: Effect.Effect<A, E, R>,
@@ -335,7 +334,7 @@ export const flagSuite = <E, R>(
               ),
             ),
         });
-        const text = yield* encodeJson(plan);
+        const text = yield* Schema.encodeEffect(Json)(plan);
         assert.include(text, 'edgehog_flag_key');
       }),
     );

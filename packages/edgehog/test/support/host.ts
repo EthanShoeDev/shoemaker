@@ -48,8 +48,7 @@ const Services = Layer.mergeAll(auditLogLayer, flagStoreLayer).pipe(
   Layer.provideMerge(Database),
 );
 
-// oxlint-disable-next-line effecttsgo/schema-sync -- the bodies are literals in the tests
-const encodeJson = Schema.encodeSync(Schema.fromJsonString(Schema.Unknown));
+const Json = Schema.fromJsonString(Schema.Unknown);
 
 // A host that mounts flags at /admin, on one database.
 export const makeHost = Effect.gen(function* () {
@@ -75,6 +74,10 @@ export const makeHost = Effect.gen(function* () {
     path: string,
     body?: unknown,
   ) {
+    const sent =
+      body === undefined
+        ? {}
+        : { body: yield* Effect.orDie(Schema.encodeEffect(Json)(body)) };
     const response = yield* Effect.promise(() =>
       app.handler(
         new Request(`http://localhost/admin${path}`, {
@@ -86,7 +89,7 @@ export const makeHost = Effect.gen(function* () {
               ? {}
               : { 'content-type': 'application/json' }),
           },
-          ...(body === undefined ? {} : { body: encodeJson(body) }),
+          ...sent,
         }),
       ),
     );

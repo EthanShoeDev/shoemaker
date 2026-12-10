@@ -56,11 +56,6 @@ type Partials = Readonly<Record<string, ReadonlyArray<string> | undefined>>;
 const own = (record: Partials | undefined): Permissions =>
   Rec.filter(record ?? {}, Predicate.isNotUndefined);
 
-const merge = (sources: ReadonlyArray<Permissions>) =>
-  Arr.reduce(sources, Rec.empty<string, ReadonlyArray<string>>(), (all, next) =>
-    Rec.union(all, next, (left, right) => Arr.dedupe([...left, ...right])),
-  );
-
 // A role is stored in a comma-separated list, trimmed as it is read.
 export class InvalidRoleName extends Schema.TaggedError<
   InvalidRoleName,
@@ -92,11 +87,17 @@ export const defineAccess = <
 }) => {
   type Merged = MergedStatements<Products, S>;
 
-  const merged = merge([
+  const sources: ReadonlyArray<Permissions> = [
     defaultStatements,
     ...Arr.map(options.products ?? [], (product) => product.statements),
     options.statements ?? {},
-  ]);
+  ];
+  const merged = Arr.reduce(
+    sources,
+    Rec.empty<string, ReadonlyArray<string>>(),
+    (all, next) =>
+      Rec.union(all, next, (left, right) => Arr.dedupe([...left, ...right])),
+  );
   // Named, so the published declaration says `AccessControl<...>`: written
   // out as an object type, a consumer's TypeScript can't match it to Better
   // Auth's `AdminOptions['ac']` (its generic `newRole` fails structurally).

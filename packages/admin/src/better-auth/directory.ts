@@ -184,7 +184,6 @@ const SessionTokens = Schema.Array(
     impersonatedBy: Schema.String.pipe(Schema.NullishOr, Schema.optional),
   }),
 );
-const decodeTokens = Schema.decodeUnknownEffect(SessionTokens);
 
 // Whose sessions: theirs, those somebody started as them, or those they
 // started as somebody.
@@ -226,7 +225,10 @@ const liveSessions = Effect.fnUntraced(function* (
         limit: SESSION_BATCH,
         offset,
       }),
-    ).pipe(Effect.flatMap(decodeTokens), Effect.orDie);
+    ).pipe(
+      Effect.flatMap(Schema.decodeUnknownEffect(SessionTokens)),
+      Effect.orDie,
+    );
     const tokens = Arr.map(
       Arr.filter(
         rows,
@@ -349,7 +351,6 @@ const creationRefusal = (context: Context, email: string) =>
   });
 
 const Created = Schema.Struct({ user: Schema.Struct({ id: Schema.String }) });
-const decodeCreated = Schema.decodeUnknownEffect(Created);
 
 const create = Effect.fn('UserDirectory.create')(function* (
   instance: AuthInstance<AnyAuth>,
@@ -373,7 +374,9 @@ const create = Effect.fn('UserDirectory.create')(function* (
       }),
     catch: (cause) => CreationFailed.make({ cause }),
   }).pipe(Effect.catch(creationRefusal(context, email)));
-  const { user } = yield* Effect.orDie(decodeCreated(result));
+  const { user } = yield* Effect.orDie(
+    Schema.decodeUnknownEffect(Created)(result),
+  );
   const stored = yield* Effect.orDie(findUser(context, user.id));
   return yield* toAdminUser(stored);
 });
@@ -383,11 +386,10 @@ const Accounts = Schema.Array(
     Schema.Record(Schema.String, Schema.Unknown),
   ]),
 );
-const decodeAccounts = Schema.decodeUnknownEffect(Accounts);
 
 const accountsOf = (context: Context, id: string) =>
   Effect.promise(() => context.internalAdapter.findAccounts(id)).pipe(
-    Effect.flatMap(decodeAccounts),
+    Effect.flatMap(Schema.decodeUnknownEffect(Accounts)),
     Effect.orDie,
   );
 
@@ -449,7 +451,6 @@ const WithHeaders = Schema.Struct({
     session: Schema.Struct({ token: Schema.String }),
   }),
 });
-const decodeWithHeaders = Schema.decodeUnknownEffect(WithHeaders);
 
 class ImpersonationFailed extends Schema.TaggedError<
   ImpersonationFailed,
@@ -487,7 +488,7 @@ const impersonate = Effect.fn('UserDirectory.impersonate')(function* (
     catch: (cause) => ImpersonationFailed.make({ cause }),
   }).pipe(Effect.catch(refusal(id)));
   const { headers: sent, response } = yield* Effect.orDie(
-    decodeWithHeaders(result),
+    Schema.decodeUnknownEffect(WithHeaders)(result),
   );
   const { token } = response.session;
   return {

@@ -96,7 +96,6 @@ const Metafile = Schema.fromJsonString(
     ),
   }),
 );
-const decodeMetafile = Schema.decodeEffect(Metafile);
 
 // The files whose code is in an entry's browser bundle.
 const bundled = Effect.fnUntraced(function* (entry: string) {
@@ -119,7 +118,7 @@ const bundled = Effect.fnUntraced(function* (entry: string) {
   assert.strictEqual(Number(built), 0);
   const meta = yield* Effect.flatMap(
     fs.readFileString(metafile),
-    decodeMetafile,
+    Schema.decodeEffect(Metafile),
   );
   return Arr.flatMap(Rec.values(meta.outputs), (output) =>
     Rec.keys(Rec.filter(output.inputs, (input) => input.bytesInOutput > 0)),

@@ -56,12 +56,6 @@ const toAdminUser = (user: StoredUser) =>
     };
   });
 
-const tokenIn = (headers: Headers.Headers) =>
-  Option.flatMapNullishOr(
-    Headers.get(headers, 'cookie'),
-    (cookie) => Cookies.parseHeader(cookie).session,
-  );
-
 // Accounts and sessions with no auth library at all: what replacing Better
 // Auth would look like.
 export const MemoryUsers = Layer.effectContext(
@@ -124,7 +118,10 @@ export const MemoryUsers = Layer.effectContext(
 
     const adminSessions = AdminSessions.of({
       find: Effect.fnUntraced(function* (headers) {
-        const token = tokenIn(headers);
+        const token = Option.flatMapNullishOr(
+          Headers.get(headers, 'cookie'),
+          (cookie) => Cookies.parseHeader(cookie).session,
+        );
         const all = yield* Ref.get(sessions);
         const session = Option.flatMap(token, (wanted) =>
           Arr.findFirst(all, (stored) => stored.token === wanted),

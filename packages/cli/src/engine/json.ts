@@ -243,9 +243,7 @@ export const maskVersions = (
     : value;
 
 // Compact JSON text, e.g. a quoted string or one value on one line.
-export const encodeJson = Schema.encodeUnknownEffect(
-  Schema.fromJsonString(Schema.Json),
-);
+export const JsonText = Schema.fromJsonString(Schema.Json);
 const PrettyJsonText = Schema.fromJsonString(Schema.Json, { space: 2 });
 
 // A JSON file as shoemaker writes it: two-space indent, trailing newline.
@@ -272,4 +270,5 @@ const sortKeys = (value: unknown): unknown => {
 
 // Compact JSON with sorted keys: equal values give equal text, so hashes of it
 // are stable.
-export const canonicalJson = (value: unknown) => encodeJson(sortKeys(value));
+export const canonicalJson = (value: unknown) =>
+  Schema.encodeUnknownEffect(JsonText)(sortKeys(value));

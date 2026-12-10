@@ -145,17 +145,15 @@ export const ownCost = (options: {
   return { rows, requests, dollars };
 };
 
-const decodeStored = Schema.decodeUnknownEffect(
-  Schema.Tuple([
-    Schema.Struct({
-      events: Schema.Finite,
-      fingerprints: Schema.Finite,
-      issues: Schema.Finite,
-      alerts: Schema.Finite,
-      counted: Schema.Finite,
-    }),
-  ]),
-);
+const StoredCounts = Schema.Tuple([
+  Schema.Struct({
+    events: Schema.Finite,
+    fingerprints: Schema.Finite,
+    issues: Schema.Finite,
+    alerts: Schema.Finite,
+    counted: Schema.Finite,
+  }),
+]);
 
 const percentile = (sorted: ReadonlyArray<number>, at: number) =>
   sorted[Num.min(sorted.length - 1, Math.floor(sorted.length * at))] ?? 0;
@@ -243,7 +241,7 @@ export const runWorkload = Effect.fnUntraced(function* (
         ON i.id = a.issue WHERE i.project = ${project}) AS INTEGER) AS alerts,
       CAST((SELECT COALESCE(SUM(total), 0) FROM edgehog_counted
         WHERE project = ${project}) AS INTEGER) AS counted`.pipe(
-    Effect.flatMap(decodeStored),
+    Effect.flatMap(Schema.decodeUnknownEffect(StoredCounts)),
     Effect.orDie,
   );
   const { rowsToday } = yield* collector.usage;

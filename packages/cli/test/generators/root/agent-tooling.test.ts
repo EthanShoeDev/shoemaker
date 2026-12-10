@@ -38,17 +38,15 @@ const RootManifest = Schema.fromJsonString(
   }),
 );
 
-const withCloudflare = (config: ShoemakerConfig): ShoemakerConfig => ({
-  ...config,
+const config: ShoemakerConfig = {
+  ...defaultConfig('sample'),
   infra: {
     kind: 'alchemy',
     deploy: 'none',
     state: 'local',
     providers: ['cloudflare'],
   },
-});
-
-const config = withCloudflare(defaultConfig('sample'));
+};
 const { agentToolingSync: _on, ...older } = config.features;
 const withFeatures = (features: ShoemakerConfig['features']) => ({
   ...config,

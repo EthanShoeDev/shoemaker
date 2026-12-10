@@ -79,9 +79,7 @@ const read = makeStack<CloudflareServices>({
     effect as Effect.Effect<CompiledStack>,
 );
 
-const decodeProps = Schema.decodeUnknownEffect(
-  Schema.Struct({ env: Schema.Unknown }),
-);
+const Props = Schema.Struct({ env: Schema.Unknown });
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -92,8 +90,9 @@ describe('a Worker in a stack', () => {
     Effect.gen(function* () {
       const { actions, resources } = yield* read;
       const env = (id: string) =>
-        Effect.map(decodeProps(resources[id]?.Props), (props) =>
-          Output.upstreamAny(props.env),
+        Effect.map(
+          Schema.decodeUnknownEffect(Props)(resources[id]?.Props),
+          (props) => Output.upstreamAny(props.env),
         );
       const apiEnv = yield* env('Api');
       const plainEnv = yield* env('Plain');

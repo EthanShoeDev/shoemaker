@@ -22,8 +22,6 @@ const Bundle = Schema.fromJsonString(
   }),
 );
 
-const decode = Schema.decodeEffect(Bundle);
-
 // The files whose code a browser gets when it imports the entry. What nothing
 // uses is left out, so a file here is one that cannot be.
 export const browserBundle = (entry: string) =>
@@ -45,7 +43,7 @@ export const browserBundle = (entry: string) =>
     }
     const { outputs } = yield* Effect.flatMap(
       fs.readFileString(report),
-      decode,
+      Schema.decodeEffect(Bundle),
     );
     return Arr.flatMap(Rec.values(outputs), ({ inputs }) =>
       Rec.keys(Rec.filter(inputs, ({ bytesInOutput }) => bytesInOutput > 0)),

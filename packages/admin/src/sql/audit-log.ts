@@ -31,8 +31,6 @@ const Cursor = Schema.StringFromBase64Url.pipe(
     Schema.fromJsonString(Schema.Tuple([StoredText, StoredText])),
   ),
 );
-const decodeCursor = Schema.decodeEffect(Cursor);
-const encodeCursor = Schema.encodeEffect(Cursor);
 
 const Row = Schema.Struct({
   id: Schema.String,
@@ -45,16 +43,7 @@ const Row = Schema.Struct({
   detail: Schema.NullOr(Schema.String),
   createdAt: Schema.String,
 });
-const decodeRows = Schema.decodeUnknownEffect(Schema.Array(Row));
-const decodeEntry = Schema.decodeEffect(AuditEntry);
-
-// Entries from before the package name a user and no kind.
-const toEntry = (row: typeof Row.Type) =>
-  decodeEntry(
-    row.targetKind === null && row.targetUserId !== null
-      ? { ...row, targetKind: USER, targetId: row.targetUserId }
-      : row,
-  );
+const Rows = Schema.Array(Row);
 
 const make = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
@@ -93,7 +82,7 @@ const make = Effect.gen(function* () {
     const after =
       options.cursor === undefined
         ? sql`1 = 1`
-        : yield* decodeCursor(options.cursor).pipe(
+        : yield* Schema.decodeEffect(Cursor)(options.cursor).pipe(
             Effect.mapBoth({
               onFailure: () => InvalidCursor.make({}),
               onSuccess: ([
@@ -111,18 +100,30 @@ const make = Effect.gen(function* () {
         WHERE ${after}
         ORDER BY ${bytewise('created_at')} DESC, ${bytewise('id')} DESC
         LIMIT ${options.limit + 1}`.pipe(
-      Effect.flatMap(decodeRows),
+      Effect.flatMap(Schema.decodeUnknownEffect(Rows)),
       Effect.orDie,
     );
     const page = Arr.take(rows, options.limit);
     const last = page.at(-1);
     return {
       items: yield* Effect.orDie(
-        Effect.forEach(page, toEntry, { concurrency: 1 }),
+        Effect.forEach(
+          page,
+          (row) =>
+            Schema.decodeEffect(AuditEntry)(
+              // Entries from before the package name a user and no kind.
+              row.targetKind === null && row.targetUserId !== null
+                ? { ...row, targetKind: USER, targetId: row.targetUserId }
+                : row,
+            ),
+          { concurrency: 1 },
+        ),
       ),
       nextCursor:
         rows.length > options.limit && last !== undefined
-          ? yield* Effect.orDie(encodeCursor([last.createdAt, last.id]))
+          ? yield* Effect.orDie(
+              Schema.encodeEffect(Cursor)([last.createdAt, last.id]),
+            )
           : null,
     };
   });

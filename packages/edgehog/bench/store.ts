@@ -24,11 +24,9 @@ export interface Counted {
   readonly total: number;
 }
 
-const decodeUsage = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ rows: Schema.Finite })),
-);
-const decodeFound = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ issue: Schema.String, stored: Schema.Finite })),
+const UsageRows = Schema.Array(Schema.Struct({ rows: Schema.Finite }));
+const FoundRows = Schema.Array(
+  Schema.Struct({ issue: Schema.String, stored: Schema.Finite }),
 );
 
 const DAY_LENGTH = 10;
@@ -129,7 +127,9 @@ export const makeStore = Effect.gen(function* () {
       FROM edgehog_fingerprint f
       WHERE f.project = ${event.project}
         AND f.fingerprint = ${event.fingerprint} AND f.rules = ${event.rules}`;
-    const decoded = yield* Effect.orDie(decodeFound(found));
+    const decoded = yield* Effect.orDie(
+      Schema.decodeUnknownEffect(FoundRows)(found),
+    );
     return Arr.head(decoded);
   });
 
@@ -169,7 +169,9 @@ export const makeStore = Effect.gen(function* () {
   ) {
     const found = yield* sql`SELECT row_count AS "rows" FROM edgehog_usage
       WHERE project = ${project} AND day = ${day}`;
-    const decoded = yield* Effect.orDie(decodeUsage(found));
+    const decoded = yield* Effect.orDie(
+      Schema.decodeUnknownEffect(UsageRows)(found),
+    );
     return decoded[0]?.rows ?? 0;
   });
 

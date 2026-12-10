@@ -13,8 +13,11 @@ import { Hex } from 'effect/encoding';
 import { assignment, inShare } from '../../src/flags.ts';
 import { sha1 } from '../../src/flags/sha1.ts';
 
-const word = (value: number) => Str.padStart(8, '0')(value.toString(16));
-const digest = (bytes: Uint8Array) => Arr.join(Arr.map(sha1(bytes), word), '');
+const digest = (bytes: Uint8Array) =>
+  Arr.join(
+    Arr.map(sha1(bytes), (word) => Str.padStart(8, '0')(word.toString(16))),
+    '',
+  );
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
 // Another implementation to compare with.
@@ -63,7 +66,6 @@ const Vector = Schema.Tuple([
   Schema.Finite,
 ]);
 const Vectors = Vector.pipe(Schema.Array, Schema.fromJsonString);
-const decodeVectors = Schema.decodeEffect(Vectors);
 
 const RolloutCheck = Schema.Struct({
   rollout_percentage: Schema.Finite,
@@ -83,7 +85,6 @@ const Corpus = Schema.fromJsonString(
     ),
   }),
 );
-const decodeCorpus = Schema.decodeEffect(Corpus);
 
 const readHere = (file: string) =>
   Effect.flatMap(FileSystem.FileSystem, (fs) =>
@@ -112,7 +113,7 @@ it.layer(NodeServices.layer)('assignment', (it) => {
       const file = yield* readHere('assignment.gen.json');
       const sum = yield* webDigest('SHA-256', utf8(file));
       assert.strictEqual(sum, VECTORS_SHA256);
-      const vectors = yield* decodeVectors(file);
+      const vectors = yield* Schema.decodeEffect(Vectors)(file);
       assert.isAbove(vectors.length, 300);
       for (const [key, id, salt, expected] of vectors) {
         assert.strictEqual(assignment(key, id, salt), expected, `${key} ${id}`);
@@ -123,7 +124,7 @@ it.layer(NodeServices.layer)('assignment', (it) => {
   it.effect('is what PostHog’s own vectors say', () =>
     Effect.gen(function* () {
       const file = yield* readHere('vendor/posthog/hash_sha1_60_v1.json');
-      const { vectors } = yield* decodeCorpus(file);
+      const { vectors } = yield* Schema.decodeEffect(Corpus)(file);
       // Its holdouts have a prefix that is not a flag's key.
       const ours = Arr.filter(vectors, (vector) =>
         Str.endsWith('.')(vector.prefix),

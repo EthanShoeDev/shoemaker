@@ -32,8 +32,6 @@ import { compatibilityDate } from 'workerd';
 
 import { Report } from './report.ts';
 
-const toJson = Schema.encodeEffect(Report);
-
 const REQUESTS = 20;
 // The compatibility date has Node's modules on.
 const FLAGS: Array<string> = [];
@@ -204,7 +202,7 @@ const main = Command.make(
   { worker: Argument.Literals('worker', ['plain', 'kept', 'alchemy']) },
   Effect.fnUntraced(function* ({ worker }) {
     const report = yield* serve(worker);
-    const line = yield* toJson(report);
+    const line = yield* Schema.encodeEffect(Report)(report);
     yield* Console.log(line);
   }),
 );

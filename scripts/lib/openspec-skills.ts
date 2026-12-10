@@ -21,7 +21,6 @@ const PACKAGE = '@fission-ai/openspec';
 const CATALOG_PIN = new RegExp(`("${Regex.escape(PACKAGE)}": ")\\d[^"]*"`, 'u');
 
 const Line = Schema.fromJsonString(Schema.String);
-const literal = Schema.encodeEffect(Line);
 
 // OpenSpec 2 puts skills in the home directory unless told otherwise, and
 // reads which workflows to install from there. Every home it could resolve
@@ -86,10 +85,10 @@ const renderModule = Effect.fnUntraced(function* (
   const entries = yield* Effect.forEach(
     skills,
     Effect.fnUntraced(function* ([file, text]) {
-      const key = yield* literal(file);
+      const key = yield* Schema.encodeEffect(Line)(file);
       const lines = yield* Effect.forEach(
         Str.split(text, '\n'),
-        (line) => literal(line),
+        (line) => Schema.encodeEffect(Line)(line),
         { concurrency: 1 },
       );
       const body = Arr.join(
@@ -100,7 +99,7 @@ const renderModule = Effect.fnUntraced(function* (
     }),
     { concurrency: 1 },
   );
-  const pinned = yield* literal(version);
+  const pinned = yield* Schema.encodeEffect(Line)(version);
   return `// Written by scripts/update-openspec-skills.ts; do not edit.
 // The agent skills @fission-ai/openspec installs (MIT, Fission AI Inc), by
 // path inside a skills folder.

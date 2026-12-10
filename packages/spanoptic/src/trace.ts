@@ -37,7 +37,9 @@ export type TraceExport = typeof TraceExport.Type;
 /** A trace export as the pretty-printed JSON file the CLI writes and replays. */
 export const TraceExportJson = Schema.fromJsonString(TraceExport, { space: 2 });
 
+// oxlint-disable-next-line indirection/no-needless-indirection -- this package's documented API: a caller encodes a trace without knowing the schema
 export const encodeTraceExport = Schema.encodeEffect(TraceExportJson);
+// oxlint-disable-next-line indirection/no-needless-indirection -- this package's documented API: a caller decodes a trace without knowing the schema
 export const decodeTraceExport = Schema.decodeEffect(TraceExportJson);
 
 export type SpanEvent =

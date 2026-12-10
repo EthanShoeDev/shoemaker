@@ -38,13 +38,6 @@ const basePaths = (auth: AnyAuth, context: Context) =>
       : []),
   ]);
 
-const emailOf = Effect.fnUntraced(function* (context: Context, id: string) {
-  const row = yield* Effect.promise(() =>
-    context.internalAdapter.findUserById(id),
-  );
-  return row === null ? null : (yield* toStoredUser(row)).email;
-});
-
 const recordStop = Effect.fnUntraced(function* (
   ended: EndedImpersonation,
   actorEmail: string | null,
@@ -101,7 +94,10 @@ const stopImpersonating = Effect.fn('BetterAuth.stopImpersonating')(function* (
   const found = yield* readSession(auth, request.headers, { allowCache: true });
   const actorId = found?.session.impersonatedBy ?? null;
   if (found === null || actorId === null) return yield* handOver(auth, request);
-  const actorEmail = yield* emailOf(context, actorId);
+  const actor = yield* Effect.promise(() =>
+    context.internalAdapter.findUserById(actorId),
+  );
+  const actorEmail = actor === null ? null : (yield* toStoredUser(actor)).email;
   const { watcher, forget } = watch(context.adapter, found.session.token);
   const answer = yield* Effect.exit(handOver(auth, request));
   forget();

@@ -11,11 +11,6 @@ import { profileOf } from '../infra/profile.ts';
 import { hasOpenspec } from '../openspec/index.ts';
 import { managed, owned, region } from '../shared.ts';
 
-const verifyCommand = (config: ShoemakerConfig) =>
-  config.taskRunner === 'nx'
-    ? 'bunx nx run-many -t lint:check typecheck -p <affected-package>'
-    : 'bunx turbo lint:check typecheck --filter=<affected-package>';
-
 // The stacks refuse any other profile; an agent that meets the refusal
 // must not talk its way past it.
 const profileRule = (config: ShoemakerConfig) => {
@@ -28,7 +23,12 @@ const profileRule = (config: ShoemakerConfig) => {
   \`--profile\` or change \`ALCHEMY_PROFILE\` to get past it.`;
 };
 
-const workflow = (config: ShoemakerConfig) => `## Workflow
+const workflow = (config: ShoemakerConfig) => {
+  const verifyCommand =
+    config.taskRunner === 'nx'
+      ? 'bunx nx run-many -t lint:check typecheck -p <affected-package>'
+      : 'bunx turbo lint:check typecheck --filter=<affected-package>';
+  return `## Workflow
 
 - Work in focused, reviewable steps. Do not silently expand the current task
   into a broader refactor.
@@ -41,7 +41,7 @@ const workflow = (config: ShoemakerConfig) => `## Workflow
   run lint and typecheck on each affected package:
 
   \`\`\`sh
-  ${verifyCommand(config)}
+  ${verifyCommand}
   \`\`\`
 
 - Do not rerun lint and typecheck after every intermediate edit.
@@ -56,6 +56,7 @@ Bun is the only package manager. Use \`bun install\`, \`bun run <script>\`,
 \`bunx\`, and \`bun <file>\`; never npm, yarn, pnpm, npx, or ts-node. Every
 dependency version lives in the root \`workspaces.catalog\`; packages depend on
 \`catalog:\` (\`bun run catalog:check\` enforces it).`;
+};
 
 const secretsRegion = (config: ShoemakerConfig) => {
   if (config.secrets !== 'infisical') return '';

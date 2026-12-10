@@ -336,19 +336,17 @@ describe('a provider that was closed', () => {
 });
 
 describe('a context that cannot be read', () => {
-  const hostile = () => ({
-    get plan(): string {
-      throw new Error('boom');
-    },
-  });
-
   it.effect('gives the defaults when handed over', () =>
     Effect.gen(function* () {
       const { client } = yield* setup();
       const flags = yield* handOver(
         client,
         { on: false, greeting: 'x' },
-        hostile(),
+        {
+          get plan(): string {
+            throw new Error('boom');
+          },
+        },
       );
       assert.deepStrictEqual(flags, {
         on: { value: false, reason: 'ERROR', errorCode: 'GENERAL' },
@@ -359,8 +357,6 @@ describe('a context that cannot be read', () => {
 });
 
 const Page = Schema.fromJsonString(EvaluatedFlags);
-const toJson = Schema.encodeEffect(Page);
-const fromJson = Schema.decodeEffect(Page);
 
 describe('handing over', () => {
   it.effect('a page holds values and variants, and no rules', () =>
@@ -377,10 +373,10 @@ describe('handing over', () => {
         off: { value: true, reason: 'DISABLED' },
         nope: { value: 7, reason: 'ERROR', errorCode: 'FLAG_NOT_FOUND' },
       });
-      const page = yield* toJson(flags);
+      const page = yield* Schema.encodeEffect(Page)(flags);
       assert.notInclude(page, SECRET);
       assert.notInclude(page, 'conditions');
-      const read = yield* fromJson(page);
+      const read = yield* Schema.decodeEffect(Page)(page);
       assert.isTrue(readFlag(read, 'ruled', false));
       assert.strictEqual(readFlag(read, 'greeting', 'x'), 'hello');
       // Not handed over, and of another type.

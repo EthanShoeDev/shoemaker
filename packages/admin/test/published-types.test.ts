@@ -6,7 +6,7 @@ import { ChildProcess } from 'effect/process';
 const PACKAGE = `${import.meta.dirname}/..`;
 const BUILD_TIMEOUT = 60_000;
 
-const encodeJson = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
+const Json = Schema.fromJsonString(Schema.Unknown);
 
 // A project's use of the package, compiled against the declarations tsdown
 // publishes. The other tests import the source, where TypeScript relates
@@ -61,7 +61,7 @@ it.layer(NodeServices.layer)('the published declarations', (it) => {
           PACKAGE,
         );
         yield* fs.writeFileString(path.join(root, 'consumer.ts'), CONSUMER);
-        const tsconfig = yield* encodeJson({
+        const tsconfig = yield* Schema.encodeEffect(Json)({
           extends: path.resolve(
             PACKAGE,
             '../typescript-config/tsconfig.base.json',

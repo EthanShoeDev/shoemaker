@@ -123,19 +123,18 @@ const StoredUser = Schema.Struct({
 
 export type StoredUser = typeof StoredUser.Type;
 
-const decodeUser = Schema.decodeUnknownEffect(StoredUser);
-const decodeUserList = Schema.decodeUnknownEffect(Schema.Array(StoredUser));
+const StoredUsers = Schema.Array(StoredUser);
 
-export const toStoredUser = (row: unknown) => Effect.orDie(decodeUser(row));
+export const toStoredUser = (row: unknown) =>
+  Effect.orDie(Schema.decodeUnknownEffect(StoredUser)(row));
 const HasId = Schema.Struct({ id: Schema.String });
-const decodeId = Schema.decodeUnknownEffect(HasId);
 
 // All that a cached user may be trusted for: its dates have become strings.
 export const toUserId = (row: unknown) =>
-  decodeId(row).pipe(
+  Schema.decodeUnknownEffect(HasId)(row).pipe(
     Effect.orDie,
     Effect.map(({ id }) => id),
   );
 
 export const toStoredUsers = (rows: unknown) =>
-  Effect.orDie(decodeUserList(rows));
+  Effect.orDie(Schema.decodeUnknownEffect(StoredUsers)(rows));

@@ -205,8 +205,6 @@ const Cached = Schema.fromJsonString(
     [Schema.Record(Schema.String, Schema.Unknown)],
   ),
 );
-const decodeCached = Schema.decodeUnknownOption(Cached);
-const encodeCached = Schema.encodeOption(Cached);
 
 type Storage = NonNullable<AuthContext['secondaryStorage']>;
 
@@ -222,9 +220,9 @@ export const guardStorage = (storage: Storage) => {
   storage.set = (key, value, ttl) =>
     set(
       key,
-      decodeCached(value).pipe(
+      Schema.decodeOption(Cached)(value).pipe(
         Option.flatMap(({ session, ...rest }) =>
-          encodeCached({
+          Schema.encodeOption(Cached)({
             ...rest,
             session: {
               ...session,

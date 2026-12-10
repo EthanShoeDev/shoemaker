@@ -126,23 +126,12 @@ const searchPath = (...first: ReadonlyArray<string>) =>
     Arr.join([...first, inherited], ':'),
   );
 
-const changedPaths = (
-  before: Readonly<Record<string, string>>,
-  after: Readonly<Record<string, string>>,
-) =>
-  Arr.filter(
-    Arr.dedupe([...Rec.keys(before), ...Rec.keys(after)]),
-    (file) => before[file] !== after[file],
-  );
-
 const servers = (value: unknown, key = 'mcpServers') => {
   const map = Predicate.isObject(value) ? value[key] : undefined;
   return Predicate.isObject(map) ? map : {};
 };
 const jsonServers = (text: string | undefined) =>
   servers(Json5.parse(text ?? '').pipe(Result.getOrUndefined));
-const tomlOf = (text: string | undefined) =>
-  Result.getOrUndefined(Toml.parse(text ?? '')) ?? {};
 
 const setup = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
@@ -186,7 +175,10 @@ describe('the agents:* scripts with the pinned Rulesync', () => {
         const synced = yield* bunRun(sandbox, 'agents:sync');
         assert.strictEqual(synced.code, 0, synced.output);
         const after = yield* snapshot(sandbox.dir);
-        const written = changedPaths(before, after);
+        const written = Arr.filter(
+          Arr.dedupe([...Rec.keys(before), ...Rec.keys(after)]),
+          (file) => before[file] !== after[file],
+        );
         assert.isNotEmpty(written);
         for (const file of written) assert.match(file, IS_GENERATED, file);
         yield* expectFiles(sandbox.home, {});
@@ -207,7 +199,10 @@ describe('the agents:* scripts with the pinned Rulesync', () => {
           command: 'bun',
           args: ['run', 'scripts/mcp.ts'],
         });
-        const codex = tomlOf(after['.codex/config.toml']);
+        const codex =
+          Result.getOrUndefined(
+            Toml.parse(after['.codex/config.toml'] ?? ''),
+          ) ?? {};
         assert.strictEqual(codex.model, 'gpt-5');
         assert.deepStrictEqual(servers(codex, 'profiles').fast, {
           model: 'o4',

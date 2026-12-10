@@ -7,12 +7,10 @@ import { expect, layer } from '@effect/vitest';
 import { Effect, FileSystem, Layer, Path, Schema, Stream } from 'effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 
-const encodeJson = Schema.encodeUnknownEffect(
-  Schema.fromJsonString(Schema.Json),
-);
+const Json = Schema.fromJsonString(Schema.Json);
 const entry = fileURLToPath(new URL('../src/index.ts', import.meta.url));
 const config = Effect.map(
-  encodeJson(entry),
+  Schema.encodeUnknownEffect(Json)(entry),
   (from) =>
     `import { defineShoemakerFormat } from ${from};\n` +
     'export default defineShoemakerFormat();\n',

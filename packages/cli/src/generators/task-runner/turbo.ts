@@ -39,14 +39,13 @@ export const turboCommand = (argv: ReadonlyArray<string>) => [
   ...argv,
 ];
 
-// Cached leaf tasks only print logs on a miss; `transit` has no script.
-const quietLogs = (task: TaskDef) =>
-  task.root !== true &&
-  task.name !== 'transit' &&
-  task.cache !== false &&
-  task.persistent !== true;
-
 const turboTask = (task: TaskDef): Jsonc => {
+  // Cached leaf tasks only print logs on a miss; `transit` has no script.
+  const quietLogs =
+    task.root !== true &&
+    task.name !== 'transit' &&
+    task.cache !== false &&
+    task.persistent !== true;
   const body: Record<string, Jsonc | undefined> = {
     command:
       task.command === undefined || task.command === null
@@ -58,7 +57,7 @@ const turboTask = (task: TaskDef): Jsonc => {
     env: task.env,
     cache: task.cache,
     persistent: task.persistent,
-    outputLogs: quietLogs(task) ? 'new-only' : undefined,
+    outputLogs: quietLogs ? 'new-only' : undefined,
   };
   return task.comment === undefined ? body : commented(task.comment, body);
 };

@@ -9,10 +9,8 @@ import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 
 import type { ShoemakerConfigOptions } from '../src/index.ts';
 
-const encodeJson = Schema.encodeUnknownEffect(
-  Schema.fromJsonString(Schema.Json),
-);
-const entry = encodeJson(
+const Json = Schema.fromJsonString(Schema.Json);
+const entry = Schema.encodeUnknownEffect(Json)(
   fileURLToPath(new URL('../src/index.ts', import.meta.url)),
 );
 const oxlintBin = fileURLToPath(
@@ -36,6 +34,14 @@ const effectEnvRead = [
 ].join('\n');
 const backdrop = "export const overlay = 'fixed inset-0 backdrop-blur-sm';\n";
 const unexplainedImport = "export const lazy = () => import('./other.ts');\n";
+const indirection = [
+  "import { Effect } from 'effect';",
+  'const addOne = (value: number) => value + 1;',
+  'const save = () => Effect.runPromise(Effect.void);',
+  'export const two = addOne(1);',
+  'export const saved = Effect.promise(() => save());',
+  '',
+].join('\n');
 const reactIssues = [
   'export const List = ({ items }: { items: Array<string> }) => (',
   '  <ul>{items.map((item, i) => <li key={i}>{item}</li>)}<input autoFocus /></ul>',
@@ -101,7 +107,9 @@ const lint = Effect.fnUntraced(function* (
 
 const facade = (options: ShoemakerConfigOptions) =>
   Effect.map(
-    Effect.all([entry, encodeJson(options)], { concurrency: 1 }),
+    Effect.all([entry, Schema.encodeUnknownEffect(Json)(options)], {
+      concurrency: 1,
+    }),
     ([from, text]) =>
       `import { defineShoemakerConfig } from ${from};\n` +
       `export default defineShoemakerConfig(${text});\n`,
@@ -322,6 +330,24 @@ layer(services)('defineShoemakerConfig under oxlint', (it) => {
         );
         expect(output).not.toContain('deep/skipped.ts');
       }),
+  );
+
+  it.effect('leaves the helpers of vendored code as upstream wrote them', () =>
+    Effect.gen(function* () {
+      const { output } = yield* lint('vendored', facade({ scope: 'probe' }), {
+        'src/own.ts': indirection,
+        'src/vendor/upstream/theirs.ts': indirection,
+      });
+      const rules = [
+        'indirection(no-needless-indirection)',
+        'detached-run(no-detached-effect-run)',
+      ];
+      const theirs = reportsAt(output, 'src/vendor/upstream/theirs.ts');
+      expect(reportsAt(output, 'src/own.ts')).toEqual(
+        expect.arrayContaining(rules),
+      );
+      for (const name of rules) expect(theirs).not.toContain(name);
+    }),
   );
 
   it.effect('bans packages Effect replaces, and the repo can add more', () =>

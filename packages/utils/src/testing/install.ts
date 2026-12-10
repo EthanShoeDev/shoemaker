@@ -32,8 +32,6 @@ const RootJson = Schema.fromJsonString(
   Schema.Struct({ workspaces: Schema.Struct({ catalog: Specs }) }),
 );
 const Json = Schema.fromJsonString(Schema.Unknown);
-const decode = Schema.decodeEffect(ManifestJson);
-const encode = Schema.encodeEffect(Json);
 
 const isWorkspace = Str.startsWith('workspace:');
 
@@ -67,14 +65,17 @@ export const installed = Effect.fnUntraced(function* (options: {
     return [name, version];
   });
   const write = Effect.fnUntraced(function* (dir: string, content: unknown) {
-    const text = yield* encode(content);
+    const text = yield* Schema.encodeEffect(Json)(content);
     yield* fs.makeDirectory(path.join(root, dir), { recursive: true });
     yield* fs.writeFileString(path.join(root, dir, 'package.json'), text);
   });
   const names = yield* Effect.forEach(
     options.manifests,
     Effect.fnUntraced(function* (file) {
-      const manifest = yield* Effect.flatMap(fs.readFileString(file), decode);
+      const manifest = yield* Effect.flatMap(
+        fs.readFileString(file),
+        Schema.decodeEffect(ManifestJson),
+      );
       const resolved = {
         ...manifest,
         dependencies: published(manifest.dependencies),

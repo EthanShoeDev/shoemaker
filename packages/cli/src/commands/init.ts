@@ -5,6 +5,7 @@ import {
   FileSystem,
   Option,
   Path,
+  Schema,
   String as Str,
 } from 'effect';
 import {
@@ -31,7 +32,7 @@ import {
   type SecretsManager,
   type StateStore,
   ciDeployProblem,
-  decodeConfig,
+  ShoemakerConfig,
   defaultConfig,
   hasAgentToolingSync,
   stateAllowsInfisical,
@@ -779,16 +780,6 @@ const withInfisicalProject = Effect.fnUntraced(function* (
 // writes its credentials to.
 const GITHUB_REMOTE = /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/u;
 
-const originRepository = Effect.fnUntraced(function* (root: string) {
-  const { code, stdout } = yield* runCapture(
-    'git',
-    ['remote', 'get-url', 'origin'],
-    root,
-  );
-  const match = code === 0 ? GITHUB_REMOTE.exec(Str.trim(stdout)) : null;
-  return match?.[1] ?? '';
-});
-
 const ciDeployPrompt = (repository: string) =>
   Prompt.Confirm({
     message:
@@ -842,8 +833,13 @@ const ciDeployAnswer = Effect.fnUntraced(function* (
     ciDeployProblem(infra, secrets) !== undefined
   )
     return undefined;
-  const origin = yield* originRepository(root);
-  return yield* Prompt.run(ciDeployPrompt(origin)).pipe(
+  const { code, stdout } = yield* runCapture(
+    'git',
+    ['remote', 'get-url', 'origin'],
+    root,
+  );
+  const origin = code === 0 ? GITHUB_REMOTE.exec(Str.trim(stdout)) : null;
+  return yield* Prompt.run(ciDeployPrompt(origin?.[1] ?? '')).pipe(
     Effect.catchTag('QuitError', () => fail('Cancelled')),
   );
 });
@@ -908,9 +904,9 @@ export const runInit = Effect.fnUntraced(function* (input: InitInput) {
     ),
     unmanaged: Option.getOrElse(input.unmanaged, () => defaults.unmanaged),
   };
-  const shoemakerConfig = yield* decodeConfig(draft).pipe(
-    Effect.catch((error) => fail(`Invalid answers:\n${error.message}`)),
-  );
+  const shoemakerConfig = yield* Schema.decodeEffect(ShoemakerConfig)(
+    draft,
+  ).pipe(Effect.catch((error) => fail(`Invalid answers:\n${error.message}`)));
 
   const files = yield* renderFiles(shoemakerConfig);
   yield* fs.makeDirectory(root, { recursive: true });

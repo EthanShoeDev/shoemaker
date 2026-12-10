@@ -22,9 +22,7 @@ const root = {
   devDependencies: { effect: 'catalog:' },
 };
 
-const encodeTabbed = Schema.encodeUnknownEffect(
-  Schema.fromJsonString(Schema.Json, { space: '\t' }),
-);
+const TabbedJson = Schema.fromJsonString(Schema.Json, { space: '\t' });
 
 const fileOf = (
   fixes: ReadonlyArray<{ path: string; content: string | undefined }>,
@@ -145,7 +143,7 @@ describe('catalog check', () => {
   it.effect('keeps the file formatting (tabs) when fixing', () =>
     Effect.gen(function* () {
       const files = yield* jsonFiles({ 'package.json': root });
-      const tabbed = yield* encodeTabbed({
+      const tabbed = yield* Schema.encodeUnknownEffect(TabbedJson)({
         name: '@demo/web',
         dependencies: { effect: '4.0.1' },
       });

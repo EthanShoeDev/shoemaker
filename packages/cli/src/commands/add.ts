@@ -6,6 +6,7 @@ import {
   FileSystem,
   Option,
   Path,
+  Schema,
 } from 'effect';
 import { Argument, Command, Flag } from 'effect/cli';
 
@@ -16,8 +17,7 @@ import {
   type App,
   AppKind,
   type Package,
-  type ShoemakerConfig,
-  decodeConfig,
+  ShoemakerConfig,
 } from '../config/schema.ts';
 import { ensureCleanTree, writeFile } from '../engine/apply.ts';
 import { nameApps } from './init.ts';
@@ -86,9 +86,9 @@ const updateConfig = Effect.fnUntraced(function* (
   const root = yield* resolveRoot(input.cwd);
   const config = yield* loadConfig(root);
   const addition = yield* pick(config);
-  const next = yield* decodeConfig(withAddition(config, addition)).pipe(
-    Effect.catchTag('SchemaError', (issue) => fail(issue.message)),
-  );
+  const next = yield* Schema.decodeEffect(ShoemakerConfig)(
+    withAddition(config, addition),
+  ).pipe(Effect.catchTag('SchemaError', (issue) => fail(issue.message)));
   if (!input.allowDirty) yield* ensureCleanTree(root);
   if (!(yield* writeConfig(root, config, next, addition))) {
     yield* Console.log(

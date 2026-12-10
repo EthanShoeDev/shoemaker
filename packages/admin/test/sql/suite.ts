@@ -46,20 +46,14 @@ const ban = (id: string): NewAuditEntry => ({
   detail: 'Abuse',
 });
 
-const decodeNames = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ name: Schema.String })),
+const Names = Schema.Array(Schema.Struct({ name: Schema.String }));
+
+const Targets = Schema.Array(
+  Schema.Struct({ targetUserId: Schema.NullOr(Schema.String) }),
 );
 
-const decodePage = Schema.decodeUnknownEffect(AuditPage);
-
-const decodeTargets = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ targetUserId: Schema.NullOr(Schema.String) })),
-);
-
-const decodeRoles = Schema.decodeUnknownEffect(
-  Schema.Array(
-    Schema.Struct({ email: Schema.String, role: Schema.NullOr(Schema.String) }),
-  ),
+const Roles = Schema.Array(
+  Schema.Struct({ email: Schema.String, role: Schema.NullOr(Schema.String) }),
 );
 
 // The names in a product's history, oldest first.
@@ -67,7 +61,7 @@ const history = Effect.fnUntraced(function* (product: string) {
   const sql = yield* SqlClient.SqlClient;
   const rows = yield* sql`SELECT name FROM ${sql(`${product}_migrations`)}
     ORDER BY name`;
-  const decoded = yield* decodeNames(rows);
+  const decoded = yield* Schema.decodeUnknownEffect(Names)(rows);
   return Arr.map(decoded, (row) => row.name);
 });
 
@@ -105,7 +99,7 @@ const oldSelect = Effect.gen(function* () {
       detail, created_at AS "createdAt"
     FROM admin_audit_log WHERE ${sql`1 = 1`}
     ORDER BY created_at DESC LIMIT ${51}`;
-  const decoded = yield* decodeTargets(rows);
+  const decoded = yield* Schema.decodeUnknownEffect(Targets)(rows);
   return Arr.map(decoded, (row) => row.targetUserId);
 });
 
@@ -127,7 +121,7 @@ const roles = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
   const rows =
     yield* sql`SELECT email, role FROM ${sql('user')} ORDER BY email`;
-  const decoded = yield* decodeRoles(rows);
+  const decoded = yield* Schema.decodeUnknownEffect(Roles)(rows);
   return Arr.map(decoded, (row) => [row.email, row.role]);
 });
 
@@ -283,7 +277,7 @@ export const databaseSuite = <E, R = never>(
               assert.strictEqual(response.status, 200);
               return Effect.promise(() => response.json());
             },
-          ).pipe(Effect.flatMap(decodePage));
+          ).pipe(Effect.flatMap(Schema.decodeUnknownEffect(AuditPage)));
         const first = yield* get('limit=2');
         const second = yield* get(`limit=2&cursor=${first.nextCursor}`);
         assert.deepStrictEqual(

@@ -143,15 +143,13 @@ const toValue = (type: string, written: string): JsonValue =>
     Match.orElse(() => written),
   );
 
-const decodeCanonical = Schema.decodeEffect(Canonical);
-
 const { canonical, features } = await Effect.runPromise(
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const files = yield* fs.readDirectory(VENDOR);
     const flags = yield* Effect.flatMap(
       fs.readFileString(`${VENDOR}/canonical-flags.json`),
-      decodeCanonical,
+      Schema.decodeEffect(Canonical),
     );
     return {
       canonical: toDefinitions(flags.flags),

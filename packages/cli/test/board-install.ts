@@ -144,15 +144,6 @@ const unnameable = Effect.fnUntraced(function* (pkg: string) {
   return problems;
 });
 
-/** The root catalog: `workspaces.catalog` in package.json. */
-const catalogOf = Effect.fnUntraced(function* (manifestPath: string) {
-  const manifest = yield* readJsonObject(manifestPath);
-  const { workspaces } = manifest;
-  return stringRecord(
-    Predicate.hasProperty(workspaces, 'catalog') ? workspaces.catalog : {},
-  );
-});
-
 export const boardInstallTests = (
   layout: Effect.Effect<
     { readonly out: string; readonly overridesFile: string },
@@ -181,7 +172,14 @@ export const boardInstallTests = (
           const files = Str.split(listed, '\n');
           for (const file of SHIPPED) assert.include(files, file);
 
-          const rootCatalog = yield* catalogOf(path.join(root, 'package.json'));
+          const { workspaces } = yield* readJsonObject(
+            path.join(root, 'package.json'),
+          );
+          const rootCatalog = stringRecord(
+            Predicate.hasProperty(workspaces, 'catalog')
+              ? workspaces.catalog
+              : {},
+          );
           const pinned = Rec.fromEntries(
             Arr.map(PEERS, (name) => [name, rootCatalog[name] ?? ''] as const),
           );

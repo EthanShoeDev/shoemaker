@@ -144,6 +144,10 @@ export const vendoredOverride = (
     'unicorn/prefer-export-from': 'off',
     // In-place `.sort()` on freshly built arrays.
     'unicorn/no-array-sort': 'off',
+    // Upstream keeps its own helpers and names.
+    'indirection/no-needless-indirection': 'off',
+    // Upstream decides where it leaves its Effect.
+    'detached-run/no-detached-effect-run': 'off',
   },
 });
 

@@ -4,10 +4,11 @@ import {
   Effect,
   Option,
   Record as Rec,
+  Schema,
   String as Str,
 } from 'effect';
 
-import { encodeJson } from '../../src/engine/json.ts';
+import { JsonText } from '../../src/engine/json.ts';
 import type { Lock } from '../../src/engine/lock.ts';
 import {
   type Action,
@@ -109,7 +110,10 @@ describe('plan', () => {
         const text = Effect.fnUntraced(function* (
           workspaces: ReadonlyArray<string>,
         ) {
-          const json = yield* encodeJson({ name: 'x', workspaces });
+          const json = yield* Schema.encodeUnknownEffect(JsonText)({
+            name: 'x',
+            workspaces,
+          });
           return `${json}\n`;
         });
         const disk = Effect.fnUntraced(function* (

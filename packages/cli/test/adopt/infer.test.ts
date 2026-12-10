@@ -1,12 +1,15 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect, Option, Order, String as Str } from 'effect';
+import {
+  Array as Arr,
+  Effect,
+  Option,
+  Order,
+  Schema,
+  String as Str,
+} from 'effect';
 
 import { inferConfig } from '../../src/adopt/infer.ts';
-import {
-  decodeConfig,
-  defaultConfig,
-  type ShoemakerConfig,
-} from '../../src/config/schema.ts';
+import { ShoemakerConfig, defaultConfig } from '../../src/config/schema.ts';
 import { makeMemoryRepo } from '../../src/engine/repo-memory.ts';
 import { compactJsonFiles } from '../checks/helpers.ts';
 
@@ -100,7 +103,7 @@ describe('inferConfig', () => {
       const config = yield* inferConfig(
         makeMemoryRepo(files, '/home/me/listening-astro'),
       );
-      yield* decodeConfig(config);
+      yield* Schema.decodeEffect(ShoemakerConfig)(config);
       assert.strictEqual(config.name, 'listening');
       assert.strictEqual(config.scope, 'listening');
       assert.strictEqual(config.description, 'Listen to anything');
@@ -163,7 +166,7 @@ describe('inferConfig', () => {
           'apps/api/src/worker.ts': 'export {};\n',
         }),
       );
-      yield* decodeConfig(rendered);
+      yield* Schema.decodeEffect(ShoemakerConfig)(rendered);
       assert.deepStrictEqual(Option.getOrUndefined(appOf(rendered, 'docs')), {
         name: 'docs',
         kind: 'effect-ui',
@@ -209,7 +212,7 @@ describe('inferConfig', () => {
               "import * as Infisical from '@alchemy.run/infisical';\nexport const stageSecrets = () => [Infisical.Secrets({ project: 'p', environment: 'dev' })];\n",
           }),
         );
-        yield* decodeConfig(fromModule);
+        yield* Schema.decodeEffect(ShoemakerConfig)(fromModule);
         assert.strictEqual(fromModule.secrets, 'infisical');
 
         // A repo that deploys nothing keeps local state and its secrets.
@@ -222,7 +225,7 @@ describe('inferConfig', () => {
               "import * as Infisical from '@alchemy.run/infisical';\nexport const stageSecrets = () => [Infisical.Secrets({ project: 'p', environment: 'dev' })];\n",
           }),
         );
-        yield* decodeConfig(secretsOnly);
+        yield* Schema.decodeEffect(ShoemakerConfig)(secretsOnly);
         assert.include(secretsOnly.infra, {
           kind: 'alchemy',
           deploy: 'none',
@@ -246,7 +249,7 @@ describe('inferConfig', () => {
             "import * as Infisical from '@alchemy.run/infisical';\nexport const stageSecrets = () => [Infisical.Secrets({ project: 'p', environment: 'dev' })];\n",
         }),
       );
-      yield* decodeConfig(config);
+      yield* Schema.decodeEffect(ShoemakerConfig)(config);
       assert.include(config.infra, { kind: 'alchemy', state: 'postgres' });
       assert.strictEqual(config.secrets, 'infisical');
     }),
@@ -268,7 +271,7 @@ describe('inferConfig', () => {
               "const owner = 'acme';\nconst repository = 'pg-plain';\n",
           }),
         );
-        yield* decodeConfig(config);
+        yield* Schema.decodeEffect(ShoemakerConfig)(config);
         assert.strictEqual(config.secrets, 'none');
         assert.deepStrictEqual(config.infra, {
           kind: 'alchemy',
@@ -290,7 +293,7 @@ describe('inferConfig', () => {
             "import * as GitHub from '@alchemy.run/github';\nexport default Alchemy.Stack('x', { providers: GitHub.providers() });\n",
         }),
       );
-      yield* decodeConfig(config);
+      yield* Schema.decodeEffect(ShoemakerConfig)(config);
       assert.deepStrictEqual(config.infra, {
         kind: 'alchemy',
         deploy: 'none',
@@ -317,7 +320,7 @@ describe('inferConfig', () => {
           '.github/workflows/deploy.yml': 'on:\n  workflow_run:\n',
         };
         const config = yield* inferConfig(makeMemoryRepo(files));
-        yield* decodeConfig(config);
+        yield* Schema.decodeEffect(ShoemakerConfig)(config);
         assert.deepStrictEqual(
           config.infra.kind === 'alchemy' ? config.infra.ci : undefined,
           { repository: 'EthanShoeDev/deployed', previews: false },
@@ -360,7 +363,7 @@ describe('inferConfig', () => {
           'apps/api/src/handlers.ts': 'HttpApiBuilder.group(Api)',
         }),
       );
-      yield* decodeConfig(config);
+      yield* Schema.decodeEffect(ShoemakerConfig)(config);
       assert.deepStrictEqual(config.apps, [
         { name: 'api', kind: 'effect-api' },
         { name: 'web', kind: 'tanstack-start', api: 'api' },
@@ -392,7 +395,7 @@ describe('inferConfig', () => {
           'packages/api-contract/src/index.ts': 'HttpApi.make("api")',
         }),
       );
-      yield* decodeConfig(config);
+      yield* Schema.decodeEffect(ShoemakerConfig)(config);
       assert.deepStrictEqual(config.apps, [
         { name: 'api', kind: 'effect-api' },
       ]);

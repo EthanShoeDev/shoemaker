@@ -8,7 +8,7 @@ import { ChildProcess } from 'effect/process';
 import * as Schema from 'effect/Schema';
 import * as Stream from 'effect/Stream';
 
-import { parseJson, routesWith, SharedSession, TOKEN } from './support.ts';
+import { Json, routesWith, SharedSession, TOKEN } from './support.ts';
 
 /** What a claim answers. */
 const Claimed = Schema.Struct({
@@ -72,7 +72,7 @@ describe('the board bin', () => {
             't-1',
           ]);
           expect(claimed.code, claimed.stderr).toBe(0);
-          const answer = yield* parseJson(claimed.stdout);
+          const answer = yield* Schema.decodeEffect(Json)(claimed.stdout);
           const claim = yield* Schema.decodeUnknownEffect(Claimed)(answer);
           expect(claim.reply.leaseUntil).toBeGreaterThan(0);
 
@@ -83,7 +83,7 @@ describe('the board bin', () => {
           ]);
           expect(lost.code).toBe(1);
           expect(lost.stdout).toBe('');
-          const refusal = yield* parseJson(lost.stderr);
+          const refusal = yield* Schema.decodeEffect(Json)(lost.stderr);
           expect(refusal).toMatchObject({
             _tag: 'AlreadyClaimed',
             by: 'fixer',

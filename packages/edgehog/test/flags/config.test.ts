@@ -4,13 +4,14 @@ import { Array as Arr, Effect, Option, Record as Rec, Schema } from 'effect';
 import { FlagConfig } from '../../src/index.ts';
 import { boolean } from '../support/definitions.ts';
 
-const decode = Schema.decodeUnknownOption(FlagConfig, {
-  onExcessProperty: 'error',
-});
-const accepts = (config: unknown) => Option.isSome(decode(config));
+const accepts = (config: unknown) =>
+  Option.isSome(
+    Schema.decodeUnknownOption(FlagConfig, {
+      onExcessProperty: 'error',
+    })(config),
+  );
 
 const Json = Schema.fromJsonString(Schema.Unknown);
-const decodeJson = Schema.decodeEffect(Json);
 
 const rule = { conditions: [], variant: 'on' };
 
@@ -108,8 +109,12 @@ describe('a flag’s configuration', () => {
 
   it.effect('holds no own __proto__, at any depth', () =>
     Effect.gen(function* () {
-      const bad = yield* decodeJson('{"x":[{"__proto__":{"isAdmin":true}}]}');
-      const good = yield* decodeJson('{"x":[{"proto":{"isAdmin":true}}]}');
+      const bad = yield* Schema.decodeEffect(Json)(
+        '{"x":[{"__proto__":{"isAdmin":true}}]}',
+      );
+      const good = yield* Schema.decodeEffect(Json)(
+        '{"x":[{"proto":{"isAdmin":true}}]}',
+      );
       assert.isFalse(accepts(object(bad)));
       assert.isTrue(accepts(object(good)));
     }),

@@ -63,10 +63,7 @@ export type ShoemakerPresetOptions = {
   testingLibraryFiles?: Array<string>;
   /** Browser globals and backdrop-filter/no-backdrop-filter. */
   web?: boolean;
-  /**
-   * Effect UI apps: its experimental APIs, and PascalCase module names
-   * (`App.ts`) beside kebab-case ones.
-   */
+  /** Effect UI apps: PascalCase module names (`App.ts`) beside kebab-case ones. */
   effectUi?: boolean;
   /**
    * Added to the packages no-restricted-imports bans because Effect replaces
@@ -137,6 +134,8 @@ export const shoemakerPresetParts = (options: ShoemakerPresetOptions) => {
           'dynamic-import',
           `${plugins}/no-unexplained-dynamic-import`,
         ),
+        resolvedPlugin('detached-run', `${plugins}/no-detached-effect-run`),
+        resolvedPlugin('indirection', `${plugins}/no-needless-indirection`),
         resolvedPlugin('anti-slop', `${plugins}/vendor/anti-slop`),
         resolvedPlugin(
           'anti-slop-effect',
@@ -221,9 +220,6 @@ export const shoemakerPresetParts = (options: ShoemakerPresetOptions) => {
     effectUi && {
       name: 'shoemaker/effect-ui',
       rules: {
-        // Effect UI marks every module unstable, so the rule would flag
-        // every line of an Effect UI app.
-        'effecttsgo/experimental-api-usage': 'off',
         // Effect UI names a module after the component it exports (`App.ts`).
         'unicorn/filename-case': [
           'error',

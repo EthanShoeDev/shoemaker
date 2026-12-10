@@ -225,13 +225,6 @@ export const AppMessage = UiSchema.TaggedEnum({
   ClickedIncrement: {},
 });
 
-const pageTitle = (route: AppRoute) =>
-  AppRoute.match(route, {
-    Home: () => 'Home',
-    About: () => 'About',
-    NotFound: () => 'Not found',
-  });
-
 // The root holds the route: the first arrives through props, and every
 // later one as a message from the Router.
 export const App = Html.component({
@@ -250,10 +243,17 @@ export const App = Html.component({
       AppMessage.ChangedRoute({ route }),
     ),
   ],
-  head: ({ model }) => [
-    Head.title(\`\${pageTitle(model.route)} | ${app.name}\`),
-    HtmlHead.lang('en'),
-  ],
+  head: ({ model }) => {
+    const title = AppRoute.match(model.route, {
+      Home: () => 'Home',
+      About: () => 'About',
+      NotFound: () => 'Not found',
+    });
+    return [
+      Head.title(\`\${title} | ${app.name}\`),
+      HtmlHead.lang('en'),
+    ];
+  },
   view: (h, { route, count }) =>
     h.main
       .class('mx-auto grid min-h-screen max-w-3xl content-center gap-10 p-8')
