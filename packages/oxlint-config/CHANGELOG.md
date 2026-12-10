@@ -1,5 +1,12 @@
 # shoemaker-oxlint-config
 
+## 0.2.17
+
+### Patch Changes
+
+- Updated dependencies []:
+  - shoemaker-oxlint-plugins@0.2.17
+
 ## 0.2.16
 
 ### Patch Changes
