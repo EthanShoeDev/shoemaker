@@ -1,5 +1,15 @@
 # shoemaker-alchemy
 
+## 0.2.17
+
+### Patch Changes
+
+- [`e8bc22a`](https://github.com/EthanShoeDev/shoemaker/commit/e8bc22af2ec85bde5d69864f2fd0d56ce18e21a4) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Set a Gitea repository's Actions secrets and variables from a stack, as `@alchemy.run/github` does for GitHub:
+  
+  - **`shoemaker-alchemy/gitea`** exports `Secret`, `Secrets`, `Variable`, `Variables` and `providers()`. It needs `@distilled.cloud/forgejo`, an optional peer dependency, at the version of the other `@distilled.cloud/*` packages.
+  - **Login:** `alchemy profile edit --add Gitea` stores the instance's URL and an access token. `GITEA_URL` and `GITEA_TOKEN`, when both are set, are used instead.
+  - A secret or variable already in the repository needs `--adopt` the first time. Adopting or changing one clears its description in Gitea.
+
 ## 0.2.16
 
 ### Patch Changes

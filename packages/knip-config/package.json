@@ -1,6 +1,6 @@
 {
   "name": "shoemaker-knip-config",
-  "version": "0.2.16",
+  "version": "0.2.17",
   "description": "defineKnipConfig(): knip.ts with the shared ignores",
   "license": "MIT",
   "repository": {
