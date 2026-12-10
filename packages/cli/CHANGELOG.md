@@ -1,5 +1,404 @@
 # shoemaker
 
+## 0.2.16
+
+### Patch Changes
+
+- [`5c29191`](https://github.com/EthanShoeDev/shoemaker/commit/5c29191e6c07fb28603e06edc321e475c8aa4b9b) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Each repo deploys with one alchemy profile, and its stacks refuse any other,
+  so a side project never lands on a work account.
+  
+  - **`init` asks** which alchemy profile the repo deploys with
+    (`--alchemy-profile`, default `personal`; blank leaves alchemy's
+    `default`) and writes it to `infra.profile`.
+  - **`infra/profile.ts`** (owned) exports `alchemyProfile` and
+    `refuseOtherProfiles()`. New repos' `alchemy.run.ts` and `infra/github.ts`
+    call the guard at import, before alchemy opens the state store or logs in
+    to Infisical. It throws unless the profile alchemy would pick (`--profile`,
+    else `ALCHEMY_PROFILE`, else `default`) is `infra.profile`, and passes in CI,
+    where alchemy reads no profile. `alchemyProfile` moved here from
+    `infra/infisical.ts`.
+  - **`.envrc`** exports `ALCHEMY_PROFILE` in its managed region, so a bare
+    `bunx alchemy`, `alchemy profile edit` or an Effect script in the dev shell
+    uses the repo's profile too.
+  - **AGENTS.md** tells agents to stop at a profile refusal and never pass
+    another `--profile` or change `ALCHEMY_PROFILE` to get past it.
+  - **Doctor** (`alchemy-profile`) fails while `infra.profile` is unset, or
+    while `alchemy.run.ts` or `infra/github.ts` doesn't call
+    `refuseOtherProfiles()`.
+  
+  The guard checks the profile's name, not the account behind it. Credentials
+  exported in the shell (`CLOUDFLARE_API_TOKEN`, AWS keys) still override any
+  profile.
+  
+  Existing repos with `infra.kind: 'alchemy'`, in order:
+  
+  1. In `shoemaker.config.ts`, set `infra.profile` to the alchemy profile the
+     repo deploys with (`personal` for a side project). Ask the user if it
+     isn't clear which one; `alchemy profile list` shows what this machine
+     has.
+  2. Bump `shoemaker` to this release, run `bun install`, then
+     `bun run shoemaker:sync`. Sync writes `infra/profile.ts`, adds the export
+     to `.envrc`, and passes `--profile` in the `infra:*` and `shell` scripts.
+     Run `direnv allow` afterwards.
+  3. `alchemy.run.ts` is a starter file sync never rewrites. At the top, after
+     the imports, add:
+  
+     ```ts
+     import { refuseOtherProfiles } from './infra/profile.ts';
+  
+     refuseOtherProfiles();
+     ```
+  
+     If it re-exports `alchemyProfile` from `./infra/infisical.ts`, import it
+     from `./infra/profile.ts` instead.
+  4. Do the same in `infra/github.ts` if the repo has one, importing from
+     `./profile.ts`.
+  5. Delete any profile guard written by hand, now that the generated one runs:
+     a module exporting something like `refuseOtherAccounts` (and its calls in
+     every stack), an `ALCHEMY_PROFILE` export in `flake.nix`'s `shellHook`,
+     an `ALCHEMY_PROFILE` line in `.env.local` or `.env.schema`, and a hard-coded
+     `--profile` in package scripts that sync doesn't own. If such a guard also
+     checked something the generated one doesn't (an account ID, the GitHub
+     repository in CI), tell the user rather than dropping it silently.
+  6. Run `bunx shoemaker doctor`; `alchemy-profile` should pass. Prove the
+     stacks with typecheck only: never run `infra:*` to test the guard.
+
+- [`647d455`](https://github.com/EthanShoeDev/shoemaker/commit/647d4550a3e8858c00089798191101e4e25e3514) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Fixes from moving repos to 0.2.15, Postgres state, a managed `.envrc`, clearer
+  secrets rules, and stack files in `infra/`.
+  
+  - **Sync works mid-upgrade.** The published `shoemaker` bin bundles Effect. A
+    repo's root `overrides` pin every Effect package to the repo's version, so
+    the CLI used to run on the Effect the repo was leaving and
+    `bun run shoemaker:sync` crashed (`PathFilter`) during the sync that moves
+    it.
+  - **Every Effect package moves together.** Sync holds an Effect package the
+    repo added itself (`@effect/sql-d1`, `@effect/platform-browser`) at
+    `effect`'s version in the root catalog, as it already did in `overrides`.
+    Root catalog entries count even when no package uses them yet.
+  - **Postgres state.** `infra.state: 'postgres'` keeps Alchemy state with
+    Alchemy's own Postgres store (`@alchemy.run/sql`), its URL read as
+    `STATE_DATABASE_URL` from the stack's secrets. It is a remote store, so
+    `secrets: 'infisical'` accepts it; `infra.ci` with it needs
+    `secrets: 'infisical'`. `bun run infra:github` reads the URL from your
+    shell, since that stack may create the Infisical project. Remote state
+    (Cloudflare, AWS or Postgres) holds the values stacks write with
+    `Infisical.Secret` unencrypted unless the stack adds Alchemy's state
+    encryption.
+  - **`.envrc` is managed.** Sync owns only the `use flake` region; lines
+    below it are yours. A `.envrc` you never edited upgrades by itself. The
+    generated README shows an optional `alchemy-shell --only ... --timeout 5s
+    -- direnv dump` line for loading a few values into the shell, and what that
+    exposes.
+  - **Secrets rules in AGENTS.md.** Who writes a value and who reads it decides
+    how it is named: read a hand-entered value once where it is used; bind a
+    value a stack makes for its own Worker through `env` instead of publishing
+    it; for a published value, the reading module owns the name and the stack
+    imports it (infra imports down, never the reverse); a value for someone
+    else's code keeps that reader's name.
+  - **Doctor.** `monorepo-layout` now says where cross-package tests go
+    (a workspace package such as `packages/integration`). The secrets check
+    also fails on an `.envrc` or `flake.nix` that still runs varlock or
+    secretspec, and on the Infisical CLI's `.infisical.json`. A new
+    `infra-folder` check fails while `stacks/` remains.
+  - **BREAKING: stack files live in `infra/`.** `stacks/infisical.ts`,
+    `stacks/infisical-guard.ts` and `stacks/github.ts` move to `infra/`.
+  
+  Existing repos, in order:
+  
+  1. Bump `shoemaker` (and `shoemaker-alchemy`) to this release and run
+     `bun install`, then `bun run shoemaker:sync` and `bun install` again. The
+     newly installed CLI is the bundled one, so this works even while the repo
+     still pins the Effect it is leaving; no `bunx` is needed.
+  2. If sync reports a conflict on `.envrc`, run
+     `bun run shoemaker:sync --force .envrc`, then add your own lines back
+     below the `shoemaker:end dev-shell` marker. Replace any `varlock` or
+     `secretspec` line with the README's `alchemy-shell --only` line if the
+     repo needs values in its shell, or drop it.
+  3. Move the stack files sync can't move:
+     1. `git mv stacks/github.ts infra/github.ts` (if it exists).
+     2. In `alchemy.run.ts`, import `./infra/infisical.ts` instead of
+        `./stacks/infisical.ts`.
+     3. Move any other file in `stacks/` to `infra/` and fix its imports.
+     4. Delete the old `stacks/infisical.ts` and `stacks/infisical-guard.ts`
+        that sync reported as orphans, then the empty `stacks/` folder.
+     5. Run `bun run shoemaker:sync`, then `bun run shoemaker:sync --check`.
+  4. A repo that keeps Alchemy state in its own Postgres database:
+     1. Set `infra.state: 'postgres'` and `secrets: 'infisical'`, and sync.
+        `alchemy.run.ts` is a starter file sync never rewrites, so keep your
+        own state setup there or switch it to the generated
+        `postgresState({ url: Config.Redacted('STATE_DATABASE_URL') })`.
+     2. Put `STATE_DATABASE_URL` in Infisical. Values an older tool kept in a
+        subfolder move to the environment's root folder, which
+        `infra/infisical.ts` reads.
+     3. Delete `.infisical.json` and any Infisical address written in code;
+        it comes from `INFISICAL_DOMAIN` and your alchemy profile.
+     4. Set up the alchemy Infisical profile on each machine (README).
+     5. Upgrade every machine and CI job to the same Alchemy release together:
+        Postgres state's format follows Alchemy's.
+  5. Confirm your login reaches Infisical without touching infrastructure:
+     `bun run shell --stage prod -- true` logs `Loaded N values for stage prod`,
+     with N above zero.
+  6. Run `bunx shoemaker doctor`.
+
+- [`b8aae2b`](https://github.com/EthanShoeDev/shoemaker/commit/b8aae2bc0de070261a591edc83ef9bec4d2cadc3) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - A new lint rule, `indirection/no-needless-indirection`, reports a name that
+  only stands in for code used in one place. The reader has to jump to it, and
+  Effect's own rules match whole expressions, so they go quiet behind it:
+  `prefer-typed-schema-decoder`, `missed-pipeable-opportunity`,
+  `catch-all-tag-dispatch-to-catch-tag` and others.
+  
+  It reports:
+  
+  - **Held codecs**: `const decodeUser = Schema.decodeUnknownEffect(User)`, even
+    exported or used several times. One with options is reported only when it has
+    a single use in its own file.
+  - **Second names**: `const a = b`, `const orDie = Effect.orDie` and
+    `const { orDie } = Effect`.
+  - **Held operators**: `const toDie = Effect.catch(…)` or a `flow(…)` used once.
+  - **One-use helpers**: a small function with a single use, with a higher size
+    limit where it sits inside an Effect expression.
+  
+  It leaves alone what earns a name: exported, generic and recursive functions,
+  type guards, hooks and React components, named `Effect.fn('…')` spans, regexes,
+  bit arithmetic, and functions that would not fit at their call. It also says
+  nothing where inlining might change what the code does: a parameter default or
+  rest, a name that means another variable at the call, or an argument that would
+  be read later, in another order or not at all. Vendored code is exempt. It has no
+  options, and a comment does not exempt a helper. Where a name is worth keeping,
+  disable the line with the reason:
+  
+  ```ts
+  // oxlint-disable-next-line indirection/no-needless-indirection -- one of two parallel lists, kept side by side
+  const rootChecks = …
+  ```
+  
+  Generated code passes the rule.
+  
+  Existing repos, in order:
+  
+  1. Bump the shoemaker packages to this release, run `bun install`, then
+     `bun run shoemaker:sync`. Sync rewrites `infra/profile.ts` and
+     `infra/infisical.ts`, so don't edit those by hand.
+  2. Sync never rewrites starter files. Fix these two if the repo has them:
+     - An Effect UI app's `src/App.ts`: move the `AppRoute.match(…)` of
+       `pageTitle` into `head`, as `const title = AppRoute.match(model.route, …)`,
+       and use `title` in `Head.title`.
+     - `alchemy.run.ts`, when a single app binds a domain: replace
+       `domain: host('example.com')` with the expression `host` returns, the
+       domain filled in, and delete `host`. With two or more domains it stays.
+  3. Run `bun run lint:check` and fix the held codecs first. Apply each one where
+     the value is, `Schema.decodeUnknownEffect(User)(value)`, and keep only the
+     schema at module level: name an inline schema (`const Users =
+     Schema.Array(User)`) instead of its decoder. For an exported codec, export
+     the schema and update its importers. A codec that is part of a published
+     package's API keeps its name, with a disable.
+  4. Lint again before going on. Effect's rules can now see those calls and may
+     report real problems, most often `decodeUnknown*` on a value that already
+     has the schema's type: use `decodeEffect` or `decodeOption` there.
+  5. Inline the one-use helpers, and move their comments with them. Where a
+     helper fills a hole in a long template string, make it a local const above
+     the template instead.
+  6. Turn a named condition (`isBehind(a, b)`) into a local const of the same
+     name right above the `if`, so the name stays. Keep the order of the checks
+     when an earlier one guards a later one.
+  7. Don't force an inline that reads worse, or that only typechecks with a cast.
+     Give the value a typed local const, or keep the helper with a disable and
+     its reason.
+  8. Run oxfmt, typecheck and the tests. Never run `infra:*` to test the change
+     to `alchemy.run.ts`; typecheck proves it.
+
+- [`c159d9d`](https://github.com/EthanShoeDev/shoemaker/commit/c159d9ddac03a72e446a19294cec763c93003bf5) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Secrets defined in TypeScript, proven and set from the repo, and local state
+  for repos that only use secrets.
+  
+  - **Definitions.** With `secrets: 'infisical'`, sync creates a root
+    `secrets.ts` starter file for values a person holds that scripts, builds,
+    tools and CI read, and new repos' `alchemy.run.ts` exports
+    `secretDefinitions`, collecting it and shoemaker's own definitions
+    (`STATE_DATABASE_URL` under Postgres state, which the stack now reads
+    through that definition).
+  - **`secrets:check` and `secrets:set`.** Root scripts for
+    `alchemy-shell check` and `alchemy-shell set` (with `--profile` when
+    `infra.profile` is set). `bun run shell` checks a stage's definitions
+    before starting a command.
+  - **`infra/infisical.ts`** exports `infisicalTarget(stage)`, which
+    `stageSecrets` reads from and the new `infisicalStore` writes to,
+    `ownedSecrets`, and `StateDatabaseUrl` under Postgres state.
+  - **Local state for repos that deploy nothing.** `secrets: 'infisical'` now
+    accepts `state: 'local'` when `deploy` is `'none'` and `infra.ci` is
+    unset: loading secrets never touches state. `init` asks about secrets for
+    such a repo, and `adopt` infers it. The generated stack says beside its
+    state store that local state holds nothing while the stack makes no
+    resources.
+  - **AGENTS.md** tells agents to define each secret once with `Secret` beside
+    its reader (or in `secrets.ts`), to prove a stage with `secrets:check`, to
+    set values by piping a file into `secrets:set` and never by `echo`, and to
+    mark a value a stack writes `filledBy: 'stack'`.
+  - **README.** A new "Secrets and state" section says which state store each
+    kind of repo needs, what local state means across machines, how repos share
+    one remote store, how to define, check and set secrets, how CI outside
+    GitHub logs in, and how to use or adopt an existing Infisical project.
+  
+  Existing repos with `secrets: 'infisical'`, in order:
+  
+  1. Bump `shoemaker` and `shoemaker-alchemy` to this release, run
+     `bun install`, `bun run shoemaker:sync` and `bun install` again. Sync
+     rewrites `infra/infisical.ts`, creates `secrets.ts` if it is missing, and
+     adds the `secrets:check` and `secrets:set` scripts.
+  2. `alchemy.run.ts` is a starter file sync never rewrites. Add to it:
+  
+     ```ts
+     import { Secret } from 'shoemaker-alchemy/secrets';
+  
+     import {
+       infisicalStore,
+       ownedSecrets,
+       stageSecrets,
+     } from './infra/infisical.ts';
+     import * as RootSecrets from './secrets.ts';
+  
+     // after the default export:
+     export const secretDefinitions = Secret.all([RootSecrets, ownedSecrets], {
+       store: infisicalStore,
+     });
+     ```
+  
+     With Postgres state, also import `StateDatabaseUrl` there and pass it as
+     the store's URL: `postgresState({ url: StateDatabaseUrl })`.
+  3. For each value a person holds, define a `Secret` in the package that reads
+     it (or in `secrets.ts` for scripts, builds and tools), with a description,
+     and replace each inline `Config.Redacted('NAME')` or `Config.String('NAME')`
+     read of it with the definition (`yield* Name`). Add each package module
+     that defines one to the `Secret.all` list.
+  4. For each value a stack writes with `Infisical.Secret` for the repo's own
+     code, give the reader's definition `filledBy: 'stack'`, and in the stack
+     write under `Secret.nameOf(TheDefinition)` instead of a repeated string.
+  5. Run `bun run secrets:check --stage prod`, and once at a dev stage
+     (`bun run secrets:check`). Fill what is missing with
+     `bun run secrets:set NAME --stage <stage> < file`, never with `echo`.
+  6. Add `bun run secrets:check --stage prod` to CI before deploys and releases.
+  7. A repo whose stack makes no resources may set `infra.deploy: 'none'` and
+     `infra.state: 'local'` (with no `infra.ci`), sync, and point
+     `alchemy.run.ts` at `Alchemy.localState()`. Read the README's "Local state
+     across machines" first.
+  
+  Removing the `secretDefinitions` export turns the check and `set` off again;
+  the definitions keep reading as plain `Config`.
+
+- [`e1aa229`](https://github.com/EthanShoeDev/shoemaker/commit/e1aa2297c3ebdedc20bd39b34c3d7bbc07c30b87) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Effect scripts read a stage's secrets in their own process with
+  `StackSecrets.layer` from `shoemaker-alchemy/stack-secrets`, instead of
+  running under `bun run shell`.
+  
+  - **`infra/profile.ts`** exports `alchemyProfile`, set from
+    `infra.profile` (or `undefined`), and new repos' `alchemy.run.ts`
+    re-exports it, so a script run directly logs in with the same profile the
+    package scripts pass to `--profile`.
+  - **AGENTS.md** tells agents that an Effect script provides
+    `StackSecrets.layer({ stage, require })` listing the definitions it reads
+    and runs directly with `bun`, that a script reading two stages uses
+    `StackSecrets.loader()` and `StackSecrets.at(stage)`, and that
+    `bun run shell` is for commands outside Effect.
+  - **README** says which way each kind of command reads secrets.
+  
+  Existing repos with `secrets: 'infisical'`, in order:
+  
+  1. Bump `shoemaker` and `shoemaker-alchemy` to this release, run
+     `bun install`, then `bun run shoemaker:sync`. Sync writes
+     `infra/profile.ts`, which exports `alchemyProfile`.
+  2. `alchemy.run.ts` is a starter file sync never rewrites. Add after
+     `secretDefinitions`:
+  
+     ```ts
+     // The profile shoemaker-alchemy/stack-secrets logs in with when a script
+     // reads a stage itself.
+     export { alchemyProfile } from './infra/profile.ts';
+     ```
+  
+  3. For each Effect script a package script runs as
+     `bun run shell --stage <stage> -- bun <script>`:
+     1. Provide the stage at the script's entry, listing every `Secret` it
+        reads:
+  
+        ```ts
+        import { StackSecrets } from 'shoemaker-alchemy/stack-secrets';
+  
+        program.pipe(
+          Effect.provide(
+            StackSecrets.layer({ stage: 'prod', require: [MacSigningP12, PackageRegistryToken] }),
+          ),
+        );
+        ```
+  
+     2. Change the package script to `bun <script>`, without the
+        `bun run shell --stage <stage> --` prefix.
+     3. If the script reads a value through plain `process.env` or an inline
+        `Config` read of a name no definition covers, define it with `Secret`
+        in `secrets.ts` and read the definition.
+     4. Leave commands outside Effect (shell scripts, build tools) on
+        `bun run shell`.
+  4. A CI job that ran such a script under `alchemy-shell` runs it directly,
+     with the same login variables (`INFISICAL_IDENTITY_ID` and its OIDC
+     token, or `INFISICAL_TOKEN`).
+  5. Prove it: run `bun run secrets:check --stage <stage>`, then the script. A
+     missing value now fails before the script's first step, naming every
+     missing definition.
+  
+  Rollback: remove the layer and restore the `bun run shell --stage <stage> --`
+  prefix.
+
+- [`0c65456`](https://github.com/EthanShoeDev/shoemaker/commit/0c65456656a92e56f343817490cb81023ce4e6e2) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Generated repos get newer dependency versions:
+  
+  - `effect`: 4.2.0 → 4.2.1
+  - `tanstackRouter`: ^1.170.46 → ^1.171.0
+  - `expoSdk`: ~58.1.1 → ~58.1.2
+  - `@effect/tsgo`: 0.74.4 → 0.76.2
+  - `oxlint`, `@oxlint/plugins`: 1.96.0 → 1.97.0 (`@effect/tsgo` 0.76.2 lists it)
+  - `oxfmt`: 0.81.0 → 0.82.0
+  - `knip`: ^6.51.0 → ^6.55.0
+  - `@tanstack/eslint-plugin-query`: ^5.108.4 → ^5.108.7
+  - `turbo`: ^2.11.13 → ^2.11.14
+  - `tsdown`: ^0.23.8 → ^0.23.9
+  - `rulesync`: 43.20.0 → 45.0.0
+  - `vite`: ^8.4.1 → ^8.4.2
+  - `@tanstack/react-start`: ^1.170.0 → ^1.170.1
+  - `@tanstack/router-plugin`: ^1.170.0 → ^1.170.1
+  - `@tanstack/react-query`: ^5.108.4 → ^5.108.7
+  - `flow-remove-types`: ^2.343.0 → ^2.346.0
+  - `expo-router`: ~58.0.34 → ~58.0.35
+  - `expo-status-bar`: ~58.0.5 → ~58.0.6
+  - `react-native-screens`: ~4.30.1 → ~4.31.0
+  - `react-native`: 0.88.1 → 0.88.2
+  - `uniwind`: ^1.14.0 → ^1.14.1
+  
+  `shoemaker-oxlint-config` and `shoemaker-oxlint-plugins` peer on oxlint 1.97.0
+  and `@effect/tsgo` 0.76.2, which brings two lint changes:
+  
+  - `effecttsgo/missed-pipeable-opportunity` also reports nested data-first and
+    data-last calls: `Option.getOrElse(Option.map(x, f), g)` becomes
+    `x.pipe(Option.map(f), Option.getOrElse(g))`.
+  - `effecttsgo/prefer-effect-number` is new: hand-written clamps, sums and
+    `n => n + 1` callbacks become their `effect/Number` functions.
+  
+  Generated code follows both. `shoemaker-spanoptic` moves to `@opentui/core`
+  0.9.17.
+  
+  Existing repos, in order:
+  
+  1. `bun run shoemaker:sync`, then `bun install`. A version the repo already
+     raised past these stays as it is.
+  2. `bun run lint:check`. Sync does not rewrite starter files, so an Effect UI
+     app's `src/main.ts`, a frontend package's `src/api-client.ts` and the
+     repo's own code can fail the two rules above.
+  3. Their fixes are suggestions, which `--fix` alone skips. Once those two
+     rules are the only ones failing, run oxlint with
+     `--fix --fix-suggestions`, then oxfmt, typecheck and run the tests. Fix
+     what is left by hand. Undo any `.pipe` put on a deployed Alchemy resource
+     (`db.pipe(Cloudflare.D1.QueryDatabase, …)`): its properties are outputs, so
+     that compiles and fails when it runs. Write
+     `Cloudflare.D1.QueryDatabase(db).pipe(…)`.
+  4. Repos with `.rulesync/`: run `bun run agents:sync` and review the diff.
+     rulesync 45 writes Codex's `experimentalEnvironment` as `environment_id`.
+- Updated dependencies [[`0c65456`](https://github.com/EthanShoeDev/shoemaker/commit/0c65456656a92e56f343817490cb81023ce4e6e2)]:
+  - shoemaker-oxfmt-config@0.2.16
+
 ## 0.2.15
 
 ### Patch Changes
