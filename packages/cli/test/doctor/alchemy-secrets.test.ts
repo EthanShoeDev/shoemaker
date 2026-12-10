@@ -15,7 +15,7 @@ const generated = () => {
     'shoemaker.config.ts': renderConfigFile(config),
     'alchemy.run.ts': text('alchemy.run.ts'),
     'infra/infisical.ts': text('infra/infisical.ts'),
-    'infra/github.ts': text('infra/github.ts'),
+    'infra/github.run.ts': text('infra/github.run.ts'),
   };
 };
 
@@ -52,12 +52,12 @@ describe('alchemy-secrets doctor check', () => {
           ...generated(),
           'alchemy.run.ts':
             "export default Alchemy.Stack('sample', { providers, state }, program);\n",
-          'infra/github.ts':
+          'infra/github.run.ts':
             "const names = ['INFISICAL_CLIENT_ID', 'INFISICAL_CLIENT_SECRET'];\n",
         });
         assert.deepStrictEqual(
           Arr.map(found, (f) => f.path),
-          ['alchemy.run.ts', 'infra/github.ts'],
+          ['alchemy.run.ts', 'infra/github.run.ts'],
         );
       }),
   );

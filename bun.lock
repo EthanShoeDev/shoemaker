@@ -75,6 +75,7 @@
       },
       "devDependencies": {
         "@alchemy.run/infisical": "catalog:",
+        "@distilled.cloud/forgejo": "catalog:",
         "@distilled.cloud/infisical": "catalog:",
         "@effect/vitest": "catalog:",
         "@types/node": "catalog:",
@@ -88,10 +89,14 @@
       },
       "peerDependencies": {
         "@alchemy.run/infisical": "^2.0.0-beta.87",
+        "@distilled.cloud/forgejo": "^1.0.0-rc.21",
         "@distilled.cloud/infisical": "^1.0.0-rc.21",
         "alchemy": "^2.0.0-beta.87",
         "effect": "^4.1.7",
       },
+      "optionalPeers": [
+        "@distilled.cloud/forgejo",
+      ],
     },
     "packages/board": {
       "name": "shoemaker-board",
@@ -334,6 +339,7 @@
     "@changesets/cli": "^3.1.0",
     "@cucumber/gherkin": "^43.1.0",
     "@cucumber/messages": "^35.0.0",
+    "@distilled.cloud/forgejo": "1.0.0-rc.23",
     "@distilled.cloud/infisical": "1.0.0-rc.23",
     "@effect/language-service": "^0.87.5",
     "@effect/platform-bun": "4.2.1",
@@ -487,6 +493,8 @@
     "@distilled.cloud/cloudflare": ["@distilled.cloud/cloudflare@1.0.0-rc.23", "", { "dependencies": { "@distilled.cloud/core": "1.0.0-rc.23", "@distilled.cloud/s3": "1.0.0-rc.23" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-7V/Ks5d5BI/gxiNia7IHevyQQdOUVMFvzSU/GvxAcbWijgSI0wz84oUkcWS8+NmnOhcw9nb/yBJU4ldbdI86Rg=="],
 
     "@distilled.cloud/core": ["@distilled.cloud/core@1.0.0-rc.23", "", { "peerDependencies": { "effect": "~4.1.7" } }, "sha512-l5ZY88rb4gU8DT2gyg/yXBz6QTgfK8LzogavFLpe4b04dJ8eZXKRpBPGMtytAa15TltT3wRfEZJQn5Qd1ieNQw=="],
+
+    "@distilled.cloud/forgejo": ["@distilled.cloud/forgejo@1.0.0-rc.23", "", { "dependencies": { "@distilled.cloud/core": "1.0.0-rc.23" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-PokZFSb0F2te0VRD9TX/+zQz0O5PfCr9JUWGqh/DeoeHM1E/7AOl0ydzWjEQF0qZealhJWlIOpMgaiEeauS7sQ=="],
 
     "@distilled.cloud/github": ["@distilled.cloud/github@1.0.0-rc.23", "", { "dependencies": { "@distilled.cloud/core": "1.0.0-rc.23" }, "peerDependencies": { "effect": "~4.1.7" } }, "sha512-28tQqxFycxpSblzT0K+KO3+MsupVZk/GDPASIDIl2SfHNODBxxYGMl4Q/j5uuYg3r4GrQyAMotqEZaTPKB7skg=="],
 

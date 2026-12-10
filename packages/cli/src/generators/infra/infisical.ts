@@ -135,11 +135,11 @@ export const INFISICAL_PROJECT: string | undefined = undefined;`
 // identities, which CI's OIDC login and the profile's universal-auth are.
 export const INFISICAL_PROJECT: string | undefined = '${project}';`;
 
-// The Cloudflare credentials infra/github.ts mints live in prod's /ci folder,
+// The Cloudflare credentials infra/github.run.ts mints live in prod's /ci folder,
 // read only in GitHub Actions: locally they would override the profile.
 const ciFolder = `
 // GitHub Actions only: the Cloudflare deploy token and account ID
-// infra/github.ts writes to the prod environment's /ci folder. Locally they
+// infra/github.run.ts writes to the prod environment's /ci folder. Locally they
 // would replace the profile's own Cloudflare login.
 const passThrough = passing(Effect.void);
 
@@ -156,11 +156,14 @@ const ciFolder = (project: string) =>
   );
 `;
 
-// For infra/github.ts, which manages what is in the project.
+// For infra/github.run.ts, which manages what is in the project.
 const projectEffect = `
-// The project, for stacks that manage what is in it. A Stack's body may only
-// fail with a ConfigError, so a missing project stops it as a defect, with
-// the same message.
+/**
+ * The project, for stacks that manage what is in it. A Stack's body may only
+ * fail with a ConfigError, so a missing project stops it as a defect, with
+ * the same message.
+ * @public
+ */
 export const infisicalProject =
   INFISICAL_PROJECT === undefined
     ? Effect.die(missing())
@@ -183,6 +186,8 @@ const MISSING_PROJECT = `MissingInfisicalProject.make({
       'Set infra.infisicalProject in shoemaker.config.ts to the Infisical project slug, then run \`shoemaker sync\`.',
   })`;
 
+// Exports tagged @public are the repo's to use or not: knip reports an unused
+// one otherwise, in a file the repo can't edit.
 export const infisicalSource = (config: ShoemakerConfig) => {
   const project =
     config.infra.kind === 'alchemy' ? config.infra.infisicalProject : undefined;
@@ -240,17 +245,26 @@ export const infisicalTarget = (stage: string): InfisicalTarget => ({
   environment: stage === '${PROD_STAGE}' ? '${PROD_STAGE}' : 'dev',
 });
 
-// Where \`bun run secrets:set\` writes a value a person holds. It logs in as the
-// stack does, after the same guard.
+/**
+ * Where \`bun run secrets:set\` writes a value a person holds. It logs in as the
+ * stack does, after the same guard.
+ * @public
+ */
 export const infisicalStore = InfisicalStore({
   target: infisicalTarget,
   guard: INFISICAL_PROJECT === undefined ? missingProject : infisicalGuard,
 });
 ${postgres ? stateDefinition : ''}
-// The definitions shoemaker owns, for \`Secret.all\` in alchemy.run.ts.
+/**
+ * The definitions shoemaker owns, for \`Secret.all\` in alchemy.run.ts.
+ * @public
+ */
 export const ownedSecrets = {${postgres ? ' StateDatabaseUrl ' : ''}};
 
-// The \`secrets\` of the app Stack.
+/**
+ * The \`secrets\` of the app Stack.
+ * @public
+ */
 export const stageSecrets = ({ stage }: { readonly stage: string }) =>
   INFISICAL_PROJECT === undefined
     ? [infisicalGuard, missingProject]

@@ -203,7 +203,7 @@ A value a stack creates for our own code outside its bindings SHALL be written t
 - **THEN** the stack writes the value under the new name with no edit to the stack file, and removing the definition fails the stack's typecheck
 
 ### Requirement: A value for someone else's code keeps that reader's name
-A value a stack creates for code the repo doesn't own (Alchemy's providers in CI, a GitHub Action) SHALL be written with the name that reader expects, as `infra/github.ts` writes `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to the `/ci` folder. The generated AGENTS.md SHALL say so. It SHALL also keep the rules to run local commands with `bun run shell` and never put a value in a file.
+A value a stack creates for code the repo doesn't own (Alchemy's providers in CI, a GitHub Action) SHALL be written with the name that reader expects, as `infra/github.run.ts` writes `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to the `/ci` folder. The generated AGENTS.md SHALL say so. It SHALL also keep the rules to run local commands with `bun run shell` and never put a value in a file.
 
 #### Scenario: Agent instructions
 - **WHEN** sync generates AGENTS.md for a repo with `secrets: 'infisical'`

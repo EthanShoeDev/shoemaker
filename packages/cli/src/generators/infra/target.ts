@@ -3,7 +3,7 @@ import { Array as Arr } from 'effect';
 import type {
   AlchemyProvider,
   DeployTarget,
-  InfraCi,
+  GitHubCi,
   ShoemakerConfig,
 } from '../../config/schema.ts';
 
@@ -23,11 +23,13 @@ export const DEV_STAGE = 'dev';
 export const deployTarget = (config: ShoemakerConfig): DeployTarget =>
   config.infra.kind === 'alchemy' ? config.infra.deploy : 'none';
 
-// A CI deploy, when the config asks for one and can run it (validation
-// rejects the rest): its settings, the cloud it deploys to and its state.
+// A deploy from GitHub Actions, when the config asks for one and can run it
+// (validation rejects the rest): its settings, the cloud it deploys to and its
+// state. Undefined for Gitea, which gets none of the files this turns on.
 export const ciDeploy = (config: ShoemakerConfig) =>
   config.infra.kind === 'alchemy' &&
   config.infra.ci !== undefined &&
+  config.infra.ci.forge !== 'gitea' &&
   config.infra.deploy !== 'none' &&
   config.infra.state !== 'local'
     ? {
@@ -39,7 +41,7 @@ export const ciDeploy = (config: ShoemakerConfig) =>
 
 export type CiDeploy = NonNullable<ReturnType<typeof ciDeploy>>;
 
-export const previewsOn = (ci: InfraCi) => ci.previews !== false;
+export const previewsOn = (ci: GitHubCi) => ci.previews !== false;
 
 // Providers the Stack registers: the deploy target's, any listed, and GitHub
 // when previews post their URLs on the pull request.

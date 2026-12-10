@@ -41,8 +41,8 @@ import {
 // - unchanged: disk already holds the generated result.
 // - conflict: differs and was hand-edited since the baseline (or a managed
 //   file lost or duplicated a region / a json-merge file is not JSON / a
-//   json-merge file with no baseline would lose list entries, which --force
-//   never overrides).
+//   json-merge file with no baseline would lose list entries, or a seed that
+//   moved is still at its former path; --force overrides neither of those).
 // - untracked: differs and has no baseline (a repo being adopted).
 // - skip: a seed file that already exists, or that shoemaker wrote and the
 //   user deleted.
@@ -357,6 +357,28 @@ const droppedReason = Effect.fnUntraced(function* (
   return `would drop list entries shoemaker did not write (${Arr.join(shown, ', ')}${more}); --force never drops them, so remove them by hand first`;
 });
 
+const formerPathsOf = (file: GeneratedFile): ReadonlyArray<string> =>
+  GeneratedFile.$is('Text')(file) ? (file.formerPaths ?? []) : [];
+
+// A seed that moved keeps the baseline of its former path, so one the user
+// deleted stays deleted at the new path too.
+const withMovedSeeds = (
+  lock: Lock | undefined,
+  generated: ReadonlyArray<GeneratedFile>,
+): Lock | undefined => {
+  if (lock === undefined) return undefined;
+  const files: Record<string, LockEntry> = { ...lock.files };
+  for (const file of generated) {
+    for (const former of formerPathsOf(file)) {
+      const entry = files[former];
+      if (entry === undefined) continue;
+      files[file.path] ??= entry;
+      Reflect.deleteProperty(files, former);
+    }
+  }
+  return { ...lock, files };
+};
+
 const classify = Effect.fnUntraced(function* (
   file: RenderedFile,
   repo: Repo,
@@ -374,6 +396,17 @@ const classify = Effect.fnUntraced(function* (
     generated: file,
   };
   const { after, problem } = yield* desired(file, disk, baseline);
+  if (disk === undefined) {
+    for (const former of formerPathsOf(file)) {
+      if ((yield* repo.read(former)) === undefined) continue;
+      return {
+        ...base,
+        after,
+        action: 'conflict',
+        reason: `moved: run \`git mv ${former} ${file.path}\`, then sync again; --force never writes a second copy`,
+      } satisfies PlannedFile;
+    }
+  }
   const change = Option.getOrUndefined(kindChangeAt(file.path, changes));
   // The app changed kind, so its starter files are the new kind's: replace
   // the ones nobody edited, even ones the user deleted.
@@ -496,9 +529,10 @@ const classify = Effect.fnUntraced(function* (
 export const makePlan = Effect.fnUntraced(function* (
   repo: Repo,
   generated: ReadonlyArray<GeneratedFile>,
-  lock: Lock | undefined,
+  previous: Lock | undefined,
   options: PlanOptions = {},
 ) {
+  const lock = withMovedSeeds(previous, generated);
   const formatted = yield* formatFiles(generated);
   const kindChanges = kindChangesOf(lock, options.apps);
   const files: ReadonlyArray<PlannedFile> = yield* Effect.forEach(
@@ -551,8 +585,12 @@ export const nextLock = Effect.fnUntraced(function* (
   cliVersion: string,
 ) {
   const files: Record<string, LockEntry> = {};
+  const lock = withMovedSeeds(
+    previous,
+    Arr.map(plan.files, (file) => file.generated),
+  );
   for (const file of plan.files) {
-    const old = previous?.files[file.path];
+    const old = lock?.files[file.path];
     if (file.action === 'skip') {
       if (old !== undefined) {
         files[file.path] = { sha256: old.sha256, strategy: 'seed' };

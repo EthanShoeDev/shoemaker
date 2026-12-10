@@ -8,6 +8,7 @@ import {
   String as Str,
 } from 'effect';
 
+import { deployChoices, remoteRepository } from '../../src/commands/init.ts';
 import { loadConfig } from '../../src/config/load.ts';
 import type { ShoemakerConfig } from '../../src/config/schema.ts';
 import { readLock } from '../../src/engine/lock.ts';
@@ -216,6 +217,36 @@ describe('init + sync', () => {
           { repository: 'EthanShoeDev/sample', previews: false },
         );
 
+        const onGitea = yield* scratch();
+        const forge = ['--ci-forge', 'gitea'];
+        yield* run(
+          [
+            'init',
+            '--yes',
+            '--no-git',
+            ...infra,
+            '--ci-deploy',
+            'acme/sample',
+            ...forge,
+            onGitea,
+          ],
+          [],
+        );
+        const giteaConfig = yield* loadConfig(onGitea);
+        assert.deepStrictEqual(
+          giteaConfig.infra.kind === 'alchemy'
+            ? giteaConfig.infra.ci
+            : undefined,
+          { forge: 'gitea', repository: 'acme/sample' },
+        );
+        const noRepository = yield* Effect.flip(
+          run(
+            ['init', '--yes', '--no-git', ...infra, ...forge, yield* scratch()],
+            [],
+          ),
+        );
+        assert.strictEqual(noRepository._tag, 'CommandFailed');
+
         // --yes never asks, so no flag means no CI deploy.
         const plain = yield* scratch();
         yield* run(['init', '--yes', '--no-git', ...infra, plain], []);
@@ -388,4 +419,33 @@ describe('init + sync', () => {
         }),
       ),
   );
+});
+
+describe('the CI deploy question', () => {
+  const first = (remote: string, ci: 'github' | 'none') =>
+    deployChoices(remote, ci)[0]?.value;
+
+  it("offers the remote's host first, else follows the CI answer", () => {
+    assert.strictEqual(
+      first('git@github.com:acme/app.git\n', 'none'),
+      'github',
+    );
+    assert.strictEqual(
+      first('https://git.example.com/acme/app', 'github'),
+      'gitea',
+    );
+    assert.strictEqual(first('', 'github'), 'github');
+    assert.strictEqual(first('', 'none'), 'none');
+  });
+
+  it('reads owner/name from any remote form', () => {
+    for (const remote of [
+      'git@github.com:acme/app.git\n',
+      'https://github.com/acme/app/',
+      'ssh://git@git.example.com:2222/acme/app.git',
+      'https://user:token@git.example.com:3000/gitea/acme/app.git',
+    ])
+      assert.strictEqual(remoteRepository(remote), 'acme/app', remote);
+    assert.strictEqual(remoteRepository(''), '');
+  });
 });

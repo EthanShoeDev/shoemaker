@@ -140,8 +140,8 @@ const STATE_STORES: ReadonlyArray<readonly [StateStore, RegExp]> = [
   ['postgres', /\bpostgresState\(/u],
 ];
 
-// infra/github.ts names the repository it writes credentials to, as
-// `owner` and `repository` strings (a const or a prop).
+// The credentials stack names the repository it writes to, as `owner` and
+// `repository` strings (a const or a prop).
 const STACK_OWNER = /\bowner\s*[:=]\s*['"]([^'"]+)['"]/u;
 const STACK_REPOSITORY = /\brepository\s*[:=]\s*['"]([^'"]+)['"]/u;
 
@@ -152,12 +152,18 @@ const inferCi = Effect.fnUntraced(function* (
   deploy: DeployTarget,
   state: StateStore,
 ) {
-  const stack = yield* repo.read('infra/github.ts');
+  // The second name is the one older versions of shoemaker wrote.
+  const github =
+    (yield* repo.read('infra/github.run.ts')) ??
+    (yield* repo.read('infra/github.ts'));
+  const stack = github ?? (yield* repo.read('infra/gitea.run.ts'));
   if (stack === undefined || deploy === 'none' || state === 'local')
     return undefined;
   const owner = STACK_OWNER.exec(stack)?.[1];
   const name = STACK_REPOSITORY.exec(stack)?.[1];
   if (owner === undefined || name === undefined) return undefined;
+  if (github === undefined)
+    return { forge: 'gitea' as const, repository: `${owner}/${name}` };
   const workflow = yield* repo.read('.github/workflows/deploy.yml');
   const previews =
     workflow === undefined || Str.includes('pull_request')(workflow);

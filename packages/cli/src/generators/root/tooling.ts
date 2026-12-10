@@ -13,7 +13,7 @@ import {
 } from '../../config/schema.ts';
 import type { GenContext, Generator, Renderer } from '../../engine/types.ts';
 import { releasingApps } from '../apps/expo-release.ts';
-import { ciDeploy, deployTarget } from '../infra/target.ts';
+import { deployTarget } from '../infra/target.ts';
 import {
   hasApp,
   hasExpoProject,
@@ -253,8 +253,9 @@ export const knipConfig: Renderer = (ctx, aggregate) => {
       "// tsconfig's `types`, the task runner only through `bunx`.",
       tsArray('ignoreDependencies', unseen, 0),
       'workspaces: {',
-      // alchemy loads infra/*.ts by path (`--config`), which knip can't see.
-      `  '.': { entry: [${ciDeploy(ctx.config) === undefined ? "'*.ts'" : "'*.ts', 'infra/*.ts'"}] },`,
+      // alchemy loads each stack by path (`--config`), which knip can't see.
+      // The other files in infra/ are shared code, reported when unused.
+      `  '.': { entry: [${ctx.config.infra.kind === 'none' ? "'*.ts'" : "'*.ts', 'infra/**/*.run.ts'"}] },`,
       ...Arr.flatMap(workspaces(ctx), (workspace) =>
         knipWorkspace(workspace, deployTarget(ctx.config)),
       ),

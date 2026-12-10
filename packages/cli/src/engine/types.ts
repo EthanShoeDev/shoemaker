@@ -34,6 +34,9 @@ export type GeneratedFile = Data.TaggedEnum<{
     readonly content: string;
     // Mark executable (scripts/*.sh).
     readonly executable?: boolean;
+    // Where older versions wrote this seed. Sync reports a conflict while a
+    // copy is still there, instead of writing a fresh starter beside it.
+    readonly formerPaths?: ReadonlyArray<string>;
   };
   Json: FileFields & {
     readonly strategy: 'owned' | 'seed';

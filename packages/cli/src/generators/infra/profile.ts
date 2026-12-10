@@ -4,7 +4,7 @@ import { owned } from '../shared.ts';
 
 // The alchemy profile a repo deploys with, and the guard every stack calls at
 // import, in an owned file so a fix reaches every repo on its next sync. The
-// stacks themselves (alchemy.run.ts, infra/github.ts) are seeds: they only
+// stacks themselves (alchemy.run.ts, infra/github.run.ts) are seeds: they only
 // import it. Without `infra.profile` the guard passes and doctor fails.
 // https://alchemy.run/environments/profiles/
 export const PROFILE_MODULE = 'infra/profile.ts';

@@ -72,7 +72,7 @@ describe('ts-coverage', () => {
             ...configs,
             '.gitignore': 'node_modules\nignored/\n',
             'a.ts': SOURCE,
-            'infra/github.ts': SOURCE,
+            'infra/github.run.ts': SOURCE,
             'apps/web/src/index.ts': SOURCE,
             'apps/web/e2e/home.ts': SOURCE,
             'apps/web/dist/index.d.ts': SOURCE,
@@ -81,7 +81,7 @@ describe('ts-coverage', () => {
           const { failed, covered, uncovered } = yield* coverage(repo);
           assert.deepStrictEqual(failed, []);
           assert.deepStrictEqual(uncovered, []);
-          assert.isTrue(covered.has('infra/github.ts'));
+          assert.isTrue(covered.has('infra/github.run.ts'));
           assert.isTrue(covered.has('apps/web/e2e/home.ts'));
           assert.isFalse(covered.has('apps/web/dist/index.d.ts'));
           const result = yield* tsCoverageCheck.run(repo, { fix: false });

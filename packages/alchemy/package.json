@@ -11,6 +11,8 @@
     "alchemy-shell": "./shell/src/bin.ts"
   },
   "files": [
+    "gitea/src",
+    "gitea/UPSTREAM.md",
     "infisical/src",
     "infisical/UPSTREAM.md",
     "secrets/src",
@@ -25,6 +27,8 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
+    "./gitea": "./gitea/src/index.ts",
+    "./gitea/Contributions": "./gitea/src/Contributions.ts",
     "./infisical": "./infisical/src/index.ts",
     "./secrets": "./secrets/src/index.ts",
     "./shell": "./shell/src/index.ts",
@@ -36,6 +40,14 @@
       "alchemy-shell": "./dist/shell-bin.mjs"
     },
     "exports": {
+      "./gitea": {
+        "types": "./dist/gitea.d.mts",
+        "default": "./dist/gitea.mjs"
+      },
+      "./gitea/Contributions": {
+        "types": "./dist/gitea-contributions.d.mts",
+        "default": "./dist/gitea-contributions.mjs"
+      },
       "./infisical": {
         "types": "./dist/infisical.d.mts",
         "default": "./dist/infisical.mjs"
@@ -61,6 +73,7 @@
   },
   "devDependencies": {
     "@alchemy.run/infisical": "catalog:",
+    "@distilled.cloud/forgejo": "catalog:",
     "@distilled.cloud/infisical": "catalog:",
     "@effect/vitest": "catalog:",
     "@types/node": "catalog:",
@@ -74,12 +87,24 @@
   },
   "peerDependencies": {
     "@alchemy.run/infisical": "^2.0.0-beta.87",
+    "@distilled.cloud/forgejo": "^1.0.0-rc.21",
     "@distilled.cloud/infisical": "^1.0.0-rc.21",
     "alchemy": "^2.0.0-beta.87",
     "effect": "^4.1.7"
   },
+  "peerDependenciesMeta": {
+    "@distilled.cloud/forgejo": {
+      "optional": true
+    }
+  },
+  "alchemy": {
+    "contributes": [
+      "shoemaker-alchemy/gitea/Contributions"
+    ]
+  },
   "catalogSkip": [
     "@alchemy.run/infisical",
+    "@distilled.cloud/forgejo",
     "@distilled.cloud/infisical",
     "alchemy",
     "effect"

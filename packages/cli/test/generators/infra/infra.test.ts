@@ -190,7 +190,7 @@ describe('infra under a named alchemy profile', () => {
       text('infra/profile.ts'),
       "export const alchemyProfile: string | undefined = 'work';",
     );
-    const github = contribute(githubStack, config).text('infra/github.ts');
+    const github = contribute(githubStack, config).text('infra/github.run.ts');
     assert.include(
       github,
       "import { refuseOtherProfiles } from './profile.ts';",
@@ -782,8 +782,8 @@ describe('credentials stack', () => {
         githubStack,
         withCi('cloudflare'),
       );
-      assertStrategies(byPath, [['infra/github.ts', 'seed']]);
-      const stack = text('infra/github.ts');
+      assertStrategies(byPath, [['infra/github.run.ts', 'seed']]);
+      const stack = text('infra/github.run.ts');
       assert.include(stack, "const owner = 'EthanShoeDev';");
       assert.include(stack, "const repository = 'sample';");
       assert.include(stack, "'sample-github'");
@@ -809,14 +809,14 @@ describe('credentials stack', () => {
       assertCatalogComplete(contribution);
       assert.strictEqual(
         record(json('package.json').scripts)['infra:github'],
-        'alchemy deploy --config infra/github.ts --yes --stage prod',
+        'alchemy deploy --config infra/github.run.ts --yes --stage prod',
       );
     }),
   );
 
   it('says which Cloudflare login can mint the token', () => {
     const stack = contribute(githubStack, withCi('cloudflare')).text(
-      'infra/github.ts',
+      'infra/github.run.ts',
     );
     assert.include(stack, '"Account API Token Provisioning"');
     assert.include(stack, 'API Tokens Write');
@@ -826,7 +826,7 @@ describe('credentials stack', () => {
 
   it('grants zone permissions only when an app binds a domain', () => {
     const plain = contribute(githubStack, withCi('cloudflare')).text(
-      'infra/github.ts',
+      'infra/github.run.ts',
     );
     assert.notInclude(plain, "'Zone Read'");
     assert.notInclude(plain, 'com.cloudflare.api.account.zone.*');
@@ -835,7 +835,7 @@ describe('credentials stack', () => {
       withCi('cloudflare', {
         apps: [{ name: 'site', kind: 'effect-ui', domain: 'sample.dev' }],
       }),
-    ).text('infra/github.ts');
+    ).text('infra/github.run.ts');
     assert.include(
       stack,
       "permissionGroups: ['Zone Read', 'Workers Routes Write', 'DNS Write']",
@@ -854,7 +854,7 @@ describe('credentials stack', () => {
         githubStack,
         config,
       );
-      const stack = text('infra/github.ts');
+      const stack = text('infra/github.run.ts');
       assert.include(
         stack,
         "state: postgresState({ url: Config.Redacted('STATE_DATABASE_URL') })",
@@ -876,7 +876,7 @@ describe('credentials stack', () => {
 
   it('marks which token groups only hand-added resources need', () => {
     const stack = contribute(githubStack, withCi('cloudflare')).text(
-      'infra/github.ts',
+      'infra/github.run.ts',
     );
     const [always, byHand] = Str.split(stack, 'added to the Stack by hand');
     for (const group of [
@@ -901,7 +901,7 @@ describe('credentials stack', () => {
   it.effect('trusts only this repository through GitHub OIDC on AWS', () =>
     Effect.gen(function* () {
       const { files, text } = contribute(githubStack, withCi('aws'));
-      const stack = text('infra/github.ts');
+      const stack = text('infra/github.run.ts');
       assert.include(stack, 'AWS.IAM.OpenIDConnectProvider(');
       assert.include(stack, 'https://token.actions.githubusercontent.com');
       // oxlint-disable-next-line eslint/no-template-curly-in-string -- the generated template literal is the expected output
@@ -919,7 +919,7 @@ describe('credentials stack', () => {
 
   it('creates the CI identity and stores no Infisical credential in GitHub', () => {
     const stack = contribute(githubStack, withCi('cloudflare')).text(
-      'infra/github.ts',
+      'infra/github.run.ts',
     );
     assert.include(stack, "Infisical.ProjectIdentity('CiIdentity'");
     assert.include(stack, "roles: ['viewer']");
@@ -958,7 +958,7 @@ describe('credentials stack', () => {
             }),
           );
         const bySlug = stackFor('sample');
-        const created = bySlug.text('infra/github.ts');
+        const created = bySlug.text('infra/github.run.ts');
         assert.include(
           created,
           "import * as ShoemakerInfisical from 'shoemaker-alchemy/infisical';",
@@ -982,7 +982,7 @@ describe('credentials stack', () => {
         assertCatalogComplete(bySlug.contribution);
 
         const byId = stackFor('178d6d14-d2ba-467d-9f5f-b1a4773d36c2');
-        const used = byId.text('infra/github.ts');
+        const used = byId.text('infra/github.run.ts');
         assert.include(used, 'const project = yield* infisicalProject;');
         assert.notInclude(used, 'ShoemakerInfisical.Project(');
         // The /ci folder still comes from shoemaker-alchemy.
@@ -1001,7 +1001,7 @@ describe('credentials stack', () => {
     const plain = contribute(
       githubStack,
       withCi('cloudflare', { secrets: 'none' }),
-    ).text('infra/github.ts');
+    ).text('infra/github.run.ts');
     assert.include(plain, "GitHub.Secret('CloudflareApiToken'");
     assert.notInclude(plain, 'Infisical');
     assert.notInclude(plain, 'Config');
@@ -1016,16 +1016,25 @@ describe('credentials stack', () => {
     assert.include(infraGenerators, githubStack);
   });
 
-  it('makes knip treat the stack as an entry point', () => {
+  it('makes knip treat only stacks in infra/ as entry points', () => {
     const withStack = generate(withCi('cloudflare'));
     const knip = (files: typeof withStack.files) =>
       Arr.findFirst(files, (file) => file.path === 'knip.ts').pipe(
         Option.map(textOf),
         Option.getOrElse(() => ''),
       );
-    assert.include(knip(withStack.files), "entry: ['*.ts', 'infra/*.ts']");
+    assert.include(
+      knip(withStack.files),
+      "entry: ['*.ts', 'infra/**/*.run.ts']",
+    );
     assert.include(
       knip(generate(withInfra('cloudflare', 'cloudflare')).files),
+      "entry: ['*.ts', 'infra/**/*.run.ts'] }",
+    );
+    assert.include(
+      knip(
+        generate({ ...withCi('cloudflare'), infra: { kind: 'none' } }).files,
+      ),
       "entry: ['*.ts'] }",
     );
   });
@@ -1119,10 +1128,32 @@ describe('deploy workflow', () => {
     assert.include(infraGenerators, deployWorkflowGenerator);
   });
 
+  it('writes the same files for Gitea as without infra.ci', () => {
+    const gitea = generate(
+      withCi('cloudflare', {
+        infra: {
+          kind: 'alchemy',
+          deploy: 'cloudflare',
+          state: 'cloudflare',
+          ci: { forge: 'gitea', repository: 'acme/sample' },
+        },
+      }),
+    );
+    const none = generate(
+      withCi('cloudflare', {
+        infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'cloudflare' },
+      }),
+    );
+    assert.deepStrictEqual(gitea.files, none.files);
+    const paths = Arr.map(gitea.files, (file) => file.path);
+    assert.notInclude(paths, 'infra/github.run.ts');
+    assert.notInclude(paths, '.github/workflows/deploy.yml');
+  });
+
   it('leaves a repo with its own CI the credentials, not the workflow', () => {
     const ownCi = generate(withCi('cloudflare', { ci: 'none' }));
     const paths = Arr.map(ownCi.files, (file) => file.path);
-    assert.include(paths, 'infra/github.ts');
+    assert.include(paths, 'infra/github.run.ts');
     assert.include(paths, 'infra/infisical.ts');
     assert.notInclude(paths, '.github/workflows/deploy.yml');
     assert.notInclude(paths, '.github/workflows/ci.yml');

@@ -23,6 +23,15 @@ const profileRule = (config: ShoemakerConfig) => {
   \`--profile\` or change \`ALCHEMY_PROFILE\` to get past it.`;
 };
 
+const stackFilesRule = (config: ShoemakerConfig) =>
+  config.infra.kind === 'alchemy'
+    ? `
+- A file named \`*.run.ts\` is an Alchemy stack, deployed by path: the root
+  \`alchemy.run.ts\` and any in \`infra/\`. It default-exports one Stack and
+  calls \`refuseOtherProfiles()\` first; files in \`infra/\` never import it.
+  Every other file in \`infra/\` is code the stacks share.`
+    : '';
+
 const workflow = (config: ShoemakerConfig) => {
   const verifyCommand =
     config.taskRunner === 'nx'
@@ -36,7 +45,7 @@ const workflow = (config: ShoemakerConfig) => {
 - Never run \`infra:dev\`, \`infra:plan\`, \`infra:deploy\` or
   \`infra:destroy\` without the user's permission: a remote state store is
   created on first use, even by a plan, and local cloud credentials make that
-  real.${profileRule(config)}
+  real.${profileRule(config)}${stackFilesRule(config)}
 - Before creating a pull request or declaring a code-changing task complete,
   run lint and typecheck on each affected package:
 
@@ -118,7 +127,7 @@ const secretsRegion = (config: ShoemakerConfig) => {
     Never add a central secrets file beyond root \`secrets.ts\`.
   - A value a stack creates for someone else's code (Alchemy's providers in
     CI, a GitHub Action) is written with \`Infisical.Secret\` under the name
-    that reader expects, as \`infra/github.ts\` writes
+    that reader expects, as \`infra/github.run.ts\` writes
     \`CLOUDFLARE_API_TOKEN\`.
 - Never put a secret or setting in a dotenv file (\`.env\`, \`.env.local\`,
   etc.) or list \`Alchemy.Secrets.DotEnv\` in a stack.

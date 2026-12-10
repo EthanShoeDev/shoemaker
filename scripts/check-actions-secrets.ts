@@ -1,4 +1,4 @@
-// Fails when a workflow reads an Actions secret infra/github.ts does not
+// Fails when a workflow reads an Actions secret infra/github.run.ts does not
 // declare (infra/actions-secrets.ts), naming it: every secret is set from
 // Infisical by that stack, never by hand.
 //
@@ -55,7 +55,7 @@ const check = Effect.gen(function* () {
   return yield* UndeclaredSecrets.make({
     message: Arr.join(
       [
-        'Secrets read by workflows but not declared in infra/actions-secrets.ts (infra/github.ts sets them from Infisical):',
+        'Secrets read by workflows but not declared in infra/actions-secrets.ts (infra/github.run.ts sets them from Infisical):',
         ...lines,
       ],
       '\n',

@@ -134,24 +134,42 @@ const GitHubRepository = Schema.String.check(
   ),
 );
 
-// Deploy from GitHub Actions, as alchemy's CI guide does: infra/github.ts
+// A Gitea repository, `owner/name`: its names also allow `_` and `.`.
+const GiteaRepository = Schema.String.check(
+  Schema.isPattern(/^[A-Za-z0-9_][A-Za-z0-9._-]*\/[A-Za-z0-9._-]+$/u),
+);
+
+// Deploy from GitHub Actions, as alchemy's CI guide does: infra/github.run.ts
 // writes the repository's deploy credentials. With `ci: 'github'`, a
 // workflow deploys `prod` after CI passes on the default branch, and
 // `previews` (default on) also deploys each pull request to its own `pr-<n>`
 // stage and destroys it when the pull request closes. Without it, the repo's
 // own workflows deploy with those credentials.
 // https://alchemy.run/environments/ci/
-export const InfraCi = Schema.Struct({
-  repository: GitHubRepository,
-  previews: Schema.optionalKey(Schema.Boolean),
-});
+//
+// `forge` is the host whose Actions deploy, GitHub when absent. For `gitea`
+// sync only leaves GitHub's files out: the credentials stack
+// (infra/gitea.run.ts, on shoemaker-alchemy/gitea) and the deploy workflow
+// are the repo's own, so there are no previews to turn off.
+export const InfraCi = Schema.Union([
+  Schema.Struct({
+    forge: Schema.Literal('gitea'),
+    repository: GiteaRepository,
+  }),
+  Schema.Struct({
+    forge: Schema.optionalKey(Schema.Literal('github')),
+    repository: GitHubRepository,
+    previews: Schema.optionalKey(Schema.Boolean),
+  }),
+]);
 export type InfraCi = typeof InfraCi.Type;
+export type GitHubCi = Exclude<InfraCi, { readonly forge: 'gitea' }>;
 
 // The Infisical project the stacks read their secrets from (and, with
 // `ci`, write the CI identity and Cloudflare credentials to). By slug,
-// infra/github.ts creates the project at it; a project made by hand is
+// infra/github.run.ts creates the project at it; a project made by hand is
 // named by its UUID, which Infisical.ProjectIdentity and Infisical.Secret
-// need, so infra/github.ts uses it as is. A UUID is read as one.
+// need, so infra/github.run.ts uses it as is. A UUID is read as one.
 const InfisicalProjectId = Schema.String.check(Schema.isUUID());
 const InfisicalProject = Schema.Union([
   InfisicalProjectId,

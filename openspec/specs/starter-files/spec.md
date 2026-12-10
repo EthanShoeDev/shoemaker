@@ -24,6 +24,17 @@ Sync SHALL NOT rewrite or recreate an app's starter files while the app keeps th
 - **WHEN** a developer edits `apps/site/src/styles.css` and runs `shoemaker sync` without changing the app's kind
 - **THEN** the file keeps the developer's content
 
+### Requirement: A moved starter file is never written twice
+When shoemaker moves a starter file to a new path, sync SHALL NOT write it at the new path while a copy is at the old one. It SHALL report a conflict naming the `git mv` to run, which `--force` does not override. A starter file the user deleted at the old path SHALL stay deleted at the new one.
+
+#### Scenario: Synced before renaming
+- **WHEN** a starter file moved and the repo still has it at the old path
+- **THEN** sync leaves the old file alone, writes nothing at the new path and exits non-zero with the `git mv` to run
+
+#### Scenario: Renamed
+- **WHEN** the developer runs that `git mv` and syncs again
+- **THEN** the file keeps the developer's content and the conflict is gone
+
 ### Requirement: A kind change replaces untouched starter files
 When an app's kind in the config differs from the kind in the lock, sync SHALL replace each of that app's starter files whose content still matches the lock's fingerprint with the new kind's version. It SHALL write the new kind's starter files that are missing, even ones the lock recorded as written before. It SHALL remove the old kind's untouched starter files the new kind does not generate.
 

@@ -17,8 +17,11 @@ import { type PackageCommand, packageCommands } from './task-runner/tasks.ts';
 export const owned = (path: string, content: string) =>
   GeneratedFile.Text({ path, strategy: 'owned', content });
 
-export const seed = (path: string, content: string) =>
-  GeneratedFile.Text({ path, strategy: 'seed', content });
+export const seed = (
+  path: string,
+  content: string,
+  formerPaths: ReadonlyArray<string> = [],
+) => GeneratedFile.Text({ path, strategy: 'seed', content, formerPaths });
 
 export const managed = (path: string, content: string) =>
   GeneratedFile.Text({ path, strategy: 'managed', content });

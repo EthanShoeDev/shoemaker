@@ -43,7 +43,7 @@ const credentialsEnv = (config: ShoemakerConfig, deploy: CiDeploy) => {
   );
 };
 
-// OIDC: GitHub Actions trades its token for the role infra/github.ts made,
+// OIDC: GitHub Actions trades its token for the role infra/github.run.ts made,
 // so no AWS key is stored.
 const awsSteps = (deploy: CiDeploy, gate: string) =>
   deploy.cloud === 'aws'
@@ -187,7 +187,7 @@ const deployWorkflow = (config: ShoemakerConfig, deploy: CiDeploy) => {
 # and closing it destroys that stage.`
       : ''
   } Credentials are the repository's Actions
-# secrets and variables, which infra/github.ts writes (\`bun run infra:github\`).
+# secrets and variables, which infra/github.run.ts writes (\`bun run infra:github\`).
 on:
   workflow_run:
     workflows: [CI]
@@ -207,7 +207,7 @@ ${deployJob(config, deploy)}${previews ? cleanupJob(config, deploy) : ''}`;
 };
 
 // It runs on the setup action `ci: 'github'` writes; a repo with its own CI
-// deploys from its own workflow, with what infra/github.ts writes.
+// deploys from its own workflow, with what infra/github.run.ts writes.
 export const deployWorkflowGenerator = (ctx: GenContext): Contribution => {
   const deploy = ciDeploy(ctx.config);
   return deploy === undefined || ctx.config.ci !== 'github'

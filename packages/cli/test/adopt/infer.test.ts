@@ -267,7 +267,7 @@ describe('inferConfig', () => {
             ...manifests,
             'alchemy.run.ts':
               "import * as Cloudflare from '@alchemy.run/cloudflare';\nimport { postgresState } from '@alchemy.run/sql/PostgresState';\nexport default Alchemy.Stack('x', { providers: Cloudflare.providers(), state: postgresState({ url: Config.Redacted('STATE_DATABASE_URL') }) });\n",
-            'infra/github.ts':
+            'infra/github.run.ts':
               "const owner = 'acme';\nconst repository = 'pg-plain';\n",
           }),
         );
@@ -304,7 +304,7 @@ describe('inferConfig', () => {
   );
 
   it.effect(
-    'reads a CI deploy from infra/github.ts and the deploy workflow',
+    'reads a CI deploy from infra/github.run.ts and the deploy workflow',
     () =>
       Effect.gen(function* () {
         const manifests = yield* compactJsonFiles({
@@ -315,7 +315,7 @@ describe('inferConfig', () => {
         const files = {
           ...manifests,
           'alchemy.run.ts': stack,
-          'infra/github.ts':
+          'infra/github.run.ts':
             "const owner = 'EthanShoeDev';\nconst repository = 'deployed';\n",
           '.github/workflows/deploy.yml': 'on:\n  workflow_run:\n',
         };
@@ -324,6 +324,15 @@ describe('inferConfig', () => {
         assert.deepStrictEqual(
           config.infra.kind === 'alchemy' ? config.infra.ci : undefined,
           { repository: 'EthanShoeDev/deployed', previews: false },
+        );
+        const { 'infra/github.run.ts': credentials, ...rest } = files;
+        const gitea = yield* inferConfig(
+          makeMemoryRepo({ ...rest, 'infra/gitea.run.ts': credentials }),
+        );
+        yield* Schema.decodeEffect(ShoemakerConfig)(gitea);
+        assert.deepStrictEqual(
+          gitea.infra.kind === 'alchemy' ? gitea.infra.ci : undefined,
+          { forge: 'gitea', repository: 'EthanShoeDev/deployed' },
         );
         const local = yield* inferConfig(
           makeMemoryRepo({

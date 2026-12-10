@@ -123,7 +123,7 @@ they're the setup I use for my own repos.
   `doctor` (`alchemy-secrets`) fails while `infra.infisicalProject` is unset,
   or on a Stack or credentials stack from an older shoemaker.
 - **The Infisical project is created by the credentials stack**: with a CI
-  deploy, `infra/github.ts` (`bun run infra:github`, run before the first
+  deploy, `infra/github.run.ts` (`bun run infra:github`, run before the first
   `infra:deploy`) creates the project at its slug with `Infisical.Project`
   from [`shoemaker-alchemy`](packages/alchemy/README.md), with delete
   protection on, and the CI identity in it. Your profile's Infisical
@@ -132,9 +132,12 @@ they're the setup I use for my own repos.
   to its UUID and the stack uses it as is. Without a CI deploy there is no
   credentials stack, so create the project by hand.
 - **Infra**: alchemy, deploying to Cloudflare or AWS, plus GitHub for repos
-  and Actions secrets. The app Stack is the root `alchemy.run.ts`; every other
-  stack file lives in `infra/` (`doctor` fails while a `stacks/` folder
-  remains). State lives in `.alchemy/` (`local`), Cloudflare, AWS, or a
+  and Actions secrets. A file named `*.run.ts` is a stack, deployed by path:
+  the root `alchemy.run.ts` for the app, and any other in `infra/`
+  (`infra/github.run.ts`). The rest of `infra/` is code the stacks share, so
+  nothing in there imports a `.run.ts` file, and knip reports a shared file
+  nobody uses. `doctor` fails on a stack in `infra/` with another name, and
+  while a `stacks/` folder remains. State lives in `.alchemy/` (`local`), Cloudflare, AWS, or a
   Postgres database the repo runs (`postgres`, Alchemy's own store, its URL
   read as `STATE_DATABASE_URL` from the stack's secrets; `infra.ci` with it
   needs `secrets: 'infisical'`). Remote state holds the values stacks write
@@ -153,7 +156,7 @@ they're the setup I use for my own repos.
   `shell` pass it to `--profile`, and the managed region of `.envrc` exports
   it as `ALCHEMY_PROFILE`, so a bare `bunx alchemy` or `alchemy profile edit`
   in the dev shell uses it too (a `.env` file can't: alchemy reads
-  `ALCHEMY_PROFILE` only from the shell). Both stacks call
+  `ALCHEMY_PROFILE` only from the shell). Every stack calls
   `refuseOtherProfiles()` from `infra/profile.ts` (owned) at import, before
   alchemy opens the state store or logs in to Infisical: under any other
   profile, from `--profile`, `ALCHEMY_PROFILE` or alchemy's `default`, they
@@ -171,8 +174,11 @@ they're the setup I use for my own repos.
 - **Deploys from GitHub Actions**: `infra.ci: { repository: 'owner/name' }`
   follows [alchemy's CI guide](https://alchemy.run/environments/ci/). A repo
   with its own CI (`ci: 'none'`) gets the credentials stack and deploys from
-  its own workflow; the deploy workflow comes only with `ci: 'github'`.
-  - `infra/github.ts` is the credentials stack. On Cloudflare it mints a
+  its own workflow; the deploy workflow comes only with `ci: 'github'`. For a
+  repo on Gitea, set `forge: 'gitea'` too: sync then writes none of the GitHub
+  files below (see [CI outside GitHub](#ci-outside-github)). `init` asks, or
+  takes `--ci-deploy owner/name --ci-forge gitea`.
+  - `infra/github.run.ts` is the credentials stack. On Cloudflare it mints a
     scoped account API token. A comment marks which permission groups every
     deploy needs (Workers Scripts, Account Settings, Secrets Store, Workers
     Tail) and which only hand-added KV, R2, D1, Queues or Pages resources
@@ -264,7 +270,7 @@ without deploying anything.
 
 | Kind of repo | Config |
 | --- | --- |
-| Deploys from GitHub CI | remote `infra.state` (`cloudflare`, `aws` or `postgres`) and `infra.ci` |
+| Deploys from CI | remote `infra.state` (`cloudflare`, `aws` or `postgres`) and `infra.ci` (with `forge: 'gitea'` on Gitea) |
 | Deploys from workstations only | remote `infra.state` |
 | Only uses secrets (a game client, a scripts repo, a desktop app) | `deploy: 'none'`, `state: 'local'` |
 | Manages its own Infisical project or identities | remote `infra.state` |
@@ -382,6 +388,12 @@ universal-auth login before the job, or runs with the repo's profile
 (`infra.profile`) under the runner's account and `CI` unset. Either way `INFISICAL_API_URL` must name the
 self-hosted instance, or the guard refuses the login.
 
+On Gitea, a stack can set the repository's Actions secrets and variables with
+[`shoemaker-alchemy/gitea`](packages/alchemy/README.md#gitea). With
+`infra.ci: { forge: 'gitea', repository: 'owner/name' }`, that stack
+(`infra/gitea.run.ts`) and the deploy workflow are yours to write: sync
+generates them only for GitHub.
+
 ### An existing Infisical project
 
 To read a project made in the Infisical UI, set `infra.infisicalProject` to its
@@ -483,7 +495,7 @@ generates their wiring yet.
 [`shoemaker-alchemy`](packages/alchemy/README.md) holds Alchemy resources and
 utilities upstream doesn't ship yet, each written as upstream would, to be
 deleted once upstream ships it. Today: `Infisical.Project`, `Infisical.Folder`,
-and `alchemy-shell`.
+`Gitea.Secret` and `Gitea.Variable`, and `alchemy-shell`.
 
 ## Preview builds
 
@@ -542,12 +554,12 @@ into `.pkg/`, to inspect it locally.
 
 Three Alchemy stacks, deployed by hand at stage `prod` and never from CI:
 
-- `infra/infisical-project.ts`, the `shoemaker` Infisical project the other
+- `infra/infisical-project.run.ts`, the `shoemaker` Infisical project the other
   two read their secrets from, with delete protection on.
 - `alchemy.run.ts`, the preview registry: a Worker, an R2 bucket, a D1
   database and a KV namespace on the personal Cloudflare account, all within
   the Workers plan's included amounts at this repo's size.
-- `infra/github.ts`, this repository's Actions secrets (`RELEASE_TOKEN`) and
+- `infra/github.run.ts`, this repository's Actions secrets (`RELEASE_TOKEN`) and
   the `PKG_REGISTRY_READY` variable that turns the preview workflow on.
 
 The last two read `GH_APP_ID`, `GH_APP_PRIVATE_KEY` and `RELEASE_TOKEN` from
@@ -562,7 +574,7 @@ Once:
    and install it on this repository.
 2. With `INFISICAL_DOMAIN` set in the shell, add the logins to the `personal`
    profile: Cloudflare (personal account), GitHub
-   (`alchemy profile edit --profile personal --add GitHub --config infra/github.ts`),
+   (`alchemy profile edit --profile personal --add GitHub --config infra/github.run.ts`),
    and Infisical (the command in `infra/infisical.ts`). The Infisical
    identity needs permission to create projects in its organization.
 3. `bun run infra:infisical` creates the project. The profile's identity

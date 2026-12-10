@@ -29,7 +29,7 @@ The root `infra:deploy`, `infra:plan` and `infra:destroy` scripts SHALL target s
 - **THEN** alchemy asks for confirmation before deleting anything
 
 ### Requirement: CI deploy is opt-in and validated
-`infra.ci` in `shoemaker.config.ts` SHALL turn on CI deploys. It names the GitHub repository (`owner/name`) and sets `previews`, which defaults to on. Config validation SHALL reject `infra.ci` unless the deploy target is a cloud and the state store is remote. With `ci: 'github'`, sync SHALL also write the deploy workflow. Without it, sync SHALL write the credentials stack and its `infra:github` script, and leave deploying to the repo's own workflows.
+`infra.ci` in `shoemaker.config.ts` SHALL turn on CI deploys. It names the repository (`owner/name`) and its host as `forge`, `'github'` (the default) or `'gitea'`. On GitHub it also sets `previews`, which defaults to on. With `forge: 'gitea'`, sync SHALL write no credentials stack, deploy script or deploy workflow, and SHALL read no Infisical `/ci` folder; the repo writes its own. `init` SHALL ask for the host when infra allows a CI deploy, offering the git remote's host first. Config validation SHALL reject `infra.ci` unless the deploy target is a cloud and the state store is remote. With `ci: 'github'`, sync SHALL also write the deploy workflow. Without it, sync SHALL write the credentials stack and its `infra:github` script, and leave deploying to the repo's own workflows.
 
 #### Scenario: Local state is rejected
 - **WHEN** a config sets `infra.ci` with `state: 'local'`
@@ -37,33 +37,37 @@ The root `infra:deploy`, `infra:plan` and `infra:destroy` scripts SHALL target s
 
 #### Scenario: No CI, no deploy files
 - **WHEN** a config has alchemy infra without `infra.ci`
-- **THEN** sync writes no `infra/github.ts`, no deploy workflow and no `infra:github` script
+- **THEN** sync writes no `infra/github.run.ts`, no deploy workflow and no `infra:github` script
+
+#### Scenario: A Gitea repository
+- **WHEN** a config sets `infra.ci: { forge: 'gitea', repository: 'acme/app' }`
+- **THEN** sync writes the files it would without `infra.ci`, with no `infra/github.run.ts` and no `infra:github` script
 
 #### Scenario: The repo's own CI
 - **WHEN** a config sets `infra.ci` with `ci: 'none'`
-- **THEN** sync writes `infra/github.ts` and `infra/infisical.ts`, and no deploy or CI workflow
+- **THEN** sync writes `infra/github.run.ts` and `infra/infisical.ts`, and no deploy or CI workflow
 
 ### Requirement: Credentials stack for Cloudflare
-With `infra.ci` and deploy target `cloudflare`, sync SHALL write a starter `infra/github.ts`. It mints an account API token scoped to the permission groups alchemy's CI guide lists. With a secrets manager, it declares the Infisical project's `prod` folder `/ci` and writes the token and the account ID into it as `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Without one, it writes them as Actions secrets of the same names.
+With `infra.ci` and deploy target `cloudflare`, sync SHALL write a starter `infra/github.run.ts`. It mints an account API token scoped to the permission groups alchemy's CI guide lists. With a secrets manager, it declares the Infisical project's `prod` folder `/ci` and writes the token and the account ID into it as `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. Without one, it writes them as Actions secrets of the same names.
 
 #### Scenario: Cloudflare credentials stack
 - **WHEN** sync generates a Cloudflare repo with `infra.ci` and `secrets: 'infisical'`
-- **THEN** `infra/github.ts` declares the token and the `/ci` folder, writes both values into that folder in Infisical `prod`, declares no Cloudflare Actions secret, and the repo typechecks
+- **THEN** `infra/github.run.ts` declares the token and the `/ci` folder, writes both values into that folder in Infisical `prod`, declares no Cloudflare Actions secret, and the repo typechecks
 
 #### Scenario: A hand-made project
 - **WHEN** `infra.infisicalProject` is a project UUID
-- **THEN** `infra/github.ts` creates no project but still declares the `/ci` folder in it
+- **THEN** `infra/github.run.ts` creates no project but still declares the `/ci` folder in it
 
 #### Scenario: No secrets manager
 - **WHEN** sync generates a Cloudflare repo with `infra.ci` and `secrets: 'none'`
-- **THEN** `infra/github.ts` writes `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as Actions secrets on the configured repository
+- **THEN** `infra/github.run.ts` writes `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` as Actions secrets on the configured repository
 
 ### Requirement: Credentials stack for AWS
-With `infra.ci` and deploy target `aws`, the starter `infra/github.ts` SHALL create GitHub's OIDC identity provider and a role that only the configured repository's workflows can assume. It writes the role ARN and region as the Actions variables `AWS_ROLE_ARN` and `AWS_REGION`.
+With `infra.ci` and deploy target `aws`, the starter `infra/github.run.ts` SHALL create GitHub's OIDC identity provider and a role that only the configured repository's workflows can assume. It writes the role ARN and region as the Actions variables `AWS_ROLE_ARN` and `AWS_REGION`.
 
 #### Scenario: AWS credentials stack
 - **WHEN** sync generates an AWS repo with `infra.ci`
-- **THEN** `infra/github.ts` declares the OIDC provider, a role whose trust is limited to `repo:<owner>/<name>:*`, and both variables, and the repo typechecks
+- **THEN** `infra/github.run.ts` declares the OIDC provider, a role whose trust is limited to `repo:<owner>/<name>:*`, and both variables, and the repo typechecks
 
 ### Requirement: Credentials stack creates the CI Infisical identity
 With `infra.ci` and a secrets manager, the credentials stack SHALL create an Infisical machine identity in the configured project. The identity SHALL have only the `viewer` role and OIDC auth that trusts GitHub's tokens from the configured repository's workflows. The stack SHALL write its ID as `INFISICAL_IDENTITY_ID`, and `INFISICAL_DOMAIN` from the developer's environment as `INFISICAL_API_URL`, both as Actions secrets. It SHALL NOT write any Infisical client credential.
@@ -77,7 +81,7 @@ With `infra.ci` and a secrets manager, the credentials stack SHALL create an Inf
 - **THEN** the deploy fails naming the missing variable, before any resource changes
 
 ### Requirement: The credentials stack deploys from a workstation at a fixed stage
-`bun run infra:github` SHALL deploy `infra/github.ts` at stage `prod`, without a second confirmation, using the developer's alchemy profile. The deploy workflow SHALL NOT run it.
+`bun run infra:github` SHALL deploy `infra/github.run.ts` at stage `prod`, without a second confirmation, using the developer's alchemy profile. The deploy workflow SHALL NOT run it.
 
 #### Scenario: Two machines share one token
 - **WHEN** the same developer runs `bun run infra:github` from two different machines
@@ -162,36 +166,46 @@ When the Cloudflare credentials stack is generated and some app binds a `domain`
 
 #### Scenario: An app with a custom domain
 - **WHEN** sync generates a Cloudflare repo with `infra.ci` and an Effect UI app with `domain: 'sample.dev'`
-- **THEN** the token in `infra/github.ts` has a second policy granting Zone Read, Workers Routes Write and DNS Write on `com.cloudflare.api.account.zone.*`, nested under the account's resource, and the repo typechecks
+- **THEN** the token in `infra/github.run.ts` has a second policy granting Zone Read, Workers Routes Write and DNS Write on `com.cloudflare.api.account.zone.*`, nested under the account's resource, and the repo typechecks
 
 #### Scenario: No custom domain
 - **WHEN** sync generates a Cloudflare repo with `infra.ci` and no app sets `domain`
 - **THEN** the token has only the account policy and grants nothing on zones
 
 ### Requirement: The credentials stack states the Cloudflare login it needs
-The Cloudflare `infra/github.ts` and README SHALL say that the profile running `infra:github` needs either Cloudflare OAuth with the "Account API Token Provisioning" scope (All Scopes, or Custom with it ticked) or an API token with API Tokens Write. They SHALL name the command that re-authorizes the profile, and SHALL NOT claim OAuth cannot mint tokens.
+The Cloudflare `infra/github.run.ts` and README SHALL say that the profile running `infra:github` needs either Cloudflare OAuth with the "Account API Token Provisioning" scope (All Scopes, or Custom with it ticked) or an API token with API Tokens Write. They SHALL name the command that re-authorizes the profile, and SHALL NOT claim OAuth cannot mint tokens.
 
 #### Scenario: A profile on Basic OAuth scopes
-- **WHEN** a developer reads the generated `infra/github.ts` after `infra:github` fails with "Unauthorized to access requested resource" on `AccountApiToken`
+- **WHEN** a developer reads the generated `infra/github.run.ts` after `infra:github` fails with "Unauthorized to access requested resource" on `AccountApiToken`
 - **THEN** its header comment names the missing scope and `bunx alchemy profile edit --reconfigure Cloudflare` as the fix
 
 ### Requirement: The deploy token's permission groups are explained
-The Cloudflare `infra/github.ts` SHALL say which of the token's permission groups a generated Worker site needs and which only serve resources the repo adds by hand, so a developer can trim the token without failing a deploy.
+The Cloudflare `infra/github.run.ts` SHALL say which of the token's permission groups a generated Worker site needs and which only serve resources the repo adds by hand, so a developer can trim the token without failing a deploy.
 
 #### Scenario: Trimming the token
-- **WHEN** a developer reads the token's policy in `infra/github.ts`
+- **WHEN** a developer reads the token's policy in `infra/github.run.ts`
 - **THEN** a comment marks Workers Scripts, Account Settings, Secrets Store and Workers Tail as needed by every deploy, and KV, R2, D1, Queues and Pages as needed only by resources of those kinds
 
 ### Requirement: Stack files live in infra/
-Every stack file sync generates outside `alchemy.run.ts` SHALL live in `infra/` (`infra/infisical.ts`, `infra/infisical-guard.ts`, `infra/github.ts`), and every generated script, check, config and doc SHALL name that folder. `alchemy.run.ts` SHALL stay at the root, where the Alchemy CLI reads it. `shoemaker doctor` SHALL fail while a `stacks/` folder exists, pointing to the changeset's migration steps.
+Every stack file sync generates outside `alchemy.run.ts` SHALL live in `infra/` (`infra/infisical.ts`, `infra/infisical-guard.ts`, `infra/github.run.ts`), and every generated script, check, config and doc SHALL name that folder. `alchemy.run.ts` SHALL stay at the root, where the Alchemy CLI reads it. `shoemaker doctor` SHALL fail while a `stacks/` folder exists, pointing to the changeset's migration steps.
+
+Every file that default-exports a Stack SHALL be named `*.run.ts`; every other file in `infra/` is code the stacks share. `shoemaker doctor` SHALL fail on a file in `infra/` that default-exports a Stack under another name, giving the `git mv` that renames it.
 
 #### Scenario: New repo
 - **WHEN** sync generates a repo with `infra.ci` and `secrets: 'infisical'`
-- **THEN** the stack files are in `infra/`, `infra:github` deploys `infra/github.ts`, `alchemy.run.ts` imports `./infra/infisical.ts`, and there is no `stacks/` folder
+- **THEN** the stack files are in `infra/`, `infra:github` deploys `infra/github.run.ts`, `alchemy.run.ts` imports `./infra/infisical.ts`, and there is no `stacks/` folder
 
 #### Scenario: Repo made by an older shoemaker
 - **WHEN** a repo with `stacks/` syncs to this version
 - **THEN** sync writes the owned `infra/infisical.ts` and `infra/infisical-guard.ts`, reports the `stacks/` copies as orphans, and doctor fails naming `stacks/` until the migration steps move `stacks/github.ts` and the `alchemy.run.ts` import
+
+#### Scenario: Credentials stack at its former path
+- **WHEN** a repo with `infra/github.ts` or `stacks/github.ts` syncs to this version before renaming it
+- **THEN** sync writes no `infra/github.run.ts`, even with `--force`, and reports a conflict naming the `git mv` to run
+
+#### Scenario: A hand-written stack
+- **WHEN** `infra/dns.ts` contains `export default Alchemy.Stack(`
+- **THEN** doctor fails and says to rename it to `infra/dns.run.ts`
 
 ### Requirement: Postgres state
 `infra.state` SHALL accept `'postgres'`, a remote store. With it, the generated stack SHALL keep state with Alchemy's own Postgres state store, reading its connection URL as `STATE_DATABASE_URL` from the stack's `secrets`. Sync SHALL add that store's packages at the Alchemy and Effect releases, and no cloud provider for state. A comment beside the state store SHALL say that state holds stack-written secrets unencrypted unless the stack adds Alchemy's state encryption.
@@ -220,10 +234,10 @@ With `state: 'postgres'`, the credentials stack SHALL keep its state in Postgres
 
 #### Scenario: Generated stack
 - **WHEN** sync generates a Cloudflare repo with `infra.ci`, `state: 'postgres'` and `secrets: 'infisical'`
-- **THEN** `infra/github.ts` uses the Postgres state store, its header says `STATE_DATABASE_URL` comes from the shell for `infra:github`, and the repo typechecks
+- **THEN** `infra/github.run.ts` uses the Postgres state store, its header says `STATE_DATABASE_URL` comes from the shell for `infra:github`, and the repo typechecks
 
 ### Requirement: Each repo deploys with one alchemy profile
-`init` SHALL ask which alchemy profile a repo with Alchemy infra deploys with (`--alchemy-profile`, default `personal`) and write it to `infra.profile`. With `infra.profile` set, the managed `.envrc` region SHALL export it as `ALCHEMY_PROFILE`, and both stacks SHALL call `refuseOtherProfiles()` from the owned `infra/profile.ts` at import, which throws unless the profile alchemy would select (`--profile`, else `ALCHEMY_PROFILE`, else `default`) is `infra.profile`. With `CI` set, alchemy reads no profile and the guard SHALL pass. `doctor` SHALL fail while `infra.profile` is unset or a stack does not call the guard.
+`init` SHALL ask which alchemy profile a repo with Alchemy infra deploys with (`--alchemy-profile`, default `personal`) and write it to `infra.profile`. With `infra.profile` set, the managed `.envrc` region SHALL export it as `ALCHEMY_PROFILE`, and every generated stack SHALL call `refuseOtherProfiles()` from the owned `infra/profile.ts` at import, which throws unless the profile alchemy would select (`--profile`, else `ALCHEMY_PROFILE`, else `default`) is `infra.profile`. With `CI` set, alchemy reads no profile and the guard SHALL pass. `doctor` SHALL fail while `infra.profile` is unset or a stack (`alchemy.run.ts`, `infra/**/*.run.ts`) does not call the guard.
 
 #### Scenario: A bare alchemy command outside the dev shell
 - **WHEN** a repo with `infra.profile: 'personal'` runs `bunx alchemy deploy --stage prod` in a shell without `ALCHEMY_PROFILE`

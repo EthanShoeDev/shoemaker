@@ -10,7 +10,7 @@ describe('infra-folder doctor check', () => {
       const found = yield* failures(infraFolder, {
         'alchemy.run.ts':
           "import { stageSecrets } from './infra/infisical.ts';\n",
-        'infra/github.ts': '// credentials stack\n',
+        'infra/github.run.ts': '// credentials stack\n',
       });
       assert.lengthOf(found, 0);
     }),
@@ -29,9 +29,30 @@ describe('infra-folder doctor check', () => {
       assert.include(found[0]?.message ?? '', 'stacks/github.ts');
       assert.include(
         found[0]?.fix ?? '',
-        'git mv stacks/github.ts infra/github.ts',
+        'git mv stacks/github.ts infra/github.run.ts',
       );
       assert.isTrue(Arr.every(found, (f) => f.path === 'stacks/'));
+    }),
+  );
+
+  it.effect('fails a stack in infra/ not named *.run.ts, with the rename', () =>
+    Effect.gen(function* () {
+      const found = yield* failures(infraFolder, {
+        'alchemy.run.ts': 'export default Alchemy.Stack();\n',
+        'infra/github.ts':
+          "import * as Alchemy from 'alchemy';\n\nexport default Alchemy.Stack('x-github', {}, program);\n",
+        'infra/dns/zones.ts': "export default Stack('zones', {}, program);\n",
+        'infra/mail.run.ts': "export default Alchemy.Stack('mail', {}, x);\n",
+        'infra/stack.ts': 'export const program = Effect.void;\n',
+      });
+      assert.deepStrictEqual(
+        Arr.map(found, (f) => f.path),
+        ['infra/dns/zones.ts', 'infra/github.ts'],
+      );
+      assert.include(
+        found[0]?.fix ?? '',
+        'git mv infra/dns/zones.ts infra/dns/zones.run.ts',
+      );
     }),
   );
 

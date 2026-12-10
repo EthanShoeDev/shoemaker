@@ -5,7 +5,7 @@ import type { DoctorCheck, Finding } from './types.ts';
 
 // With `secrets: 'infisical'`, the Alchemy stacks read Infisical themselves
 // (infra/infisical.ts, which sync rewrites) and CI logs in with GitHub's
-// OIDC token. alchemy.run.ts and infra/github.ts are seeds sync never
+// OIDC token. alchemy.run.ts and infra/github.run.ts are seeds sync never
 // rewrites, so a repo from an older shoemaker may lack `secrets: stageSecrets`
 // or still copy Infisical client credentials into GitHub until someone follows
 // the changeset's migration steps.
@@ -45,16 +45,16 @@ export const alchemySecrets: DoctorCheck = {
         }),
       );
     }
-    const github = (yield* repo.read('infra/github.ts')) ?? '';
+    const github = (yield* repo.read('infra/github.run.ts')) ?? '';
     if (
       Str.includes('INFISICAL_CLIENT_ID')(github) ||
       Str.includes('INFISICAL_CLIENT_SECRET')(github)
     ) {
       findings.push(
         fail(
-          'infra/github.ts copies Infisical client credentials into GitHub',
+          'infra/github.run.ts copies Infisical client credentials into GitHub',
           {
-            path: 'infra/github.ts',
+            path: 'infra/github.run.ts',
             fix: `create the CI identity with Infisical.ProjectIdentity instead; ${MIGRATION}`,
           },
         ),

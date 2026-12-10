@@ -69,7 +69,7 @@ export const presets: Readonly<Record<string, ShoemakerConfig>> = {
       // The full preset leaves it unset, so both forms of infra/infisical.ts
       // are typechecked.
       infisicalProject: '00000000-0000-4000-8000-000000000000',
-      // infra/github.ts, the deploy workflow and pr-<n> previews.
+      // infra/github.run.ts, the deploy workflow and pr-<n> previews.
       ci: { repository: 'EthanShoeDev/sample-web' },
       // minimal and full leave it unset, so both forms of infra/profile.ts
       // are typechecked.

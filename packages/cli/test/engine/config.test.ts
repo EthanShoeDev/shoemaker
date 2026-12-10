@@ -6,6 +6,7 @@ import { CONFIG_PATH, loadConfig } from '../../src/config/load.ts';
 import { renderConfigFile } from '../../src/config/render.ts';
 import {
   ciDeployProblem,
+  type InfraCi,
   defaultConfig,
   hasTheme,
   type ShoemakerConfig,
@@ -330,6 +331,36 @@ describe('shoemaker.config.ts', () => {
       assert.include(error.message, 'repository');
     }).pipe(Effect.provide(BunServices.layer)),
   );
+
+  describe('infra.ci.forge', () => {
+    const withCi = (ci: InfraCi): ShoemakerConfig => ({
+      ...full,
+      infra: { kind: 'alchemy', deploy: 'aws', state: 'aws', ci },
+    });
+
+    it.effect.each([
+      { forge: 'gitea', repository: 'acme_tools/my.repo' },
+      { forge: 'github', repository: 'acme/app', previews: false },
+      { repository: 'acme/app' },
+    ] as const)('round-trips %j', (ci) =>
+      Effect.gen(function* () {
+        const config = withCi(ci);
+        const loaded = yield* roundTrip(config);
+        assert.deepStrictEqual(loaded, config);
+      }).pipe(Effect.provide(BunServices.layer)),
+    );
+
+    it.effect.each([
+      { forge: 'gitea', repository: 'acme' },
+      { forge: 'github', repository: 'acme_tools/app' },
+      { repository: 'acme_tools/app' },
+    ] as const)('rejects %j, naming the repository', (ci) =>
+      Effect.gen(function* () {
+        const error = yield* Effect.flip(roundTrip(withCi(ci)));
+        assert.include(error.message, 'repository');
+      }).pipe(Effect.provide(BunServices.layer)),
+    );
+  });
 
   it.effect('renders exactly what oxfmt would', () =>
     Effect.gen(function* () {

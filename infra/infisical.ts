@@ -8,7 +8,7 @@ import { infisicalGuard } from './infisical-guard.ts';
 //   alchemy profile edit --profile personal --add Infisical --method universal-auth --set clientId=env:INFISICAL_CLIENT_ID --set clientSecret=env:INFISICAL_CLIENT_SECRET --set apiBaseUrl=env:INFISICAL_DOMAIN
 // Values exported in the shell still win.
 //
-// The project's slug: infra/infisical-project.ts creates the project at it.
+// The project's slug: infra/infisical-project.run.ts creates the project at it.
 // Infisical resolves slugs for machine identities, which the profile's
 // universal-auth login is.
 export const INFISICAL_PROJECT = 'shoemaker';

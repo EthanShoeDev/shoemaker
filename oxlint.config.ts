@@ -70,7 +70,7 @@ export default defineConfig(
         // The root may depend only on config and tooling packages (doctor's
         // monorepo-layout check), so the Infisical project's stack imports
         // shoemaker-alchemy's source by path, as the scripts reach the CLI's.
-        files: ['infra/infisical-project.ts'],
+        files: ['infra/infisical-project.run.ts'],
         rules: {
           'import-boundaries/no-cross-package-relative-imports': 'off',
         },

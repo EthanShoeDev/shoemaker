@@ -575,13 +575,19 @@ const config = {
   ),
   ciDeploy: Flag.String('ci-deploy').pipe(
     Flag.withDescription(
-      "owner/name: deploy from GitHub Actions as alchemy's CI guide does (infra/github.ts, plus a deploy workflow with --ci github), or none. Asked when infra and CI allow it",
+      "owner/name: deploy from GitHub Actions as alchemy's CI guide does (infra/github.run.ts, plus a deploy workflow with --ci github), or none. Asked when infra allows it. See --ci-forge for Gitea",
     ),
     Flag.optional,
   ),
+  ciForge: Flag.Literals('ci-forge', ['github', 'gitea']).pipe(
+    Flag.withDescription(
+      'With --ci-deploy, the host of the repository (default: github). gitea writes no GitHub files; the credentials stack and deploy workflow are yours to write',
+    ),
+    Flag.withDefault('github' as const),
+  ),
   infisicalProject: Flag.String('infisical-project').pipe(
     Flag.withDescription(
-      "Slug of the Infisical project the alchemy stacks read secrets from, which infra/github.ts creates (or a hand-made project's UUID). Asked when secrets is infisical",
+      "Slug of the Infisical project the alchemy stacks read secrets from, which infra/github.run.ts creates (or a hand-made project's UUID). Asked when secrets is infisical",
     ),
     Flag.optional,
   ),
@@ -767,7 +773,7 @@ const withInfisicalProject = Effect.fnUntraced(function* (
       ? yield* Prompt.run(
           Prompt.String({
             message:
-              "Infisical project slug for the alchemy stacks; infra/github.ts creates it (or a hand-made project's UUID; blank to set later)",
+              "Infisical project slug for the alchemy stacks; with a GitHub deploy, infra/github.run.ts creates it (or a hand-made project's UUID; blank to set later)",
             default: name,
           }),
         ).pipe(Effect.catchTag('QuitError', () => fail('Cancelled')))
@@ -776,23 +782,63 @@ const withInfisicalProject = Effect.fnUntraced(function* (
   return answer === '' ? infra : { ...infra, infisicalProject: answer };
 });
 
-// `owner/name` of a GitHub remote (ssh or https), the repository a CI deploy
-// writes its credentials to.
-const GITHUB_REMOTE = /github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/u;
+// The host and `owner/name` of a git remote (ssh or https), the repository a
+// CI deploy writes its credentials to.
+const GIT_REMOTE =
+  /^(?:[a-z+]+:\/\/)?(?:[^@/\s]+@)?([^:/\s]+)(?::\d+)?[:/](?:.*\/)?([^/\s]+\/[^/\s]+?)(?:\.git)?\/?$/u;
 
-const ciDeployPrompt = (repository: string) =>
-  Prompt.Confirm({
-    message:
-      'Deploy from GitHub Actions? (alchemy CI: credentials stack + deploy workflow)',
-    initial: true,
+const NO_DEPLOY = {
+  title: 'no',
+  value: 'none' as const,
+  description: 'deploy from a workstation',
+};
+const GITHUB_DEPLOY = {
+  title: 'GitHub Actions',
+  value: 'github' as const,
+  description: 'alchemy CI: credentials stack + deploy workflow',
+};
+const GITEA_DEPLOY = {
+  title: 'Gitea Actions',
+  value: 'gitea' as const,
+  description: 'you write the credentials stack and workflow',
+};
+
+// The first choice is the likeliest: the remote's host, else the CI answer.
+export const deployChoices = (remote: string, ci: Ci) => {
+  const host = GIT_REMOTE.exec(Str.trim(remote))?.[1];
+  if (host === undefined)
+    return ci === 'github'
+      ? [GITHUB_DEPLOY, GITEA_DEPLOY, NO_DEPLOY]
+      : [NO_DEPLOY, GITHUB_DEPLOY, GITEA_DEPLOY];
+  return host === 'github.com'
+    ? [GITHUB_DEPLOY, NO_DEPLOY, GITEA_DEPLOY]
+    : [GITEA_DEPLOY, NO_DEPLOY, GITHUB_DEPLOY];
+};
+
+export const remoteRepository = (remote: string) =>
+  GIT_REMOTE.exec(Str.trim(remote))?.[2] ?? '';
+
+const ciDeployPrompt = (remote: string, ci: Ci) =>
+  Prompt.Select({
+    message: 'Deploy from CI?',
+    choices: deployChoices(remote, ci),
   }).pipe(
-    Prompt.flatMap((deploy) =>
-      deploy
-        ? Prompt.all([
-            Prompt.String({
-              message: 'GitHub repository (owner/name)',
-              default: repository,
-            }),
+    Prompt.flatMap((forge) => {
+      if (forge === 'none')
+        return Prompt.succeed<InfraCi | undefined>(undefined);
+      const repository = Prompt.String({
+        message: `${forge === 'gitea' ? 'Gitea' : 'GitHub'} repository (owner/name)`,
+        default: remoteRepository(remote),
+      });
+      return forge === 'gitea'
+        ? repository.pipe(
+            Prompt.map((repo): InfraCi | undefined => ({
+              forge,
+              repository: Str.trim(repo),
+            })),
+          )
+        : Prompt.all([
+            repository,
             Prompt.Confirm({
               message: 'Deploy a preview stage per pull request?',
               initial: true,
@@ -802,13 +848,12 @@ const ciDeployPrompt = (repository: string) =>
               repository: Str.trim(repo),
               ...(previews ? {} : { previews: false }),
             })),
-          )
-        : Prompt.succeed<InfraCi | undefined>(undefined),
-    ),
+          );
+    }),
   );
 
-// `--ci-deploy` wins; otherwise the question comes up only when infra and CI
-// allow a CI deploy and prompting is on.
+// `--ci-deploy` wins; otherwise the question comes up only when infra allows
+// a CI deploy and prompting is on.
 const ciDeployAnswer = Effect.fnUntraced(function* (
   input: InitInput,
   infra: Infra,
@@ -821,25 +866,24 @@ const ciDeployAnswer = Effect.fnUntraced(function* (
     if (flagged.value === 'none') return undefined;
     if (infra.kind !== 'alchemy')
       return yield* fail('--ci-deploy needs --infra alchemy');
+    if (input.ciForge === 'gitea')
+      return { forge: input.ciForge, repository: flagged.value };
     return {
       repository: flagged.value,
       ...(input.previews ? {} : { previews: false }),
     };
   }
+  if (input.ciForge === 'gitea')
+    return yield* fail('--ci-forge gitea needs --ci-deploy owner/name');
   const { canPrompt } = yield* TerminalCapabilities.TerminalCapabilities;
-  if (
-    !canPrompt ||
-    ci !== 'github' ||
-    ciDeployProblem(infra, secrets) !== undefined
-  )
+  if (!canPrompt || ciDeployProblem(infra, secrets) !== undefined)
     return undefined;
   const { code, stdout } = yield* runCapture(
     'git',
     ['remote', 'get-url', 'origin'],
     root,
   );
-  const origin = code === 0 ? GITHUB_REMOTE.exec(Str.trim(stdout)) : null;
-  return yield* Prompt.run(ciDeployPrompt(origin?.[1] ?? '')).pipe(
+  return yield* Prompt.run(ciDeployPrompt(code === 0 ? stdout : '', ci)).pipe(
     Effect.catchTag('QuitError', () => fail('Cancelled')),
   );
 });

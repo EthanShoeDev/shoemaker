@@ -15,7 +15,7 @@ describe('alchemy-profile doctor check', () => {
       const found = yield* failures(alchemyProfile, {
         'shoemaker.config.ts': CONFIG,
         'alchemy.run.ts': GUARDED,
-        'infra/github.ts': Str.replace(
+        'infra/github.run.ts': Str.replace(
           './infra/profile.ts',
           './profile.ts',
         )(GUARDED),
@@ -30,15 +30,31 @@ describe('alchemy-profile doctor check', () => {
       const found = yield* failures(alchemyProfile, {
         'shoemaker.config.ts': CONFIG,
         'alchemy.run.ts': '// from an older shoemaker\n',
-        'infra/github.ts': '// from an older shoemaker\n',
+        'infra/github.run.ts': '// from an older shoemaker\n',
         'infra/profile.ts': profileSource(undefined),
       });
       assert.deepStrictEqual(
         Arr.map(found, (f) => f.path),
-        ['shoemaker.config.ts', 'alchemy.run.ts', 'infra/github.ts'],
+        ['shoemaker.config.ts', 'alchemy.run.ts', 'infra/github.run.ts'],
       );
       assert.include(found[0]?.fix ?? '', 'set infra.profile');
       assert.include(found[1]?.fix ?? '', 'refuseOtherProfiles');
+    }),
+  );
+
+  it.effect('fails a hand-written stack without the guard', () =>
+    Effect.gen(function* () {
+      const found = yield* failures(alchemyProfile, {
+        'shoemaker.config.ts': CONFIG,
+        'alchemy.run.ts': GUARDED,
+        'infra/dns/zones.run.ts': '// no guard\n',
+        'infra/stage.ts': '// shared code needs none\n',
+        'infra/profile.ts': profileSource('personal'),
+      });
+      assert.deepStrictEqual(
+        Arr.map(found, (f) => f.path),
+        ['infra/dns/zones.run.ts'],
+      );
     }),
   );
 

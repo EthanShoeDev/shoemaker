@@ -7,7 +7,7 @@ import { type Lock, parseLock, renderLock } from '../../src/engine/lock.ts';
 import { makePlan, nextLock, type Plan } from '../../src/engine/plan.ts';
 import { makeMemoryRepo } from '../../src/engine/repo-memory.ts';
 import { GeneratedFile } from '../../src/engine/types.ts';
-import { jsonMerge, region } from '../../src/generators/shared.ts';
+import { jsonMerge, region, seed } from '../../src/generators/shared.ts';
 
 // Regression tests for ways a sync could overwrite or lose a user's work, or
 // report shoemaker's own output as a hand edit.
@@ -375,6 +375,56 @@ describe('seeds', () => {
       // And it stays deleted.
       const third = yield* sync({}, v1, second.lock);
       assert.strictEqual(planned(third.plan, 'src/example.ts').action, 'skip');
+    }),
+  );
+});
+
+describe('a seed that moved', () => {
+  const old = 'infra/github.ts';
+  const moved = 'infra/github.run.ts';
+  const before = [file(old, 'export default 1;\n', 'seed')];
+  const after = [seed(moved, 'export default 2;\n', ['stacks/github.ts', old])];
+
+  it.effect('is never written beside its old copy, even forced', () =>
+    Effect.gen(function* () {
+      const first = yield* sync({}, before, undefined);
+      const edited = { [old]: 'export default 3;\n' };
+      const second = yield* sync(edited, after, first.lock, ['**']);
+      const planning = planned(second.plan, moved);
+      assert.strictEqual(planning.action, 'conflict');
+      assert.include(planning.reason, `git mv ${old} ${moved}`);
+      assert.deepStrictEqual(second.disk, edited);
+      // Still blocked on the next sync, and for a repo with no lock.
+      const third = yield* sync(edited, after, second.lock);
+      assert.strictEqual(planned(third.plan, moved).action, 'conflict');
+      const adopted = yield* sync(edited, after, undefined);
+      assert.strictEqual(planned(adopted.plan, moved).action, 'conflict');
+
+      const renamed = yield* sync(
+        { [moved]: 'export default 3;\n' },
+        after,
+        third.lock,
+      );
+      assert.strictEqual(planned(renamed.plan, moved).action, 'skip');
+      assert.strictEqual(read(renamed.disk, moved), 'export default 3;\n');
+      assert.deepStrictEqual(renamed.plan.orphans, []);
+    }),
+  );
+
+  it.effect('stays deleted if the user deleted it before the move', () =>
+    Effect.gen(function* () {
+      const first = yield* sync({}, before, undefined);
+      const second = yield* sync({}, after, first.lock);
+      assert.strictEqual(planned(second.plan, moved).action, 'skip');
+      const third = yield* sync({}, after, second.lock);
+      assert.strictEqual(planned(third.plan, moved).action, 'skip');
+    }),
+  );
+
+  it.effect('is written in a repo that never had it', () =>
+    Effect.gen(function* () {
+      const first = yield* sync({}, after, undefined);
+      assert.strictEqual(read(first.disk, moved), 'export default 2;\n');
     }),
   );
 });

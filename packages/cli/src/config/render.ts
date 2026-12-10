@@ -122,8 +122,12 @@ const configLines = (config: ShoemakerConfig): ReadonlyArray<Line> => [
             ? []
             : [
                 object('ci', [
+                  ...(config.infra.ci.forge === undefined
+                    ? []
+                    : [prop('forge', config.infra.ci.forge)]),
                   prop('repository', config.infra.ci.repository),
-                  ...(config.infra.ci.previews === undefined
+                  ...(config.infra.ci.forge === 'gitea' ||
+                  config.infra.ci.previews === undefined
                     ? []
                     : [bool('previews', config.infra.ci.previews)]),
                 ]),

@@ -28,7 +28,7 @@ import { repoRoot } from '../../../scripts/lib/packages.ts';
 import { formatContent } from '../src/engine/format.ts';
 import { guardSource } from '../src/generators/infra/infisical.ts';
 
-// This repo's own stacks (alchemy.run.ts, infra/github.ts): typechecked by
+// This repo's own stacks (alchemy.run.ts, infra/github.run.ts): typechecked by
 // the root checks and never run here, so their guards are tested directly.
 
 describe("this repo's account guard", () => {

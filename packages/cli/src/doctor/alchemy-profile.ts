@@ -1,6 +1,6 @@
 import { Effect, String as Str } from 'effect';
 
-import { fail, pass } from './shared.ts';
+import { fail, globAll, pass } from './shared.ts';
 import type { DoctorCheck, Finding } from './types.ts';
 
 // A repo deploys with one alchemy profile (infra.profile), and its stacks
@@ -8,7 +8,7 @@ import type { DoctorCheck, Finding } from './types.ts';
 // stacks are seeds sync never rewrites, so a repo from an older shoemaker
 // calls the guard only once someone follows the changeset's steps.
 
-const STACKS = ['alchemy.run.ts', 'infra/github.ts'];
+const STACKS = ['alchemy.run.ts', 'infra/**/*.run.ts'];
 
 const UNSET_PROFILE = 'alchemyProfile: string | undefined = undefined';
 
@@ -41,7 +41,7 @@ export const alchemyProfile: DoctorCheck = {
         ),
       );
     }
-    for (const stack of STACKS) {
+    for (const stack of yield* globAll(repo, STACKS)) {
       const source = yield* repo.read(stack);
       if (source === undefined) continue;
       findings.push(

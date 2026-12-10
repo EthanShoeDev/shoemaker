@@ -23,7 +23,9 @@ import { type CiDeploy, ciDeploy, PROD_STAGE } from './target.ts';
 // Actions. CI never runs it.
 // https://alchemy.run/environments/ci/#the-github-stack
 // https://alchemy.run/aws/tutorial/part-5/
-export const GITHUB_STACK = 'infra/github.ts';
+export const GITHUB_STACK = 'infra/github.run.ts';
+
+const FORMER_GITHUB_STACKS = ['infra/github.ts', 'stacks/github.ts'];
 
 // The permission groups alchemy's CI guide grants the deploy token, split by
 // who needs them. Every deploy needs the first: Secrets Store Write because
@@ -369,7 +371,11 @@ export const githubStack = (ctx: GenContext): Contribution => {
   ]);
   return {
     files: [
-      seed(GITHUB_STACK, githubStackSource(ctx.config, deploy)),
+      seed(
+        GITHUB_STACK,
+        githubStackSource(ctx.config, deploy),
+        FORMER_GITHUB_STACKS,
+      ),
       jsonMerge('package.json', {
         scripts: {
           'infra:github': workstationCommand(
