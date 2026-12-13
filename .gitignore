@@ -54,3 +54,6 @@ temp
 
 # preview packages (scripts/pack-preview.ts)
 .pkg
+
+# backup left by an interrupted pack (scripts/publish-manifest.ts)
+package.json.prepack
