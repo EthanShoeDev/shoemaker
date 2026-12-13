@@ -4,7 +4,7 @@
 
 Projects need to know when they fail in production. Self-hosting the usual tools means dozens of always-on containers (Sentry's errors-only profile alone asks for 7 GB of memory); on serverless parts beside the project's own server, error tracking costs close to nothing at low volume. That is only an advantage if it also can't cost a lot by accident, so every use has a limit from the first release.
 
-Needs `add-admin-core` archived first. The Foldkit project adopts it, so it does not wait for `extend-admin-users`. Later changes are in `openspec/ROADMAP.md`.
+Needs `add-admin-core` archived first. bim-as-code, which already runs the admin core, adopts it, so it does not wait for `extend-admin-users`. Later changes are in `openspec/ROADMAP.md`.
 
 ## What Changes
 

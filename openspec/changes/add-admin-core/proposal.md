@@ -11,9 +11,10 @@ First of the changes in `openspec/ROADMAP.md`.
 - A new `shoemaker-admin` package, without UI, holds what must be the same everywhere: who is calling and from where, permissions, impersonation limits, the audit log, and listing, viewing, banning and impersonating users.
 - A way for a product to ship its own API and tables and mount in a host under any prefix. The users and audit APIs are the first two products.
 - A wrapper that closes Better Auth's `/api/auth/admin/*` endpoints, except stopping an impersonation.
-- The Foldkit project adopts it. Its pages already use an admin API, so only its users pages change: plan data now comes from the project's own endpoint.
+- bim-as-code, an Effect UI site on Better Auth and D1, adopts it: its admin, roles and audit log run on the package.
+- Better Auth sits behind ports, so another auth library can implement them without changing anything above (`add-admin-yielded`).
 
-Not in this change: roles, invites, password links and deleting users, and adoption by the React project (`extend-admin-users`); shared pages, generators, agent keys (roadmap).
+Not in this change: roles, invites, password links and deleting users, and adoption by the React project (`extend-admin-users`); a Yielded Auth adapter (`add-admin-yielded`); adoption by the conversion project, which first ports its admin to Effect UI; shared pages, generators, agent keys (roadmap).
 
 ## Capabilities
 

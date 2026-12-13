@@ -2,7 +2,7 @@
 
 ## Why
 
-`shoemaker-admin` covers the Foldkit project's user operations. The React project's admin also sets roles, invites users, sends password links and deletes users. With those in the core, it can adopt the package too.
+`shoemaker-admin` covers the user operations every admin has: list, view, ban and impersonate. The React project's admin also sets roles, invites users, sends password links and deletes users. With those in the core, it can adopt the package too.
 
 Needs `add-admin-core` archived first. Later changes are in `openspec/ROADMAP.md`.
 

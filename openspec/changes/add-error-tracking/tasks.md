@@ -1,6 +1,6 @@
 # Tasks
 
-Tasks marked **[Foldkit project]** happen in that repo's own checkout, never in `.external/`. The React project can adopt after `extend-admin-users`, with the same tasks. Tasks marked **[Ethan]** include a deploy, which agents don't run. Package tasks also pass `bunx turbo run lint:check --filter=<pkg>` and `bun run test`.
+Tasks marked **[bim-as-code]** happen in that repo's own checkout, never in `.external/`. The React project can adopt after `extend-admin-users`, with the same tasks. Tasks marked **[Ethan]** include a deploy, which agents don't run. Package tasks also pass `bunx turbo run lint:check --filter=<pkg>` and `bun run test`.
 
 ## 1. Package and proofs
 
@@ -40,5 +40,5 @@ Tasks marked **[Foldkit project]** happen in that repo's own checkout, never in 
 
 ## 6. Adoption
 
-- [ ] 6.1 **[Foldkit project]** Install with its own database, with a hand-written issues page that shows limits; verify its tests
+- [ ] 6.1 **[bim-as-code]** Install with its own database, with a hand-written Effect UI issues page that shows limits; verify its tests
 - [ ] 6.2 **[Ethan]** Add the edge rule and a budget alert, deploy; confirm a real server failure becomes one issue and one email, that a forced crash loop is counted within two minutes and then refused at its limit, and that the rows written match the usage shown; record them

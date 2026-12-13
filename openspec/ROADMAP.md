@@ -2,17 +2,32 @@
 
 What comes after the open changes. Nothing here is specified yet: each entry becomes its own OpenSpec change once the one before it is used by a real project, revised with what that taught. Delete an entry when its change is proposed.
 
+## Direction
+
+What every change here leans toward, decided 2026-12-13:
+
+- **Effect UI is the web framework.** Foldkit is gone (`retire-foldkit`).
+- **Effect-native options beside proven ones.** For data and auth, the mature library stays first-class and the default, and an Effect-native one is offered to try: Drizzle and effect-orm, Better Auth and Yielded Auth. Trying one never retires the other. Drizzle keeps its place on its merits: a native Effect query API, adapters in Better Auth, Yielded and Alchemy, many databases, `drizzle-kit push`, and mature docs. effect-orm is there because table schemas as Effect Schemas are worth trying. Making it a fair trial may mean building in what Drizzle already gives.
+- **A choice, not a migration.** Every library choice (auth, ORM) is an option a project picks. Shoemaker holds each option's versions in step, and its shared code sits behind ports, so the products work over either. Moving an existing project between options is the project's own work, guided by numbered changeset steps, never a migration shipped from here.
+- **The schema in code is the truth.** Databases follow it by a guarded push; no project writes or reviews migration files. Shoemaker's products keep their own migrations, which no project sees.
+- **Build what's missing, near upstream.** When an upstream library lacks something, shoemaker builds it in a package of its own: upstream's code vendored as written, its differences listed, upstream's name kept for imports through a catalog alias. Prerelease and release-candidate pins are fine, held to one release by sync.
+
 ## Open changes
 
 | Order | Change | Needs | Ends in |
 | --- | --- | --- | --- |
-| 1 | `add-admin-core` | | the Foldkit project |
+| 1 | `add-admin-core` | | bim-as-code's admin, on the package |
 | 2 | `extend-admin-users` | 1 | the React project |
-| 3 | `add-error-tracking` | 1 | the Foldkit project: one email for a real failure, inside known limits |
+| 3 | `add-error-tracking` | 1 | bim-as-code: one email for a real failure, inside known limits |
 | 4 | `add-feature-flags` | 1 (2 to adopt in the React project) | one real flag |
 | 5 | `add-agent-board` | | bim-as-code's board, on the package |
+| 6 | `retire-foldkit` | | no Foldkit in the CLI or its plans |
+| 7 | `pin-auth-families` | | every synced repo on one Better Auth release |
+| 8 | `add-admin-yielded` | 1, 7 | bim-as-code on Yielded Auth, admin unchanged |
+| 9 | `vendor-effect-orm` | | a trial: one bim-as-code store on effect-orm |
+| 10 | `add-schema-push` | | the Postgres and React projects without migration files |
 
-2, 3 and 4 are independent after 1, except that 4's adoption needs 2. 5 is independent of all of them. Archive 1 before 2, because 2 adds to a capability that 1 creates.
+2, 3 and 4 are independent after 1, except that 4's adoption needs 2. 5, 6, 7, 9 and 10 are independent of all the others. 8 needs 1 archived and 7 released. Archive 1 before 2, because 2 adds to a capability that 1 creates.
 
 ## The first full plan
 
@@ -37,50 +52,64 @@ git show 13d9f0b:openspec/changes/add-shoemaker-products/specs/<capability>/spec
 
 ### Shared pages (was step 4)
 
-Effect UI and React pages for users, audit, issues and flags, over headless state in `/client`. Each is exported whole, as parts (details, actions, a table that takes extra columns) and as state. Effect UI and React use clients of the same `HttpApi`. The Foldkit project ports to Effect UI before it can use them: shoemaker no longer generates Foldkit.
+Effect UI and React pages for users, audit, issues and flags, over headless state in `/client`. Each is exported whole, as parts (details, actions, a table that takes extra columns) and as state. Effect UI and React use clients of the same `HttpApi`. The conversion project ports its admin to Effect UI before it can use them.
 
 - Specs: `admin-app`, all of it; from `admin-user-management` "Project data about users stays in the project", the plan column (its API half is in `add-admin-core`); unsupported operations hidden in the UI. `MODIFIED`: "Products describe themselves" covers pages too.
 - Colors come from the host's tokens, Tailwind classes through `@source`. React is an optional peer; Effect UI ships in `effect`, already a peer.
 - Wait until the hand-written issues and flags pages exist.
 
+### The conversion project's admin
+
+Its admin moves to Effect UI, then adopts `shoemaker-admin` as `add-admin-core` describes for it: upgrade pins, add the package and `access.ts`, mount, switch its admin API to the core and its users pages to the users client (plan data from its own endpoint), move `ADMIN_EMAILS` to the remote secrets store, remove the old code. Then Ethan deploys and confirms the admin works with its old audit entries.
+
+- Needs `retire-foldkit`'s porting steps followed in that project first.
+
 ### Generators (was step 5)
 
 Config gains `auth`, an `admin` role on an app and a `modules` map; `init`, `sync`, `add`, `adopt` and `doctor` understand them. Configs without these keys keep their meaning. Generate only wiring that has worked by hand.
 
+- `auth: 'better-auth' | 'yielded'` picks the library. Each value seeds a server, a client and the admin's adapter, from what bim-as-code (Yielded, `add-admin-yielded`) and the React project (Better Auth) run. Versions are already held by `pin-auth-families`. `adopt` infers the value from dependencies, and `doctor` compares the two. A repo holding both families is mid-move and is reported, not refused.
 - Specs: `product-generation`, less the scenario that refuses errors off Cloudflare.
 - `sync` owns small `products.gen.ts` files beside the Stack, in the API app and in the admin app. Seeds import them once; existing repos get that line as numbered changeset steps, and `doctor` checks for it. `alchemy.run.ts` is a seed file, `Contribution` cannot add to it, and two generators may not emit one path unless it is a JSON merge.
 - Product generators sit in `packages/cli/src/generators/products/`. A `/shoemaker` subpath in a product would be a package cycle `^build` cannot order.
 - Products need their own version constant in `versions.ts` and their own `doctor` check: today's derive every `shoemaker-*` range from the CLI's version.
-- Adopts: the Foldkit, React and Expo projects.
+- Adopts: bim-as-code, the conversion, React and Expo projects.
 - Under `alchemy dev` cookies stay on localhost; deployed they cross subdomains. A TanStack Start admin gets the forwarding route, an Effect UI one the zone route.
 - Generate the ingest Worker's edge rule only into a ruleset the project owns, since Alchemy's resource owns a zone's whole phase. `doctor` reports an ingest Worker with a `workers.dev` address and no such rule.
 
 ### Database and ORM selector
 
-A project picks the SQL library of an API. Independent of the products, and possible rather than decided. What the candidates do today is under "Open question: the SQL library".
+A project picks the database and SQL library of an API, and its schema reaches the database by push. Independent of the products. What the candidates do is under "Open question: the SQL library"; push is `add-schema-push`, and effect-orm is `vendor-effect-orm`.
 
-- Options: `drizzle`, `effect-orm`, and none, which is plain `SqlClient` and what a config without the key means.
-- Shoemaker generates no database today, so the database is the first choice and the ORM the second. One key on an `effect-api` app holds both, say `database: { kind: 'd1', orm: 'effect-orm' }`: an API owns its database, and one repo may have several. `schema.ts` refuses pairs that cannot work, as it does for `api`.
-- D1 on a `worker` API comes first, since both adopters run it. Postgres follows, and brings a second runtime and a dev database.
-- Generated: the dependencies, a schema with one table, one query through the existing `HttpApi`, a test on local SQLite or Miniflare, migrations that Alchemy's D1 resource applies, and an `AGENTS.md` line naming the library. Schema and queries are seeds, so switching later is a migration by hand.
-- Both write drizzle-kit 1.0 folders, so the infra generator needs one path. Drizzle's are generated at deploy by Alchemy's `Drizzle.Schema`; effect-orm's by `effect-orm generate`, whose folder `check` needs a CI step.
-- The wizard says what `effect-orm` lacks on SQLite (foreign keys, CHECK, AUTOINCREMENT, partial indexes).
+- Options: `drizzle` (the default), `effect-orm` (shoemaker's build, to try), and none, which is plain `SqlClient` and what a config without the key means.
+- Shoemaker generates no database today, so the database is the first choice and the ORM the second. One key on an `effect-api` app holds both, say `database: { kind: 'd1', orm: 'drizzle' }`: an API owns its database, and one repo may have several. `schema.ts` refuses pairs that cannot work, as it does for `api`.
+- D1 on a `worker` API comes first, since most projects run it. Postgres follows, and brings a second runtime and a dev database.
+- Generated: the dependencies, a schema with one table, one query through the existing `HttpApi`, a test on local SQLite or Miniflare, the push Action in the stack and a `db:push` script, and an `AGENTS.md` line naming the library. No migrations folder. Schema and queries are seeds, so switching library later is work by hand.
+- Push needs an engine per library: Drizzle's from `add-schema-push`, effect-orm's from "effect-orm push" below. With `orm` none there is nothing to push from, so the project keeps its own SQL.
 - `adopt` infers the option from dependencies. `doctor` compares it with them.
-- Products work with every option: they use `SqlClient` only.
-- With `auth`, D1 gives Better Auth the raw binding under every option. Drizzle also has its adapter, when the tables should live in the Drizzle schema.
-- Versions: the Effect drivers are in `drizzle-orm` 1.0, under `rc` on npm; `latest` is 0.45. `update-versions.ts` reads only `latest`, so it leaves an rc pin alone (it never downgrades) and someone moves it by hand until 1.0 is `latest`.
+- Products work with every option: they use `SqlClient` only, and push never touches their tables.
+- With `auth`, an auth library's tables are part of the schema when its adapter supports it (Better Auth's Drizzle tables, Yielded's managed Drizzle tables), and otherwise its own. D1 gives Better Auth the raw binding under every option.
+- Versions: `drizzle-orm` 1.0 is under `rc` on npm; `latest` is 0.45. With `pin-auth-families`, the updater can follow a named dist-tag, so `drizzle-orm` and `drizzle-kit` follow `rc` until 1.0 is `latest`.
 - A preset per option in `packages/cli/test/presets.ts`.
-- Wait until effect-orm 1.0.0 is out and its port in the Foldkit project has been judged. Drizzle needs no such wait, since the React project runs it, but the key is designed for both at once.
+- Drizzle is the default because it already has everything around it: auth adapters, Alchemy, many databases, push. effect-orm is offered because its tables are Effect Schemas, which Drizzle's can't be. It waits for no upstream release; where it lacks what a project gets from Drizzle, shoemaker's build adds it. Whether it ever becomes a default is judged from trials, not decided here. The key is designed for both at once.
+
+### effect-orm push
+
+`add-schema-push` for effect-orm, so a project trying effect-orm keeps the push workflow it has with Drizzle. Only if `vendor-effect-orm`'s trial makes effect-orm worth keeping.
+
+- In `shoemaker-effect-orm`: SQLite introspection (upstream reads a live Postgres for `verify --schema`, but `pull` and SQLite introspection exist only for ClickHouse), and a push that diffs definitions against the live database and applies through the same guard: data-losing statements refused unattended, renames declared.
+- The push Action gains an effect-orm engine. Specs: `schema-push` `MODIFIED`: "Postgres and D1 behave the same" covers both engines.
+- Needs `vendor-effect-orm` and `add-schema-push`. Ends in bim-as-code dropping its SQL files for one store.
 
 ### Agents (was step 6)
 
 Keys that belong to a user, MCP and a CLI for issues.
 
 - Specs: `admin-access` keys, names, "A ban stops every credential", "Every transport enforces the same rules"; `error-tracking` "People and agents use the same commands"; `product-generation` agent setup. `MODIFIED`: "Admin endpoints require a current session" also accepts a key; "Every admin write is recorded" also records the agent's name.
-- Each request is allowed only what the key and its owner's current roles both allow, less a fixed set that needs a person. Keys come from the admin API, because Better Auth lets only server code set their permissions. A name is a label; claims belong to key and name together.
+- Each request is allowed only what the key and its owner's current roles both allow, less a fixed set that needs a person. Keys come from the admin API, because Better Auth lets only server code set their permissions. Whether Yielded Auth offers keys hasn't been checked; if it doesn't, the admin keeps them itself, behind the same API. A name is a label; claims belong to key and name together.
 - An MCP client needs an HTTP 401 that a tool's middleware cannot give, so MCP gets a gate over the access core. Tools and CLI commands are written over the same `HttpApi`, with Effect's `McpServer` and `effect/cli`.
 - An MCP client sends an unset variable as its literal text, so names are validated.
-- The Foldkit project already has keys and OAuth for its customers, and a ban does not end those. If it needs that sooner, "A ban stops every credential" moves ahead of the rest.
+- The conversion project already has keys and OAuth for its customers, and a ban does not end those. If it needs that sooner, "A ban stops every credential" moves ahead of the rest.
 - A key has its own rate, so an agent in a loop can't run up reads.
 - Considered and refused: one shared token with a self-declared name.
 - The board (`add-agent-board`) runs on exactly that for now, behind its `Session` middleware, as its interim default. Once keys exist, it is the first transport to accept them (below).
@@ -145,7 +174,11 @@ Found 2026-11-30, not decided:
 
 ## Open question: the SQL library
 
-Researched 2026-11-25; nothing is adopted. Ran: Effect 4.1.5, Better Auth 1.7.28, `better-auth-effect` 1.0.1, `drizzle-orm` 1.0.0-rc.6, `@maple-dev/effect-orm` 0.11.0, on Postgres 18 and Miniflare's D1. Versions move fast here, so check again before acting.
+Where it stands, 2026-12-13: both, as options. Drizzle stays first-class and the default. effect-orm is offered to try, in shoemaker's build (`vendor-effect-orm`), which adds what a trial needs from Drizzle's list. Either way, schemas reach databases by push (`add-schema-push`). The research behind it follows.
+
+**Drizzle** has what these projects lean on: Effect drivers in `drizzle-orm` 1.0 for queries, adapters in Better Auth, Yielded Auth (managed tables) and Alchemy (`Drizzle.Schema`), most SQL databases, `drizzle-kit push`, and mature docs. What it can't do is define its tables as Effect Schemas; Effect Schemas are derived from its tables at best.
+
+Researched 2026-11-25. Ran: Effect 4.1.5, Better Auth 1.7.28, `better-auth-effect` 1.0.1, `drizzle-orm` 1.0.0-rc.6, `@maple-dev/effect-orm` 0.11.0, on Postgres 18 and Miniflare's D1. Versions move fast here, so check again before acting.
 
 **One connection for the app and Better Auth.** Better Auth's Drizzle adapter awaits promises and cannot take an Effect Drizzle client; support was [declined](https://github.com/better-auth/better-auth/issues/7234).
 
@@ -160,23 +193,21 @@ Researched 2026-11-25; nothing is adopted. Ran: Effect 4.1.5, Better Auth 1.7.28
 
 - Ran on D1: a conditional insert as a quota, filters, aggregates, and a `Db.batch` that rolled back whole. `Db.transaction` fails with a typed error there, before sending anything.
 - Not run: Alchemy's D1 client (it has the `batch` that effect-orm looks for), bundle size, and how the types feel, since the trial code was loosely typed.
-- SQLite tables cannot declare foreign keys, CHECK, AUTOINCREMENT or partial indexes, and effect-orm does not apply SQLite migrations. It generates drizzle-kit 1.0 folders, which Alchemy's D1 resource applies.
+- SQLite tables cannot declare foreign keys, CHECK, AUTOINCREMENT or partial indexes ("not declared yet" in its docs, tracked by no issue; still true at 1.3.1), and effect-orm does not apply SQLite migrations. It generates drizzle-kit 1.0 folders, which Alchemy's D1 resource applies. `vendor-effect-orm` adds foreign keys and AUTOINCREMENT, which the D1 projects use (31 and 4); nothing uses the rest.
 - A table is `external: true` when something else owns its DDL, so queries can be adopted without moving migrations.
-- Alpha, MIT, first published October 2026, two main authors; its known users, Maple and Hazel, are its own company's. [1.0.0](https://github.com/MapleTechLabs/effect-orm/pull/146) was open.
+- MIT, first published October 2026, two main authors; its known users, Maple and Hazel, are its own company's. 1.0.0 has shipped: npm's `latest` was 1.3.1 on 2026-12-13.
 
-Leaning:
+How it lands:
 
-- The Foldkit project first: it has plain SQL on D1, SQL migrations and no foreign keys, so external tables change only queries. Start with one read-mostly store.
-- The React project stays on Drizzle: its tables need foreign keys and AUTOINCREMENT.
+- effect-orm is tried in bim-as-code first: it has plain SQL on D1 and SQL migrations, so external tables change only queries. Start with one read-mostly store, its tests ported and the Worker's size before and after recorded (`vendor-effect-orm`). Judge it on how its types feel next to Drizzle's, its size, and what it still lacks from Drizzle's list.
+- The React and Postgres projects stay on Drizzle, and move to push (`add-schema-push`).
 - Products here stay on plain `SqlClient`, so no host has to take an ORM. `Db.batch` and our `AtomicWrites` do the same job.
-
-Before deciding: 1.0.0 is out, one store in the Foldkit project has been ported with its tests, and the Worker's size before and after is known.
 
 Others looked at: `effect-qb` (one main author, requires `effect <4.1`), TypeSQL (SQL strings; repo from October 2026, already v9), `effect-linq` (one day of commits, Postgres only), `@effect/sql-drizzle` (Effect 3 only).
 
 ## Out of scope
 
-Admin pages generated from a Drizzle schema, native Edgehog SDKs, PostHog local evaluation (it needs a second, secret key and exposes rules), native crash dumps, moving off Better Auth, and running a product without a host project.
+Admin pages generated from a Drizzle schema, native Edgehog SDKs, PostHog local evaluation (it needs a second, secret key and exposes rules), native crash dumps, account migrations between auth libraries (each project writes its own, by the changeset's steps), and running a product without a host project.
 
 ## Held by every change
 

@@ -38,7 +38,7 @@ Tasks marked **[bim-as-code]** happen in `~/bim-as-code`'s own checkout. Tasks m
 ## 6. Adoption
 
 - [x] 6.1 **[Ethan]** Publish `shoemaker-board` once by hand and trust `release.yml` for it.
-- [ ] 6.2 **[bim-as-code]** Replace `packages/board-*` with the package: `Board` in `alchemy.run.ts`, the `board` script, `.mcp.json`, `.claude/skills/board`, the README's board section, and its gap filing's binding and client (`apps/site/src/gaps/gaps-live.ts`) to `BoardClient.layerBinding`; verify its typecheck, tests and `shoemaker sync --check`, with no deploy.
+- [x] 6.2 **[bim-as-code]** (its commit `2a5d2f6`) Replace `packages/board-*` with the package: `Board` in `alchemy.run.ts`, the `board` script, `.mcp.json`, `.claude/skills/board`, the README's board section, and its gap filing's binding and client (`apps/site/src/gaps/gaps-live.ts`) to `BoardClient.layerBinding`; verify its typecheck, tests and `shoemaker sync --check`, with no deploy.
 - [ ] 6.3 **[Ethan]** Deploy bim-as-code; confirm Alchemy updates rather than replaces `BoardWorker`, and existing threads and a pending follow-up are still there.
 
 ## Workflow follow-up

@@ -1,6 +1,6 @@
 # Tasks
 
-Tasks marked **[Foldkit project]** happen in that repo's own checkout, never in `.external/`. Tasks marked **[Ethan]** include a deploy, which agents don't run. Package tasks also pass `bunx turbo run lint:check --filter=<pkg>` and `bun run test`.
+Tasks marked **[bim-as-code]** happen in that repo's own checkout, never in `.external/`. Tasks marked **[Ethan]** include a deploy, which agents don't run. Package tasks also pass `bunx turbo run lint:check --filter=<pkg>` and `bun run test`.
 
 ## 1. Package and proofs
 
@@ -27,6 +27,7 @@ Tasks marked **[Foldkit project]** happen in that repo's own checkout, never in 
 
 ## 4. Adoption
 
-- [ ] 4.1 **[Foldkit project]** Upgrade pins, including Foldkit 0.171's result messages; verify its full checks pass before adopting anything
-- [ ] 4.2 **[Foldkit project]** Adopt the server core, with its users pages reading plan data from the project's own endpoint; verify its admin tests pass with only the listed differences
-- [ ] 4.3 **[Ethan]** Set `ADMIN_EMAILS`, deploy, and confirm the admin works with its old audit entries
+- [x] 4.1 **[bim-as-code]** Adopt the server core: the users and audit products beside its own admin endpoints, first admins from `ADMIN_EMAILS`, and the Better Auth wrapper (its commits `a53b9f1`, `c08e91a`, `dfd7270`)
+- [ ] 4.2 **[Ethan]** Deploy bim-as-code, and confirm the admin, a ban, an impersonation and their audit entries work deployed, with the D1 batch check from design.md's risks
+
+The conversion project's adoption, after its admin moves to Effect UI, is in `openspec/ROADMAP.md`.

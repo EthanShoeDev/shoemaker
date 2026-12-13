@@ -2,13 +2,14 @@
 
 ## Context
 
-See proposal.md for motivation. Three projects shape this and the changes after it, named here by what they are built with:
+See proposal.md for motivation. These projects shape this and the changes after it:
 
-- **the Foldkit project** has a client-only Foldkit admin on its own subdomain;
+- **bim-as-code** is an Effect UI site with Better Auth on D1. It adopted the package while it was built (0.1.x), and is where this change ends;
+- **the conversion project** has a client-only admin on its own subdomain, which ports to Effect UI before it adopts;
 - **the React project** has a TanStack Start admin;
 - **the Expo project** has a web and a mobile app, and no admin.
 
-| | Foldkit project | React project |
+| | Conversion project | React project |
 | --- | --- | --- |
 | Nav pages that are the project's own | 1 of 3, plus panels on the user page | 6 of 7 |
 | API prefix | `/admin` | `/api/admin` |
@@ -18,7 +19,7 @@ See proposal.md for motivation. Three projects shape this and the changes after 
 | Own roles | none | one, also checked by its public app |
 | User operations in its pages | list, view, ban, unban, impersonate | those but viewing, plus roles, invite, password link, delete |
 
-This change carries only the Foldkit project's operations, so it ends in one real project without breaking any page.
+This change carries only the conversion project's operations, the ones every admin has, so it ends in a real project without breaking any page.
 
 Facts checked in source, at the CLI's pins (Effect 4.1.5, Alchemy 2.0.0-beta.87, Better Auth 1.7.15). Alchemy's `main` also calls itself beta.87 while holding unreleased work, so read its release tag.
 
@@ -26,10 +27,10 @@ Facts checked in source, at the CLI's pins (Effect 4.1.5, Alchemy 2.0.0-beta.87,
 - `effect/sql`'s `Migrator` opens a transaction for SQLite, and the D1 client dies on transactions. The D1 client does have `batch`, which runs statements as one atomic unit.
 - `package-boundaries` checks app-to-app dependencies only.
 - SQLite cannot add a column only if it is missing.
-- Better Auth: a ban ends sessions. Its origin check runs only when it is handed a request, so calls through `auth.api` skip it. The Foldkit project calls it that way already; the React project would lose the check by moving to a core without its own.
+- Better Auth: a ban ends sessions. Its origin check runs only when it is handed a request, so calls through `auth.api` skip it. The conversion project calls it that way already; the React project would lose the check by moving to a core without its own.
 - An Alchemy Action runs when its input changes, after it failed, or with `--force`; not on every deploy.
 - `release.ts` publishes no package npm has never seen from CI; the first publish is by hand. `^0.0.1` admits no other version.
-- The adopting projects pin Effect 4.1.2 and Alchemy beta.85.
+- The conversion and React projects pin Effect 4.1.2 and Alchemy beta.85.
 
 Found while building, each now a test:
 
@@ -55,11 +56,11 @@ Found while building, each now a test:
 
 The rule for placing something: if a project getting it wrong is a security bug, core. If most projects want it the same, a product. Otherwise the project's. The project *imports* pages; the package never *hosts* the project's.
 
-*Alternatives.* A package-owned shell with plugin slots: most of the React project would live in slots, TanStack's file routes can't come from a package, and Foldkit's `Model` and `Message` unions are closed, so slots lose their types. Copying a scaffold: copies drift, and what drifts is the checks.
+*Alternatives.* A package-owned shell with plugin slots: most of the React project would live in slots, TanStack's file routes can't come from a package, and pages in slots lose their types. Copying a scaffold: copies drift, and what drifts is the checks.
 
 ### 2. Project data is joined beside shared data
 
-The users API returns account data only. A plan column comes from the project's own endpoint, under its own permission. So schemas stay closed, and an admin without `billing:read` still gets a users page. The Foldkit project's users pages make two requests where they made one, so those pages change when it adopts the core.
+The users API returns account data only. A plan column comes from the project's own endpoint, under its own permission. So schemas stay closed, and an admin without `billing:read` still gets a users page. The conversion project's users pages make two requests where they made one, so those pages change when it adopts the core.
 
 *Alternative.* A generic user schema: a type parameter through contract, client and both UIs, and the page's permission tied to the project's data.
 
@@ -88,6 +89,8 @@ If the audit write fails after the action happened, the request fails and everyt
 `AdminSessions` and `UserDirectory` are core services; `/better-auth` implements them and wraps the auth handler: 404 for admin paths except stop-impersonating, which it audits. The wrapper decides on the decoded, collapsed, lower-cased pathname of the very request Better Auth gets. The directory calls Better Auth's internal adapter, except to impersonate, which needs its cookies. A stop is recorded only by the request whose call ended the session row, so a replay or a race leaves one entry.
 
 Projects install our `adminPlugin` in place of Better Auth's `admin`; without it a host does not typecheck. It wraps the database adapter, below every hook, because the project's own hooks run last and can undo a plugin's: there an impersonation is never extended and roles are read trimmed. It also closes the admin routes itself, so a host that keeps `auth.fetch` loses only the record of a stop. A second admin plugin, or secondary storage that does not also keep sessions in the database, fails when Better Auth starts. Only `/access` and `/better-auth` import Better Auth.
+
+The ports are the seam for other auth libraries: `add-admin-yielded` implements them over Yielded Auth in a `/yielded` entry, and nothing above them changes.
 
 The endpoints close from the first release rather than in a follow-up. Adopting the core must never leave a project with less than it had, and leaving the endpoints open but audited would be code written only to be deleted. A project with pages that call them moves those pages in the same commit, which is why the React project is a change of its own (`extend-admin-users`).
 
@@ -135,23 +138,24 @@ Description, mounting, migrations and references live in one folder of `shoemake
 
 - [Wired by hand now, then again by generators] → Accepted: the second wiring deletes the first, and is right.
 - [Adopting the core changes behavior: promotion keeps other roles, users and plan data load separately, writes need a listed origin, the audit cursor no longer skips entries with one timestamp] → Listed in the changeset.
-- [Projects pin older Effect, Alchemy and Foldkit] → Each upgrades before adopting. Foldkit 0.171 requires result messages on every command.
-- [Cloudflare does not document that D1's REST API, which the deploy-time client uses, runs a batch atomically] → Proven for the binding and for local workerd, not hosted. The record is last in the batch, so an interruption that is not rolled back makes the next deploy fail on the repeated column, loudly. Checked on the first adoption deploy (4.3).
-- [With Better Auth's cookie cache, a banned user's public requests may pass until it expires] → Admin endpoints read the database. The Foldkit project has no such cache; the React project does, so `extend-admin-users` decides.
-- [An impersonated session can mint what other plugins offer, such as API keys, that outlive it] → Projects refuse it with `impersonatedBy`, as the Foldkit project already does.
+- [Projects pin older Effect and Alchemy] → Each upgrades before adopting. The conversion project also ports its admin to Effect UI first (`retire-foldkit`).
+- [Cloudflare does not document that D1's REST API, which the deploy-time client uses, runs a batch atomically] → Proven for the binding and for local workerd, not hosted. The record is last in the batch, so an interruption that is not rolled back makes the next deploy fail on the repeated column, loudly. Checked on the first adoption deploy (4.2).
+- [With Better Auth's cookie cache, a banned user's public requests may pass until it expires] → Admin endpoints read the database. The conversion project has no such cache; the React project does, so `extend-admin-users` decides.
+- [An impersonated session can mint what other plugins offer, such as API keys, that outlive it] → Projects refuse it with `impersonatedBy`, as the conversion project already does.
 - [Better Auth's adapter sorts by one field, so users created in one instant have no stable order across pages] → Accepted.
 - [Searching for `%`, `_` or `\` scans every match, since Better Auth escapes no wildcard] → Accepted: admin only.
-- [Signing out of an impersonated session ends it without an entry; only the stop endpoint records] → As in the Foldkit project today.
+- [Signing out of an impersonated session ends it without an entry; only the stop endpoint records] → As in the conversion project today.
 - [The startup check reads an Effect-internal shape, and the plugin an adapter's methods] → Both fail at startup or in tests when those change, never silently open.
 - [Better Auth minor releases change admin routes] → The wrapper denies by prefix, and a test lists the installed plugin's routes.
 - [Cookies cross subdomains when deployed but not under `alchemy dev`, where each app has its own localhost port] → The listed origins include the dev ones; the impersonation scenario is checked deployed.
-- [Roles can't be changed through the API until `extend-admin-users`] → The Foldkit project has no such page; `ADMIN_EMAILS` grants the first admins.
+- [Roles can't be changed through the API until `extend-admin-users`] → The conversion project has no such page; `ADMIN_EMAILS` grants the first admins.
 
 ## Migration Plan
 
 1. Publish, the first time by hand; nothing changes for repos that don't install the package.
-2. Foldkit project: upgrade pins, add the package and `access.ts`, mount, switch its admin API to the core and its users pages to the users client, move `ADMIN_EMAILS` to the remote secrets store, remove the old code.
-3. Rollback: revert the repo's commit. The audit table keeps its old columns, and roles stay compatible.
+2. bim-as-code: add the package and `access.ts`, mount the users and audit products beside its own admin endpoints, grant the first admins from `ADMIN_EMAILS`. Done in its own checkout while the package was built.
+3. The conversion project, after porting its admin to Effect UI: upgrade pins, add the package and `access.ts`, mount, switch its admin API to the core and its users pages to the users client, move `ADMIN_EMAILS` to the remote secrets store, remove the old code. Tracked in `openspec/ROADMAP.md`.
+4. Rollback: revert the repo's commit. The audit table keeps its old columns, and roles stay compatible.
 
 ## References
 

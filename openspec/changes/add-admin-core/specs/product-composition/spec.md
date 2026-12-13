@@ -67,6 +67,6 @@ A product SHALL publish its id, permissions and navigation entries in a form tha
 ### Requirement: A project installs only what it uses
 Installing a product SHALL NOT require the frameworks or cloud packages of variants the project does not use.
 
-#### Scenario: Foldkit project
-- **WHEN** a Foldkit project on Bun and Postgres installs a product
+#### Scenario: Effect UI project on Postgres
+- **WHEN** an Effect UI project on Bun and Postgres installs a product
 - **THEN** it needs neither React nor the Cloudflare packages
