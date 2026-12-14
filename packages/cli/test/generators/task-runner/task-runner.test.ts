@@ -1,12 +1,12 @@
 import { assert, describe, it } from '@effect/vitest';
 import {
-  Array as Arr,
+  Array,
   Effect,
   pipe,
   Predicate,
-  Record as Rec,
+  Record,
   type Schema,
-  String as Str,
+  String,
 } from 'effect';
 
 import type { ShoemakerConfig } from '../../../src/config/schema.ts';
@@ -22,7 +22,7 @@ import { jsonOf, printed, record, stringOf } from '../files.ts';
 import { preset, render } from '../root/fixtures.ts';
 
 const strings = (value: unknown) =>
-  Arr.isArray(value) ? Arr.filter(value, Predicate.isString) : [];
+  Array.isArray(value) ? Array.filter(value, Predicate.isString) : [];
 
 // Each file's printed text parses back to the value it was printed from.
 const assertParses = (files: ReadonlyArray<GeneratedFile>) =>
@@ -44,10 +44,10 @@ const withRunner = (
 const workspaceScripts = (files: ReadonlyArray<GeneratedFile>) =>
   pipe(
     files,
-    Arr.filter((f) =>
+    Array.filter((f) =>
       /^(?:apps|packages)\/[^/]+\/package\.json$/u.test(f.path),
     ),
-    Arr.map((f) => [f.path, record(record(jsonOf(f)).scripts)] as const),
+    Array.map((f) => [f.path, record(record(jsonOf(f)).scripts)] as const),
   );
 
 const configs = [
@@ -62,11 +62,12 @@ describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
   const overrides = new Map(
     pipe(
       files,
-      Arr.filter(
-        (f) => f.path !== 'turbo.jsonc' && Str.endsWith('/turbo.jsonc')(f.path),
+      Array.filter(
+        (f) =>
+          f.path !== 'turbo.jsonc' && String.endsWith('/turbo.jsonc')(f.path),
       ),
-      Arr.map((f) => {
-        const dir = Str.replace(/\/turbo\.jsonc$/u, '')(f.path);
+      Array.map((f) => {
+        const dir = String.replace(/\/turbo\.jsonc$/u, '')(f.path);
         const name = json(`${dir}/package.json`).name;
         return [stringOf(name), record(jsonOf(f))] as const;
       }),
@@ -75,10 +76,10 @@ describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
 
   const packageNames = pipe(
     files,
-    Arr.filter((f) =>
+    Array.filter((f) =>
       /^(?:apps|packages)\/[^/]+\/package\.json$/u.test(f.path),
     ),
-    Arr.map((f) => stringOf(record(jsonOf(f)).name)),
+    Array.map((f) => stringOf(record(jsonOf(f)).name)),
   );
 
   const defined = (ref: string) => {
@@ -96,7 +97,7 @@ describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
   it.effect('parses and has the shared settings', () =>
     Effect.gen(function* () {
       yield* assertParses(
-        Arr.filter(files, (f) => Str.endsWith('turbo.jsonc')(f.path)),
+        Array.filter(files, (f) => String.endsWith('turbo.jsonc')(f.path)),
       );
       const turbo = json('turbo.jsonc');
       assert.strictEqual(turbo.ui, 'tui');
@@ -120,15 +121,15 @@ describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
 
   it('only references defined tasks', () => {
     const all = [
-      ...Rec.values(tasks),
-      ...Arr.flatMap([...overrides.values()], (o) =>
-        Rec.values(record(o.tasks)),
+      ...Record.values(tasks),
+      ...Array.flatMap([...overrides.values()], (o) =>
+        Record.values(record(o.tasks)),
       ),
     ];
     const dangling = pipe(
       all,
-      Arr.flatMap((task) => strings(record(task).dependsOn)),
-      Arr.filter((ref) => !defined(ref)),
+      Array.flatMap((task) => strings(record(task).dependsOn)),
+      Array.filter((ref) => !defined(ref)),
     );
     assert.deepStrictEqual(dangling, []);
   });
@@ -148,9 +149,9 @@ describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
       assert.include(rootChecks, check);
     }
     assert.deepStrictEqual(
-      Arr.every(
+      Array.every(
         strings(record(tasks['//#catalog:check']).inputs),
-        Str.endsWith('package.json'),
+        String.endsWith('package.json'),
       ),
       true,
     );
@@ -161,7 +162,7 @@ describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
       const inputs = strings(record(tasks[task]).inputs);
       for (const input of [...TS_INPUTS, 'tsconfig.json'])
         assert.include(inputs, input, task);
-      assert.isFalse(Arr.some(inputs, Str.startsWith('!')), task);
+      assert.isFalse(Array.some(inputs, String.startsWith('!')), task);
     }
   });
 
@@ -175,7 +176,7 @@ describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
       record(turbo.futureFlags).githubActionsRemoteBaseRefFallback,
       base.ci === 'github' ? true : undefined,
     );
-    for (const [name, argv] of Rec.toEntries(packageCommands)) {
+    for (const [name, argv] of Record.toEntries(packageCommands)) {
       assert.deepStrictEqual(
         strings(record(tasks[name]).command),
         ['bun', 'run', ...argv],
@@ -185,14 +186,14 @@ describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
     // A package script would override the command; only real overrides
     // (Expo's `clean`) remain.
     for (const [path, scripts] of workspaceScripts(files)) {
-      for (const [name, argv] of Rec.toEntries(packageCommands)) {
-        assert.notStrictEqual(scripts[name], Arr.join(argv, ' '), path);
+      for (const [name, argv] of Record.toEntries(packageCommands)) {
+        assert.notStrictEqual(scripts[name], Array.join(argv, ' '), path);
       }
     }
   });
 
   it('never caches a fixer and runs fixers of the same files in order', () => {
-    const fixers = Arr.filter(Rec.keys(tasks), isFixTask);
+    const fixers = Array.filter(Record.keys(tasks), isFixTask);
     for (const key of fixers) {
       assert.strictEqual(record(tasks[key]).cache, false, key);
     }
@@ -201,7 +202,7 @@ describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
     assert.include(oxfmt, '//#catalog:fix');
     for (const pkg of packageNames) {
       // The CSS-only theme package has no oxlint:fix.
-      if (Str.endsWith('/theme')(pkg)) {
+      if (String.endsWith('/theme')(pkg)) {
         assert.notInclude(oxfmt, `${pkg}#oxlint:fix`);
         const theme = record(record(overrides.get(pkg)).tasks);
         assert.isNull(record(theme['oxlint:fix']).command);
@@ -227,11 +228,11 @@ describe.each(configs)('nx.json (%s preset)', (_name, base) => {
   const { files, byPath, file, json } = render(config);
   const nx = json('nx.json');
   const defaults = record(nx.targetDefaults);
-  const projectFiles = Arr.filter(files, (f) =>
-    Str.endsWith('project.json')(f.path),
+  const projectFiles = Array.filter(files, (f) =>
+    String.endsWith('project.json')(f.path),
   );
   const projects = new Map(
-    Arr.map(projectFiles, (f) => {
+    Array.map(projectFiles, (f) => {
       const project = record(jsonOf(f));
       return [stringOf(project.name), record(project.targets)] as const;
     }),
@@ -240,10 +241,10 @@ describe.each(configs)('nx.json (%s preset)', (_name, base) => {
   const scriptsOf = new Map(
     pipe(
       files,
-      Arr.filter((f) =>
+      Array.filter((f) =>
         /^(?:apps|packages)\/[^/]+\/package\.json$/u.test(f.path),
       ),
-      Arr.map((f) => {
+      Array.map((f) => {
         const manifest = record(jsonOf(f));
         return [stringOf(manifest.name), record(manifest.scripts)] as const;
       }),
@@ -257,7 +258,7 @@ describe.each(configs)('nx.json (%s preset)', (_name, base) => {
         nx.$schema,
         './node_modules/nx/schemas/nx-schema.json',
       );
-      assert.isTrue(Arr.isArray(record(nx.namedInputs).default));
+      assert.isTrue(Array.isArray(record(nx.namedInputs).default));
       assert.isFalse('transit' in defaults);
       assert.isFalse(byPath.has('turbo.jsonc'));
     }),
@@ -277,10 +278,12 @@ describe.each(configs)('nx.json (%s preset)', (_name, base) => {
   it('gives every workspace and the root a project.json', () => {
     const manifests = pipe(
       files,
-      Arr.filter((f) =>
+      Array.filter((f) =>
         /^(?:apps|packages)\/[^/]+\/package\.json$/u.test(f.path),
       ),
-      Arr.map((f) => Str.replace(/package\.json$/u, 'project.json')(f.path)),
+      Array.map((f) =>
+        String.replace(/package\.json$/u, 'project.json')(f.path),
+      ),
     );
     for (const path of manifests) assert.isTrue(byPath.has(path), path);
     assert.isTrue(projects.has(config.name));
@@ -291,7 +294,7 @@ describe.each(configs)('nx.json (%s preset)', (_name, base) => {
     const rootTargets = projects.get(config.name) ?? {};
     const check = (target: Schema.Json | undefined, inRoot: boolean) => {
       const dependsOn = record(target).dependsOn;
-      const deps = Arr.isArray<Schema.Json | undefined>(dependsOn)
+      const deps = Array.isArray<Schema.Json | undefined>(dependsOn)
         ? dependsOn
         : [];
       for (const dep of deps) {
@@ -319,8 +322,8 @@ describe.each(configs)('nx.json (%s preset)', (_name, base) => {
         }
       }
     };
-    for (const target of Rec.values(defaults)) check(target, false);
-    for (const [name, target] of Rec.toEntries(rootTargets)) {
+    for (const target of Record.values(defaults)) check(target, false);
+    for (const [name, target] of Record.toEntries(rootTargets)) {
       check(target, true);
       const entry = record(target);
       if (entry.executor === 'nx:run-script') {
@@ -338,7 +341,7 @@ describe.each(configs)('nx.json (%s preset)', (_name, base) => {
       for (const [path, scripts] of workspaceScripts(files)) {
         // The CSS-only theme package opts out of them.
         if (path === 'packages/theme/package.json') {
-          assert.deepStrictEqual(Rec.keys(scripts), ['clean'], path);
+          assert.deepStrictEqual(Record.keys(scripts), ['clean'], path);
           assert.notProperty(
             json('packages/theme/project.json').targets,
             'typecheck',

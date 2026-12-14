@@ -1,4 +1,4 @@
-import { Array as Arr, Effect, String as Str } from 'effect';
+import { Array, Effect, String } from 'effect';
 
 import { fail, globAll, listSome, pass } from './shared.ts';
 import type { DoctorCheck, Finding } from './types.ts';
@@ -30,9 +30,9 @@ export const infraFolder: DoctorCheck = {
       );
     }
     for (const path of yield* globAll(repo, ['infra/**/*.ts'])) {
-      if (Str.endsWith('.run.ts')(path)) continue;
+      if (String.endsWith('.run.ts')(path)) continue;
       if (!STACK_EXPORT.test((yield* repo.read(path)) ?? '')) continue;
-      const renamed = Str.replace(/\.ts$/u, '.run.ts')(path);
+      const renamed = String.replace(/\.ts$/u, '.run.ts')(path);
       findings.push(
         fail(`${path} is a stack, but its name does not end in .run.ts`, {
           path,
@@ -40,7 +40,7 @@ export const infraFolder: DoctorCheck = {
         }),
       );
     }
-    return Arr.isReadonlyArrayNonEmpty(findings)
+    return Array.isReadonlyArrayNonEmpty(findings)
       ? findings
       : [pass('stacks are alchemy.run.ts and infra/**/*.run.ts')];
   }),

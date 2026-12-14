@@ -1,4 +1,4 @@
-import { Array as Arr, DateTime, Effect, Predicate, Schema } from 'effect';
+import { Array, DateTime, Effect, Predicate, Schema } from 'effect';
 import { SqlClient } from 'effect/sql';
 
 import { AtomicWrites } from './atomic.ts';
@@ -45,11 +45,11 @@ const ProductName = Schema.String.check(
 const Names = Schema.Array(Schema.Struct({ name: Schema.String }));
 
 export const migrationNames = (product: ProductMigrations) =>
-  Arr.map(product.migrations, (migration) => migration.name);
+  Array.map(product.migrations, (migration) => migration.name);
 
 const checkNames = (product: ProductMigrations) => {
   const names = migrationNames(product);
-  return Arr.dedupe(names).length === names.length
+  return Array.dedupe(names).length === names.length
     ? Effect.void
     : Effect.die(
         new Error(`Two migrations of ${product.product} share one name.`),
@@ -78,7 +78,7 @@ export const runMigrations = Effect.fn('runMigrations')(function* (
     const decoded = yield* Effect.orDie(
       Schema.decodeUnknownEffect(Names)(rows),
     );
-    return new Set(Arr.map(decoded, (row) => row.name));
+    return new Set(Array.map(decoded, (row) => row.name));
   });
 
   // Postgres may refuse the second of two IF NOT EXISTS at once; by then the
@@ -108,7 +108,7 @@ export const runMigrations = Effect.fn('runMigrations')(function* (
     return yield* atomic
       .run([
         ...takeTurns,
-        ...Arr.map(migration.statements, (statement) =>
+        ...Array.map(migration.statements, (statement) =>
           sql.unsafe(
             Predicate.isString(statement)
               ? statement
@@ -152,15 +152,15 @@ export const runMigrations = Effect.fn('runMigrations')(function* (
   });
   yield* create;
   const done = yield* Effect.mapError(recorded, failed(`${name}_migrations`));
-  const pending = Arr.filter(
+  const pending = Array.filter(
     product.migrations,
     (migration) => !done.has(migration.name),
   );
   const applied = yield* Effect.filter(pending, apply, { concurrency: 1 });
-  const names = Arr.map(applied, (migration) => migration.name);
-  if (Arr.isReadonlyArrayNonEmpty(names)) {
+  const names = Array.map(applied, (migration) => migration.name);
+  if (Array.isReadonlyArrayNonEmpty(names)) {
     yield* Effect.logInfo(
-      `Applied ${name} migrations: ${Arr.join(names, ', ')}`,
+      `Applied ${name} migrations: ${Array.join(names, ', ')}`,
     );
   }
   return names;

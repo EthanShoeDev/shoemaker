@@ -1,16 +1,17 @@
 import * as DomainEffectUI from '@alchemy.run/domain/EffectUI';
-import * as Arr from 'effect/Array';
-import * as DateTime from 'effect/DateTime';
-import * as Effect from 'effect/Effect';
-import * as HttpClient from 'effect/http/HttpClient';
-import * as HttpClientRequest from 'effect/http/HttpClientRequest';
-import * as Layer from 'effect/Layer';
-import * as Match from 'effect/Match';
-import * as Option from 'effect/Option';
-import * as Predicate from 'effect/Predicate';
-import * as Record from 'effect/Record';
-import * as Schema from 'effect/Schema';
-import * as Str from 'effect/String';
+import {
+  Array,
+  DateTime,
+  Effect,
+  Layer,
+  Match,
+  Option,
+  Predicate,
+  Record,
+  Schema,
+  String,
+} from 'effect';
+import { HttpClient, HttpClientRequest } from 'effect/http';
 import { Command, Component, Head, UiSchema, UiStruct } from 'effect/ui';
 import { Html } from 'effect/ui/html';
 
@@ -203,7 +204,10 @@ const sent = <A, E extends Refusal, R, K extends Command.Kind>(
 
 /** Labels typed as `kind=bug, pr=812`. */
 export const parseLabels = (text: string): Array<string> =>
-  Arr.filter(Arr.map(Str.split(text, /[\s,]+/), Str.trim), Str.isNonEmpty);
+  Array.filter(
+    Array.map(String.split(text, /[\s,]+/), String.trim),
+    String.isNonEmpty,
+  );
 
 const open = (model: Model, threadId: ThreadId): Model =>
   UiStruct.evolve(model, {
@@ -251,7 +255,7 @@ const time = (epochMillis: number) =>
 const statusText = (task: TaskStatus | null): string => {
   if (task === null) return 'conversation';
   return Match.valueTags(task, {
-    Blocked: ({ waitingOn }) => `waiting on ${Arr.join(waitingOn, ', ')}`,
+    Blocked: ({ waitingOn }) => `waiting on ${Array.join(waitingOn, ', ')}`,
     Ready: () => 'ready to claim',
     Claimed: ({ by, leaseUntil }) => `${by} until ${time(leaseUntil)}`,
     Done: ({ by }) => `done by ${by}`,
@@ -270,7 +274,7 @@ const cardView = BoardDef.fragment(
         h.div
           .class('labels')
           .children(
-            ...Arr.map(card.labels, (label) =>
+            ...Array.map(card.labels, (label) =>
               h.span.class('label').children(label),
             ),
           ),
@@ -283,8 +287,8 @@ const cardView = BoardDef.fragment(
 const boardView = BoardDef.fragment((h, model: Model) => {
   const entries = Record.toEntries(model.threads);
   return h.div.class('columns').children(
-    ...Arr.map(columns, (column) => {
-      const cards = Arr.filter(
+    ...Array.map(columns, (column) => {
+      const cards = Array.filter(
         entries,
         ([, card]) => (card.task?._tag ?? 'Conversations') === column,
       );
@@ -294,7 +298,7 @@ const boardView = BoardDef.fragment((h, model: Model) => {
         .children(
           h.h2(`${column} (${cards.length})`),
           h.ul(
-            ...Arr.map(cards, ([threadId, card]) =>
+            ...Array.map(cards, ([threadId, card]) =>
               cardView(h, model, threadId, card),
             ),
           ),
@@ -356,9 +360,9 @@ const threadView = BoardDef.fragment((h, model: Model, threadId: ThreadId) => {
       ],
     }),
     h.ol.class('timeline').children(
-      ...Arr.map(model.timeline, (line) =>
+      ...Array.map(model.timeline, (line) =>
         h.li
-          .key(String(line.seq))
+          .key(globalThis.String(line.seq))
           .class('line', line.kind)
           .children(
             h.span.class('author').children(line.author),
@@ -470,7 +474,7 @@ export const BoardNoDeps = BoardDef.make({
       }).run(
         SubmitSignIn.make({
           token: $.model.signIn.token,
-          actor: Str.trim($.model.signIn.actor),
+          actor: String.trim($.model.signIn.actor),
         }),
       ),
     FailedSignIn: ($, { reason }) =>
@@ -483,7 +487,7 @@ export const BoardNoDeps = BoardDef.make({
     ClickedSignOut: ($) => $.run(SubmitSignOut.make()),
     ChangedChannel: ($, { value }) => $.evolve({ channelDraft: value }),
     SubmittedChannel: ($) => {
-      const channel = Str.trim($.model.channelDraft);
+      const channel = String.trim($.model.channelDraft);
       return channel.length === 0 || channel === $.model.channel
         ? $.model
         : $.evolve({
@@ -506,13 +510,13 @@ export const BoardNoDeps = BoardDef.make({
       $.evolve({ draft: UiStruct.evolve({ isTask }) }),
     SubmittedDraft: ($) => {
       const { draft } = $.model;
-      if (Str.isEmpty(Str.trim(draft.title))) return $.model;
+      if (String.isEmpty(String.trim(draft.title))) return $.model;
       const threadId = ThreadId.make(`t-${$.props.session}-${$.model.started}`);
       const input = {
         threadId,
         channel: $.model.channel,
-        title: Str.trim(draft.title),
-        text: Str.trim(draft.text),
+        title: String.trim(draft.title),
+        text: String.trim(draft.text),
         labels: parseLabels(draft.labels),
       };
       const next = open(
@@ -540,7 +544,7 @@ export const BoardNoDeps = BoardDef.make({
       }),
     ChangedReply: ($, { value }) => $.evolve({ reply: value }),
     SubmittedReply: ($) => {
-      const text = Str.trim($.model.reply);
+      const text = String.trim($.model.reply);
       if (Option.isNone($.model.selected) || text.length === 0) return $.model;
       const threadId = $.model.selected.value;
       return $.evolve({ reply: '', error: Option.none() }).run(
@@ -642,7 +646,7 @@ export const BoardNoDeps = BoardDef.make({
               .children(
                 model.boardState === 'Live'
                   ? 'live'
-                  : Str.toLowerCase(model.boardState),
+                  : String.toLowerCase(model.boardState),
               ),
             h.span.class('who').children(actor),
             h.button

@@ -5,15 +5,7 @@ import {
   ProviderEvents,
   ServerProviderStatus,
 } from '@openfeature/server-sdk';
-import {
-  Array as Arr,
-  Effect,
-  Fiber,
-  Record as Rec,
-  Ref,
-  References,
-  Schema,
-} from 'effect';
+import { Array, Effect, Fiber, Record, Ref, References, Schema } from 'effect';
 import { TestClock } from 'effect/testing';
 import { equals } from 'shoemaker-utils/testing/assertions';
 
@@ -121,7 +113,7 @@ describe('the provider', () => {
   it.effect('reads at most once a minute in an endless loop', () =>
     Effect.gen(function* () {
       const { client, storage } = yield* setup();
-      for (const _second of Arr.range(1, 180)) {
+      for (const _second of Array.range(1, 180)) {
         yield* ask(client, 'on');
         yield* ask(client, 'nope');
         yield* TestClock.adjust('1 second');
@@ -134,7 +126,7 @@ describe('the provider', () => {
     Effect.gen(function* () {
       const { client, storage, events } = yield* setup();
       yield* Ref.set(storage.outage, 'down');
-      for (const _second of Arr.range(1, 100)) {
+      for (const _second of Array.range(1, 100)) {
         yield* TestClock.adjust('1 second');
         const details = yield* ask(client, 'on');
         assert.isTrue(details.value);
@@ -252,7 +244,7 @@ describe('a lazy provider', () => {
       yield* settle;
       yield* TestClock.adjust('3 seconds');
       const found = yield* Fiber.join(asking);
-      assert.isTrue(Arr.every(found, (details) => details.value));
+      assert.isTrue(Array.every(found, (details) => details.value));
       yield* equals(storage.reads, 1);
     }),
   );
@@ -391,7 +383,7 @@ describe('handing over', () => {
       const on = boolean([{ conditions: [], variant: 'on' }]);
       const all = (config: FlagConfig, version: number) =>
         definitions(
-          ...Arr.map(['a', 'b', 'c'], (key) => define(key, config, version)),
+          ...Array.map(['a', 'b', 'c'], (key) => define(key, config, version)),
         );
       const storage = makeStorage(all(on, 1));
       const provider = yield* Effect.provide(makeProvider(), storage.layer);
@@ -401,7 +393,7 @@ describe('handing over', () => {
       yield* TestClock.adjust('8 hours');
       const page = yield* handOver(client, { a: true, b: true, c: true }, {});
       assert.deepStrictEqual(
-        Arr.map(Rec.values(page), (flag) => flag.reason),
+        Array.map(Record.values(page), (flag) => flag.reason),
         ['DISABLED', 'DISABLED', 'DISABLED'],
       );
       yield* equals(storage.reads, 2);
@@ -422,7 +414,7 @@ describe('handing over', () => {
           ),
           Effect.map((at) =>
             definitions(
-              ...Arr.map(['a', 'b'], (key) => define(key, text(`v${at}`))),
+              ...Array.map(['a', 'b'], (key) => define(key, text(`v${at}`))),
             ),
           ),
         );

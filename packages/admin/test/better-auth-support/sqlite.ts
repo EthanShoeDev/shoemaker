@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite';
 
 import { Database } from '@alchemy.run/better-auth';
 import { getMigrations } from 'better-auth/db/migration';
-import { Effect, Layer, Schema, String as Str } from 'effect';
+import { Effect, Layer, Schema, String } from 'effect';
 
 import { adminPlugin } from '../../src/better-auth.ts';
 import { access } from '../support/access.ts';
@@ -18,7 +18,7 @@ class TooManyParameters extends Schema.TaggedError<
 // SQLite with D1's limit.
 class LimitedDatabase extends DatabaseSync {
   override prepare(sql: string) {
-    if (Str.split(sql, '?').length - 1 > D1_PARAMETERS) {
+    if (String.split(sql, '?').length - 1 > D1_PARAMETERS) {
       throw TooManyParameters.make({ sql });
     }
     return super.prepare(sql);

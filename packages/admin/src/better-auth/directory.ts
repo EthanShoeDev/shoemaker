@@ -1,12 +1,12 @@
 import { isAPIErrorLike } from '@alchemy.run/better-auth';
 import {
-  Array as Arr,
+  Array,
   DateTime,
   Effect,
   Layer,
   Predicate,
   Schema,
-  String as Str,
+  String,
 } from 'effect';
 import { Cookies } from 'effect/http';
 
@@ -74,7 +74,7 @@ const fetchUsers = (
 const WILDCARDS = /[%_\\]/u;
 
 const containing = (segments: ReadonlyArray<string>): Where =>
-  Arr.map(segments, (value) => ({
+  Array.map(segments, (value) => ({
     field: 'email',
     operator: 'contains' as const,
     value,
@@ -85,7 +85,7 @@ const containing = (segments: ReadonlyArray<string>): Where =>
 // parts that hold no wildcard.
 const scan = Effect.fnUntraced(function* (context: Context, term: string) {
   const where = containing(
-    Arr.filter(Str.split(term, WILDCARDS), Str.isNonEmpty),
+    Array.filter(String.split(term, WILDCARDS), String.isNonEmpty),
   );
   const found: Array<StoredUser> = [];
   let offset = 0;
@@ -97,8 +97,8 @@ const scan = Effect.fnUntraced(function* (context: Context, term: string) {
       where,
     });
     found.push(
-      ...Arr.filter(page, (user) =>
-        Str.includes(term)(Str.toLowerCase(user.email)),
+      ...Array.filter(page, (user) =>
+        String.includes(term)(String.toLowerCase(user.email)),
       ),
     );
     last = page.length;
@@ -116,10 +116,10 @@ const list = Effect.fn('UserDirectory.list')(function* (
   },
 ) {
   const { context } = yield* openAuth(instance);
-  const term = Str.toLowerCase(options.search ?? '');
+  const term = String.toLowerCase(options.search ?? '');
   if (WILDCARDS.test(term)) {
     const found = yield* scan(context, term);
-    const page = Arr.take(Arr.drop(found, options.offset), options.limit);
+    const page = Array.take(Array.drop(found, options.offset), options.limit);
     return {
       items: yield* Effect.forEach(page, toAdminUser, { concurrency: 1 }),
       total: found.length,
@@ -229,8 +229,8 @@ const liveSessions = Effect.fnUntraced(function* (
       Effect.flatMap(Schema.decodeUnknownEffect(SessionTokens)),
       Effect.orDie,
     );
-    const tokens = Arr.map(
-      Arr.filter(
+    const tokens = Array.map(
+      Array.filter(
         rows,
         (row) => !('as' in owned) || Predicate.isString(row.impersonatedBy),
       ),
@@ -248,9 +248,9 @@ const endSessions = Effect.fnUntraced(function* (
 ) {
   const tried = new Set<string>();
   let tokens = yield* liveSessions(context, owned);
-  while (Arr.isReadonlyArrayNonEmpty(tokens)) {
+  while (Array.isReadonlyArrayNonEmpty(tokens)) {
     const batch = tokens;
-    if (Arr.every(batch, (token) => tried.has(token))) {
+    if (Array.every(batch, (token) => tried.has(token))) {
       return yield* Effect.die('Better Auth does not end these sessions.');
     }
     for (const token of batch) tried.add(token);
@@ -308,7 +308,7 @@ const setRoles = Effect.fn('UserDirectory.setRoles')(function* (
 ) {
   const { context } = yield* openAuth(instance);
   yield* findUser(context, id);
-  yield* updateUser(context, id, { role: Arr.join(roles, ',') });
+  yield* updateUser(context, id, { role: Array.join(roles, ',') });
   yield* endSessions(context, { as: id });
   yield* endSessions(context, { by: id });
 }, Effect.uninterruptible);
@@ -402,9 +402,9 @@ const restoreAccounts = Effect.fnUntraced(function* (
   before: typeof Accounts.Type,
 ) {
   const left = yield* accountsOf(context, id);
-  const lost = Arr.filter(
+  const lost = Array.filter(
     before,
-    (account) => !Arr.some(left, (kept) => kept.id === account.id),
+    (account) => !Array.some(left, (kept) => kept.id === account.id),
   );
   yield* Effect.forEach(
     lost,

@@ -1,13 +1,13 @@
 import { NodeServices } from '@effect/platform-node';
 import { assert, describe, it } from '@effect/vitest';
 import {
-  Array as Arr,
+  Array,
   Effect,
   FileSystem,
   Path,
-  Record as Rec,
+  Record,
   Schema,
-  String as Str,
+  String,
 } from 'effect';
 import { ChildProcess } from 'effect/process';
 import {
@@ -72,10 +72,10 @@ const violationsOf = (files: Readonly<Record<string, string>>) =>
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const root = yield* fs.makeTempDirectoryScoped();
-    for (const name of Rec.keys(rules)) {
+    for (const name of Record.keys(rules)) {
       yield* fs.writeFileString(path.join(root, `${name}.ts`), '');
     }
-    for (const [file, content] of Rec.toEntries(files)) {
+    for (const [file, content] of Record.toEntries(files)) {
       const target = path.join(root, file);
       yield* fs.makeDirectory(path.dirname(target), { recursive: true });
       yield* fs.writeFileString(target, content);
@@ -120,8 +120,10 @@ const bundled = Effect.fnUntraced(function* (entry: string) {
     fs.readFileString(metafile),
     Schema.decodeEffect(Metafile),
   );
-  return Arr.flatMap(Rec.values(meta.outputs), (output) =>
-    Rec.keys(Rec.filter(output.inputs, (input) => input.bytesInOutput > 0)),
+  return Array.flatMap(Record.values(meta.outputs), (output) =>
+    Record.keys(
+      Record.filter(output.inputs, (input) => input.bytesInOutput > 0),
+    ),
   );
 }, Effect.scoped);
 
@@ -141,8 +143,8 @@ it.layer(NodeServices.layer)('the import graph', (it) => {
       const fs = yield* FileSystem.FileSystem;
       const files = yield* fs.readDirectory(src);
       assert.sameMembers(
-        Arr.filter(files, Str.endsWith('.ts')),
-        Arr.map(Rec.keys(rules), (name) => `${name}.ts`),
+        Array.filter(files, String.endsWith('.ts')),
+        Array.map(Record.keys(rules), (name) => `${name}.ts`),
       );
     }),
   );
@@ -176,7 +178,7 @@ it.layer(NodeServices.layer)('the import graph', (it) => {
         const files = yield* bundled(entry);
         assert.isAbove(files.length, 1);
         assert.deepStrictEqual(
-          Arr.filter(files, (file) => SERVER_CODE.test(file)),
+          Array.filter(files, (file) => SERVER_CODE.test(file)),
           [],
         );
       }),
@@ -186,7 +188,7 @@ it.layer(NodeServices.layer)('the import graph', (it) => {
   it.effect('of server would be noticed in one', () =>
     Effect.gen(function* () {
       const files = yield* bundled('server');
-      assert.isTrue(Arr.some(files, (file) => SERVER_CODE.test(file)));
+      assert.isTrue(Array.some(files, (file) => SERVER_CODE.test(file)));
     }),
   );
 });
@@ -195,7 +197,7 @@ describe('importsIn', () => {
   it('reads every form the formatter leaves', () => {
     assert.deepStrictEqual(
       importsIn(
-        Arr.join(
+        Array.join(
           [
             "import 'a';",
             "import type { B } from 'b';",

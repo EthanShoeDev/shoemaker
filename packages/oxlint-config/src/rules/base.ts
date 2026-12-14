@@ -236,7 +236,9 @@ export const modules: OxlintRules = {
   'import/exports-last': 'off',
   // Exports sit beside their definitions.
   'import/group-exports': 'off',
-  // Effect modules are consumed as `import * as X`.
+  // Local modules are imported as namespaces (`import * as Db from './db.ts'`),
+  // and Alchemy-style code imports Effect a module at a time. For Effect
+  // itself, effecttsgo/prefer-barrel-import asks for `import { X } from 'effect'`.
   'import/no-namespace': 'off',
   // In-package parent imports are normal; cross-package ones are caught by import-boundaries.
   'import/no-relative-parent-imports': 'off',

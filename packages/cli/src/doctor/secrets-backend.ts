@@ -1,10 +1,4 @@
-import {
-  Array as Arr,
-  Effect,
-  pipe,
-  Record as Rec,
-  String as Str,
-} from 'effect';
+import { Array, Effect, pipe, Record, String } from 'effect';
 
 import { allDeps } from '../checks/workspace.ts';
 import type { Repo } from '../engine/repo.ts';
@@ -37,12 +31,12 @@ const COMMENT = /(?:^|\s)#.*$/u;
 
 const retiredToolLines = (text: string) =>
   pipe(
-    Str.split(text, '\n'),
-    Arr.map(Str.replace(COMMENT, '')),
-    Arr.filter((line) => RETIRED_TOOL.test(line)),
+    String.split(text, '\n'),
+    Array.map(String.replace(COMMENT, '')),
+    Array.filter((line) => RETIRED_TOOL.test(line)),
   );
 
-const DOTENV_NAMES = Arr.flatMap(
+const DOTENV_NAMES = Array.flatMap(
   ['', '.development', '.staging', '.production', '.test'],
   (stage) => [`.env${stage}`, `.env${stage}.local`],
 );
@@ -53,7 +47,7 @@ const DIRECT_DOTENV = /\bDotEnv\s*\(/u;
 const SECRETS_IMPORT = /from\s+['"]alchemy\/Secrets['"]/u;
 
 const isVarlockDep = (name: string) =>
-  name === 'varlock' || Str.startsWith('@varlock/')(name);
+  name === 'varlock' || String.startsWith('@varlock/')(name);
 
 const isInfisicalConfig = (configText: string | undefined) =>
   configText !== undefined &&
@@ -61,17 +55,17 @@ const isInfisicalConfig = (configText: string | undefined) =>
 
 const assignedKeys = (text: string) =>
   pipe(
-    Str.split(text, '\n'),
-    Arr.map(Str.trim),
-    Arr.flatMap((line) => {
-      if (line === '' || Str.startsWith('#')(line)) return [];
+    String.split(text, '\n'),
+    Array.map(String.trim),
+    Array.flatMap((line) => {
+      if (line === '' || String.startsWith('#')(line)) return [];
       const match = ASSIGNMENT.exec(line);
       const key = match?.[1];
-      const value = Str.trim(match?.[2] ?? '');
+      const value = String.trim(match?.[2] ?? '');
       if (key === undefined || /^(?:#.*|""|'')?$/u.test(value)) return [];
       return [key];
     }),
-    Arr.dedupe,
+    Array.dedupe,
   );
 
 const retiredFindings = Effect.fnUntraced(function* (repo: Repo) {
@@ -120,14 +114,14 @@ const retiredFindings = Effect.fnUntraced(function* (repo: Repo) {
       manifest.dir === '' || manifest.dir === '.'
         ? 'package.json'
         : `${manifest.dir}/package.json`;
-    const deps = Arr.filter(Rec.keys(allDeps(manifest.pkg)), isVarlockDep);
+    const deps = Array.filter(Record.keys(allDeps(manifest.pkg)), isVarlockDep);
     const { workspaces } = manifest.pkg;
     const catalogMap =
       workspaces !== undefined && 'catalog' in workspaces
         ? (workspaces.catalog ?? {})
         : {};
-    const catalog = Arr.filter(Rec.keys(catalogMap), isVarlockDep);
-    const found = Arr.dedupe([...deps, ...catalog]);
+    const catalog = Array.filter(Record.keys(catalogMap), isVarlockDep);
+    const found = Array.dedupe([...deps, ...catalog]);
     if (found.length > 0) {
       findings.push(
         fail(
@@ -147,9 +141,9 @@ const retiredFindings = Effect.fnUntraced(function* (repo: Repo) {
 // direnv's `.envrc` is a shell script, whose exports (INFISICAL_DOMAIN, say)
 // can't live in Infisical.
 const isCheckedDotenv = (filePath: string) => {
-  const base = Arr.lastNonEmpty(Str.split(filePath, '/'));
+  const base = Array.lastNonEmpty(String.split(filePath, '/'));
   return (
-    (base === '.env' || Str.startsWith('.env.')(base)) &&
+    (base === '.env' || String.startsWith('.env.')(base)) &&
     base !== '.env.example' &&
     base !== '.env.schema'
   );
@@ -162,7 +156,7 @@ const dotenvFindings = Effect.fnUntraced(function* (
   infisical: boolean,
 ) {
   const manifests = yield* manifestsOf(repo);
-  const dirs = Arr.dedupe(['', ...Arr.map(manifests, (m) => m.dir)]);
+  const dirs = Array.dedupe(['', ...Array.map(manifests, (m) => m.dir)]);
   const candidates = new Set<string>();
   for (const dir of dirs) {
     for (const file of DOTENV_NAMES) {
@@ -178,7 +172,7 @@ const dotenvFindings = Effect.fnUntraced(function* (
     : "set `secrets: 'infisical'` in shoemaker.config.ts, store each value in Infisical (or a Config default in code for non-secrets), and delete the dotenv file";
 
   const findings: Array<Finding> = [];
-  for (const path of Arr.sort([...candidates], Str.Order)) {
+  for (const path of Array.sort([...candidates], String.Order)) {
     const text = yield* repo.read(path);
     if (text === undefined) continue;
     const keys = assignedKeys(text);

@@ -1,11 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import {
-  Array as Arr,
-  Effect,
-  Option,
-  Record as Rec,
-  String as Str,
-} from 'effect';
+import { Array, Effect, Option, Record, String } from 'effect';
 
 import type {
   AlchemyProvider,
@@ -72,7 +66,7 @@ describe.each(combos)(
         ['package.json', 'json-merge'],
       ]);
       assert.isFalse(
-        Arr.some(files, (f) => Str.startsWith('packages/infra/')(f.path)),
+        Array.some(files, (f) => String.startsWith('packages/infra/')(f.path)),
       );
     });
 
@@ -128,7 +122,7 @@ describe.each(combos)(
         source,
         "import { refuseOtherProfiles } from './infra/profile.ts';",
       );
-      const [beforeStack] = Str.split(source, 'Alchemy.Stack(');
+      const [beforeStack] = String.split(source, 'Alchemy.Stack(');
       assert.include(beforeStack, 'refuseOtherProfiles();');
     });
 
@@ -138,7 +132,7 @@ describe.each(combos)(
 
     it('leaves credentials to alchemy profiles and gitignores local state', () => {
       assert.deepStrictEqual(
-        Arr.map(contribution.env ?? [], (v) => v.key),
+        Array.map(contribution.env ?? [], (v) => v.key),
         ['ALCHEMY_STAGE'],
       );
       assert.include(contribution.gitignore ?? [], '.alchemy/');
@@ -195,7 +189,7 @@ describe('infra under a named alchemy profile', () => {
       github,
       "import { refuseOtherProfiles } from './profile.ts';",
     );
-    const [beforeStack] = Str.split(github, 'Alchemy.Stack(');
+    const [beforeStack] = String.split(github, 'Alchemy.Stack(');
     assert.include(beforeStack, 'refuseOtherProfiles();');
   });
 
@@ -405,8 +399,8 @@ describe('deploy targets', () => {
     );
     const tasks = contribution.tasks ?? [];
     assert.deepStrictEqual(
-      Arr.map(tasks, (task) => [task.name, task.root, task.inputs]),
-      Arr.map(['typecheck', 'oxlint:check', 'oxlint:fix'], (name) => [
+      Array.map(tasks, (task) => [task.name, task.root, task.inputs]),
+      Array.map(['typecheck', 'oxlint:check', 'oxlint:fix'], (name) => [
         name,
         true,
         [
@@ -517,7 +511,7 @@ describe('deploy targets', () => {
     it('emit the Worker only for a server-rendered app on Cloudflare', () => {
       const worker = 'apps/site/src/worker.ts';
       const generated = (deploy: DeployTarget, app: App) =>
-        Arr.some(
+        Array.some(
           generate(
             sampleConfig({
               apps: [app],
@@ -715,8 +709,8 @@ describe('providers', () => {
         formatted,
         '    providers: Layer.mergeAll(Cloudflare.providers(), GitHub.providers()).pipe(\n      Layer.provideMerge(AWS.providers()),\n    ),',
       );
-      const imports = Arr.filter(Str.split(source, '\n'), (line) =>
-        Str.startsWith('import * as')(line),
+      const imports = Array.filter(String.split(source, '\n'), (line) =>
+        String.startsWith('import * as')(line),
       );
       assert.deepStrictEqual(imports, [
         "import * as AWS from '@alchemy.run/aws';",
@@ -749,7 +743,7 @@ describe('registration', () => {
   it('is part of the generator pipeline', () => {
     assert.include(infraGenerators, alchemyInfra);
     const { files } = generate(withInfra('cloudflare', 'local'));
-    const paths = Arr.map(files, (file) => file.path);
+    const paths = Array.map(files, (file) => file.path);
     assert.includeMembers(paths, [
       'alchemy.run.ts',
       'apps/web/vite.config.ts',
@@ -795,7 +789,7 @@ describe('credentials stack', () => {
       assert.include(stack, "name: 'CLOUDFLARE_API_TOKEN'");
       assert.include(stack, "name: 'CLOUDFLARE_ACCOUNT_ID'");
       // The stack makes the folder before writing to it.
-      const [beforeSecrets] = Str.split(stack, 'Infisical.Secret(');
+      const [beforeSecrets] = String.split(stack, 'Infisical.Secret(');
       assert.include(
         beforeSecrets,
         "const ciFolder = yield* ShoemakerInfisical.Folder('CiFolder', {",
@@ -878,7 +872,7 @@ describe('credentials stack', () => {
     const stack = contribute(githubStack, withCi('cloudflare')).text(
       'infra/github.run.ts',
     );
-    const [always, byHand] = Str.split(stack, 'added to the Stack by hand');
+    const [always, byHand] = String.split(stack, 'added to the Stack by hand');
     for (const group of [
       'Workers Scripts Write',
       'Account Settings Write',
@@ -933,7 +927,7 @@ describe('credentials stack', () => {
     assert.include(stack, 'secrets: [infisicalGuard]');
     assert.notInclude(stack, 'INFISICAL_CLIENT');
     // Read before any resource, so an unset one fails first.
-    const before = Str.split(stack, 'AccountApiToken(')[0] ?? '';
+    const before = String.split(stack, 'AccountApiToken(')[0] ?? '';
     assert.include(before, 'yield* infisicalProject');
     assert.include(before, "Config.Redacted('INFISICAL_DOMAIN')");
   });
@@ -966,7 +960,7 @@ describe('credentials stack', () => {
         assert.include(created, 'ShoemakerInfisical.providers()');
         assert.include(created, 'deleteProtection: true');
         // The CI identity and /ci secrets go into the project it created.
-        const [beforeIdentity] = Str.split(
+        const [beforeIdentity] = String.split(
           created,
           "Infisical.ProjectIdentity('CiIdentity'",
         );
@@ -975,7 +969,7 @@ describe('credentials stack', () => {
           "const { id: project } = yield* ShoemakerInfisical.Project('Project', {",
         );
         assert.includeMembers(
-          Rec.keys(record(bySlug.json('package.json').devDependencies)),
+          Record.keys(record(bySlug.json('package.json').devDependencies)),
           ['shoemaker-alchemy', '@distilled.cloud/infisical'],
         );
         yield* assertSourcesParse(bySlug.files);
@@ -989,7 +983,7 @@ describe('credentials stack', () => {
         assert.include(used, "ShoemakerInfisical.Folder('CiFolder'");
         assert.include(used, 'ShoemakerInfisical.providers()');
         assert.includeMembers(
-          Rec.keys(record(byId.json('package.json').devDependencies)),
+          Record.keys(record(byId.json('package.json').devDependencies)),
           ['shoemaker-alchemy', '@distilled.cloud/infisical'],
         );
         yield* assertSourcesParse(byId.files);
@@ -1019,7 +1013,7 @@ describe('credentials stack', () => {
   it('makes knip treat only stacks in infra/ as entry points', () => {
     const withStack = generate(withCi('cloudflare'));
     const knip = (files: typeof withStack.files) =>
-      Arr.findFirst(files, (file) => file.path === 'knip.ts').pipe(
+      Array.findFirst(files, (file) => file.path === 'knip.ts').pipe(
         Option.map(textOf),
         Option.getOrElse(() => ''),
       );
@@ -1145,14 +1139,14 @@ describe('deploy workflow', () => {
       }),
     );
     assert.deepStrictEqual(gitea.files, none.files);
-    const paths = Arr.map(gitea.files, (file) => file.path);
+    const paths = Array.map(gitea.files, (file) => file.path);
     assert.notInclude(paths, 'infra/github.run.ts');
     assert.notInclude(paths, '.github/workflows/deploy.yml');
   });
 
   it('leaves a repo with its own CI the credentials, not the workflow', () => {
     const ownCi = generate(withCi('cloudflare', { ci: 'none' }));
-    const paths = Arr.map(ownCi.files, (file) => file.path);
+    const paths = Array.map(ownCi.files, (file) => file.path);
     assert.include(paths, 'infra/github.run.ts');
     assert.include(paths, 'infra/infisical.ts');
     assert.notInclude(paths, '.github/workflows/deploy.yml');
@@ -1202,10 +1196,10 @@ describe('the app Stack with previews', () => {
       assert.include(
         source,
         // oxlint-disable-next-line eslint/no-template-curly-in-string -- the generated template literal is the expected output
-        "domain: stage === 'prod' ? 'sample.dev' : `${Str.replaceAll('_', '-')(stage)}.sample.dev`",
+        "domain: stage === 'prod' ? 'sample.dev' : `${String.replaceAll('_', '-')(stage)}.sample.dev`",
       );
       assert.notInclude(source, 'const host =');
-      assert.include(source, 'String as Str');
+      assert.include(source, 'String');
       yield* assertSourcesParse(files);
     }),
   );
@@ -1223,7 +1217,7 @@ describe('the app Stack with previews', () => {
       assert.include(
         source,
         // oxlint-disable-next-line eslint/no-template-curly-in-string -- the generated template literal is the expected output
-        "stage === 'prod' ? domain : `${Str.replaceAll('_', '-')(stage)}.${domain}`",
+        "stage === 'prod' ? domain : `${String.replaceAll('_', '-')(stage)}.${domain}`",
       );
       assert.include(source, "domain: host('sample.dev')");
       assert.include(source, "domain: host('docs.dev')");

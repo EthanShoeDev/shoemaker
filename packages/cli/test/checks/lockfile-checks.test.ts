@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect, Option, Record as Rec } from 'effect';
+import { Array, Effect, Option, Record } from 'effect';
 
 import { effectVersionsCheck } from '../../src/checks/effect-versions.ts';
 import { patchesCheck } from '../../src/checks/patches.ts';
@@ -7,9 +7,9 @@ import { makeMemoryRepo } from '../../src/engine/repo-memory.ts';
 import { compactJsonFiles, pkgIn } from './helpers.ts';
 
 const lock = (resolved: Record<string, string>) =>
-  `{\n  "lockfileVersion": 1,\n  "packages": {\n${Arr.join(
-    Arr.map(
-      Rec.toEntries(resolved),
+  `{\n  "lockfileVersion": 1,\n  "packages": {\n${Array.join(
+    Array.map(
+      Record.toEntries(resolved),
       ([key, value]) => `    "${key}": ["${value}", "", {}, "sha"],`,
     ),
     '\n',
@@ -185,13 +185,13 @@ describe('effect-versions check for alchemy', () => {
   const lockWith = (
     entries: Record<string, readonly [string, Record<string, string>]>,
   ) =>
-    `{\n  "lockfileVersion": 1,\n  "packages": {\n${Arr.join(
-      Arr.map(
-        Rec.toEntries(entries),
+    `{\n  "lockfileVersion": 1,\n  "packages": {\n${Array.join(
+      Array.map(
+        Record.toEntries(entries),
         ([key, [resolved, dependencies]]) =>
-          `    "${key}": ["${resolved}", "", { "dependencies": { ${Arr.join(
-            Arr.map(
-              Rec.toEntries(dependencies),
+          `    "${key}": ["${resolved}", "", { "dependencies": { ${Array.join(
+            Array.map(
+              Record.toEntries(dependencies),
               ([name, spec]) => `"${name}": "${spec}"`,
             ),
             ', ',
@@ -267,7 +267,7 @@ describe('effect-versions check for alchemy', () => {
       const result = yield* effectVersionsCheck.run(
         makeMemoryRepo({ ...files, 'bun.lock': drifted }),
       );
-      const root = Arr.findFirst(
+      const root = Array.findFirst(
         result.fixes,
         (f) => f.path === 'package.json',
       );

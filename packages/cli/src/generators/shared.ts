@@ -1,10 +1,4 @@
-import {
-  Array as Arr,
-  pipe,
-  Record as Rec,
-  type Schema,
-  String as Str,
-} from 'effect';
+import { Array, pipe, Record, type Schema, String } from 'effect';
 
 import { isExpoKind, type ShoemakerConfig } from '../config/schema.ts';
 import { type GenContext, GeneratedFile } from '../engine/types.ts';
@@ -38,7 +32,7 @@ export const ownedJsonc = (path: string, jsonc: Jsonc) =>
     path,
     strategy: 'owned',
     jsonc,
-    trailingCommas: !Str.endsWith('.json')(path),
+    trailingCommas: !String.endsWith('.json')(path),
   });
 
 // Keys shoemaker owns in a JSON file the user also edits (package.json).
@@ -49,10 +43,10 @@ export const jsonMerge = (path: string, json: Schema.JsonObject) =>
 // (`//`, `#`, or `<!--` for markdown, which closes with `-->`).
 export const region = (id: string, body: string, comment = '//') => {
   const close = comment === '<!--' ? ' -->' : '';
-  return Arr.join(
+  return Array.join(
     [
       `${comment} shoemaker:begin ${id}${close}`,
-      Str.replace(/\n$/u, '')(body),
+      String.replace(/\n$/u, '')(body),
       `${comment} shoemaker:end ${id}${close}`,
     ],
     '\n',
@@ -62,8 +56,11 @@ export const region = (id: string, body: string, comment = '//') => {
 // `{ react: 'catalog:' }` for each dependency name. Generators also list the
 // names in `Contribution.catalog` so the root catalog pins them.
 export const catalogDeps = (names: ReadonlyArray<string>) =>
-  Rec.fromEntries(
-    Arr.map(Arr.sort(names, Str.Order), (name) => [name, 'catalog:'] as const),
+  Record.fromEntries(
+    Array.map(
+      Array.sort(names, String.Order),
+      (name) => [name, 'catalog:'] as const,
+    ),
   );
 
 // A workspace package's scripts. Turbo runs the shared leaf commands from
@@ -78,8 +75,8 @@ export const packageScripts = (
   ...(config.taskRunner === 'nx'
     ? pipe(
         packageCommands,
-        Rec.filter((_, name) => !optOut.includes(name)),
-        Rec.map((argv) => Arr.join(argv, ' ')),
+        Record.filter((_, name) => !optOut.includes(name)),
+        Record.map((argv) => Array.join(argv, ' ')),
       )
     : {}),
   ...extra,
@@ -127,11 +124,11 @@ export const workspacePackageJson = (
     ...(pkg.exports === undefined
       ? {}
       : { exports: { ...pkg.exports, './package.json': './package.json' } }),
-    ...(Rec.isEmptyRecord(scripts) ? {} : { scripts }),
+    ...(Record.isEmptyRecord(scripts) ? {} : { scripts }),
     dependencies: {
-      ...Rec.fromEntries(
-        Arr.map(
-          Arr.sort(pkg.workspaceDependencies ?? [], Str.Order),
+      ...Record.fromEntries(
+        Array.map(
+          Array.sort(pkg.workspaceDependencies ?? [], String.Order),
           (name) => [ctx.pkg(name), 'workspace:*'] as const,
         ),
       ),
@@ -197,14 +194,14 @@ export const withSecrets = (
       ? []
       : [`-c ${options.root}/alchemy.run.ts`]),
   ];
-  return `${Arr.join(parts, ' ')} -- ${command}`;
+  return `${Array.join(parts, ' ')} -- ${command}`;
 };
 
 export const hasApp = (
   config: ShoemakerConfig,
   kind: ShoemakerConfig['apps'][number]['kind'],
-) => Arr.some(config.apps, (app) => app.kind === kind);
+) => Array.some(config.apps, (app) => app.kind === kind);
 
 // Any app that is an Expo project (`expo` or `effect-ui-native`).
 export const hasExpoProject = (config: ShoemakerConfig) =>
-  Arr.some(config.apps, (app) => isExpoKind(app.kind));
+  Array.some(config.apps, (app) => isExpoKind(app.kind));

@@ -1,11 +1,4 @@
-import {
-  Array as Arr,
-  Effect,
-  Exit,
-  Option,
-  Predicate,
-  String as Str,
-} from 'effect';
+import { Array, Effect, Exit, Option, Predicate, String } from 'effect';
 import { HttpServerRequest, HttpServerResponse } from 'effect/http';
 
 import { AuditLog, type NewAuditEntry } from '../core/audit.ts';
@@ -31,9 +24,10 @@ const pathnameOf = (url: string) => new URL(url).pathname;
 // Where Better Auth's router may be mounted: the path of its base URL, or its
 // `basePath` where the base URL comes from each request.
 const basePaths = (auth: AnyAuth, context: Context) =>
-  Arr.dedupe([
+  Array.dedupe([
     auth.options.basePath ?? DEFAULT_BASE_PATH,
-    ...(Predicate.isString(context.baseURL) && Str.isNonEmpty(context.baseURL)
+    ...(Predicate.isString(context.baseURL) &&
+    String.isNonEmpty(context.baseURL)
       ? [pathnameOf(context.baseURL)]
       : []),
   ]);

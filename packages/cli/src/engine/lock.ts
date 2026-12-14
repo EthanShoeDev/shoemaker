@@ -1,11 +1,4 @@
-import {
-  Array as Arr,
-  Effect,
-  Order,
-  Record as Rec,
-  Result,
-  Schema,
-} from 'effect';
+import { Array, Effect, Order, Record, Result, Schema } from 'effect';
 import { Json5 } from 'effect/encoding';
 
 import type { Repo } from './repo.ts';
@@ -62,7 +55,7 @@ const byPath = Order.mapInput(
 const LockText = Schema.fromJsonString(Lock, { space: 2 });
 
 const sorted = <A>(record: Readonly<Record<string, A>>) =>
-  Rec.fromEntries(Arr.sort(Rec.toEntries(record), byPath));
+  Record.fromEntries(Array.sort(Record.toEntries(record), byPath));
 
 // Apps and files sorted by name so the lock diffs cleanly.
 export const renderLock = (lock: Lock) =>

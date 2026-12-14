@@ -1,6 +1,6 @@
 import { assert, describe, it, vi } from '@effect/vitest';
 import {
-  Array as Arr,
+  Array,
   Context,
   Effect,
   Inspectable,
@@ -8,7 +8,7 @@ import {
   Option,
   Ref,
   Schema,
-  String as Str,
+  String,
   Tracer,
 } from 'effect';
 import { Headers } from 'effect/http';
@@ -43,12 +43,12 @@ const invitation = { email: 'New@Example.com', name: 'New' };
 
 // Every span a program made, as text.
 const captureSpans = Effect.gen(function* () {
-  const spans = yield* Ref.make(Arr.empty<Tracer.NativeSpan>());
+  const spans = yield* Ref.make(Array.empty<Tracer.NativeSpan>());
   const context = yield* Effect.context();
   const tracer = Tracer.make({
     span: (options) => {
       const span = new Tracer.NativeSpan(options);
-      spans.pipe(Ref.update(Arr.append(span)), Effect.runSyncWith(context));
+      spans.pipe(Ref.update(Array.append(span)), Effect.runSyncWith(context));
       return span;
     },
   });
@@ -57,8 +57,8 @@ const captureSpans = Effect.gen(function* () {
     text: spans.pipe(
       Ref.get,
       Effect.map((all) =>
-        Arr.join(
-          Arr.map(all, (span) =>
+        Array.join(
+          Array.map(all, (span) =>
             Inspectable.toStringUnknown([
               span.name,
               [...span.attributes],
@@ -411,11 +411,15 @@ export const operationsSuite = <E>(
             'a@b.c,d',
             'a@b..c',
             'a@b.',
-            `a@${Str.repeat(249)('b')}.com`,
-            `a@${Str.repeat(50_000)('b.')}`,
+            `a@${String.repeat(249)('b')}.com`,
+            `a@${String.repeat(50_000)('b.')}`,
           ]) {
             const response = yield* asAda('/users', post({ email, name: 'N' }));
-            assert.strictEqual(response.status, 400, Str.takeLeft(20)(email));
+            assert.strictEqual(
+              response.status,
+              400,
+              String.takeLeft(20)(email),
+            );
           }
           for (const bad of ['', ' ', ' N']) {
             const response = yield* asAda(
@@ -443,13 +447,13 @@ export const operationsSuite = <E>(
           assert.isFalse(linkSent);
           const recorded = yield* entries;
           assert.deepStrictEqual(
-            Arr.map(recorded, (entry) => [entry.action, entry.targetUserId]),
+            Array.map(recorded, (entry) => [entry.action, entry.targetUserId]),
             [['user.invite', user.id]],
           );
           const lines = yield* logs.lines;
-          const said = Arr.filter(
+          const said = Array.filter(
             lines,
-            Str.includes('An invited user was sent no link'),
+            String.includes('An invited user was sent no link'),
           );
           assert.lengthOf(said, 1);
         }),
@@ -506,9 +510,9 @@ export const operationsSuite = <E>(
           const recorded = yield* entries;
           assert.deepStrictEqual(recorded, []);
           const lines = yield* logs.lines;
-          const said = Arr.findFirst(
+          const said = Array.findFirst(
             lines,
-            Str.includes('outcome is unknown'),
+            String.includes('outcome is unknown'),
           ).pipe(Option.getOrElse(() => ''));
           for (const part of [
             ada.id,
@@ -545,7 +549,7 @@ export const operationsSuite = <E>(
           'debug',
         ] as const) {
           const spy = vi.spyOn(console, level).mockImplementation((...args) => {
-            printed.push(Arr.join(Arr.map(args, String), ' '));
+            printed.push(Array.join(Array.map(args, globalThis.String), ' '));
           });
           yield* Effect.addFinalizer(() =>
             Effect.sync(() => spy.mockRestore()),
@@ -567,7 +571,7 @@ export const operationsSuite = <E>(
         yield* call('/users', post(invitation));
         yield* call(`/users/${customer.id}/password-link`, post());
         const mail = yield* accounts.mail;
-        const tokens = Arr.map(mail, (link) => link.token);
+        const tokens = Array.map(mail, (link) => link.token);
         assert.strictEqual(tokens.length, 2);
         // What the mailer says when it fails holds a link as well.
         yield* accounts.breakMail;
@@ -577,7 +581,7 @@ export const operationsSuite = <E>(
         const spanText = yield* spans.text;
         const lines = yield* logs.lines;
         assert.include(spanText, 'http.route');
-        const everything = Arr.join(
+        const everything = Array.join(
           [
             ...texts,
             ...printed,
@@ -705,7 +709,7 @@ export const operationsSuite = <E>(
             const recorded = yield* entries;
             assert.deepStrictEqual(recorded, []);
             const [, path, init] =
-              Arr.findFirst(
+              Array.findFirst(
                 attempts(customer.id),
                 ([operation]) => operation === only,
               ).pipe(Option.getOrUndefined) ?? [];

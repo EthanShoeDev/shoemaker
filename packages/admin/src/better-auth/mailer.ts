@@ -1,5 +1,5 @@
 import type { BetterAuthOptions } from 'better-auth';
-import { Array as Arr, Function, Option, Predicate } from 'effect';
+import { Array, Function, Option, Predicate } from 'effect';
 
 type SendResetPassword = NonNullable<
   NonNullable<BetterAuthOptions['emailAndPassword']>['sendResetPassword']
@@ -54,7 +54,7 @@ export const observedMailer = ({ options }: Started) => {
   if (known !== undefined) return Option.some(known);
   const watchers = new Set<Watcher>();
   const observed: SendResetPassword = (data, request) => {
-    const watcher = Arr.findFirst(
+    const watcher = Array.findFirst(
       [...watchers],
       (waiting) =>
         waiting.userId === data.user.id && Option.isNone(waiting.outcome),

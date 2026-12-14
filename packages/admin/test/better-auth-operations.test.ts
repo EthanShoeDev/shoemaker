@@ -2,7 +2,7 @@ import { assert, describe, it, vi } from '@effect/vitest';
 import type { BetterAuthPlugin } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import {
-  Array as Arr,
+  Array,
   Context,
   Effect,
   Exit,
@@ -10,7 +10,7 @@ import {
   Layer,
   Option,
   Result,
-  String as Str,
+  String,
 } from 'effect';
 
 import { observedMailer, watch } from '../src/better-auth/mailer.ts';
@@ -52,13 +52,13 @@ describe('PasswordLinks', () => {
       const untrusted = yield* Effect.exit(
         links.send({ userId: bob.id, landing: 'https://elsewhere.test/x' }),
       );
-      assert.include(String(untrusted), 'does not trust');
+      assert.include(globalThis.String(untrusted), 'does not trust');
       const based = yield* world({ baseURL: undefined });
       const unbased = yield* linksOf(based.auth);
       const adrift = yield* Effect.exit(
         unbased.send({ userId: based.bob.id, landing: '/welcome' }),
       );
-      assert.include(String(adrift), 'baseURL');
+      assert.include(globalThis.String(adrift), 'baseURL');
       assert.deepStrictEqual(auth.mailbox.sent, []);
       assert.deepStrictEqual(based.auth.mailbox.sent, []);
     }),
@@ -83,7 +83,7 @@ describe('PasswordLinks', () => {
         [send(bob.id), send(bob.id), send(ada.id)],
         { concurrency: 'unbounded' },
       );
-      assert.isTrue(Arr.every(sent, Result.isSuccess));
+      assert.isTrue(Array.every(sent, Result.isSuccess));
       assert.lengthOf(auth.mailbox.sent, 3);
       auth.mailbox.broken = true;
       const failed = yield* send(bob.id);
@@ -122,7 +122,7 @@ describe('PasswordLinks', () => {
       const page = yield* Context.get(services, AuditLog).list({ limit: 9 });
       assert.deepStrictEqual(page.items, []);
       const lines = yield* logs.lines;
-      const said = Arr.filter(lines, Str.includes('outcome is unknown'));
+      const said = Array.filter(lines, String.includes('outcome is unknown'));
       assert.lengthOf(said, 1);
       assert.include(said[0] ?? '', 'UnsafeAuthOptions');
     }),
@@ -140,7 +140,9 @@ const printing = Effect.gen(function* () {
   const printed: Array<string> = [];
   for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const) {
     const spy = vi.spyOn(console, level).mockImplementation((...args) => {
-      printed.push(Arr.join(Arr.map(args, Inspectable.toStringUnknown), ' '));
+      printed.push(
+        Array.join(Array.map(args, Inspectable.toStringUnknown), ' '),
+      );
     });
     yield* Effect.addFinalizer(() => Effect.sync(() => spy.mockRestore()));
   }
@@ -170,7 +172,7 @@ describe('the mailer', () => {
         yield* Effect.promise(() => Promise.resolve());
         const [lost] = auth.mailbox.lost;
         const lines = yield* logs.lines;
-        const said = Arr.join([...printed, ...lines], '\n');
+        const said = Array.join([...printed, ...lines], '\n');
         assert.include(said, 'MailerDown');
         assert.isDefined(lost);
         for (const secret of [lost?.token, btoa(lost?.url ?? '')]) {
@@ -199,7 +201,7 @@ describe('the mailer', () => {
       const page = yield* Context.get(services, AuditLog).list({ limit: 9 });
       assert.deepStrictEqual(page.items, []);
       const lines = yield* logs.lines;
-      const said = Arr.filter(lines, Str.includes('outcome is unknown'));
+      const said = Array.filter(lines, String.includes('outcome is unknown'));
       assert.lengthOf(said, 1);
       assert.include(said[0] ?? '', ada.id);
       assert.include(said[0] ?? '', `user:${bob.id}`);
@@ -292,7 +294,7 @@ describe('the mailer', () => {
         links.send({ userId: 'bob', landing: '/welcome' }),
       ]) {
         const exit = yield* Effect.exit(attempt);
-        assert.include(String(exit), 'cannot email links');
+        assert.include(globalThis.String(exit), 'cannot email links');
       }
       assert.deepStrictEqual(auth.mailbox.sent, []);
     }),
@@ -341,10 +343,10 @@ describe('the mailer', () => {
       const exit = yield* Effect.exit(
         links.send({ userId: bob.id, landing: '/welcome' }),
       );
-      assert.include(String(exit), 'LinkFailed');
+      assert.include(globalThis.String(exit), 'LinkFailed');
       assert.include(stored, 'reset-password:');
       assert.notInclude(Inspectable.toStringUnknown(exit), stored);
-      assert.notInclude(String(exit), stored);
+      assert.notInclude(globalThis.String(exit), stored);
     }),
   );
 
@@ -369,7 +371,7 @@ describe('the mailer', () => {
       const exit = yield* Effect.flatMap(linksOf(bare), (unbased) =>
         Effect.exit(unbased.ready('/welcome')),
       );
-      assert.include(String(exit), 'baseURL');
+      assert.include(globalThis.String(exit), 'baseURL');
     }),
   );
 
@@ -397,12 +399,12 @@ describe('creating an account', () => {
       const auth = yield* makeAuthOver(sqliteDatabase(db));
       const directory = yield* directoryOf(auth);
       const made = yield* Effect.all(
-        Arr.makeBy(5, () => Effect.result(directory.create(account))),
+        Array.makeBy(5, () => Effect.result(directory.create(account))),
         { concurrency: 'unbounded' },
       );
-      assert.lengthOf(Arr.getSuccesses(made), 1);
+      assert.lengthOf(Array.getSuccesses(made), 1);
       assert.deepStrictEqual(
-        Arr.dedupe(Arr.map(Arr.getFailures(made), (error) => error._tag)),
+        Array.dedupe(Array.map(Array.getFailures(made), (error) => error._tag)),
         ['EmailTaken'],
       );
     }),
@@ -448,7 +450,7 @@ describe('creating an account', () => {
                   if (user.email !== account.email) return Promise.resolve();
                   if (taken)
                     rows.push(
-                      ...Arr.map(Arr.take(db.user, 1), (row) => ({
+                      ...Array.map(Array.take(db.user, 1), (row) => ({
                         ...row,
                         email: account.email,
                       })),
@@ -496,7 +498,7 @@ describe('setting roles', () => {
       const page = yield* Context.get(services, AuditLog).list({ limit: 9 });
       assert.deepStrictEqual(page.items, []);
       const lines = yield* logs.lines;
-      const said = Arr.filter(lines, Str.includes('outcome is unknown'));
+      const said = Array.filter(lines, String.includes('outcome is unknown'));
       assert.lengthOf(said, 1);
       assert.include(said[0] ?? '', bob.id);
     }),
@@ -514,7 +516,7 @@ describe('an impersonation', () => {
       });
       const before = sessionsOf(db, bob.id);
       assert.deepStrictEqual(
-        Arr.map(before, (row) => row.impersonatedBy),
+        Array.map(before, (row) => row.impersonatedBy),
         [ada.id],
       );
       yield* undo;
@@ -544,9 +546,9 @@ describe('an impersonation', () => {
         onSuccess: ({ status }) => status >= 500,
       });
       assert.isTrue(failed);
-      assert.include(Arr.join(printed, '\n'), 'broken hook');
+      assert.include(Array.join(printed, '\n'), 'broken hook');
       assert.deepStrictEqual(
-        Arr.map(it_.entries, (entry) => [entry.action, entry.target?.id]),
+        Array.map(it_.entries, (entry) => [entry.action, entry.target?.id]),
         [['user.stop-impersonating', it_.bob.id]],
       );
     }),
@@ -562,7 +564,7 @@ describe('deleting an account', () => {
       yield* directory.delete(bob.id);
       assert.lengthOf(sessionsOf(db, bob.id), 0);
       assert.lengthOf(
-        Arr.filter(db.account, (row) => row.userId === bob.id),
+        Array.filter(db.account, (row) => row.userId === bob.id),
         0,
       );
     }),
@@ -581,7 +583,7 @@ describe('deleting an account', () => {
       yield* directory.delete(bob.id);
       const after = yield* sessions.find(withCookie(cookie));
       assert.strictEqual(after._tag, 'None');
-      assert.notInclude(Arr.join([...values.values()], ' '), bob.id);
+      assert.notInclude(Array.join([...values.values()], ' '), bob.id);
     }),
   );
 
@@ -621,7 +623,7 @@ describe('deleting an account', () => {
       yield* accounts.signIn(bob.id);
       const directory = yield* directoryOf(auth);
       const exit = yield* Effect.exit(directory.delete(bob.id));
-      assert.include(String(exit), 'does not end');
+      assert.include(globalThis.String(exit), 'does not end');
     }),
   );
 });

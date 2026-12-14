@@ -10,8 +10,13 @@ import * as Output from 'alchemy/Output';
 import * as Provider from 'alchemy/Provider';
 import { make as makeStack } from 'alchemy/Stack';
 import { inMemoryState } from 'alchemy/State';
-import { Array as Arr, Effect, Layer, Redacted, String as Str } from 'effect';
-import { ChildProcess, ChildProcessSpawner } from 'effect/process';
+import * as Arr from 'effect/Array';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import * as ChildProcess from 'effect/process/ChildProcess';
+import * as ChildProcessSpawner from 'effect/process/ChildProcessSpawner';
+import * as Redacted from 'effect/Redacted';
+import * as Str from 'effect/String';
 
 import * as Ssh from '../ssh/src/index.ts';
 import { Sandbox } from './fixtures/ssh-recipe/recipe.ts';

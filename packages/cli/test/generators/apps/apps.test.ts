@@ -1,11 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import {
-  Array as Arr,
-  Effect,
-  pipe,
-  Record as Rec,
-  String as Str,
-} from 'effect';
+import { Array, Effect, pipe, Record, String } from 'effect';
 
 import type { App, ShoemakerConfig } from '../../../src/config/schema.ts';
 import type { FileStrategy } from '../../../src/engine/types.ts';
@@ -23,10 +17,10 @@ import {
 } from './helpers.ts';
 
 const allApps = (config: ShoemakerConfig) => {
-  const contributions = Arr.map(appGenerators, (generator) =>
+  const contributions = Array.map(appGenerators, (generator) =>
     contribute(generator, config),
   );
-  const files = Arr.flatMap(contributions, (c) => c.files);
+  const files = Array.flatMap(contributions, (c) => c.files);
   return { files, contributions, ...lookup(files) };
 };
 
@@ -160,18 +154,18 @@ describe.each(cases)(
       // The Effect UI kinds list every file they emit.
       if (app.kind === 'effect-ui' || app.kind === 'effect-ui-native') {
         assert.sameMembers(
-          Arr.map(files, (file) => file.path),
-          Arr.map(expected, ([path]) => path),
+          Array.map(files, (file) => file.path),
+          Array.map(expected, ([path]) => path),
         );
       }
       // An effect-api app also owns its contract package.
       assert.isTrue(
-        Arr.every(
+        Array.every(
           files,
           (file) =>
-            Str.startsWith(`apps/${app.name}/`)(file.path) ||
+            String.startsWith(`apps/${app.name}/`)(file.path) ||
             (app.kind === 'effect-api' &&
-              Str.startsWith(`packages/${app.name}-contract/`)(file.path)),
+              String.startsWith(`packages/${app.name}-contract/`)(file.path)),
         ),
       );
     });
@@ -192,7 +186,7 @@ describe.each(cases)(
       assert.notInclude(vitest, 'name:');
       // A vitest.config replaces vite.config; only Start merges it back in.
       assert.strictEqual(
-        Str.includes("import viteConfig from './vite.config.ts'")(vitest),
+        String.includes("import viteConfig from './vite.config.ts'")(vitest),
         app.kind === 'tanstack-start',
       );
     });
@@ -200,8 +194,8 @@ describe.each(cases)(
     it('leaves dev and build to the root task definitions', () => {
       const overridden = pipe(
         contributions,
-        Arr.flatMap(({ contribution }) => contribution.tasks ?? []),
-        Arr.filter((task) => task.name === 'dev' || task.name === 'build'),
+        Array.flatMap(({ contribution }) => contribution.tasks ?? []),
+        Array.filter((task) => task.name === 'dev' || task.name === 'build'),
       );
       assert.deepStrictEqual(overridden, []);
     });
@@ -215,7 +209,9 @@ describe('vitestConfig', () => {
     const plain = textOf(vitestConfig('apps/x'));
     assert.notInclude(plain, 'plugins');
     assert.isTrue(
-      Str.startsWith("import { defineProject } from 'vitest/config';")(plain),
+      String.startsWith("import { defineProject } from 'vitest/config';")(
+        plain,
+      ),
     );
     const withPlugin = textOf(
       vitestConfig('apps/x', {
@@ -281,7 +277,7 @@ describe('kind specifics', () => {
       apps: [{ name: 'api', kind: 'effect-api' }],
     });
     const { contributions, text, json } = allApps(config);
-    const env = Arr.flatMap(
+    const env = Array.flatMap(
       contributions,
       ({ contribution }) => contribution.env ?? [],
     );
@@ -358,7 +354,9 @@ describe('kind specifics', () => {
     );
     const contract = json('packages/api-contract/package.json');
     assert.strictEqual(contract.name, '@sample/api-contract');
-    assert.deepStrictEqual(Rec.keys(record(contract.dependencies)), ['effect']);
+    assert.deepStrictEqual(Record.keys(record(contract.dependencies)), [
+      'effect',
+    ]);
     assert.include(
       text('packages/api-contract/src/index.ts'),
       "export class Api extends HttpApi.make('api')",
@@ -384,7 +382,7 @@ describe('kind specifics', () => {
       }),
     );
     const worker = (files: typeof plain.files) =>
-      Arr.some(files, (f) => f.path === 'apps/api/src/worker.ts');
+      Array.some(files, (f) => f.path === 'apps/api/src/worker.ts');
     assert.isFalse(worker(plain.files));
     assert.isTrue(worker(cloudflare.files));
   });
@@ -474,11 +472,11 @@ describe('kind specifics', () => {
     // The handler test reads the build.
     const tests = pipe(
       contributions,
-      Arr.flatMap(({ contribution }) => contribution.tasks ?? []),
-      Arr.filter((task) => task.name === 'test'),
+      Array.flatMap(({ contribution }) => contribution.tasks ?? []),
+      Array.filter((task) => task.name === 'test'),
     );
     assert.deepStrictEqual(
-      Arr.map(tests, (task) => [task.package, task.dependsOn]),
+      Array.map(tests, (task) => [task.package, task.dependsOn]),
       [['@sample/site', ['build']]],
     );
   });
@@ -508,7 +506,7 @@ describe('kind specifics', () => {
     assert.include(text('apps/site/src/main.ts'), 'BrowserHost.mount(');
     assert.notProperty(json('apps/site/package.json'), 'imports');
     assert.deepStrictEqual(
-      Arr.flatMap(
+      Array.flatMap(
         contributions,
         ({ contribution }) => contribution.tasks ?? [],
       ),
@@ -655,7 +653,7 @@ describe('kind specifics', () => {
   it.effect('every kind together still parses', () =>
     Effect.suspend(() => {
       const config = sampleConfig({
-        apps: Arr.map(cases, ({ app }) => app),
+        apps: Array.map(cases, ({ app }) => app),
         packages: [{ name: 'core', kind: 'library' }],
         infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'local' },
       });
@@ -677,7 +675,7 @@ describe('tanstack-start serving an effect-api app', () => {
   );
 
   it('mounts the API at /api and calls it through one client', () => {
-    const paths = Arr.map(served.files, (f) => f.path);
+    const paths = Array.map(served.files, (f) => f.path);
     assert.includeMembers(paths, [
       'apps/web/src/api.server.ts',
       'apps/web/src/api-client.ts',
@@ -727,7 +725,7 @@ describe('tanstack-start serving an effect-api app', () => {
   });
 
   it('deploys the API inside the site, with no Worker of its own', () => {
-    const paths = Arr.map(served.files, (f) => f.path);
+    const paths = Array.map(served.files, (f) => f.path);
     assert.notInclude(paths, 'apps/api/src/worker.ts');
     const api = served.json('apps/api/package.json');
     assert.notProperty(record(api.dependencies), '@alchemy.run/cloudflare');
@@ -742,7 +740,7 @@ describe('tanstack-start serving an effect-api app', () => {
         ],
       }),
     );
-    const paths = Arr.map(plain.files, (f) => f.path);
+    const paths = Array.map(plain.files, (f) => f.path);
     assert.notInclude(paths, 'apps/web/src/api-client.ts');
     assert.notInclude(
       plain.text('packages/api-contract/src/index.ts'),
@@ -800,7 +798,7 @@ describe('frontend package', () => {
   });
 
   it('wires the site through raf-effect-atom instead of callApi', () => {
-    const paths = Arr.map(site.files, (f) => f.path);
+    const paths = Array.map(site.files, (f) => f.path);
     assert.includeMembers(paths, [
       'apps/web/src/api-transport.ts',
       'apps/web/test/api-transport.test.ts',

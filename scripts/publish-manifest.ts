@@ -1,3 +1,4 @@
+import { Effect, FileSystem, Predicate } from 'effect';
 // `bun pm pack` / `bun publish` resolve catalog: and workspace: specs but do
 // not apply `publishConfig.exports` / `publishConfig.bin`, so workspace
 // packages (which export ./src/*.ts for local use) would publish paths that
@@ -5,7 +6,6 @@
 // the file.
 //
 //   bun ../../scripts/publish-manifest.ts swap|restore   (from a package dir)
-import { Effect, FileSystem, Predicate } from 'effect';
 import { Argument, Command } from 'effect/cli';
 
 import { readJsonObject, writeJson } from './lib/json.ts';

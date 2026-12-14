@@ -1,13 +1,13 @@
 import { assert } from '@effect/vitest';
 import {
-  Array as Arr,
+  Array,
   Effect,
   FileSystem,
   Path,
-  Record as Rec,
+  Record,
   Schema,
   Stream,
-  String as Str,
+  String,
 } from 'effect';
 import { ChildProcess } from 'effect/process';
 
@@ -33,10 +33,10 @@ const RootJson = Schema.fromJsonString(
 );
 const Json = Schema.fromJsonString(Schema.Unknown);
 
-const isWorkspace = Str.startsWith('workspace:');
+const isWorkspace = String.startsWith('workspace:');
 
 const published = (specs: typeof Specs.Type | undefined) =>
-  Rec.map(specs ?? {}, (spec, name) =>
+  Record.map(specs ?? {}, (spec, name) =>
     isWorkspace(spec) ? `file:../${name}` : spec,
   );
 
@@ -46,7 +46,7 @@ const published = (specs: typeof Specs.Type | undefined) =>
 // package.json in place, which other tests read at the same time. A workspace
 // package they need is one of them.
 export const installed = Effect.fnUntraced(function* (options: {
-  readonly manifests: Arr.NonEmptyReadonlyArray<string>;
+  readonly manifests: Array.NonEmptyReadonlyArray<string>;
   readonly beside: ReadonlyArray<string>;
 }) {
   const fs = yield* FileSystem.FileSystem;
@@ -59,7 +59,7 @@ export const installed = Effect.fnUntraced(function* (options: {
     ),
     Schema.decodeEffect(RootJson),
   )).workspaces;
-  const beside = Rec.fromIterableWith(options.beside, (name) => {
+  const beside = Record.fromIterableWith(options.beside, (name) => {
     const version = catalog[name];
     assert.isDefined(version, `${name} is not in the catalog`);
     return [name, version];
@@ -83,13 +83,13 @@ export const installed = Effect.fnUntraced(function* (options: {
         peerDependencies: published(manifest.peerDependencies),
       };
       assert.isFalse(
-        Arr.some(
+        Array.some(
           [
-            ...Rec.values(resolved.dependencies),
-            ...Rec.values(resolved.optionalDependencies),
-            ...Rec.values(resolved.peerDependencies),
+            ...Record.values(resolved.dependencies),
+            ...Record.values(resolved.optionalDependencies),
+            ...Record.values(resolved.peerDependencies),
           ],
-          Str.startsWith('catalog:'),
+          String.startsWith('catalog:'),
         ),
         'a spec only this repo can resolve',
       );
@@ -102,7 +102,7 @@ export const installed = Effect.fnUntraced(function* (options: {
     name: 'project',
     private: true,
     dependencies: {
-      ...Rec.fromIterableWith(names, (name) => [name, `file:../${name}`]),
+      ...Record.fromIterableWith(names, (name) => [name, `file:../${name}`]),
       ...beside,
     },
   });
@@ -120,13 +120,13 @@ export const installed = Effect.fnUntraced(function* (options: {
   const modules = path.join(project, 'node_modules');
   const found = yield* fs.readDirectory(modules);
   const scoped = yield* Effect.forEach(
-    Arr.filter(found, Str.startsWith('@')),
+    Array.filter(found, String.startsWith('@')),
     (scope) =>
       Effect.map(
         fs.readDirectory(path.join(modules, scope)),
-        Arr.map((name) => `${scope}/${name}`),
+        Array.map((name) => `${scope}/${name}`),
       ),
     { concurrency: 1 },
   );
-  return [...found, ...Arr.flatten(scoped)];
+  return [...found, ...Array.flatten(scoped)];
 }, Effect.scoped);

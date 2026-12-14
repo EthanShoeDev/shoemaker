@@ -1,12 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import {
-  Array as Arr,
-  Effect,
-  Option,
-  Order,
-  Schema,
-  String as Str,
-} from 'effect';
+import { Array, Effect, Option, Order, Schema, String } from 'effect';
 
 import { inferConfig } from '../../src/adopt/infer.ts';
 import { ShoemakerConfig, defaultConfig } from '../../src/config/schema.ts';
@@ -108,8 +101,8 @@ describe('inferConfig', () => {
       assert.strictEqual(config.scope, 'listening');
       assert.strictEqual(config.description, 'Listen to anything');
       assert.deepStrictEqual(
-        Arr.sort(
-          Arr.map(config.apps, (app) => `${app.name}:${app.kind}`),
+        Array.sort(
+          Array.map(config.apps, (app) => `${app.name}:${app.kind}`),
           Order.String,
         ),
         // The Astro blog is no kind shoemaker generates, so it is left out.
@@ -147,7 +140,7 @@ describe('inferConfig', () => {
     Effect.gen(function* () {
       const files = yield* repo;
       const appOf = (config: ShoemakerConfig, name: string) =>
-        Arr.findFirst(config.apps, (app) => app.name === name);
+        Array.findFirst(config.apps, (app) => app.name === name);
       const spa = yield* inferConfig(makeMemoryRepo(files));
       assert.deepStrictEqual(Option.getOrUndefined(appOf(spa, 'docs')), {
         name: 'docs',
@@ -337,7 +330,10 @@ describe('inferConfig', () => {
         const local = yield* inferConfig(
           makeMemoryRepo({
             ...files,
-            'alchemy.run.ts': Str.replace('Cloudflare.state()', 'local')(stack),
+            'alchemy.run.ts': String.replace(
+              'Cloudflare.state()',
+              'local',
+            )(stack),
           }),
         );
         assert.isUndefined(

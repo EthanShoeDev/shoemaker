@@ -1,16 +1,16 @@
 import { BunServices } from '@effect/platform-bun';
 import { assert, describe, it } from '@effect/vitest';
 import {
-  Array as Arr,
+  Array,
   Config,
   Effect,
   FileSystem,
   Path,
   Predicate,
-  Record as Rec,
+  Record,
   Result,
   Stream,
-  String as Str,
+  String,
 } from 'effect';
 import { Json5, Toml } from 'effect/encoding';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
@@ -88,7 +88,7 @@ const snapshot = (dir: string) =>
       ),
     );
     const contents = yield* Effect.forEach(
-      Arr.sort(files, Str.Order),
+      Array.sort(files, String.Order),
       (file) =>
         Effect.map(
           fs.readFileString(path.join(dir, file)),
@@ -96,7 +96,7 @@ const snapshot = (dir: string) =>
         ),
       { concurrency: 16 },
     );
-    return Rec.fromEntries(contents);
+    return Record.fromEntries(contents);
   });
 
 // Asserts `dir` holds exactly `expected`.
@@ -123,7 +123,7 @@ const expectScript = (
 // This shell's PATH, after the given folders.
 const searchPath = (...first: ReadonlyArray<string>) =>
   Effect.map(Config.String('PATH').pipe(Config.withDefault('')), (inherited) =>
-    Arr.join([...first, inherited], ':'),
+    Array.join([...first, inherited], ':'),
   );
 
 const servers = (value: unknown, key = 'mcpServers') => {
@@ -175,8 +175,8 @@ describe('the agents:* scripts with the pinned Rulesync', () => {
         const synced = yield* bunRun(sandbox, 'agents:sync');
         assert.strictEqual(synced.code, 0, synced.output);
         const after = yield* snapshot(sandbox.dir);
-        const written = Arr.filter(
-          Arr.dedupe([...Rec.keys(before), ...Rec.keys(after)]),
+        const written = Array.filter(
+          Array.dedupe([...Record.keys(before), ...Record.keys(after)]),
           (file) => before[file] !== after[file],
         );
         assert.isNotEmpty(written);
@@ -185,13 +185,13 @@ describe('the agents:* scripts with the pinned Rulesync', () => {
 
         const ids = ['cloudflare-observability', 'bun-tool', 'docs'];
         const claude = jsonServers(after['.mcp.json']);
-        assert.deepStrictEqual(Rec.keys(claude), ids);
+        assert.deepStrictEqual(Record.keys(claude), ids);
         assert.deepStrictEqual(claude.docs, {
           type: 'http',
           url: 'https://docs.example.com/mcp',
         });
         const antigravity = jsonServers(after['.agents/mcp_config.json']);
-        assert.deepStrictEqual(Rec.keys(antigravity), ids);
+        assert.deepStrictEqual(Record.keys(antigravity), ids);
         assert.deepStrictEqual(antigravity['cloudflare-observability'], {
           serverUrl: CLOUDFLARE_OBSERVABILITY_MCP,
         });
@@ -208,7 +208,7 @@ describe('the agents:* scripts with the pinned Rulesync', () => {
           model: 'o4',
         });
         const codexServers = servers(codex, 'mcp_servers');
-        assert.deepStrictEqual(Rec.keys(codexServers), ids);
+        assert.deepStrictEqual(Record.keys(codexServers), ids);
         assert.deepInclude(codexServers.docs, {
           http_headers: { 'X-Client': 'codex' },
         });
@@ -248,7 +248,7 @@ describe('the agents:* scripts with the pinned Rulesync', () => {
           // A stale definition.
           [
             '.mcp.json',
-            Str.replace(
+            String.replace(
               'https://docs.example.com/mcp',
               'https://old.example.com/mcp',
             )(clean['.mcp.json'] ?? ''),
@@ -330,7 +330,7 @@ describe('the agents:* scripts with the pinned Rulesync', () => {
         const source = yield* fs.readFileString(sourcePath);
         yield* fs.writeFileString(
           sourcePath,
-          Str.replace(
+          String.replace(
             '    "docs": {',
             '    "added": { "type": "stdio", "command": "bunx", "args": ["added-mcp"] },\n    "docs": {',
           )(source),
@@ -395,14 +395,14 @@ describe('the agents:* scripts with the pinned Rulesync', () => {
           '.agents/skills/agents-skill/SKILL.md':
             '---\nname: agents-skill\ndescription: From Codex.\n---\n\nBody.\n',
         };
-        for (const [file, content] of Rec.toEntries(native)) {
+        for (const [file, content] of Record.toEntries(native)) {
           yield* writeText(dir, file, content);
         }
 
         yield* writeText(dir, 'shoemaker.config.ts', renderConfigFile(config));
         yield* run(['sync', '--allow-dirty', '--cwd', dir], []);
         const adopted = yield* snapshot(dir);
-        for (const [file, content] of Rec.toEntries(native)) {
+        for (const [file, content] of Record.toEntries(native)) {
           assert.strictEqual(adopted[file], content, file);
         }
 
@@ -432,7 +432,7 @@ describe('the agents:* scripts with the pinned Rulesync', () => {
         const codex = yield* importInto('codexcli', 'mcp,skills');
 
         const ids = (imported: Readonly<Record<string, string>>) =>
-          Rec.keys(jsonServers(imported['mcp.jsonc']));
+          Record.keys(jsonServers(imported['mcp.jsonc']));
         assert.includeMembers(ids(claude), ['claude-only', 'shared']);
         assert.notInclude(ids(claude), 'codex-only');
         assert.includeMembers(ids(antigravity), ['antigravity-only', 'shared']);

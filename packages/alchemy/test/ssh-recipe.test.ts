@@ -1,12 +1,10 @@
 import { assert, describe, expect, it } from '@effect/vitest';
-import {
-  Array as Arr,
-  Effect,
-  Fiber,
-  Predicate,
-  Schema,
-  String as Str,
-} from 'effect';
+import * as Arr from 'effect/Array';
+import * as Effect from 'effect/Effect';
+import * as Fiber from 'effect/Fiber';
+import * as Predicate from 'effect/Predicate';
+import * as Schema from 'effect/Schema';
+import * as Str from 'effect/String';
 import * as TestClock from 'effect/testing/TestClock';
 
 import * as Ssh from '../ssh/src/index.ts';

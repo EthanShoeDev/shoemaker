@@ -7,7 +7,7 @@ import { RuntimeContext } from 'alchemy/RuntimeContext';
 import { Stack, type StackSpec } from 'alchemy/Stack';
 import { type ActionState, InMemoryService, State } from 'alchemy/State';
 import { hashInput } from 'alchemy/Util/sha256';
-import { Array as Arr, Context, Effect, Layer, Record as Rec } from 'effect';
+import { Array, Context, Effect, Layer, Record } from 'effect';
 import { SqlClient } from 'effect/sql';
 import { equals } from 'shoemaker-utils/testing/assertions';
 import { deployD1, sqlite } from 'shoemaker-utils/testing/databases';
@@ -32,10 +32,10 @@ const register = <E>(action: Effect.Effect<unknown, E, Stack>) =>
       actions: {},
     };
     yield* action.pipe(Effect.provideService(Stack, stack));
-    const node = yield* Arr.findFirst(Rec.values(stack.actions), isAction).pipe(
-      Effect.fromOption,
-      Effect.orDie,
-    );
+    const node = yield* Array.findFirst(
+      Record.values(stack.actions),
+      isAction,
+    ).pipe(Effect.fromOption, Effect.orDie);
     return { node, stack };
   });
 
@@ -96,7 +96,7 @@ const planned = <E>(
   });
 
 describe('migrate', () => {
-  const names = Arr.map(adminMigrations.migrations, ({ name }) => name);
+  const names = Array.map(adminMigrations.migrations, ({ name }) => name);
 
   it.effect('holds the migration names and the database in its input', () =>
     Effect.gen(function* () {
@@ -125,7 +125,7 @@ describe('migrate', () => {
         yield* hash(migrate('M', adminMigrations, at('db-2'))),
         yield* hash(migrate('M', more, at('db-1'))),
       ];
-      assert.strictEqual(Arr.dedupe(hashes).length, hashes.length);
+      assert.strictEqual(Array.dedupe(hashes).length, hashes.length);
       yield* equals(hash(migrate('M', adminMigrations, at('db-1'))), hashes[0]);
     }),
   );
@@ -153,7 +153,7 @@ describe('migrate', () => {
         }),
       });
       const { node } = yield* register(action);
-      assert.strictEqual(Rec.size(node.Captures), 1);
+      assert.strictEqual(Record.size(node.Captures), 1);
       const plain = yield* hash(migrate('M', adminMigrations, at('db-1')));
       yield* equals(hash(action), plain);
     }),
@@ -174,7 +174,7 @@ describe('grantAdmins', () => {
         yield* hash(grantAdmins('G', [], at('db-1'))),
         yield* hash(grantAdmins('G', list, at('db-2'))),
       ];
-      assert.strictEqual(Arr.dedupe(others).length, others.length);
+      assert.strictEqual(Array.dedupe(others).length, others.length);
     }),
   );
 

@@ -5,7 +5,7 @@ import {
   SuppressMissingProviderConfig,
 } from 'alchemy/Auth/Profile';
 import {
-  Array as Arr,
+  Array,
   Cause,
   Effect,
   Exit,
@@ -51,7 +51,7 @@ interface Situation {
 const withEnv = (env: Situation['env']) =>
   Effect.acquireRelease(
     Effect.sync(() => {
-      const saved = Arr.map(
+      const saved = Array.map(
         VARIABLES,
         (name) => [name, process.env[name]] as const,
       );

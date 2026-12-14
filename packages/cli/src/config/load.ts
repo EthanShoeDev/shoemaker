@@ -1,11 +1,4 @@
-import {
-  Effect,
-  FileSystem,
-  Path,
-  Predicate,
-  Schema,
-  String as Str,
-} from 'effect';
+import { Effect, FileSystem, Path, Predicate, Schema, String } from 'effect';
 
 import { sha256 } from '../engine/hash.ts';
 import { ShoemakerConfig } from './schema.ts';
@@ -44,13 +37,13 @@ const importDefault = Effect.fnUntraced(function* (
   // The query string defeats the module cache after `add` rewrites the file;
   // keyed by content, as two loads can land in the same millisecond.
   const fileUrl = yield* path.toFileUrl(file);
-  const url = `${fileUrl.href}?v=${Str.slice(0, 16)(sha256(source))}`;
+  const url = `${fileUrl.href}?v=${String.slice(0, 16)(sha256(source))}`;
   return yield* Effect.tryPromise({
     // dynamic-import -- shoemaker.config.ts is user code located at runtime
     try: (): Promise<{ readonly default?: unknown }> => import(url),
     catch: (error) =>
       ConfigError.make({
-        message: `Could not load ${file}: ${error instanceof Error ? error.message : String(error)}`,
+        message: `Could not load ${file}: ${error instanceof Error ? error.message : globalThis.String(error)}`,
       }),
   }).pipe(Effect.map((module) => module.default));
 });
@@ -66,7 +59,7 @@ const importStandalone = Effect.fnUntraced(function* (source: string) {
   const file = path.join(dir, CONFIG_PATH);
   yield* fs.writeFileString(
     file,
-    Str.replace(
+    String.replace(
       DEFINE_IMPORT,
       'const defineConfig = <T,>(config: T): T => config;',
     )(source),

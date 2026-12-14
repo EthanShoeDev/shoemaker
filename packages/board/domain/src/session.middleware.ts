@@ -1,6 +1,6 @@
-import * as Headers from 'effect/http/Headers';
-import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
-import * as Schema from 'effect/Schema';
+import { Schema } from 'effect';
+import { Headers } from 'effect/http';
+import { RpcMiddleware } from 'effect/rpc';
 
 import { CurrentActor } from './current-actor.context.ts';
 

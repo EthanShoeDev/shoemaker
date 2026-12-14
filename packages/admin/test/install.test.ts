@@ -1,6 +1,6 @@
 import { NodeServices } from '@effect/platform-node';
 import { assert, it } from '@effect/vitest';
-import { Array as Arr, Effect } from 'effect';
+import { Array, Effect } from 'effect';
 import { INSTALL_TIMEOUT, installed } from 'shoemaker-utils/testing/install';
 
 const MANIFEST = `${import.meta.dirname}/../package.json`;
@@ -23,7 +23,7 @@ it.layer(NodeServices.layer)('installing the package', (it) => {
           assert.notInclude(names, optional);
         }
         assert.deepStrictEqual(
-          Arr.filter(names, (name) => UNWANTED.test(name)),
+          Array.filter(names, (name) => UNWANTED.test(name)),
           [],
         );
       }),
@@ -42,7 +42,7 @@ it.layer(NodeServices.layer)('installing the package', (it) => {
         ]);
         assert.include(names, 'better-auth');
         assert.deepStrictEqual(
-          Arr.filter(names, (name) => UNWANTED.test(name)),
+          Array.filter(names, (name) => UNWANTED.test(name)),
           [],
         );
       }),
@@ -61,7 +61,7 @@ it.layer(NodeServices.layer)('installing the package', (it) => {
         ]);
         assert.include(names, '@alchemy.run/better-auth');
         assert.deepStrictEqual(
-          Arr.filter(names, (name) => UNWANTED.test(name)),
+          Array.filter(names, (name) => UNWANTED.test(name)),
           [],
         );
       }),

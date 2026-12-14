@@ -1,11 +1,13 @@
 import * as Domain from '@alchemy.run/domain';
-import * as Arr from 'effect/Array';
-import * as Clock from 'effect/Clock';
-import * as Effect from 'effect/Effect';
-import * as Option from 'effect/Option';
-import * as Predicate from 'effect/Predicate';
-import * as Record from 'effect/Record';
-import * as Schema from 'effect/Schema';
+import {
+  Array,
+  Clock,
+  Effect,
+  Option,
+  Predicate,
+  Record,
+  Schema,
+} from 'effect';
 
 import { ActorName } from '../actor.ts';
 import { ChannelBoard } from '../channel/channel-board.view.ts';
@@ -59,7 +61,7 @@ export const ReadyTasksLive = ReadyTasks.toLayer(
         onNone: () => ({}),
         onSome: (b) => b.threads,
       });
-      return Arr.flatMap(Record.toEntries(threads), ([threadId, card]) => {
+      return Array.flatMap(Record.toEntries(threads), ([threadId, card]) => {
         const task = card.task;
         const claimable =
           Predicate.isTagged(task, 'Ready') ||

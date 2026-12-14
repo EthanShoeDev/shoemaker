@@ -1,4 +1,4 @@
-import { Array as Arr, Effect, Option, Order, String as Str } from 'effect';
+import { Array, Effect, Option, Order, String } from 'effect';
 
 import { hasDep } from '../checks/workspace.ts';
 import { fail, globAll, listSome, manifestsOf, pass } from './shared.ts';
@@ -13,7 +13,7 @@ interface Block {
 // Every `{…}` block in a stylesheet with the selector or at-rule before it
 // and the one it sits in. Enough of CSS for token files; comments go first.
 const blocksOf = (source: string) => {
-  const css = Str.replaceAll(/\/\*[\s\S]*?\*\//gu, '')(source);
+  const css = String.replaceAll(/\/\*[\s\S]*?\*\//gu, '')(source);
   const open: Array<{ readonly prelude: string; readonly start: number }> = [];
   const blocks: Array<Block> = [];
   let from = 0;
@@ -21,7 +21,7 @@ const blocksOf = (source: string) => {
     const char = css[index];
     if (char === '{') {
       open.push({
-        prelude: Str.trim(Str.slice(from, index)(css)),
+        prelude: String.trim(String.slice(from, index)(css)),
         start: index + 1,
       });
       from = index + 1;
@@ -31,7 +31,7 @@ const blocksOf = (source: string) => {
         blocks.push({
           prelude: block.prelude,
           parent: open.at(-1)?.prelude ?? '',
-          body: Str.slice(block.start, index)(css),
+          body: String.slice(block.start, index)(css),
         });
       }
       from = index + 1;
@@ -44,8 +44,8 @@ const blocksOf = (source: string) => {
 
 const customProperties = (body: string) =>
   new Set(
-    Arr.map(
-      [...Str.matchAll(/(--[\w-]+)\s*:/gu)(body)],
+    Array.map(
+      [...String.matchAll(/(--[\w-]+)\s*:/gu)(body)],
       (match) => match[1] ?? '',
     ),
   );
@@ -54,7 +54,7 @@ const VARIANT = /^@variant\s+([\w-]+)$/u;
 
 // `@variant <theme> { … }` blocks inside `:root`: Uniwind's theme syntax.
 const themesOf = (blocks: ReadonlyArray<Block>) =>
-  Arr.flatMap(blocks, (block) => {
+  Array.flatMap(blocks, (block) => {
     const name = VARIANT.exec(block.prelude)?.[1];
     return name === undefined || block.parent !== ':root'
       ? []
@@ -66,16 +66,16 @@ const WEB_ONLY = ['@plugin', '@source', '@custom-variant', '@config'];
 
 const TOKENS = 'packages/theme/tokens.css';
 
-const sorted = (values: Iterable<string>) => Arr.sort(values, Order.String);
+const sorted = (values: Iterable<string>) => Array.sort(values, Order.String);
 
 const tokenProblems = (path: string, source: string) => {
   const blocks = blocksOf(source);
   const themes = themesOf(blocks);
-  const all = new Set(Arr.flatMap(themes, (theme) => [...theme.vars]));
+  const all = new Set(Array.flatMap(themes, (theme) => [...theme.vars]));
   const problems: Array<Finding> = [];
   for (const theme of themes) {
     const missing = sorted(
-      Arr.filter([...all], (name) => !theme.vars.has(name)),
+      Array.filter([...all], (name) => !theme.vars.has(name)),
     );
     if (missing.length > 0) {
       problems.push(
@@ -87,14 +87,14 @@ const tokenProblems = (path: string, source: string) => {
     }
   }
   if (path !== TOKENS) return problems;
-  const themeBlocks = Arr.filter(blocks, (block) =>
+  const themeBlocks = Array.filter(blocks, (block) =>
     /^@theme\b/u.test(block.prelude),
   );
   const declared = new Set(
-    Arr.flatMap(themeBlocks, (block) => [...customProperties(block.body)]),
+    Array.flatMap(themeBlocks, (block) => [...customProperties(block.body)]),
   );
   const undeclared = sorted(
-    Arr.filter([...all], (name) => !declared.has(name)),
+    Array.filter([...all], (name) => !declared.has(name)),
   );
   if (undeclared.length > 0) {
     problems.push(
@@ -104,14 +104,14 @@ const tokenProblems = (path: string, source: string) => {
       }),
     );
   }
-  const stripped = Str.replaceAll(/\/\*[\s\S]*?\*\//gu, '')(source);
-  const webOnly = Arr.filter([...WEB_ONLY, 'source('], (directive) =>
-    Str.includes(directive)(stripped),
+  const stripped = String.replaceAll(/\/\*[\s\S]*?\*\//gu, '')(source);
+  const webOnly = Array.filter([...WEB_ONLY, 'source('], (directive) =>
+    String.includes(directive)(stripped),
   );
   if (webOnly.length > 0) {
     problems.push(
       fail(
-        `${path} uses ${Arr.join(webOnly, ', ')}, which Uniwind cannot parse`,
+        `${path} uses ${Array.join(webOnly, ', ')}, which Uniwind cannot parse`,
         {
           path,
           fix: 'move web-only setup into a web app stylesheet; the shared tokens are compiled for React Native too',
@@ -157,17 +157,17 @@ export const themeImports: DoctorCheck = {
     'With a shared theme package, every Tailwind or Uniwind app imports its tokens',
   run: Effect.fnUntraced(function* (repo) {
     const manifests = yield* manifestsOf(repo);
-    const theme = Arr.findFirst(
+    const theme = Array.findFirst(
       manifests,
       (manifest) => manifest.path === 'packages/theme/package.json',
     );
     if (Option.isNone(theme) || theme.value.pkg.name === undefined) return [];
     const name = theme.value.pkg.name;
-    const apps = Arr.filter(
+    const apps = Array.filter(
       manifests,
       (manifest) =>
-        Str.startsWith('apps/')(manifest.dir) &&
-        Arr.some(STYLED_BY, (dep) => hasDep(manifest.pkg, dep)),
+        String.startsWith('apps/')(manifest.dir) &&
+        Array.some(STYLED_BY, (dep) => hasDep(manifest.pkg, dep)),
     );
     const findings: Array<Finding> = [];
     for (const app of apps) {
@@ -177,8 +177,8 @@ export const themeImports: DoctorCheck = {
         const source = yield* repo.read(sheet);
         if (
           source !== undefined &&
-          (Str.includes(`'${name}/`)(source) ||
-            Str.includes(`"${name}/`)(source))
+          (String.includes(`'${name}/`)(source) ||
+            String.includes(`"${name}/`)(source))
         ) {
           imports = true;
         }

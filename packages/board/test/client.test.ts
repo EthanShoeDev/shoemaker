@@ -1,11 +1,8 @@
 import * as Cloudflare from '@alchemy.run/cloudflare';
 import { afterAll, beforeAll, describe, expect, it } from '@effect/vitest';
 import { stackConstant } from 'alchemy/Runtime/Bootstrap';
-import * as Effect from 'effect/Effect';
-import * as FetchHttpClient from 'effect/http/FetchHttpClient';
-import * as Layer from 'effect/Layer';
-import * as Redacted from 'effect/Redacted';
-import * as Str from 'effect/String';
+import { Effect, Layer, Redacted, String } from 'effect';
+import { FetchHttpClient } from 'effect/http';
 
 import { BoardApi } from '../domain/src/board-api.api.ts';
 import { ChannelId } from '../domain/src/channel/channel.id.ts';
@@ -109,7 +106,10 @@ describe('a host acting on the board', () => {
       const board = yield* BoardApi.Client;
       yield* board.StartThread(start, { consistency: 'strong' });
       const refused = yield* Effect.flip(
-        board.PostMessage({ threadId, text: Str.repeat(LIMITS.text + 1)('x') }),
+        board.PostMessage({
+          threadId,
+          text: String.repeat(LIMITS.text + 1)('x'),
+        }),
       );
       expect(refused._tag).toBe('LimitReached');
     }).pipe(Effect.provide(overBinding)),

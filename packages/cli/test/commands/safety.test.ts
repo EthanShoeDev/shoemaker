@@ -1,12 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import {
-  Array as Arr,
-  Effect,
-  FileSystem,
-  Path,
-  Record as Rec,
-  String as Str,
-} from 'effect';
+import { Array, Effect, FileSystem, Path, Record, String } from 'effect';
 
 import { loadConfig } from '../../src/config/load.ts';
 import type { ShoemakerConfig } from '../../src/config/schema.ts';
@@ -86,11 +79,11 @@ describe('add', () => {
 
           const out: Array<string> = [];
           yield* run(['add', 'app', 'effect-api', '--cwd', dir], out);
-          assert.notMatch(Arr.join(out, '\n'), /conflict/u);
+          assert.notMatch(Array.join(out, '\n'), /conflict/u);
           const pkg = yield* readText(dir, 'package.json');
-          const catalog = Rec.keys(pkgIn(pkg).catalog);
+          const catalog = Record.keys(pkgIn(pkg).catalog);
           assert.include(catalog, 'effect');
-          assert.deepStrictEqual(catalog, Arr.sort(catalog, Str.Order));
+          assert.deepStrictEqual(catalog, Array.sort(catalog, String.Order));
           yield* run(['sync', '--check', '--cwd', dir], []);
 
           // Upgraded and fresh repos are byte-identical.
@@ -102,8 +95,8 @@ describe('add', () => {
           // Seeds are written once and never updated, so they may differ.
           const freshRepo = yield* makeRepo(fresh);
           const lock = yield* readLock(freshRepo);
-          const files = Arr.flatMap(
-            Rec.toEntries(lock?.files ?? {}),
+          const files = Array.flatMap(
+            Record.toEntries(lock?.files ?? {}),
             ([file, entry]) => (entry.strategy === 'seed' ? [] : [file]),
           );
           assert.isAbove(files.length, 20);
@@ -132,7 +125,7 @@ describe('add', () => {
           const source = yield* readText(dir, 'shoemaker.config.ts');
           assert.strictEqual(
             source,
-            Str.replace(
+            String.replace(
               "      kind: 'effect-api', // the first one\n    },\n",
               "      kind: 'effect-api', // the first one\n    },\n    {\n      name: 'cli',\n      kind: 'effect-cli',\n    },\n",
             )(handWritten),
@@ -140,7 +133,7 @@ describe('add', () => {
           const config = yield* loadConfig(dir);
           assert.strictEqual(config.description, 'from a const');
           assert.deepStrictEqual(
-            Arr.map(config.apps, (app) => app.name),
+            Array.map(config.apps, (app) => app.name),
             ['api', 'cli'],
           );
 
@@ -163,11 +156,11 @@ describe('add', () => {
       withBun(
         Effect.gen(function* () {
           const dir = yield* scratch();
-          const computed = Str.replace(
+          const computed = String.replace(
             / {2}apps: \[[\s\S]*?\n {2}\],/u,
             '  apps: APPS,',
           )(
-            Str.replace(
+            String.replace(
               'const DESC',
               "const APPS = [{ name: 'api', kind: 'effect-api' as const }];\nconst DESC",
             )(handWritten),
@@ -184,7 +177,7 @@ describe('add', () => {
           const configText = yield* readText(dir, 'shoemaker.config.ts');
           assert.strictEqual(configText, computed);
           assert.include(
-            Arr.join(out, '\n'),
+            Array.join(out, '\n'),
             "{ name: 'cli', kind: 'effect-cli' },",
           );
         }),

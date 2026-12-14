@@ -1,7 +1,7 @@
 import { NodeServices } from '@effect/platform-node';
 import { PgClient } from '@effect/sql-pg';
 import {
-  Array as Arr,
+  Array,
   Clock,
   Config,
   Context,
@@ -14,7 +14,7 @@ import {
   Redacted,
   Schedule,
   Scope,
-  String as Str,
+  String,
 } from 'effect';
 import { SecureRandom } from 'effect/crypto';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
@@ -44,7 +44,7 @@ const onPath = Effect.fnUntraced(function* (binary: string) {
   const path = yield* Path.Path;
   const value = yield* Config.String('PATH').pipe(Config.withDefault(''));
   return yield* Effect.firstSuccessOf(
-    Arr.map(Str.split(value, ':'), (dir) =>
+    Array.map(String.split(value, ':'), (dir) =>
       fs.realPath(path.join(dir, binary)),
     ),
   ).pipe(Effect.option);
@@ -149,7 +149,7 @@ export const postgresLayer = (source: PostgresSource) =>
       );
       const create = Effect.gen(function* () {
         const id = yield* random.uuidV4();
-        const name = `test_${Arr.join(Str.split(id, '-'), '')}`;
+        const name = `test_${Array.join(String.split(id, '-'), '')}`;
         yield* sql`CREATE DATABASE ${sql(name)}`;
         return name;
       });

@@ -1,4 +1,4 @@
-import { Array as Arr } from 'effect';
+import { Array } from 'effect';
 
 import { type App, hasTheme } from '../../config/schema.ts';
 import type { Contribution, GenContext } from '../../engine/types.ts';
@@ -224,7 +224,7 @@ export const expoApp = (ctx: GenContext, app: App): Contribution => {
         `# ${ctx.pkg(app.name)}\n\nExpo Router app. \`bun run dev\` starts Metro; \`bun run ios\` / \`bun run android\` open a simulator.\n${app.androidRelease === undefined ? '' : androidReleaseReadme(ctx, app)}`,
       ),
     ],
-    tasks: Arr.map(['ios', 'android'], (name) => ({
+    tasks: Array.map(['ios', 'android'], (name) => ({
       name,
       package: ctx.pkg(app.name),
       persistent: true,

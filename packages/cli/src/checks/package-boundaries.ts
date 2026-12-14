@@ -1,10 +1,4 @@
-import {
-  Array as Arr,
-  Effect,
-  pipe,
-  Record as Rec,
-  String as Str,
-} from 'effect';
+import { Array, Effect, pipe, Record, String } from 'effect';
 
 import type { Repo } from '../engine/repo.ts';
 import type { RepoCheck } from './types.ts';
@@ -46,12 +40,12 @@ const runPackageBoundaries = Effect.fnUntraced(function* (repo: Repo) {
   const apps = new Map(
     pipe(
       workspace.packages,
-      Arr.filter(
+      Array.filter(
         (m) =>
-          Arr.headNonEmpty(Str.split(m.dir, '/')) === 'apps' &&
+          Array.headNonEmpty(String.split(m.dir, '/')) === 'apps' &&
           m.pkg.name !== undefined,
       ),
-      Arr.map((m) => [m.pkg.name ?? '', m.dir] as const),
+      Array.map((m) => [m.pkg.name ?? '', m.dir] as const),
     ),
   );
   const mounting = new Set<Manifest>();
@@ -64,22 +58,22 @@ const runPackageBoundaries = Effect.fnUntraced(function* (repo: Repo) {
       mounting.add(manifest);
     }
   }
-  const edges = Arr.flatMap(manifests, (manifest) =>
-    Arr.flatMap(FIELDS, (field) =>
+  const edges = Array.flatMap(manifests, (manifest) =>
+    Array.flatMap(FIELDS, (field) =>
       pipe(
-        Rec.keys(manifest.pkg[field] ?? {}),
-        Arr.filter((dep) => apps.has(dep)),
-        Arr.map((dep) => ({ manifest, field, dep })),
+        Record.keys(manifest.pkg[field] ?? {}),
+        Array.filter((dep) => apps.has(dep)),
+        Array.map((dep) => ({ manifest, field, dep })),
       ),
     ),
   );
-  const mounted = Arr.filter(edges, ({ manifest }) => mounting.has(manifest));
-  const violations = Arr.filter(
+  const mounted = Array.filter(edges, ({ manifest }) => mounting.has(manifest));
+  const violations = Array.filter(
     edges,
     ({ manifest }) => !mounting.has(manifest),
   );
   const notes = [
-    ...Arr.map(
+    ...Array.map(
       mounted,
       ({ manifest, dep }) =>
         `Allowed: ${manifest.dir} mounts ${dep} (${apps.get(dep) ?? ''}) at /api.`,
@@ -89,7 +83,7 @@ const runPackageBoundaries = Effect.fnUntraced(function* (repo: Repo) {
   if (violations.length === 0) {
     return {
       ok: true,
-      report: Arr.join(
+      report: Array.join(
         [
           `Package boundaries hold (${manifests.length} packages, ${apps.size} apps).`,
           ...notes,
@@ -101,9 +95,9 @@ const runPackageBoundaries = Effect.fnUntraced(function* (repo: Repo) {
   }
   return {
     ok: false,
-    report: Arr.join(
+    report: Array.join(
       [
-        ...Arr.map(
+        ...Array.map(
           violations,
           ({ manifest, field, dep }) =>
             `  ERROR ${manifest.path} -> ${field}."${dep}" (${apps.get(dep) ?? ''}): apps are leaves of the package graph`,

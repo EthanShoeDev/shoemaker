@@ -7,7 +7,7 @@
 // recordings are ours: none is copied from Sentry's repositories.
 import { BunRuntime, BunServices } from '@effect/platform-bun';
 import {
-  Array as Arr,
+  Array,
   Console,
   Effect,
   FileSystem,
@@ -18,11 +18,11 @@ import {
   Path,
   Predicate,
   Queue,
-  Record as Rec,
+  Record,
   Result,
   Schedule,
   Schema,
-  String as Str,
+  String,
 } from 'effect';
 import { Command, Flag } from 'effect/cli';
 import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http';
@@ -49,7 +49,7 @@ class Drifted extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()('Drifted', { files: Schema.Array(Schema.String) }) {
   override get message() {
-    return `The SDK no longer sends what is recorded in ${Arr.join(this.files, ', ')}. Review \`bun scripts/record-sentry.ts\`'s changes.`;
+    return `The SDK no longer sends what is recorded in ${Array.join(this.files, ', ')}. Review \`bun scripts/record-sentry.ts\`'s changes.`;
   }
 }
 
@@ -83,7 +83,7 @@ const answering = (scenario: Scenario, inbox: Inbox) =>
     inbox.sent.push({
       method: request.method,
       url: `https://${request.headers.get('host') ?? ''}${url.pathname}${url.search}`,
-      headers: Rec.fromEntries([...request.headers]),
+      headers: Record.fromEntries([...request.headers]),
       body: new Uint8Array(body),
     });
     // A read that never ends leaves this up, and the recording Unfinished.
@@ -135,10 +135,10 @@ const config = (places: ReadonlyArray<Place>) => `
 using Workerd = import "/workerd/workerd.capnp";
 const config :Workerd.Config = (
   services = [
-    ( name = "nowhere", network = ( allow = [] ) ),${Arr.join(Arr.map(places, serviceOf), '')}
+    ( name = "nowhere", network = ( allow = [] ) ),${Array.join(Array.map(places, serviceOf), '')}
   ],
-  sockets = [${Arr.join(
-    Arr.map(
+  sockets = [${Array.join(
+    Array.map(
       places,
       ({ name, listens }) => `
     ( name = "${name}", address = "unix:${listens}", http = (), service = "${name}" ),`,
@@ -222,16 +222,16 @@ const recordOne = (place: Place, inbox: Inbox, done: Queue.Dequeue<void>) =>
         }),
       );
       // Envelopes of one flush are sent at once, so they arrive in any order.
-      const sent = Arr.sort(
-        Arr.drop(inbox.sent, before),
-        Order.mapInput(Str.Order, (one: Sent) =>
-          Str.replaceAll(ids, '')(toLatin1(one.body)),
+      const sent = Array.sort(
+        Array.drop(inbox.sent, before),
+        Order.mapInput(String.Order, (one: Sent) =>
+          String.replaceAll(ids, '')(toLatin1(one.body)),
         ),
       );
       steps.push({
         request: { method: 'GET', path: '/', ...request },
         worker: { status: answer.status, says: normalize(answer.text) },
-        sent: Arr.map(sent, (one) => toFixture(one, normalize)),
+        sent: Array.map(sent, (one) => toFixture(one, normalize)),
       });
     }
     return {
@@ -249,7 +249,7 @@ const recordAll = Effect.gen(function* () {
   const path = yield* Path.Path;
   const dir = yield* fs.makeTempDirectoryScoped({ prefix: 'sentry' });
   const places = yield* Effect.forEach(
-    Rec.toEntries(scenarios),
+    Record.toEntries(scenarios),
     ([name, scenario], index) =>
       Effect.map(Queue.unbounded<void>(), (finished) => ({
         name,
@@ -257,7 +257,7 @@ const recordAll = Effect.gen(function* () {
         listens: path.join(dir, `l${index}`),
         ingest: path.join(dir, `i${index}`),
         done: path.join(dir, `d${index}`),
-        inbox: { sent: Arr.empty<Sent>(), reading: 0 },
+        inbox: { sent: Array.empty<Sent>(), reading: 0 },
         finished,
       })),
     { concurrency: 1 },
@@ -269,7 +269,7 @@ const recordAll = Effect.gen(function* () {
   const services = yield* Effect.context();
   const runPromise = Effect.runPromiseWith(services);
   yield* Effect.forEach(
-    Arr.filter(places, (place) => place.scenario.answer !== 'unreachable'),
+    Array.filter(places, (place) => place.scenario.answer !== 'unreachable'),
     ({ ingest, scenario, inbox }) => {
       const answer = answering(scenario, inbox);
       return listen(ingest, (request) => {
@@ -343,7 +343,7 @@ const record = Command.make(
       const before = yield* fs.readFileString(file).pipe(Effect.option);
       if (!Option.contains(before, text)) drifted.push(`${name}.gen.json`);
     }
-    if (Arr.isArrayNonEmpty(drifted))
+    if (Array.isArrayNonEmpty(drifted))
       return yield* Drifted.make({ files: drifted });
     yield* Console.log(
       `${check ? 'Matched' : 'Recorded'} ${recorded.length} scenarios.`,

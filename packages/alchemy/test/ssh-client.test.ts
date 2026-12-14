@@ -1,17 +1,16 @@
 import { NodeServices } from '@effect/platform-node';
 import { assert, expect, layer } from '@effect/vitest';
-import {
-  Array as Arr,
-  Effect,
-  Layer,
-  Predicate,
-  Redacted,
-  Result,
-  Schema,
-  Sink,
-  Stream,
-} from 'effect';
-import { ChildProcess, ChildProcessSpawner } from 'effect/process';
+import * as Arr from 'effect/Array';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import * as Predicate from 'effect/Predicate';
+import * as ChildProcess from 'effect/process/ChildProcess';
+import * as ChildProcessSpawner from 'effect/process/ChildProcessSpawner';
+import * as Redacted from 'effect/Redacted';
+import * as Result from 'effect/Result';
+import * as Schema from 'effect/Schema';
+import * as Sink from 'effect/Sink';
+import * as Stream from 'effect/Stream';
 
 import * as Ssh from '../ssh/src/index.ts';
 

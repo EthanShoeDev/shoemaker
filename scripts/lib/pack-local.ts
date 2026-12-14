@@ -2,14 +2,7 @@
 // sample repos can install them before they exist on npm. `bun pm pack`
 // resolves catalog:/workspace: specs but does NOT apply publishConfig.exports,
 // so each package swaps its exports in prepack/postpack.
-import {
-  Array as Arr,
-  Effect,
-  FileSystem,
-  Order,
-  Path,
-  Record as Rec,
-} from 'effect';
+import { Array, Effect, FileSystem, Order, Path, Record } from 'effect';
 
 import { readJsonObject, stringRecord, writeJson } from './json.ts';
 import { publishablePackages, repoRoot } from './packages.ts';
@@ -28,7 +21,7 @@ export const packLocal = Effect.fnUntraced(function* (outDir: string) {
       'turbo',
       'run',
       'build',
-      ...Arr.flatMap(packages, (pkg) => ['--filter', pkg.name]),
+      ...Array.flatMap(packages, (pkg) => ['--filter', pkg.name]),
     ],
     { cwd: yield* repoRoot, env: { TURBO_TELEMETRY_DISABLED: '1' } },
   );
@@ -45,7 +38,7 @@ export const packLocal = Effect.fnUntraced(function* (outDir: string) {
       ),
     { concurrency: 'unbounded' },
   );
-  return Rec.fromEntries(entries);
+  return Record.fromEntries(entries);
 });
 
 // The tarballs depend on each other at versions not on npm yet, so pin every
@@ -55,9 +48,9 @@ export const pinTarballs = Effect.fnUntraced(function* (
   overrides: Record<string, string>,
 ) {
   const manifest = yield* readJsonObject(manifestPath);
-  manifest.overrides = Rec.fromEntries(
-    Arr.sort(
-      Rec.toEntries({ ...stringRecord(manifest.overrides), ...overrides }),
+  manifest.overrides = Record.fromEntries(
+    Array.sort(
+      Record.toEntries({ ...stringRecord(manifest.overrides), ...overrides }),
       Order.mapInput(Order.String, ([name]: readonly [string, string]) => name),
     ),
   );

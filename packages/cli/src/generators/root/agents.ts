@@ -1,4 +1,4 @@
-import { Array as Arr } from 'effect';
+import { Array } from 'effect';
 
 import {
   EFFECT_UI_KINDS,
@@ -259,8 +259,8 @@ const openspec = `## OpenSpec
 // links one per topic, matched to the installed version. Bun's isolated
 // linker installs `effect` under each app, so each app's copy is named.
 const effectUi = (config: ShoemakerConfig) => {
-  const guides = Arr.map(
-    Arr.filter(config.apps, (app) => EFFECT_UI_KINDS.includes(app.kind)),
+  const guides = Array.map(
+    Array.filter(config.apps, (app) => EFFECT_UI_KINDS.includes(app.kind)),
     (app) => `  - \`apps/${app.name}/node_modules/effect/AGENTS.md\``,
   );
   return `## Effect UI
@@ -269,7 +269,7 @@ const effectUi = (config: ShoemakerConfig) => {
   inside \`effect\`. Before writing Effect UI code, read "Building user
   interfaces with \`effect/ui\`" in the installed \`effect\`'s AGENTS.md and
   the topic guides it links:
-${Arr.join(guides, '\n')}
+${Array.join(guides, '\n')}
 
   They match the installed version; docs online and what you remember may
   describe another one.

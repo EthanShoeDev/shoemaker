@@ -1,11 +1,4 @@
-import {
-  Array as Arr,
-  Effect,
-  Predicate,
-  Record as Rec,
-  Result,
-  String as Str,
-} from 'effect';
+import { Array, Effect, Predicate, Record, Result, String } from 'effect';
 import { Json5, Toml } from 'effect/encoding';
 
 import {
@@ -25,7 +18,7 @@ const serverIds = (
   key: string,
 ): Result.Result<ReadonlyArray<string>, string> => {
   if (text === undefined) return Result.succeed([]);
-  const toml = Str.endsWith('.toml')(path);
+  const toml = String.endsWith('.toml')(path);
   const parsed = toml ? Toml.parse(text) : Json5.parse(text);
   if (Result.isFailure(parsed))
     return Result.fail(`${path} is not valid ${toml ? 'TOML' : 'JSONC'}`);
@@ -37,11 +30,11 @@ const serverIds = (
   if (!Predicate.isObject(servers))
     return Result.fail(`${path}: \`${key}\` is not a map of servers`);
   return Result.succeed(
-    Arr.filter(Rec.keys(servers), (id) => id !== NOT_A_SERVER),
+    Array.filter(Record.keys(servers), (id) => id !== NOT_A_SERVER),
   );
 };
 
-const list = (ids: ReadonlyArray<string>) => Arr.join(ids, ', ');
+const list = (ids: ReadonlyArray<string>) => Array.join(ids, ', ');
 
 // Rulesync's check compares each harness's file with what it would write, so
 // a harness block that drops a shared server still passes there. This one
@@ -62,9 +55,9 @@ export const agentMcpCheck: RepoCheck = {
           Result.match(serverIds(path, text, key), {
             onFailure: (problem) => [problem],
             onSuccess: (ids) => {
-              const missing = Arr.difference(shared, ids);
-              const extra = Arr.difference(ids, shared);
-              return Arr.map(
+              const missing = Array.difference(shared, ids);
+              const extra = Array.difference(ids, shared);
+              return Array.map(
                 [
                   ...(missing.length > 0 ? [`missing ${list(missing)}`] : []),
                   ...(extra.length > 0
@@ -78,7 +71,7 @@ export const agentMcpCheck: RepoCheck = {
         ),
       { concurrency: NATIVE_MCP_MAPS.length },
     );
-    const found = Arr.flatten(problems);
+    const found = Array.flatten(problems);
     if (found.length === 0) {
       return {
         ok: true,
@@ -88,7 +81,7 @@ export const agentMcpCheck: RepoCheck = {
     }
     return {
       ok: false,
-      report: Arr.join(
+      report: Array.join(
         [
           ...found,
           `Declare every server in ${MCP_SOURCE} (a harness block may change its fields, not drop it), then run \`bun run agents:sync\`. To keep a server added in one harness, import it first (see AGENTS.md).`,

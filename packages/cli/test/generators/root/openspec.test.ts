@@ -1,13 +1,13 @@
 import { BunServices } from '@effect/platform-bun';
 import { assert, describe, it } from '@effect/vitest';
 import {
-  Array as Arr,
+  Array,
   Effect,
   FileSystem,
   Path,
-  Record as Rec,
+  Record,
   Schema,
-  String as Str,
+  String,
 } from 'effect';
 
 import { defaultConfig } from '../../../src/config/schema.ts';
@@ -53,13 +53,13 @@ describe('openspec', () => {
 
   it('writes the skills inside the repo, where both folders match', () => {
     const { file, text } = render(config);
-    const paths = Rec.keys(openspecSkillFiles);
+    const paths = Record.keys(openspecSkillFiles);
     assert.include(paths, '.claude/skills/openspec-propose/SKILL.md');
     for (const path of paths) {
       assert.match(path, /^\.(?:agents|claude)\/skills\/openspec/u);
       assert.strictEqual(file(path).strategy, 'owned', path);
       assert.strictEqual(
-        text(Str.replace('.claude/', '.agents/')(path)),
+        text(String.replace('.claude/', '.agents/')(path)),
         text(path),
       );
     }
@@ -86,11 +86,11 @@ describe('openspec', () => {
     for (const features of [older, { ...older, openspec: false }]) {
       const { files, text } = render({ ...config, features });
       assert.deepStrictEqual(
-        Arr.filter(files, (f) => Str.includes('openspec')(f.path)),
+        Array.filter(files, (f) => String.includes('openspec')(f.path)),
         [],
       );
       for (const path of ['flake.nix', 'AGENTS.md', 'oxlint.config.ts']) {
-        assert.notInclude(Str.toLowerCase(text(path)), 'openspec', path);
+        assert.notInclude(String.toLowerCase(text(path)), 'openspec', path);
       }
     }
   });

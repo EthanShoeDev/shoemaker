@@ -1,4 +1,4 @@
-import { Array as Arr } from 'effect';
+import { Array } from 'effect';
 
 import type { ShoemakerConfig } from '../../config/schema.ts';
 import type { Contribution, GenContext } from '../../engine/types.ts';
@@ -32,10 +32,10 @@ const credentialsEnv = (config: ShoemakerConfig, deploy: CiDeploy) => {
       : []),
     ...(infisical ? ['INFISICAL_API_URL', 'INFISICAL_IDENTITY_ID'] : []),
   ];
-  return Arr.join(
+  return Array.join(
     [
       '        env:',
-      ...Arr.map(keys, (key) => `          ${key}: \${{ secrets.${key} }}`),
+      ...Array.map(keys, (key) => `          ${key}: \${{ secrets.${key} }}`),
       // GitHub's provider reads it; previews post their URLs with it.
       `          GITHUB_TOKEN: \${{ github.token }}`,
     ],
@@ -61,7 +61,7 @@ const permissions = (
   deploy: CiDeploy,
   comments: boolean,
 ) =>
-  Arr.join(
+  Array.join(
     [
       '    permissions:',
       '      contents: read',

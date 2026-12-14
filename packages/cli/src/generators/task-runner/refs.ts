@@ -1,4 +1,4 @@
-import { Array as Arr, Option, pipe, String as Str } from 'effect';
+import { Array, Option, pipe, String } from 'effect';
 
 import type { TaskDef } from './model.ts';
 
@@ -11,23 +11,23 @@ export type TaskRef =
   | { readonly kind: 'package'; readonly pkg: string; readonly task: string };
 
 export const parseRef = (ref: string): TaskRef => {
-  if (Str.startsWith('^')(ref)) {
-    return { kind: 'dependencies', task: Str.slice(1)(ref) };
+  if (String.startsWith('^')(ref)) {
+    return { kind: 'dependencies', task: String.slice(1)(ref) };
   }
-  if (Str.startsWith('//#')(ref)) {
-    return { kind: 'root', task: Str.slice(3)(ref) };
+  if (String.startsWith('//#')(ref)) {
+    return { kind: 'root', task: String.slice(3)(ref) };
   }
   // `@scope/pkg#task`: the scope's `@` never contains `#`.
   const hash = pipe(
     ref,
-    Str.indexOf('#'),
+    String.indexOf('#'),
     Option.filter((index) => index > 0),
   );
   if (Option.isSome(hash)) {
     return {
       kind: 'package',
-      pkg: Str.slice(0, hash.value)(ref),
-      task: Str.slice(hash.value + 1)(ref),
+      pkg: String.slice(0, hash.value)(ref),
+      task: String.slice(hash.value + 1)(ref),
     };
   }
   return { kind: 'self', task: ref };
@@ -43,7 +43,7 @@ const union = (
 ) =>
   a === undefined && b === undefined
     ? undefined
-    : Arr.dedupe([...(a ?? []), ...(b ?? [])]);
+    : Array.dedupe([...(a ?? []), ...(b ?? [])]);
 
 // Two generators may contribute the same task (an app adding outputs to
 // `build`): arrays union, later scalars win.

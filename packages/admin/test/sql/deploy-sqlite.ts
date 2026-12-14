@@ -1,7 +1,7 @@
 // One deploy in a process of its own, on the SQLite file it is given. With
 // `--kill-at`, the process dies before the first statement that has the text.
 import { SqliteClient } from '@effect/sql-sqlite-node';
-import { Config, Effect, String as Str } from 'effect';
+import { Config, Effect, String } from 'effect';
 import { Statement } from 'effect/sql';
 
 import { runMigrations } from '../../src/product/migrations.ts';
@@ -15,7 +15,7 @@ const program = Effect.gen(function* () {
   yield* runMigrations(adminMigrations).pipe(
     Effect.provideService(Statement.CurrentTransformer, (statement) => {
       const [text] = statement.compile();
-      if (killAt !== '' && Str.includes(killAt)(text)) {
+      if (killAt !== '' && String.includes(killAt)(text)) {
         process.kill(process.pid, 'SIGKILL');
       }
       return Effect.succeed(statement);

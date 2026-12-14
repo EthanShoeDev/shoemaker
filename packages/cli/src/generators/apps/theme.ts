@@ -1,4 +1,4 @@
-import { Array as Arr } from 'effect';
+import { Array } from 'effect';
 
 import { hasTheme, THEME_PACKAGE } from '../../config/schema.ts';
 import type { Generator, GenContext } from '../../engine/types.ts';
@@ -29,8 +29,8 @@ const TOKENS: ReadonlyArray<readonly [string, string, string]> = [
 ];
 
 const lines = (indent: string, entries: ReadonlyArray<string>) =>
-  Arr.join(
-    Arr.map(entries, (entry) => `${indent}${entry}`),
+  Array.join(
+    Array.map(entries, (entry) => `${indent}${entry}`),
     '\n',
   );
 
@@ -41,7 +41,7 @@ const variant = (
   `    @variant ${name} {
 ${lines(
   '      ',
-  Arr.map(TOKENS, (token) => `--color-${token[0]}: ${pick(token)};`),
+  Array.map(TOKENS, (token) => `--color-${token[0]}: ${pick(token)};`),
 )}
     }`;
 
@@ -60,7 +60,7 @@ const tokensCss = `/*
 @theme {
 ${lines(
   '  ',
-  Arr.map(TOKENS, ([name]) => `--color-${name}: unset;`),
+  Array.map(TOKENS, ([name]) => `--color-${name}: unset;`),
 )}
 
   --radius-sm: 0.375rem;
@@ -108,7 +108,7 @@ ${themeVariant('dark')}
 // The stylesheet an app seeds: Tailwind, then the shared theme when the repo
 // has one.
 export const appStylesheet = (ctx: GenContext, platform: 'web' | 'native') =>
-  Arr.join(
+  Array.join(
     [
       "@import 'tailwindcss';",
       ...(platform === 'native' ? ["@import 'uniwind';"] : []),

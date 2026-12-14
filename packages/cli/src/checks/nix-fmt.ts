@@ -1,4 +1,4 @@
-import { Effect, String as Str } from 'effect';
+import { Effect, String } from 'effect';
 
 import { runCapture } from '../engine/process.ts';
 import type { RepoCheck } from './types.ts';
@@ -22,7 +22,7 @@ export const nixFmtCheck: RepoCheck = {
     if (code === -1) {
       return { ok: true, report: 'nix not installed; skipped', fixes: [] };
     }
-    const output = Str.trim(`${stdout}\n${stderr}`);
+    const output = String.trim(`${stdout}\n${stderr}`);
     if (code === 0) return { ok: true, report: output, fixes: [] };
     return {
       ok: false,

@@ -4,14 +4,7 @@
 // add-preview-packages, design decision 2).
 //
 //   bun scripts/pack-preview.ts   (or `bun run pack:preview`)
-import {
-  Config,
-  Effect,
-  FileSystem,
-  Option,
-  Path,
-  String as Str,
-} from 'effect';
+import { Config, Effect, FileSystem, Option, Path, String } from 'effect';
 
 import { PREVIEW_REGISTRY, packPreview } from './lib/pack-preview.ts';
 import { repoRoot } from './lib/packages.ts';
@@ -28,7 +21,7 @@ const packAndReport = Effect.gen(function* () {
     PREVIEW_REGISTRY,
   );
   for (const pkg of packages) {
-    const short = Str.slice(0, 12)(pkg.sha256);
+    const short = String.slice(0, 12)(pkg.sha256);
     yield* Effect.log(`${pkg.name}@${pkg.version} ${short} ${pkg.size} bytes`);
   }
   yield* Effect.log(`Manifest artifact name: ${artifact}`);

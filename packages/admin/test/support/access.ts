@@ -1,4 +1,4 @@
-import { Array as Arr } from 'effect';
+import { Array } from 'effect';
 
 import { defineAccess } from '../../src/access.ts';
 import { auditProduct, usersProduct } from '../../src/index.ts';
@@ -6,7 +6,7 @@ import { auditProduct, usersProduct } from '../../src/index.ts';
 // Shaped like the React project: `host` is a role only its public app checks.
 // Everything the users product needs but one.
 const without = (missing: string) => ({
-  user: Arr.filter(
+  user: Array.filter(
     usersProduct.statements.user,
     (action) => action !== missing,
   ),

@@ -1,14 +1,14 @@
 import {
-  Array as Arr,
+  Array,
   Context,
   DateTime,
   Effect,
   Layer,
-  Number as Num,
+  Number,
   Option,
   Order,
   Ref,
-  String as Str,
+  String,
 } from 'effect';
 import { Cookies, Headers } from 'effect/http';
 
@@ -70,7 +70,7 @@ export const MemoryUsers = Layer.effectContext(
     const add = Effect.fnUntraced(function* (
       account: Pick<StoredUser, 'email' | 'name' | 'roles'>,
     ) {
-      const number = yield* Ref.getAndUpdate(created, Num.increment);
+      const number = yield* Ref.getAndUpdate(created, Number.increment);
       const user: StoredUser = {
         ...account,
         id: `user-${number}`,
@@ -78,12 +78,12 @@ export const MemoryUsers = Layer.effectContext(
         createdAt: DateTime.makeUnsafe(number),
         password: null,
       };
-      yield* Ref.update(users, Arr.append(user));
+      yield* Ref.update(users, Array.append(user));
       return user;
     });
     const endSessions = (id: string) =>
       Ref.update(sessions, (all) =>
-        Arr.filter(
+        Array.filter(
           all,
           (session) => session.userId !== id && session.impersonatedBy !== id,
         ),
@@ -93,7 +93,7 @@ export const MemoryUsers = Layer.effectContext(
     // any letter case under a collation), so this one does too.
     const find = Effect.fnUntraced(function* (id: string) {
       const all = yield* Ref.get(users);
-      return Arr.findFirst(all, (user) => user.id === Str.toLowerCase(id));
+      return Array.findFirst(all, (user) => user.id === String.toLowerCase(id));
     });
     const get = Effect.fnUntraced(function* (id: string) {
       const user = yield* find(id);
@@ -102,7 +102,7 @@ export const MemoryUsers = Layer.effectContext(
     });
     const update = (id: string, change: Partial<StoredUser>) =>
       Ref.update(users, (all) =>
-        Arr.map(all, (user) =>
+        Array.map(all, (user) =>
           user.id === id ? { ...user, ...change } : user,
         ),
       );
@@ -112,7 +112,7 @@ export const MemoryUsers = Layer.effectContext(
     ) {
       return yield* Ref.modify(sessions, (all) => {
         const token = `token-${all.length}-${userId}`;
-        return [token, Arr.append(all, { token, userId, impersonatedBy })];
+        return [token, Array.append(all, { token, userId, impersonatedBy })];
       });
     });
 
@@ -124,7 +124,7 @@ export const MemoryUsers = Layer.effectContext(
         );
         const all = yield* Ref.get(sessions);
         const session = Option.flatMap(token, (wanted) =>
-          Arr.findFirst(all, (stored) => stored.token === wanted),
+          Array.findFirst(all, (stored) => stored.token === wanted),
         );
         if (Option.isNone(session)) return Option.none();
         const user = yield* find(session.value.userId);
@@ -143,10 +143,10 @@ export const MemoryUsers = Layer.effectContext(
     const directory = UserDirectory.of({
       list: Effect.fnUntraced(function* ({ search, limit, offset }) {
         const all = yield* Ref.get(users);
-        const matching = Arr.filter(all, (user) =>
-          Str.includes(Str.toLowerCase(search ?? ''))(user.email),
+        const matching = Array.filter(all, (user) =>
+          String.includes(String.toLowerCase(search ?? ''))(user.email),
         );
-        const newestFirst = Arr.sort(
+        const newestFirst = Array.sort(
           matching,
           Order.flip(
             Order.mapInput(
@@ -157,7 +157,7 @@ export const MemoryUsers = Layer.effectContext(
         );
         return {
           items: yield* Effect.forEach(
-            Arr.take(Arr.drop(newestFirst, offset), limit),
+            Array.take(Array.drop(newestFirst, offset), limit),
             toAdminUser,
             { concurrency: 1 },
           ),
@@ -172,10 +172,10 @@ export const MemoryUsers = Layer.effectContext(
       }),
       setRoles: Effect.fnUntraced(function* (asked, roles) {
         const { id } = yield* get(asked);
-        yield* update(id, { roles: Arr.join(roles, ',') });
+        yield* update(id, { roles: Array.join(roles, ',') });
         yield* Ref.update(
           sessions,
-          Arr.filter(
+          Array.filter(
             (session) =>
               session.impersonatedBy === null ||
               (session.userId !== id && session.impersonatedBy !== id),
@@ -184,17 +184,17 @@ export const MemoryUsers = Layer.effectContext(
       }),
       create: Effect.fnUntraced(function* ({ email, name, roles }) {
         const all = yield* Ref.get(users);
-        if (Arr.some(all, (user) => user.email === email)) {
+        if (Array.some(all, (user) => user.email === email)) {
           return yield* EmailTaken.make({ email });
         }
-        const user = yield* add({ email, name, roles: Arr.join(roles, ',') });
+        const user = yield* add({ email, name, roles: Array.join(roles, ',') });
         return yield* toAdminUser(user);
       }),
       delete: Effect.fnUntraced(function* (asked) {
         const { id } = yield* get(asked);
         yield* Ref.update(
           users,
-          Arr.filter((user) => user.id !== id),
+          Array.filter((user) => user.id !== id),
         );
         yield* endSessions(id);
       }),
@@ -217,7 +217,7 @@ export const MemoryUsers = Layer.effectContext(
           ]),
           undo: Ref.update(
             sessions,
-            Arr.filter((session) => session.token !== token),
+            Array.filter((session) => session.token !== token),
           ),
         };
       }),
@@ -233,7 +233,7 @@ export const MemoryUsers = Layer.effectContext(
         const token = `link-token-${sent.length}`;
         yield* Ref.set(
           mail,
-          Arr.append(sent, { to: user.email, token, landing }),
+          Array.append(sent, { to: user.email, token, landing }),
         );
       }),
     });
@@ -254,16 +254,16 @@ export const MemoryUsers = Layer.effectContext(
       breakMail: Ref.set(broken, true),
       choosePassword: Effect.fnUntraced(function* (token, password) {
         const sent = yield* Ref.get(mail);
-        const link = Arr.findFirst(sent, (one) => one.token === token);
+        const link = Array.findFirst(sent, (one) => one.token === token);
         const all = yield* Ref.get(users);
         const owner = Option.flatMap(link, ({ to }) =>
-          Arr.findFirst(all, (user) => user.email === to),
+          Array.findFirst(all, (user) => user.email === to),
         );
         if (Option.isSome(owner)) yield* update(owner.value.id, { password });
       }),
       signInWith: Effect.fnUntraced(function* (email, password) {
         const all = yield* Ref.get(users);
-        const user = Arr.findFirst(
+        const user = Array.findFirst(
           all,
           (stored) => stored.email === email && stored.password === password,
         );

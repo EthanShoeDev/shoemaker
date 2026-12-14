@@ -4,13 +4,13 @@
 //
 //   bun scripts/check-actions-secrets.ts   (or `bun run actions-secrets:check`)
 import {
-  Array as Arr,
+  Array,
   Effect,
   FileSystem,
   Path,
-  Record as Rec,
+  Record,
   Schema,
-  String as Str,
+  String,
 } from 'effect';
 
 import { ACTIONS_SECRETS } from '../infra/actions-secrets.ts';
@@ -30,9 +30,9 @@ const check = Effect.gen(function* () {
   const dir = path.join(root, '.github', 'workflows');
   const entries = yield* fs.readDirectory(dir);
   const read = yield* Effect.forEach(
-    Arr.filter(
+    Array.filter(
       entries,
-      (file) => Str.endsWith('.yml')(file) || Str.endsWith('.yaml')(file),
+      (file) => String.endsWith('.yml')(file) || String.endsWith('.yaml')(file),
     ),
     (file) =>
       Effect.map(
@@ -41,19 +41,22 @@ const check = Effect.gen(function* () {
       ),
     { concurrency: 'unbounded' },
   );
-  const undeclared = undeclaredSecrets(Rec.fromEntries(read), ACTIONS_SECRETS);
-  if (Rec.isEmptyRecord(undeclared)) {
+  const undeclared = undeclaredSecrets(
+    Record.fromEntries(read),
+    ACTIONS_SECRETS,
+  );
+  if (Record.isEmptyRecord(undeclared)) {
     yield* Effect.log(
       'Every secret the workflows read is declared in infra/actions-secrets.ts.',
     );
     return;
   }
-  const lines = Arr.map(
-    Rec.toEntries(undeclared),
-    ([file, names]) => `  ${file}: ${Arr.join(names, ', ')}`,
+  const lines = Array.map(
+    Record.toEntries(undeclared),
+    ([file, names]) => `  ${file}: ${Array.join(names, ', ')}`,
   );
   return yield* UndeclaredSecrets.make({
-    message: Arr.join(
+    message: Array.join(
       [
         'Secrets read by workflows but not declared in infra/actions-secrets.ts (infra/github.run.ts sets them from Infisical):',
         ...lines,

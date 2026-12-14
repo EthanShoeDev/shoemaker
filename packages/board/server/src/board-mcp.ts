@@ -1,7 +1,7 @@
 import * as Domain from '@alchemy.run/domain';
 import * as DomainAi from '@alchemy.run/domain/Ai';
+import { Layer } from 'effect';
 import { McpProtocol, McpServer } from 'effect/ai';
-import * as Layer from 'effect/Layer';
 
 import { BoardApi, exposed } from '../../domain/src/board-api.api.ts';
 

@@ -1,9 +1,5 @@
 import * as Domain from '@alchemy.run/domain';
-import * as Arr from 'effect/Array';
-import * as Option from 'effect/Option';
-import * as Predicate from 'effect/Predicate';
-import * as Record from 'effect/Record';
-import * as Schema from 'effect/Schema';
+import { Array, Option, Predicate, Record, Schema } from 'effect';
 
 /**
  * How much a caller can add to one thread. Each is finite, so nothing a
@@ -62,7 +58,7 @@ export class LimitReached extends Domain.Rejection(
 /** The first limit that holds `true` in `broken`, as a rejection. */
 export const firstBroken = (broken: Partial<Record<Limit, boolean>>) =>
   Option.match(
-    Arr.findFirst(Record.keys(LIMITS), (limit) => broken[limit] === true),
+    Array.findFirst(Record.keys(LIMITS), (limit) => broken[limit] === true),
     {
       onNone: () => undefined,
       onSome: (limit) => LimitReached.make({ limit, max: LIMITS[limit] }),
@@ -78,5 +74,5 @@ export const tooLong = (
 /** Whether `labels` break the label limits. */
 export const labelsBroken = (labels: ReadonlyArray<string>) => ({
   labels: labels.length > LIMITS.labels,
-  label: Arr.some(labels, (label) => tooLong('label', label)),
+  label: Array.some(labels, (label) => tooLong('label', label)),
 });

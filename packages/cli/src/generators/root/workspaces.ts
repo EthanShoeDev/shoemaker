@@ -1,4 +1,4 @@
-import { Array as Arr, pipe } from 'effect';
+import { Array, pipe } from 'effect';
 
 import {
   hasTheme,
@@ -28,13 +28,13 @@ export interface Workspace {
 // Every workspace package shoemaker generates, in a stable order. Renderers that
 // list packages (vitest projects, nx project.json stubs, knip) read this.
 export const workspaces = (ctx: GenContext): ReadonlyArray<Workspace> => [
-  ...Arr.map(ctx.config.apps, (app) => ({
+  ...Array.map(ctx.config.apps, (app) => ({
     dir: `apps/${app.name}`,
     name: ctx.pkg(app.name),
     kind: app.kind,
     ...(app.kind === 'effect-ui' ? { rendering: renderingOf(app) } : {}),
   })),
-  ...Arr.map(ctx.config.packages, (pkg) => ({
+  ...Array.map(ctx.config.packages, (pkg) => ({
     dir: `packages/${pkg.name}`,
     name: ctx.pkg(pkg.name),
     kind: pkg.kind,
@@ -42,8 +42,8 @@ export const workspaces = (ctx: GenContext): ReadonlyArray<Workspace> => [
   // Each effect-api app's contract is a library package of its own.
   ...pipe(
     ctx.config.apps,
-    Arr.filter((app) => app.kind === 'effect-api'),
-    Arr.map((app) => ({
+    Array.filter((app) => app.kind === 'effect-api'),
+    Array.map((app) => ({
       dir: `packages/${contractName(app)}`,
       name: ctx.pkg(contractName(app)),
       kind: 'library' as const,

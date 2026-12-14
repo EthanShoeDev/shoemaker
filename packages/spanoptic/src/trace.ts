@@ -1,4 +1,4 @@
-import { Array as Arr, Formatter, Order, Predicate, Schema } from 'effect';
+import { Array, Formatter, Order, Predicate, Schema } from 'effect';
 
 export const LogEntry = Schema.Struct({
   timestamp: Schema.Finite,
@@ -109,7 +109,7 @@ const byStartTime = Order.mapInput(
 );
 
 const sortTree = (nodes: Array<SpanNode>): Array<SpanNode> =>
-  Arr.map(Arr.sort(nodes, byStartTime), (node) => ({
+  Array.map(Array.sort(nodes, byStartTime), (node) => ({
     span: node.span,
     children: sortTree(node.children),
   }));
@@ -135,7 +135,7 @@ export const buildSpanTree = (spans: ReadonlyMap<string, SpanInfo>) => {
 
 /** Depth-first, parents before children. */
 export const flattenTree = (roots: ReadonlyArray<SpanNode>): Array<SpanInfo> =>
-  Arr.flatMap(roots, (node) => [node.span, ...flattenTree(node.children)]);
+  Array.flatMap(roots, (node) => [node.span, ...flattenTree(node.children)]);
 
 export const formatDuration = (ms: number) => {
   if (ms < 1) return `${(ms * 1000).toFixed(0)}µs`;
@@ -145,9 +145,9 @@ export const formatDuration = (ms: number) => {
 
 /** Joins Effect.log's arguments the way the v3 log collector did. */
 export const formatLogMessage = (message: unknown) => {
-  const parts = Arr.isArray(message) ? message : [message];
-  return Arr.join(
-    Arr.map(parts, (part) =>
+  const parts = Array.isArray(message) ? message : [message];
+  return Array.join(
+    Array.map(parts, (part) =>
       Predicate.isString(part) ? part : Formatter.format(part),
     ),
     ' ',

@@ -1,5 +1,5 @@
 /* oxlint-disable no-bitwise, unicorn/prefer-math-trunc -- SHA-1 is defined on 32-bit words */
-import { Array as Arr } from 'effect';
+import { Array } from 'effect';
 
 const BLOCK = 64;
 const ROUNDS = 80;
@@ -56,9 +56,9 @@ export const sha1 = (bytes: Uint8Array): ReadonlyArray<number> => {
       b = a;
       a = next;
     }
-    Arr.forEach([a, b, c, d, e], (value, at) => {
+    Array.forEach([a, b, c, d, e], (value, at) => {
       state[at] = ((state[at] ?? 0) + value) | 0;
     });
   }
-  return Arr.map(state, (word) => word >>> 0);
+  return Array.map(state, (word) => word >>> 0);
 };

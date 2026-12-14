@@ -4,21 +4,19 @@ import * as Alchemy from 'alchemy';
 import * as Alchemist from 'alchemy/Alchemist';
 import { StackModuleLoader } from 'alchemy/Alchemist/Entrypoint';
 import { SuppressMissingProviderConfig } from 'alchemy/Auth/Profile';
-import {
-  Array as Arr,
-  ConfigProvider,
-  Effect,
-  FileSystem,
-  Layer,
-  Logger,
-  Path,
-  Record as Rec,
-  References,
-  Stream,
-  String as Str,
-} from 'effect';
-import { HttpClient } from 'effect/http';
-import { ChildProcess } from 'effect/process';
+import * as Arr from 'effect/Array';
+import * as ConfigProvider from 'effect/ConfigProvider';
+import * as Effect from 'effect/Effect';
+import * as FileSystem from 'effect/FileSystem';
+import * as HttpClient from 'effect/http/HttpClient';
+import * as Layer from 'effect/Layer';
+import * as Logger from 'effect/Logger';
+import * as Path from 'effect/Path';
+import * as ChildProcess from 'effect/process/ChildProcess';
+import * as Rec from 'effect/Record';
+import * as References from 'effect/References';
+import * as Stream from 'effect/Stream';
+import * as Str from 'effect/String';
 
 import {
   loadStackSecrets,

@@ -1,5 +1,5 @@
 import type { AuthContext } from 'better-auth';
-import { Array as Arr, DateTime, Option, Predicate, Schema } from 'effect';
+import { Array, DateTime, Option, Predicate, Schema } from 'effect';
 
 import { parseRoles } from '../core/roles.ts';
 
@@ -44,7 +44,7 @@ const tell = (
   ended: EndedImpersonation,
 ) =>
   Option.map(
-    Arr.findFirst(
+    Array.findFirst(
       [...watchers],
       (watcher) => watcher.token === token && Option.isNone(watcher.ended),
     ),
@@ -77,7 +77,7 @@ const isImpersonation = (
 // core reads them.
 const withPlainRole = <T>(user: T): T =>
   Predicate.hasProperty(user, 'role') && Predicate.isString(user.role)
-    ? { ...user, role: Arr.join(parseRoles(user.role), ',') }
+    ? { ...user, role: Array.join(parseRoles(user.role), ',') }
     : user;
 
 const plain = <T>(model: string, row: T): T => {
@@ -90,7 +90,7 @@ const plain = <T>(model: string, row: T): T => {
 };
 
 const tokenIn = (where: Where) =>
-  Arr.findFirst(where, (clause) => clause.field === 'token').pipe(
+  Array.findFirst(where, (clause) => clause.field === 'token').pipe(
     Option.map((clause) => clause.value),
     Option.filter(Predicate.isString),
   );

@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect } from 'effect';
+import { Array, Effect } from 'effect';
 
 import { ignoredSources } from '../../src/doctor/ignored-sources.ts';
 import { makeRepo } from '../../src/engine/repo-live.ts';
@@ -44,8 +44,8 @@ describe('ignored-sources', () => {
             Effect.flatMap(ignoredSources.run),
           );
           assert.deepStrictEqual(
-            Arr.map(
-              Arr.filter(inside, (f) => !f.ok),
+            Array.map(
+              Array.filter(inside, (f) => !f.ok),
               (f) => f.path,
             ),
             ['docs/cloned-repos-as-docs'],
@@ -65,7 +65,7 @@ describe('ignored-sources', () => {
           Effect.flatMap(ignoredSources.run),
         );
         assert.deepStrictEqual(
-          Arr.map(findings, (f) => f.ok),
+          Array.map(findings, (f) => f.ok),
           [true],
         );
       }),
@@ -86,7 +86,7 @@ describe('ignored-sources', () => {
         yield* git(dir, 'init', '-q');
         const output: Array<string> = [];
         yield* run(['adopt', dir], output);
-        const text = Arr.join(output, '\n');
+        const text = Array.join(output, '\n');
         assert.include(text, 'vendor-docs is gitignored');
         assert.include(text, 'move it into .external/');
       }),

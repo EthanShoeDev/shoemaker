@@ -1,7 +1,6 @@
 import { NodeServices } from '@effect/platform-node';
 import { describe, expect, it } from '@effect/vitest';
-import * as Effect from 'effect/Effect';
-import * as FileSystem from 'effect/FileSystem';
+import { Effect, FileSystem } from 'effect';
 
 import { Board } from '../domain/src/board.model.ts';
 import { Thread } from '../domain/src/thread/thread.aggregate.ts';

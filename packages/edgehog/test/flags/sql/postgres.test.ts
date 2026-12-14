@@ -1,6 +1,6 @@
 import { NodeServices } from '@effect/platform-node';
 import { assert, describe, it, layer } from '@effect/vitest';
-import { Array as Arr, Config, Effect, Layer, String as Str } from 'effect';
+import { Array, Config, Effect, Layer, String } from 'effect';
 import {
   findPostgres,
   Postgres,
@@ -55,7 +55,7 @@ describe.skipIf(!available)(
         const left = yield* Effect.gen(function* () {
           yield* Effect.orDie(prepare);
           const outcomes = yield* Effect.all(
-            Arr.makeBy(ADMINS, (admin) =>
+            Array.makeBy(ADMINS, (admin) =>
               Effect.gen(function* () {
                 const store = yield* FlagStore;
                 return yield* act(store, admin).pipe(
@@ -75,7 +75,7 @@ describe.skipIf(!available)(
         }).pipe(Effect.provide(migrated(database)));
         return {
           flags: left.flags,
-          done: Arr.filter(left.outcomes, (outcome) => outcome === 'done'),
+          done: Array.filter(left.outcomes, (outcome) => outcome === 'done'),
           outcomes: left.outcomes,
         };
       });
@@ -87,7 +87,7 @@ describe.skipIf(!available)(
             const { done, flags } = yield* together(
               Effect.gen(function* () {
                 const store = yield* FlagStore;
-                for (const at of Arr.range(1, MAX_FLAGS - 1)) {
+                for (const at of Array.range(1, MAX_FLAGS - 1)) {
                   yield* store.create(1, { key: `f${at}`, config: boolean() });
                 }
               }),
@@ -107,7 +107,7 @@ describe.skipIf(!available)(
             const { done, outcomes } = yield* together(
               Effect.gen(function* () {
                 const store = yield* FlagStore;
-                for (const at of Arr.range(0, ADMINS - 1)) {
+                for (const at of Array.range(0, ADMINS - 1)) {
                   yield* store.create(1, { key: `f${at}`, config: text('') });
                 }
               }),
@@ -116,13 +116,13 @@ describe.skipIf(!available)(
                   const flags = yield* store.list(1);
                   return yield* store.update(1, flags[admin]?.id ?? '', {
                     version: 1,
-                    config: text(Str.repeat(MAX_FLAG_BYTES * 0.6)('x')),
+                    config: text(String.repeat(MAX_FLAG_BYTES * 0.6)('x')),
                   });
                 }),
             );
             assert.lengthOf(done, 1);
             assert.lengthOf(
-              Arr.filter(outcomes, (tag) => tag === 'FlagLimitReached'),
+              Array.filter(outcomes, (tag) => tag === 'FlagLimitReached'),
               ADMINS - 1,
             );
           }),

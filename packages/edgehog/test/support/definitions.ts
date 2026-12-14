@@ -1,4 +1,4 @@
-import { Array as Arr } from 'effect';
+import { Array } from 'effect';
 
 import type { FlagConfig, FlagDefinition, FlagRule } from '../../src/index.ts';
 
@@ -31,4 +31,4 @@ export const define = (
 ): FlagDefinition => ({ id: `id-${key}`, key, config, version });
 
 export const definitions = (...flags: ReadonlyArray<FlagDefinition>) =>
-  new Map(Arr.map(flags, (flag) => [flag.key, flag]));
+  new Map(Array.map(flags, (flag) => [flag.key, flag]));

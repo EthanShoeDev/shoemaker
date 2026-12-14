@@ -1,11 +1,12 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect, Record as Rec, String as Str } from 'effect';
+import { Array, Effect, Record, String } from 'effect';
 
 import {
   bunTest,
   bunVersion,
   catalog,
   copiedScripts,
+  effectImportStyle,
   effectTsgo,
   gitHooks,
   jscpd,
@@ -56,7 +57,7 @@ describe('tooling doctor checks', () => {
       });
       const found = yield* failures(shoemakerVersions, files);
       assert.deepStrictEqual(
-        Arr.map(found, (f) => [f.message, f.path]),
+        Array.map(found, (f) => [f.message, f.path]),
         [
           [
             `shoemaker-oxlint-config@^0.0.1 excludes shoemaker ${cliVersion}`,
@@ -86,7 +87,7 @@ describe('tooling doctor checks', () => {
         'apps/api/turbo.json': '{}',
       });
       assert.deepStrictEqual(
-        Arr.map(found, (f) => f.fix),
+        Array.map(found, (f) => f.fix),
         ['rename it to turbo.jsonc'],
       );
       const rootTurboFailures = yield* failures(turboJsonc, {
@@ -121,7 +122,7 @@ describe('tooling doctor checks', () => {
             '{\n  // shared\n  "tasks": { "typecheck": { "command": ["bun", "run", "tsc", "--noEmit"] } },\n}\n',
         });
         assert.deepStrictEqual(
-          Arr.map(copies, (f) => f.fix),
+          Array.map(copies, (f) => f.fix),
           ['delete the copies so the shared turbo.jsonc command applies'],
         );
         const [copy] = copies;
@@ -218,6 +219,44 @@ describe('tooling doctor checks', () => {
     }),
   );
 
+  it.effect('effect-import-style: own plugins must name a style', () =>
+    Effect.gen(function* () {
+      const effect = { dependencies: { effect: 'catalog:' } };
+      const plugin = { name: '@effect/language-service', diagnostics: false };
+      const inherits = yield* jsonFiles({
+        'package.json': rootWith(effect),
+        'tsconfig.json': { extends: 'shoemaker-typescript-config' },
+      });
+      const inheritsFailures = yield* failures(effectImportStyle, inherits);
+      assert.lengthOf(inheritsFailures, 0);
+      const namespace = yield* jsonFiles({
+        'package.json': rootWith(effect),
+        'pkg/tsconfig.json': {
+          compilerOptions: {
+            plugins: [{ ...plugin, namespaceImportPackages: ['effect'] }],
+          },
+        },
+      });
+      const namespaceFailures = yield* failures(effectImportStyle, namespace);
+      assert.lengthOf(namespaceFailures, 0);
+      const dropped = yield* jsonFiles({
+        'package.json': rootWith(effect),
+        'tsconfig.json': { compilerOptions: { plugins: [plugin] } },
+      });
+      const droppedFailures = yield* failures(effectImportStyle, dropped);
+      assert.deepStrictEqual(
+        Array.map(droppedFailures, (f) => f.path),
+        ['tsconfig.json'],
+      );
+      const noEffect = yield* jsonFiles({
+        'package.json': rootWith({}),
+        'tsconfig.json': { compilerOptions: { plugins: [plugin] } },
+      });
+      const noEffectFailures = yield* failures(effectImportStyle, noEffect);
+      assert.lengthOf(noEffectFailures, 0);
+    }),
+  );
+
   it.effect('typescript-7: tsgo scripts, native-preview, old typescript', () =>
     Effect.gen(function* () {
       const files = yield* rootOnly({
@@ -230,7 +269,7 @@ describe('tooling doctor checks', () => {
       });
       const found = yield* failures(typescript7, files);
       assert.deepStrictEqual(
-        Arr.map(found, (f) => f.fix),
+        Array.map(found, (f) => f.fix),
         [
           'run tsc (TypeScript 7) instead of tsgo',
           'replace it with typescript ^7',
@@ -260,7 +299,7 @@ describe('tooling doctor checks', () => {
         'apps/api/Dockerfile': 'FROM oven/bun:1.3.5\n',
       });
       assert.deepStrictEqual(
-        Arr.map(found, (f) => f.path),
+        Array.map(found, (f) => f.path),
         ['package.json', 'flake.nix'],
       );
     }),
@@ -269,11 +308,11 @@ describe('tooling doctor checks', () => {
   it.effect('bun-version: devEngines.packageManager is required', () =>
     Effect.gen(function* () {
       const files = yield* jsonFiles({
-        'package.json': Rec.remove(rootWith({}), 'devEngines'),
+        'package.json': Record.remove(rootWith({}), 'devEngines'),
       });
       const found = yield* failures(bunVersion, files);
       assert.deepStrictEqual(
-        Arr.map(found, (f) => f.message),
+        Array.map(found, (f) => f.message),
         ['devEngines.packageManager is not bun 1.4.5'],
       );
     }),
@@ -320,8 +359,8 @@ describe('tooling doctor checks', () => {
           '{ description = "Elden Ring Compass development environment"; }',
       });
       assert.deepStrictEqual(
-        Arr.map(found, (f) =>
-          f.fix === undefined ? undefined : Str.slice(0, 12)(f.fix),
+        Array.map(found, (f) =>
+          f.fix === undefined ? undefined : String.slice(0, 12)(f.fix),
         ),
         ['run `nix fla', 'add `use fla', 'update the f'],
       );
@@ -405,7 +444,7 @@ describe('tooling doctor checks', () => {
       });
       const found = yield* failures(monorepoLayout, files);
       assert.deepStrictEqual(
-        Arr.map(found, (f) => f.message),
+        Array.map(found, (f) => f.message),
         [
           'packages use the @repo/* scope',
           'root depends on internal packages: @repo/db',

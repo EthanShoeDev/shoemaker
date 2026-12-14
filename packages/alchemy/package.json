@@ -82,6 +82,7 @@
     "@alchemy.run/infisical": "catalog:",
     "@distilled.cloud/forgejo": "catalog:",
     "@distilled.cloud/infisical": "catalog:",
+    "@effect/language-service": "catalog:",
     "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
     "@types/node": "catalog:",

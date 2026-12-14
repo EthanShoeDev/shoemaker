@@ -1,4 +1,4 @@
-import { Array as Arr, Record as Rec, String as Str } from 'effect';
+import { Array, Record, String } from 'effect';
 
 import {
   hasAgentToolingSync,
@@ -33,7 +33,7 @@ export const agentToolingScripts = {
 const AGENT_TOOLING_INPUTS = [
   'rulesync.jsonc',
   '.rulesync/**',
-  ...Arr.map(NATIVE_MCP_MAPS, ({ path }) => path),
+  ...Array.map(NATIVE_MCP_MAPS, ({ path }) => path),
   '.agents/skills/**',
   '.claude/skills/**',
   'bun.lock',
@@ -65,25 +65,27 @@ const mcpSource = (config: ShoemakerConfig, version: string) => {
   // so the servers written after it stay valid JSONC whether it is empty or
   // not. The formatter ignores the file: it would drop the last comma.
   // Shoemaker's servers hold only plain string fields (mcp.ts).
-  const servers = Arr.map(Rec.toEntries(mcpServers(config)), ([name, server]) =>
-    Arr.join(
-      [
-        `"${name}": {`,
-        Arr.join(
-          Arr.map(
-            Rec.toEntries(server),
-            ([key, value]) => `  "${key}": "${value}"`,
+  const servers = Array.map(
+    Record.toEntries(mcpServers(config)),
+    ([name, server]) =>
+      Array.join(
+        [
+          `"${name}": {`,
+          Array.join(
+            Array.map(
+              Record.toEntries(server),
+              ([key, value]) => `  "${key}": "${value}"`,
+            ),
+            ',\n',
           ),
-          ',\n',
-        ),
-        '},',
-      ],
-      '\n',
-    ),
+          '},',
+        ],
+        '\n',
+      ),
   );
-  const serversRegion = Arr.join(
-    Arr.map(
-      Str.split(region(MCP_REGION, Arr.join(servers, '\n')), '\n'),
+  const serversRegion = Array.join(
+    Array.map(
+      String.split(region(MCP_REGION, Array.join(servers, '\n')), '\n'),
       (line) => (line === '' ? line : `    ${line}`),
     ),
     '\n',

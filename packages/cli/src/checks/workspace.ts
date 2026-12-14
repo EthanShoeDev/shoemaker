@@ -1,16 +1,16 @@
 import {
-  Array as Arr,
+  Array,
   Effect,
   Option,
   Order,
   pipe,
-  Record as Rec,
-  RegExp as Regex,
+  Record,
+  RegExp,
   Result,
   Schema,
   SemVer,
   SemVerRange,
-  String as Str,
+  String,
 } from 'effect';
 
 import { mergeJson, parseJsonc, parseJsonObject } from '../engine/json.ts';
@@ -76,9 +76,9 @@ export interface Manifest {
 }
 
 export const dirOf = (file: string) =>
-  Option.match(Str.lastIndexOf('/')(file), {
+  Option.match(String.lastIndexOf('/')(file), {
     onNone: () => '',
-    onSome: (slash) => Str.slice(0, slash)(file),
+    onSome: (slash) => String.slice(0, slash)(file),
   });
 
 export const readManifest = Effect.fnUntraced(function* (
@@ -94,7 +94,7 @@ export const readManifest = Effect.fnUntraced(function* (
 
 type Workspaces = NonNullable<PackageJson['workspaces']>;
 const isList = (workspaces: Workspaces): workspaces is ReadonlyArray<string> =>
-  Arr.isArray(workspaces);
+  Array.isArray(workspaces);
 
 export const workspacePatterns = (pkg: PackageJson) => {
   const { workspaces } = pkg;
@@ -133,16 +133,16 @@ export const readWorkspace = Effect.fnUntraced(function* (repo: Repo) {
   const excluded = new Set<string>();
   const included = new Set<string>();
   for (const pattern of patterns) {
-    const negated = Str.startsWith('!')(pattern);
-    const base = Str.replace(
+    const negated = String.startsWith('!')(pattern);
+    const base = String.replace(
       /\/$/u,
       '',
-    )(negated ? Str.slice(1)(pattern) : pattern);
+    )(negated ? String.slice(1)(pattern) : pattern);
     const matches = yield* repo.glob(`${base}/package.json`);
     for (const match of matches) (negated ? excluded : included).add(match);
   }
-  const paths = Arr.sort(
-    Arr.filter(included, (path) => !excluded.has(path)),
+  const paths = Array.sort(
+    Array.filter(included, (path) => !excluded.has(path)),
     Order.String,
   );
   const packages: Array<Manifest> = [];
@@ -167,21 +167,21 @@ export const allDeps = (pkg: PackageJson) => ({
 });
 
 export const hasDep = (pkg: PackageJson, name: string) =>
-  Rec.has(allDeps(pkg), name);
+  Record.has(allDeps(pkg), name);
 
 // `@scope/name` -> `scope`.
 export const scopeOf = (name: string | undefined) =>
-  name !== undefined && Str.startsWith('@')(name)
-    ? Str.indexOf('/')(name).pipe(
-        Option.map((slash) => Str.slice(1, slash)(name)),
+  name !== undefined && String.startsWith('@')(name)
+    ? String.indexOf('/')(name).pipe(
+        Option.map((slash) => String.slice(1, slash)(name)),
         Option.getOrUndefined,
       )
     : undefined;
 
 export const kebab = (value: string) => {
-  // Not Str.kebabCase: that splits digits off too (`web2` -> `web-2`), and
+  // Not String.kebabCase: that splits digits off too (`web2` -> `web-2`), and
   // keeps letters package names cannot have.
-  const slug = Str.noCase(value, {
+  const slug = String.noCase(value, {
     delimiter: '-',
     splitRegExp: /([a-z0-9])([A-Z])/gu,
     stripRegExp: /[^A-Za-z0-9]+/gu,
@@ -235,7 +235,7 @@ export const editJson = (
   if (existing === undefined) return text;
   const [first = '', ...rest] = path;
   const owned = {
-    [first]: Arr.reduceRight(rest, value as unknown, (inner, key) => ({
+    [first]: Array.reduceRight(rest, value as unknown, (inner, key) => ({
       [key]: inner,
     })),
   };
@@ -247,9 +247,9 @@ export const editJson = (
     {
       onNone: () => text,
       onSome: (json) => {
-        const edited = Str.endsWith('\n')(text) ? `${json}\n` : json;
-        return Str.includes('\r\n')(text)
-          ? Str.replaceAll('\n', '\r\n')(edited)
+        const edited = String.endsWith('\n')(text) ? `${json}\n` : json;
+        return String.includes('\r\n')(text)
+          ? String.replaceAll('\n', '\r\n')(edited)
           : edited;
       },
     },
@@ -283,18 +283,21 @@ export const makeEditor = (
     changes: () =>
       pipe(
         [...current],
-        Arr.filter(([path, text]) => original.get(path) !== text),
-        Arr.map(([path, content]) => ({ path, content })),
+        Array.filter(([path, text]) => original.get(path) !== text),
+        Array.map(([path, content]) => ({ path, content })),
       ),
   };
 };
 
-const COMMAND_START = String.raw`(^|[\s;&|(]|&&|\|\|)`;
+const COMMAND_START = globalThis.String.raw`(^|[\s;&|(]|&&|\|\|)`;
 
 // Matches `tool` as a command word inside a script (not `effect-tsgo`, not
 // `oxlint-tsgolint`).
 export const commandWord = (tool: string) =>
-  new RegExp(String.raw`${COMMAND_START}${Regex.escape(tool)}(?=\s|$)`, 'u');
+  new globalThis.RegExp(
+    globalThis.String.raw`${COMMAND_START}${RegExp.escape(tool)}(?=\s|$)`,
+    'u',
+  );
 
 export const invokes = (script: string, tool: string) =>
   commandWord(tool).test(script);
@@ -304,15 +307,15 @@ export const invokes = (script: string, tool: string) =>
 export const stripComments = (source: string) =>
   pipe(
     source,
-    Str.replaceAll(/\/\*[\s\S]*?\*\//gu, ''),
-    Str.replaceAll(/(^|[^:'"`\\])\/\/.*$/gmu, '$1'),
+    String.replaceAll(/\/\*[\s\S]*?\*\//gu, ''),
+    String.replaceAll(/(^|[^:'"`\\])\/\/.*$/gmu, '$1'),
   );
 
 // Each distinct string with how often it occurs, most frequent first.
 export const countsOf = (values: ReadonlyArray<string>) =>
-  Arr.sort(
-    Arr.map(
-      Rec.toEntries(Arr.groupBy(values, (value) => value)),
+  Array.sort(
+    Array.map(
+      Record.toEntries(Array.groupBy(values, (value) => value)),
       ([value, group]) => [value, group.length] as const,
     ),
     Order.flip(
@@ -325,13 +328,15 @@ export const countsOf = (values: ReadonlyArray<string>) =>
 
 // The workspace scope (most common `@x/` among packages), never `repo`.
 export const scopeFor = (workspace: Workspace) => {
-  const scopes = Arr.flatMap(workspace.packages, (manifest) => {
+  const scopes = Array.flatMap(workspace.packages, (manifest) => {
     const scope = scopeOf(manifest.pkg.name);
     return scope === undefined || scope === 'repo' ? [] : [scope];
   });
   const [best] = countsOf(scopes);
   const rootName = workspace.root.pkg.name ?? 'project';
   return kebab(
-    best?.[0] ?? scopeOf(rootName) ?? Str.replace(/^@[^/]+\//u, '')(rootName),
+    best?.[0] ??
+      scopeOf(rootName) ??
+      String.replace(/^@[^/]+\//u, '')(rootName),
   );
 };

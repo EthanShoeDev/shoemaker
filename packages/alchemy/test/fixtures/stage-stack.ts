@@ -1,7 +1,12 @@
 import * as Infisical from '@alchemy.run/infisical';
 import * as Alchemy from 'alchemy';
 import * as Secrets from 'alchemy/Secrets';
-import { Config, ConfigProvider, Effect, Layer, Option, Schema } from 'effect';
+import * as Config from 'effect/Config';
+import * as ConfigProvider from 'effect/ConfigProvider';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import * as Option from 'effect/Option';
+import * as Schema from 'effect/Schema';
 
 import { Secret } from '../../secrets/src/index.ts';
 

@@ -1,4 +1,4 @@
-import { Array as Arr, Option, Schema } from 'effect';
+import { Array, Option, Schema } from 'effect';
 
 // The wizard answers persisted in a repo's `shoemaker.config.ts`. Everything
 // that is "set in stone" (oxlint, oxfmt, jscpd, knip, nix, bun, Effect) is not
@@ -117,7 +117,7 @@ export type App = typeof App.Type;
 export const renderingOf = (app: App) => app.rendering ?? 'ssr';
 
 export const hasEffectUi = (config: { readonly apps: ReadonlyArray<App> }) =>
-  Arr.some(config.apps, (app) => EFFECT_UI_KINDS.includes(app.kind));
+  Array.some(config.apps, (app) => EFFECT_UI_KINDS.includes(app.kind));
 
 export const Package = Schema.Struct({
   name: KebabName,
@@ -246,7 +246,7 @@ const mountProblem = (config: typeof ShoemakerConfigFields.Type) => {
     if (app.kind !== 'tanstack-start')
       return `apps.${app.name}.api: only a tanstack-start app can serve an API`;
     const api = Option.getOrUndefined(
-      Arr.findFirst(config.apps, (other) => other.name === app.api),
+      Array.findFirst(config.apps, (other) => other.name === app.api),
     );
     if (api?.kind !== 'effect-api')
       return `apps.${app.name}.api: ${app.api} is not an effect-api app`;
@@ -261,10 +261,10 @@ const mountProblem = (config: typeof ShoemakerConfigFields.Type) => {
 // package may take that name.
 const contractProblem = (config: typeof ShoemakerConfigFields.Type) => {
   const taken = new Set([
-    ...Arr.map(config.apps, (app) => app.name),
-    ...Arr.map(config.packages, (pkg) => pkg.name),
+    ...Array.map(config.apps, (app) => app.name),
+    ...Array.map(config.packages, (pkg) => pkg.name),
   ]);
-  const clash = Arr.findFirst(
+  const clash = Array.findFirst(
     config.apps,
     (app) => app.kind === 'effect-api' && taken.has(`${app.name}-contract`),
   );
@@ -280,8 +280,8 @@ const contractProblem = (config: typeof ShoemakerConfigFields.Type) => {
 // frontend package for the same API.
 const frontendProblem = (config: typeof ShoemakerConfigFields.Type) => {
   const apis = new Set(
-    Arr.map(
-      Arr.filter(config.apps, (app) => app.kind === 'effect-api'),
+    Array.map(
+      Array.filter(config.apps, (app) => app.kind === 'effect-api'),
       (app) => app.name,
     ),
   );
@@ -316,11 +316,12 @@ export const THEME_PACKAGE = 'theme';
 // More than one UI app share their design tokens through a `theme` package,
 // so web and native read the same colors under the same names.
 export const hasTheme = (config: typeof ShoemakerConfigFields.Type) =>
-  Arr.filter(config.apps, (app) => UI_APP_KINDS.includes(app.kind)).length > 1;
+  Array.filter(config.apps, (app) => UI_APP_KINDS.includes(app.kind)).length >
+  1;
 
 const themeProblem = (config: typeof ShoemakerConfigFields.Type) =>
   hasTheme(config) &&
-  Arr.some(
+  Array.some(
     [...config.apps, ...config.packages],
     (unit) => unit.name === THEME_PACKAGE,
   )
@@ -359,7 +360,7 @@ const appOptionProblem = (config: typeof ShoemakerConfigFields.Type) => {
     if (app.runtime !== 'worker') continue;
     if (config.infra.kind !== 'alchemy' || config.infra.deploy !== 'cloudflare')
       return `apps.${app.name}.runtime: 'worker' needs infra.deploy 'cloudflare'`;
-    if (Arr.some(config.apps, (site) => site.api === app.name))
+    if (Array.some(config.apps, (site) => site.api === app.name))
       return `apps.${app.name}.runtime: a served API deploys inside its site, so it cannot be a Worker of its own`;
   }
   return undefined;

@@ -1,12 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import {
-  Array as Arr,
-  Effect,
-  Option,
-  Record as Rec,
-  Schema,
-  String as Str,
-} from 'effect';
+import { Array, Effect, Option, Record, Schema, String } from 'effect';
 
 import { catalogCheck } from '../../src/checks/catalog.ts';
 import { makeMemoryRepo } from '../../src/engine/repo-memory.ts';
@@ -29,7 +22,7 @@ const fileOf = (
   path: string,
 ) =>
   pkgIn(
-    Option.getOrUndefined(Arr.findFirst(fixes, (fix) => fix.path === path))
+    Option.getOrUndefined(Array.findFirst(fixes, (fix) => fix.path === path))
       ?.content,
   );
 
@@ -107,7 +100,7 @@ describe('catalog check', () => {
         assert.isFalse(result.ok);
         assert.include(result.report, '"react": "^19.2.0" (used in 2 packages');
         const rootPkg = fileOf(result.fixes, 'package.json');
-        assert.deepStrictEqual(Rec.keys(rootPkg.catalog), [
+        assert.deepStrictEqual(Record.keys(rootPkg.catalog), [
           'effect',
           'react',
           'zod',
@@ -152,13 +145,13 @@ describe('catalog check', () => {
       );
       const web =
         Option.getOrUndefined(
-          Arr.findFirst(
+          Array.findFirst(
             result.fixes,
             (fix) => fix.path === 'apps/web/package.json',
           ),
         )?.content ?? '';
       assert.include(web, '\t"dependencies": {\n\t\t"effect": "catalog:"');
-      assert.strictEqual(web, Str.replace('"4.0.1"', '"catalog:"')(tabbed));
+      assert.strictEqual(web, String.replace('"4.0.1"', '"catalog:"')(tabbed));
     }),
   );
 });

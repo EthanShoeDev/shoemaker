@@ -13,21 +13,21 @@ import {
 } from '@opentui/core';
 import type { CliRenderer, KeyEvent, RenderContext } from '@opentui/core';
 import {
-  Array as Arr,
+  Array,
   Clock,
   Deferred,
   Effect,
   Formatter,
   Layer,
   Logger,
-  Number as Num,
+  Number,
   Predicate,
   Queue,
-  Record as Rec,
+  Record,
   References,
-  String as Str,
+  String,
+  type Tracer,
 } from 'effect';
-import type { Tracer } from 'effect';
 
 import { liveTracer } from './live-tracer.ts';
 import {
@@ -210,11 +210,13 @@ class SpanopticTUI {
     const lines =
       recentLogs.length === 0
         ? [{ content: '(no logs)', fg: colors.dimText }]
-        : Arr.map(recentLogs, (log) => ({
-            content: Str.slice(
+        : Array.map(recentLogs, (log) => ({
+            content: String.slice(
               0,
               logsWidth,
-            )(`[${Str.padEnd(4)(Str.slice(0, 4)(log.level))}] ${log.message}`),
+            )(
+              `[${String.padEnd(4)(String.slice(0, 4)(log.level))}] ${log.message}`,
+            ),
             fg: levelColor(log.level),
           }));
 
@@ -260,7 +262,7 @@ class SpanopticTUI {
 
   moveSelection(delta: number) {
     if (this.#flatSpans.length === 0) return;
-    this.#selectedIndex = Num.clamp(this.#selectedIndex + delta, {
+    this.#selectedIndex = Number.clamp(this.#selectedIndex + delta, {
       minimum: 0,
       maximum: this.#flatSpans.length - 1,
     });
@@ -288,11 +290,14 @@ class SpanopticTUI {
   #renderSpanLine(span: SpanInfo, index: number, y: number) {
     const isSelected = index === this.#selectedIndex;
     const siblings = this.#isTracked(span.parentSpanId)
-      ? Arr.filter(this.#flatSpans, (s) => s.parentSpanId === span.parentSpanId)
-      : Arr.filter(this.#flatSpans, (s) => !this.#isTracked(s.parentSpanId));
+      ? Array.filter(
+          this.#flatSpans,
+          (s) => s.parentSpanId === span.parentSpanId,
+        )
+      : Array.filter(this.#flatSpans, (s) => !this.#isTracked(s.parentSpanId));
     const isLast = siblings.at(-1)?.spanId === span.spanId;
 
-    const prefix = Str.repeat(this.#depth(span))('   ');
+    const prefix = String.repeat(this.#depth(span))('   ');
     const connector = isLast ? '└─' : '├─';
     let icon = '✓';
     if (span.status === 'running') {
@@ -355,10 +360,10 @@ class SpanopticTUI {
     const y = SPANS_TOP + this.#flatSpans.length;
 
     const spans = [...this.#spans.values()];
-    const running = Arr.filter(spans, (s) => s.status === 'running').length;
-    const errors = Arr.filter(spans, (s) => s.status === 'error').length;
-    const totalLogs = Arr.reduce(spans, 0, (sum, s) => sum + s.logs.length);
-    const summary = Arr.join(
+    const running = Array.filter(spans, (s) => s.status === 'running').length;
+    const errors = Array.filter(spans, (s) => s.status === 'error').length;
+    const totalLogs = Array.reduce(spans, 0, (sum, s) => sum + s.logs.length);
+    const summary = Array.join(
       [
         `${spans.length} spans`,
         ...(running > 0 ? [`${running} running`] : []),
@@ -439,15 +444,15 @@ class SpanopticTUI {
         { content: `Error: ${selected.errorMessage}`, fg: colors.error },
       );
     }
-    const attributes = Arr.filter(
-      Rec.toEntries(selected.attributes),
-      ([key]) => !Str.startsWith('code.')(key),
+    const attributes = Array.filter(
+      Record.toEntries(selected.attributes),
+      ([key]) => !String.startsWith('code.')(key),
     );
     if (attributes.length > 0) {
       lines.push(
         { content: '', fg: colors.dimText },
         { content: 'Attributes:', fg: colors.dimText },
-        ...Arr.map(attributes, ([key, value]) => ({
+        ...Array.map(attributes, ([key, value]) => ({
           content: `  ${key}: ${Formatter.format(value)}`,
           fg: colors.attrKey,
         })),
@@ -457,7 +462,7 @@ class SpanopticTUI {
       lines.push(
         { content: '', fg: colors.dimText },
         { content: `Logs (${selected.logs.length}):`, fg: colors.dimText },
-        ...Arr.map(selected.logs, (log) => ({
+        ...Array.map(selected.logs, (log) => ({
           content: `  [${log.level}] ${log.message}`,
           fg: levelColor(log.level),
         })),
@@ -467,7 +472,7 @@ class SpanopticTUI {
     for (const [i, line] of lines.slice(0, height - 2).entries()) {
       const text = new TextRenderable(this.#context, {
         id: `detail-line-${i}`,
-        content: Str.slice(0, DETAILS_WIDTH - 4)(line.content),
+        content: String.slice(0, DETAILS_WIDTH - 4)(line.content),
         position: 'absolute',
         left: 1,
         top: i + 1,
@@ -482,7 +487,7 @@ class SpanopticTUI {
   tick(now: number) {
     this.#now = now;
     this.#spinnerFrame += 1;
-    if (Arr.some(this.#flatSpans, (s) => s.status === 'running')) {
+    if (Array.some(this.#flatSpans, (s) => s.status === 'running')) {
       this.render();
       this.renderDetails();
     }
@@ -529,7 +534,7 @@ const tuiLoggerLayer = (tui: SpanopticTUI) =>
       if (!Predicate.isTagged(span, 'Span')) return;
       tui.handleLog(span.spanId, {
         timestamp: date.getTime(),
-        level: Str.toUpperCase(logLevel),
+        level: String.toUpperCase(logLevel),
         message: formatLogMessage(message),
         spanName: span.name,
       });

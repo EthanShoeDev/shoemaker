@@ -1,12 +1,5 @@
 import { assert, describe, type Vitest } from '@effect/vitest';
-import {
-  Array as Arr,
-  Effect,
-  Layer,
-  Schema,
-  type Scope,
-  String as Str,
-} from 'effect';
+import { Array, Effect, Layer, Schema, type Scope, String } from 'effect';
 import { SqlClient, SqlSchema } from 'effect/sql';
 import { TestClock } from 'effect/testing';
 import { runMigrations } from 'shoemaker-admin/sql';
@@ -119,7 +112,7 @@ export const flagSuite = <E, R>(
           [1, 2, 3],
           (project) =>
             Effect.map(load(project), (held) =>
-              Arr.map([...held.values()], (flag) => {
+              Array.map([...held.values()], (flag) => {
                 const found = evaluateFlag(flag, {});
                 return found.kind === 'value' && found.value;
               }),
@@ -146,7 +139,7 @@ export const flagSuite = <E, R>(
         }
         const listed = yield* store.list(1);
         assert.deepStrictEqual(
-          Arr.map(listed, (flag) => flag.key),
+          Array.map(listed, (flag) => flag.key),
           ['C', 'a', 'b'],
         );
       }),
@@ -197,7 +190,7 @@ export const flagSuite = <E, R>(
           assert.isNotNull(held.get('good')?.config);
         }
         // Nested past what a decoder can follow.
-        const deep = `{"type":"object","variants":{"a":${Str.repeat(20_000)('{"a":')}0${Str.repeat(20_000)('}')}}}`;
+        const deep = `{"type":"object","variants":{"a":${String.repeat(20_000)('{"a":')}0${String.repeat(20_000)('}')}}}`;
         yield* sql`UPDATE edgehog_flag SET definition = ${deep}
           WHERE id = ${bad.id}`;
         const held = yield* load(1);
@@ -210,7 +203,7 @@ export const flagSuite = <E, R>(
         );
         const listed = yield* store.list(1);
         assert.deepStrictEqual(
-          Arr.map(listed, (flag) => flag.config === null),
+          Array.map(listed, (flag) => flag.config === null),
           [true, false],
         );
         yield* equals(tagOf(store.remove(1, bad.id, 1)), 'done');
@@ -223,7 +216,7 @@ export const flagSuite = <E, R>(
         const store = yield* FlagStore;
         const { load } = yield* FlagDefinitions;
         const config = boolean();
-        for (const at of Arr.range(1, MAX_FLAGS)) {
+        for (const at of Array.range(1, MAX_FLAGS)) {
           yield* store.create(1, { key: `f${at}`, config });
         }
         const error = yield* Effect.flip(
@@ -249,7 +242,7 @@ export const flagSuite = <E, R>(
       Effect.gen(function* () {
         const store = yield* FlagStore;
         // Two bytes each in UTF-8.
-        const big = text(Str.repeat(MAX_FLAG_BYTES / 4)('é'));
+        const big = text(String.repeat(MAX_FLAG_BYTES / 4)('é'));
         const first = yield* store.create(1, { key: 'a', config: big });
         const error = yield* Effect.flip(
           store.create(1, { key: 'b', config: big }),
@@ -290,7 +283,7 @@ export const flagSuite = <E, R>(
       Effect.gen(function* () {
         const store = yield* FlagStore;
         const sql = yield* SqlClient.SqlClient;
-        const key = Str.repeat(100)('k');
+        const key = String.repeat(100)('k');
         yield* store.create(1, { key, config: text('é') });
         const row = yield* SqlSchema.findOne({
           Request: Schema.Void,

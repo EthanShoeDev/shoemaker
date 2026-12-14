@@ -1,5 +1,5 @@
 import { BunServices } from '@effect/platform-bun';
-import { Array as Arr, Console, Effect, FileSystem, Path } from 'effect';
+import { Array, Console, Effect, FileSystem, Path } from 'effect';
 import { TestConsole } from 'effect/testing';
 
 import { runShoemaker } from '../../src/commands/index.ts';
@@ -14,7 +14,7 @@ export const run = (args: ReadonlyArray<string>, output: Array<string>) =>
         ...(yield* console.logLines),
         ...(yield* console.errorLines),
       ];
-      output.push(...Arr.map(lines, String));
+      output.push(...Array.map(lines, String));
     });
     return yield* runShoemaker(args).pipe(
       Effect.provideService(Console.Console, console),

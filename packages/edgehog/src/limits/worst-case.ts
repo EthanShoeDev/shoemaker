@@ -1,4 +1,4 @@
-import { Number as Num, Record as Rec } from 'effect';
+import { Number, Record } from 'effect';
 
 import { detailRows, rowCosts } from './costs.ts';
 import type { Limits } from './limits.ts';
@@ -61,7 +61,7 @@ const priceOf = (
   usage: Usage,
   units: (name: keyof Usage, millions: number) => number,
 ) =>
-  Rec.map(
+  Record.map(
     usage,
     (amount, name) => units(name, amount / MILLION) * prices.perMillion[name],
   );
@@ -82,8 +82,8 @@ export const worstCase = (limits: Limits) => {
   };
   return {
     parts,
-    total: Num.sumAll(Rec.values(parts)),
-    rounded: Num.sumAll(Rec.values(rounded)),
+    total: Number.sumAll(Record.values(parts)),
+    rounded: Number.sumAll(Record.values(rounded)),
   };
 };
 

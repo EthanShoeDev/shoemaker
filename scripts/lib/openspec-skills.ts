@@ -1,13 +1,13 @@
 import {
-  Array as Arr,
+  Array,
   Console,
   Effect,
   FileSystem,
   Order,
   Path,
-  RegExp as Regex,
+  RegExp,
   Schema,
-  String as Str,
+  String,
 } from 'effect';
 
 import { SKILL_ROOTS } from '../../packages/cli/src/generators/openspec/roots.ts';
@@ -18,7 +18,10 @@ import { run } from './run.ts';
 const MODULE = 'packages/cli/src/generators/openspec/skills.gen.ts';
 const PACKAGE = '@fission-ai/openspec';
 // The root catalog's pin: this repo runs the CLI whose skills it holds.
-const CATALOG_PIN = new RegExp(`("${Regex.escape(PACKAGE)}": ")\\d[^"]*"`, 'u');
+const CATALOG_PIN = new globalThis.RegExp(
+  `("${RegExp.escape(PACKAGE)}": ")\\d[^"]*"`,
+  'u',
+);
 
 const Line = Schema.fromJsonString(Schema.String);
 
@@ -67,7 +70,7 @@ const renderSkills = Effect.fnUntraced(function* (version: string) {
     ),
   );
   return yield* Effect.forEach(
-    Arr.sort(files, Order.String),
+    Array.sort(files, Order.String),
     (file) =>
       Effect.map(
         fs.readFileString(path.join(skills, file)),
@@ -87,12 +90,12 @@ const renderModule = Effect.fnUntraced(function* (
     Effect.fnUntraced(function* ([file, text]) {
       const key = yield* Schema.encodeEffect(Line)(file);
       const lines = yield* Effect.forEach(
-        Str.split(text, '\n'),
+        String.split(text, '\n'),
         (line) => Schema.encodeEffect(Line)(line),
         { concurrency: 1 },
       );
-      const body = Arr.join(
-        Arr.map(lines, (line) => `    ${line},`),
+      const body = Array.join(
+        Array.map(lines, (line) => `    ${line},`),
         '\n',
       );
       return `  ${key}: [\n${body}\n  ],`;
@@ -106,7 +109,7 @@ const renderModule = Effect.fnUntraced(function* (
 export const OPENSPEC_SKILLS_VERSION = ${pinned};
 
 export const openspecSkills: Readonly<Record<string, ReadonlyArray<string>>> = {
-${Arr.join(entries, '\n')}
+${Array.join(entries, '\n')}
 };
 `;
 });
@@ -132,7 +135,7 @@ export const vendorOpenspecSkills = Effect.fnUntraced(function* (
   const text = yield* fs.readFileString(manifest);
   yield* fs.writeFileString(
     manifest,
-    Str.replace(CATALOG_PIN, `$1${version}"`)(text),
+    String.replace(CATALOG_PIN, `$1${version}"`)(text),
   );
   yield* run('bun', ['install', '--lockfile-only'], { cwd: root });
   yield* Console.log(`OpenSpec ${version}: ${skills.length} skill files`);

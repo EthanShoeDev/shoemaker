@@ -1,10 +1,10 @@
 import {
-  Array as Arr,
+  Array,
   Context,
   DateTime,
   Effect,
   Layer,
-  Number as Num,
+  Number,
   Option,
   Ref,
 } from 'effect';
@@ -34,7 +34,7 @@ export const MemoryAuditLog = Layer.effect(
         }
         const now = yield* DateTime.now;
         yield* Ref.update(entries, (all) =>
-          Arr.prepend(all, {
+          Array.prepend(all, {
             id: String(all.length),
             actorId: entry.actorId,
             actorEmail: entry.actorEmail,
@@ -49,13 +49,13 @@ export const MemoryAuditLog = Layer.effect(
         );
       }),
       list: Effect.fnUntraced(function* ({ limit, cursor }) {
-        const from = Num.parse(cursor ?? '0').pipe(
-          Option.filter(Num.isNumber),
+        const from = Number.parse(cursor ?? '0').pipe(
+          Option.filter(Number.isNumber),
           Option.getOrNull,
         );
         if (from === null) return yield* InvalidCursor.make({});
         const all = yield* Ref.get(entries);
-        const items = Arr.take(Arr.drop(all, from), limit);
+        const items = Array.take(Array.drop(all, from), limit);
         return {
           items,
           nextCursor: from + limit < all.length ? String(from + limit) : null,

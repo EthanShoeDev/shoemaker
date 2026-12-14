@@ -1,12 +1,4 @@
-import {
-  Array as Arr,
-  Clock,
-  Duration,
-  Effect,
-  Exit,
-  Fiber,
-  Ref,
-} from 'effect';
+import { Array, Clock, Duration, Effect, Exit, Fiber, Ref } from 'effect';
 
 import { FlagDefinitions, type FlagDefinitionMap } from '../core/flag-store.ts';
 
@@ -74,8 +66,8 @@ const initial: State = {
 type Events = ReadonlyArray<FlagCacheEvent>;
 
 const changedKeys = (before: FlagDefinitionMap, after: FlagDefinitionMap) =>
-  Arr.filter(
-    Arr.dedupe([...before.keys(), ...after.keys()]),
+  Array.filter(
+    Array.dedupe([...before.keys(), ...after.keys()]),
     (key) =>
       before.get(key)?.id !== after.get(key)?.id ||
       before.get(key)?.version !== after.get(key)?.version,
@@ -96,7 +88,7 @@ const toLoaded = (
     ...(state.health === 'ready'
       ? []
       : [{ kind: 'ready' as const, first: state.health === 'unknown' }]),
-    ...(Arr.isReadonlyArrayNonEmpty(keys)
+    ...(Array.isReadonlyArrayNonEmpty(keys)
       ? [{ kind: 'changed' as const, keys }]
       : []),
   ];

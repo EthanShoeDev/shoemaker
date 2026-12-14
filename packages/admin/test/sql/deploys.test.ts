@@ -1,7 +1,7 @@
 import { NodeServices } from '@effect/platform-node';
 import { SqliteClient } from '@effect/sql-sqlite-node';
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect, FileSystem, Path } from 'effect';
+import { Array, Effect, FileSystem, Path } from 'effect';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 import { SqlClient } from 'effect/sql';
 import { equals } from 'shoemaker-utils/testing/assertions';
@@ -12,7 +12,7 @@ import { adminMigrations } from '../../src/sql/admin-migrations.ts';
 
 const DEPLOYS = 5;
 const TIMED_OUT = 60_000;
-const names = Arr.map(adminMigrations.migrations, ({ name }) => name);
+const names = Array.map(adminMigrations.migrations, ({ name }) => name);
 
 const recorded = SqlClient.SqlClient.use(
   (sql) => sql`SELECT name FROM admin_migrations ORDER BY name`,
@@ -24,7 +24,7 @@ const columns = SqlClient.SqlClient.use(
 const migratedOnce = Effect.gen(function* () {
   yield* equals(
     recorded,
-    Arr.map(names, (name) => ({ name })),
+    Array.map(names, (name) => ({ name })),
   );
   yield* equals(columns, [
     { name: 'target_id' },
@@ -69,12 +69,12 @@ describe('two deploys at once', () => {
       Effect.gen(function* () {
         const filename = yield* tempDatabase;
         const codes = yield* Effect.all(
-          Arr.makeBy(DEPLOYS, () => deploy(filename, '')),
+          Array.makeBy(DEPLOYS, () => deploy(filename, '')),
           { concurrency: 'unbounded' },
         );
         assert.deepStrictEqual(
           codes,
-          Arr.makeBy(DEPLOYS, () => 0),
+          Array.makeBy(DEPLOYS, () => 0),
         );
         yield* Effect.provide(migratedOnce, SqliteClient.layer({ filename }));
       }).pipe(Effect.provide(NodeServices.layer)),
@@ -85,12 +85,12 @@ describe('two deploys at once', () => {
     Effect.gen(function* () {
       const server = makeD1Server();
       const applied = yield* Effect.all(
-        Arr.makeBy(DEPLOYS, () =>
+        Array.makeBy(DEPLOYS, () =>
           runMigrations(adminMigrations).pipe(Effect.provide(d1({ server }))),
         ),
         { concurrency: 'unbounded' },
       );
-      assert.sameMembers(Arr.flatten(applied), names);
+      assert.sameMembers(Array.flatten(applied), names);
       // They did race: somebody's batch came second.
       assert.isAbove(server.stats.refused, 0);
       yield* Effect.provide(migratedOnce, d1({ server }));
@@ -136,7 +136,7 @@ describe('an interrupted migration', () => {
         database,
       );
       yield* Effect.provide(
-        equals(runMigrations(adminMigrations), Arr.drop(names, 1)),
+        equals(runMigrations(adminMigrations), Array.drop(names, 1)),
         database,
       );
       yield* Effect.provide(migratedOnce, database);

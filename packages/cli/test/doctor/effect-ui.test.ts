@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect } from 'effect';
+import { Array, Effect } from 'effect';
 
 import {
   effectUiMetro,
@@ -20,7 +20,7 @@ describe('effect-ui-server-entry doctor check', () => {
         'apps/site/src/entry.server.ts': 'export {};\n',
       });
       assert.deepStrictEqual(
-        Arr.map(findings, (f) => f.ok),
+        Array.map(findings, (f) => f.ok),
         [true],
       );
     }),
@@ -30,7 +30,7 @@ describe('effect-ui-server-entry doctor check', () => {
     Effect.gen(function* () {
       const found = yield* failures(effectUiServerEntry, ssrConfig);
       assert.deepStrictEqual(
-        Arr.map(found, (f) => f.path),
+        Array.map(found, (f) => f.path),
         ['apps/site'],
       );
       assert.include(found[0]?.fix, "rendering: 'spa'");
@@ -74,7 +74,7 @@ describe('effect-ui-metro doctor check', () => {
         'apps/mobile/metro.config.ts': wrapped,
       });
       assert.deepStrictEqual(
-        Arr.map(findings, (f) => f.ok),
+        Array.map(findings, (f) => f.ok),
         [true],
       );
     }),
@@ -87,7 +87,7 @@ describe('effect-ui-metro doctor check', () => {
         'apps/mobile/metro.config.ts': plain,
       });
       assert.deepStrictEqual(
-        Arr.map(found, (f) => f.path),
+        Array.map(found, (f) => f.path),
         ['apps/mobile/metro.config.ts'],
       );
       assert.include(found[0]?.message, 'pre-bundle');

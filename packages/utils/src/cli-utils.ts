@@ -1,4 +1,4 @@
-import { Array as Arr, Effect, Path } from 'effect';
+import { Array, Effect, Path } from 'effect';
 import { ChildProcess, ChildProcessSpawner, CommandLine } from 'effect/process';
 
 type StandardOptions = ChildProcess.StandardCommand['options'];
@@ -32,8 +32,8 @@ const flatten = (
 export const describeCommand = (command: ChildProcess.Command) =>
   command.pipe(
     flatten,
-    Arr.map((part) => CommandLine.display([part.command, ...part.args])),
-    Arr.join(' | '),
+    Array.map((part) => CommandLine.display([part.command, ...part.args])),
+    Array.join(' | '),
   );
 
 const withLog = <A, E, R>(

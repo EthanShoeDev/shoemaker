@@ -1,18 +1,11 @@
-import {
-  Array as Arr,
-  Effect,
-  FileSystem,
-  Path,
-  PathFilter,
-  String as Str,
-} from 'effect';
+import { Array, Effect, FileSystem, Path, PathFilter, String } from 'effect';
 
 import { runCapture } from './process.ts';
 import type { Repo } from './repo.ts';
 
 // Never read, and all a repo outside git skips. FileSystem.glob prunes them
 // instead of walking node_modules and filtering afterwards.
-const EXCLUDED = Arr.map(
+const EXCLUDED = Array.map(
   ['node_modules', '.git', 'dist', '.turbo', '.external', '.direnv'],
   (dir) => PathFilter.exclude(`**/${dir}`),
 );
@@ -32,7 +25,9 @@ export const makeRepo = Effect.fnUntraced(function* (root: string) {
   );
   const inGit =
     listed.code === 0
-      ? new Set(Arr.filter(Str.split(listed.stdout, '\0'), Str.isNonEmpty))
+      ? new Set(
+          Array.filter(String.split(listed.stdout, '\0'), String.isNonEmpty),
+        )
       : undefined;
 
   const repo: Repo = {
@@ -60,8 +55,8 @@ export const makeRepo = Effect.fnUntraced(function* (root: string) {
                 .stat(at(file))
                 .pipe(Effect.map((info) => info.type === 'File')),
             )
-          : Arr.filter(found, (file) => inGit.has(file));
-      return Arr.sort(files, Str.Order);
+          : Array.filter(found, (file) => inGit.has(file));
+      return Array.sort(files, String.Order);
     }),
   };
   return repo;

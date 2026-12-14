@@ -1,13 +1,6 @@
 import { assert, describe, it } from '@effect/vitest';
 import { admin } from 'better-auth/plugins/admin';
-import {
-  Array as Arr,
-  Effect,
-  Option,
-  Record as Rec,
-  Result,
-  String as Str,
-} from 'effect';
+import { Array, Effect, Option, Record, Result, String } from 'effect';
 
 import {
   memoryStorage,
@@ -26,7 +19,7 @@ import {
   world,
 } from './better-auth-support/world.ts';
 
-const adminRoutes = Arr.map(Rec.values(admin().endpoints), (endpoint) => ({
+const adminRoutes = Array.map(Record.values(admin().endpoints), (endpoint) => ({
   path: endpoint.path,
   method: endpoint.options.method,
 }));
@@ -36,7 +29,7 @@ describe('closed endpoints', () => {
     Effect.gen(function* () {
       const it_ = yield* world();
       assert.isAtLeast(adminRoutes.length, 15);
-      const open = Arr.filter(
+      const open = Array.filter(
         adminRoutes,
         ({ path }) => path !== '/admin/stop-impersonating',
       );
@@ -61,7 +54,7 @@ describe('closed endpoints', () => {
       const it_ = yield* world();
       const instance = yield* openInstance(it_.auth);
       for (const path of [
-        ...Arr.map(adminRoutes, (route) => route.path),
+        ...Array.map(adminRoutes, (route) => route.path),
         '/x/../admin/ban-user',
         '/admin/ban-user/',
       ]) {
@@ -247,7 +240,7 @@ describe('stopping an impersonation', () => {
       const get = yield* it_.send({ ...stop, method: 'GET', cookie });
       assert.strictEqual(get.status, 404);
       // The admin signed out meanwhile.
-      it_.db.session = Arr.filter(
+      it_.db.session = Array.filter(
         it_.db.session,
         (row) => row.userId !== it_.ada.id,
       );
@@ -287,7 +280,7 @@ describe('stopping an impersonation', () => {
     Effect.gen(function* () {
       const it_ = yield* world(cookieCache);
       const cookie = yield* it_.impersonate;
-      for (const _ of Arr.range(1, 3)) {
+      for (const _ of Array.range(1, 3)) {
         const response = yield* it_.send({ ...stop, cookie });
         assert.strictEqual(response.status, 200);
       }
@@ -305,7 +298,7 @@ describe('stopping an impersonation', () => {
       ];
       const responses = yield* Effect.all(twice, { concurrency: 2 });
       assert.include(
-        Arr.map(responses, (response) => response.status),
+        Array.map(responses, (response) => response.status),
         200,
       );
       assert.lengthOf(it_.entries, 1);
@@ -328,7 +321,7 @@ describe('stopping an impersonation', () => {
 
 describe('the hour of an impersonation', () => {
   const impersonations = (it_: { readonly db: TestDb }) =>
-    Arr.filterMap(it_.db.session, (row) =>
+    Array.filterMap(it_.db.session, (row) =>
       row.impersonatedBy === null || row.impersonatedBy === undefined
         ? Result.failVoid
         : Result.succeed(row.expiresAt.getTime()),
@@ -341,10 +334,10 @@ describe('the hour of an impersonation', () => {
         const cookie = yield* it_.impersonate;
         const before = impersonations(it_);
         assert.lengthOf(before, 1);
-        const dropped = Arr.join(
-          Arr.filter(
-            Str.split(cookie, '; '),
-            (pair) => !Str.includes('dont_remember')(pair),
+        const dropped = Array.join(
+          Array.filter(
+            String.split(cookie, '; '),
+            (pair) => !String.includes('dont_remember')(pair),
           ),
           '; ',
         );
@@ -488,7 +481,7 @@ describe('with secondary storage', () => {
   it.effect('without rows, nothing is served', () =>
     Effect.gen(function* () {
       const exit = yield* Effect.exit(world());
-      assert.include(String(exit), 'UnsafeAuthOptions');
+      assert.include(globalThis.String(exit), 'UnsafeAuthOptions');
     }).pipe(Effect.provide(memoryStorage(new Map()))),
   );
 });
@@ -503,7 +496,7 @@ describe('UserDirectory', () => {
       const search = (term: string) =>
         Effect.map(
           it_.directory.list({ search: term, limit: 25, offset: 0 }),
-          ({ items, total }) => [Arr.map(items, (user) => user.email), total],
+          ({ items, total }) => [Array.map(items, (user) => user.email), total],
         );
       for (const [term, expected] of [
         ['A_B', ['a_b@example.com']],
@@ -532,7 +525,10 @@ describe('UserDirectory', () => {
       yield* it_.directory.ban(it_.ada.id, null);
       assert.lengthOf(sessionsOf(it_.db, it_.ada.id), 0);
       assert.lengthOf(
-        Arr.filter(it_.db.session, (row) => row.impersonatedBy === it_.ada.id),
+        Array.filter(
+          it_.db.session,
+          (row) => row.impersonatedBy === it_.ada.id,
+        ),
         0,
       );
       // Bob's own goes on.

@@ -1,5 +1,5 @@
 import * as Domain from '@alchemy.run/domain';
-import * as Schema from 'effect/Schema';
+import { Schema } from 'effect';
 
 import { ActorName } from '../actor.ts';
 import { ThreadId } from './thread.id.ts';

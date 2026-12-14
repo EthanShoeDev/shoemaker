@@ -1,11 +1,4 @@
-import {
-  Array as Arr,
-  Effect,
-  Layer,
-  Number as Num,
-  Option,
-  String as Str,
-} from 'effect';
+import { Array, Effect, Layer, Number, Option, String } from 'effect';
 import { HttpServerRequest, HttpServerResponse } from 'effect/http';
 import { HttpApiBuilder } from 'effect/http-api';
 
@@ -54,7 +47,7 @@ interface Operations<Invite, PasswordLink> {
 }
 
 const normalize = (roles: ReadonlyArray<string>) =>
-  Arr.isReadonlyArrayNonEmpty(roles) ? Arr.dedupe(roles) : [DEFAULT_ROLE];
+  Array.isReadonlyArrayNonEmpty(roles) ? Array.dedupe(roles) : [DEFAULT_ROLE];
 
 const unsupported = (operation: string) =>
   OperationUnsupported.make({ operation });
@@ -80,13 +73,13 @@ const usersHandlers = (supported: Supported) =>
           readonly offset?: number | undefined;
         };
       }) {
-        const search = Str.trim(query.search ?? '');
+        const search = String.trim(query.search ?? '');
         return yield* directory.list({
-          search: Str.isEmpty(search) ? undefined : search,
+          search: String.isEmpty(search) ? undefined : search,
           limit: pageSize(query.limit, USERS),
-          offset: Num.clamp(Math.floor(query.offset ?? 0), {
+          offset: Number.clamp(Math.floor(query.offset ?? 0), {
             minimum: 0,
-            maximum: Number.MAX_SAFE_INTEGER,
+            maximum: globalThis.Number.MAX_SAFE_INTEGER,
           }),
         });
       });
@@ -185,7 +178,7 @@ const usersHandlers = (supported: Supported) =>
       const checkRoles = Effect.fnUntraced(function* (
         roles: ReadonlyArray<string>,
       ) {
-        const unknown = Arr.findFirst(roles, (role) => !rules.isRole(role));
+        const unknown = Array.findFirst(roles, (role) => !rules.isRole(role));
         if (Option.isSome(unknown)) {
           return yield* UnknownRole.make({ role: unknown.value });
         }
@@ -205,15 +198,15 @@ const usersHandlers = (supported: Supported) =>
         }
         const roles = normalize(wanted);
         yield* checkRoles(roles);
-        const held = Arr.dedupe(user.roles);
+        const held = Array.dedupe(user.roles);
         if (
           held.length === roles.length &&
-          Arr.every(roles, (role) => Arr.contains(held, role))
+          Array.every(roles, (role) => Array.contains(held, role))
         ) {
           return yield* trail.nothingChanged;
         }
         yield* directory.setRoles(user.id, roles);
-        yield* trail.detail(Arr.join(roles, ', '));
+        yield* trail.detail(Array.join(roles, ', '));
       });
 
       const invite = Effect.fn('UsersApi.invite')(function* (account: {
@@ -228,7 +221,7 @@ const usersHandlers = (supported: Supported) =>
         const roles = normalize(account.roles ?? []);
         yield* checkRoles(roles);
         if (
-          Arr.some(roles, (role) => role !== DEFAULT_ROLE) &&
+          Array.some(roles, (role) => role !== DEFAULT_ROLE) &&
           !rules.can(caller.roles, { user: ['create', 'set-role'] })
         ) {
           return yield* Forbidden.make({
@@ -238,12 +231,12 @@ const usersHandlers = (supported: Supported) =>
         // Before there is an account nobody could be sent a link to.
         yield* supported.invite.value.ready;
         const user = yield* directory.create({
-          email: Str.toLowerCase(account.email),
+          email: String.toLowerCase(account.email),
           name: account.name,
           roles,
         });
         yield* trail.target({ kind: 'user', id: user.id });
-        yield* trail.detail(Arr.join(roles, ', '));
+        yield* trail.detail(Array.join(roles, ', '));
         // The account exists by now, so a link that was not sent is part of the
         // answer and not a failure, which would leave the account unrecorded.
         const linkSent = yield* supported.invite.value.send(user.id).pipe(

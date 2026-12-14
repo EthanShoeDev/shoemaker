@@ -1,4 +1,4 @@
-import { Array as Arr, DateTime, Effect, Schema, String as Str } from 'effect';
+import { Array, DateTime, Effect, Schema, String } from 'effect';
 import { SecureRandom } from 'effect/crypto';
 import { SqlClient } from 'effect/sql';
 import { AtomicWrites } from 'shoemaker-admin/sql';
@@ -32,9 +32,9 @@ const FoundRows = Schema.Array(
 const DAY_LENGTH = 10;
 const HOUR_LENGTH = 13;
 export const dayOf = (time: DateTime.Utc) =>
-  time.pipe(DateTime.formatIso, Str.slice(0, DAY_LENGTH));
+  time.pipe(DateTime.formatIso, String.slice(0, DAY_LENGTH));
 export const hourOf = (time: DateTime.Utc) =>
-  time.pipe(DateTime.formatIso, Str.slice(0, HOUR_LENGTH));
+  time.pipe(DateTime.formatIso, String.slice(0, HOUR_LENGTH));
 
 // The unit of decision 3. The event comes first, with an id for this attempt,
 // and every later statement asks whether that attempt is the one stored: so a
@@ -130,7 +130,7 @@ export const makeStore = Effect.gen(function* () {
     const decoded = yield* Effect.orDie(
       Schema.decodeUnknownEffect(FoundRows)(found),
     );
-    return Arr.head(decoded);
+    return Array.head(decoded);
   });
 
   // Sets each total, so a repeated write counts once. The usage is added to, so
@@ -143,10 +143,10 @@ export const makeStore = Effect.gen(function* () {
     readonly at: DateTime.Utc;
     readonly counted: ReadonlyArray<Counted>;
   }) {
-    if (!Arr.isReadonlyArrayNonEmpty(options.counted)) return { rows: 0 };
+    if (!Array.isReadonlyArrayNonEmpty(options.counted)) return { rows: 0 };
     const rows = options.counted.length * rowCosts.counted + rowCosts.usage;
     yield* atomic.run([
-      ...Arr.map(
+      ...Array.map(
         options.counted,
         (row) => sql`INSERT INTO edgehog_counted
             (project, fingerprint, rules, hour, run, total)

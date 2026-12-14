@@ -1,6 +1,6 @@
 import { BunServices } from '@effect/platform-bun';
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect, FileSystem, Path, String as Str } from 'effect';
+import { Array, Effect, FileSystem, Path, String } from 'effect';
 
 import { CONFIG_PATH, loadConfig } from '../../src/config/load.ts';
 import { renderConfigFile } from '../../src/config/render.ts';
@@ -237,7 +237,7 @@ describe('shoemaker.config.ts', () => {
       const dir = yield* fs.makeTempDirectoryScoped();
       yield* fs.writeFileString(
         path.join(dir, CONFIG_PATH),
-        Str.replace(
+        String.replace(
           "kind: 'effect-ui'",
           "kind: 'foldkit'",
         )(
@@ -296,7 +296,7 @@ describe('shoemaker.config.ts', () => {
       false,
     ],
   ] as const)('%s a theme', (_, kinds, shared) => {
-    const apps = Arr.map(kinds, (kind, index) => ({
+    const apps = Array.map(kinds, (kind, index) => ({
       name: `app-${index}`,
       kind,
     }));
@@ -383,7 +383,7 @@ describe('shoemaker.config.ts', () => {
     const text = renderConfigFile(full);
     assert.strictEqual(text, renderConfigFile({ ...full }));
     assert.isTrue(
-      Str.startsWith(
+      String.startsWith(
         "import { defineConfig } from 'shoemaker/config';\n\nexport default defineConfig({\n",
       )(text),
     );

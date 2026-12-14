@@ -1,5 +1,8 @@
 import * as Alchemy from 'alchemy';
-import { ConfigProvider, Effect, Layer, Schema } from 'effect';
+import * as ConfigProvider from 'effect/ConfigProvider';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import * as Schema from 'effect/Schema';
 
 export class FixtureGuardError extends Schema.TaggedError<
   FixtureGuardError,

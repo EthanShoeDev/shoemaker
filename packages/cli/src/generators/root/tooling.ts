@@ -1,10 +1,4 @@
-import {
-  Array as Arr,
-  Option,
-  pipe,
-  Record as Rec,
-  String as Str,
-} from 'effect';
+import { Array, Option, pipe, Record, String } from 'effect';
 
 import {
   type DeployTarget,
@@ -25,27 +19,27 @@ import {
 import { WORKSPACE_ROOTS, type Workspace, workspaces } from './workspaces.ts';
 
 const quote = (value: string) =>
-  `'${pipe(value, Str.replaceAll('\\', '\\\\'), Str.replaceAll("'", "\\'"))}'`;
+  `'${pipe(value, String.replaceAll('\\', '\\\\'), String.replaceAll("'", "\\'"))}'`;
 
 // Indents every line of a block (region markers included) by `spaces`.
 const indent = (text: string, spaces: number) =>
   pipe(
     text,
-    Str.split('\n'),
-    Arr.map((line) =>
-      line === '' ? line : `${Str.repeat(spaces)(' ')}${line}`,
+    String.split('\n'),
+    Array.map((line) =>
+      line === '' ? line : `${String.repeat(spaces)(' ')}${line}`,
     ),
-    Arr.join('\n'),
+    Array.join('\n'),
   );
 
 // `key: ['a', 'b'],` inline when it fits 80 columns, else one item per line,
 // as oxfmt prints it.
 const tsArray = (key: string, items: ReadonlyArray<string>, depth: number) => {
-  const pad = Str.repeat(depth * 2)(' ');
-  const flat = `${pad}${key}: [${Arr.join(Arr.map(items, quote), ', ')}],`;
+  const pad = String.repeat(depth * 2)(' ');
+  const flat = `${pad}${key}: [${Array.join(Array.map(items, quote), ', ')}],`;
   if (flat.length <= 80) return flat;
-  const lines = Arr.map(items, (item) => `${pad}  ${quote(item)},`);
-  return `${pad}${key}: [\n${Arr.join(lines, '\n')}\n${pad}],`;
+  const lines = Array.map(items, (item) => `${pad}  ${quote(item)},`);
+  return `${pad}${key}: [\n${Array.join(lines, '\n')}\n${pad}],`;
 };
 
 export const lintFlags = (config: ShoemakerConfig) => {
@@ -68,18 +62,18 @@ const TAILWIND_WEB_APPS = new Set(['tanstack-start', 'effect-ui']);
 // unsorted.
 export const tailwindStylesheet = (config: ShoemakerConfig) =>
   pipe(
-    Arr.findFirst(config.apps, (a) => TAILWIND_WEB_APPS.has(a.kind)),
+    Array.findFirst(config.apps, (a) => TAILWIND_WEB_APPS.has(a.kind)),
     Option.map((app) => `./apps/${app.name}/src/styles.css`),
     Option.getOrUndefined,
   );
 
 export const oxlintConfig: Renderer = (ctx, aggregate) => {
   const flags = pipe(
-    Rec.toEntries(lintFlags(ctx.config)),
-    Arr.filter(([, on]) => on),
-    Arr.map(([flag]) => `${flag}: true,`),
+    Record.toEntries(lintFlags(ctx.config)),
+    Array.filter(([, on]) => on),
+    Array.map(([flag]) => `${flag}: true,`),
   );
-  const options = Arr.join(
+  const options = Array.join(
     [
       `scope: ${quote(ctx.config.scope)},`,
       ...flags,
@@ -120,7 +114,7 @@ export const oxfmtConfig: Renderer = (ctx, aggregate) => {
       `import { defineShoemakerFormat } from 'shoemaker-oxfmt-config';
 
 export default defineShoemakerFormat({
-${indent(region('options', options.length > 0 ? Arr.join(options, '\n') : '// Shared defaults only.'), 2)}
+${indent(region('options', options.length > 0 ? Array.join(options, '\n') : '// Shared defaults only.'), 2)}
 });
 `,
     ),
@@ -202,9 +196,9 @@ const KNIP_UNSEEN: Partial<Record<Workspace['kind'], ReadonlyArray<Unseen>>> = {
 // The reason above the list when there is one, else above each group of
 // dependencies it covers.
 const unseenLines = (unseen: ReadonlyArray<Unseen>) => {
-  const groups = Rec.toEntries(Arr.groupBy(unseen, (dep) => dep.why));
+  const groups = Record.toEntries(Array.groupBy(unseen, (dep) => dep.why));
   const names = (deps: ReadonlyArray<Unseen>) =>
-    Arr.map(deps, (dep) => dep.name);
+    Array.map(deps, (dep) => dep.name);
   if (groups.length === 0) return [];
   if (groups.length === 1) {
     const [why, deps] = groups[0] ?? ['', []];
@@ -212,9 +206,9 @@ const unseenLines = (unseen: ReadonlyArray<Unseen>) => {
   }
   return [
     '    ignoreDependencies: [',
-    ...Arr.flatMap(groups, ([why, deps]) => [
+    ...Array.flatMap(groups, ([why, deps]) => [
       `      // ${why}`,
-      ...Arr.map(names(deps), (name) => `      ${quote(name)},`),
+      ...Array.map(names(deps), (name) => `      ${quote(name)},`),
     ]),
     '    ],',
   ];
@@ -236,7 +230,7 @@ const knipWorkspace = (workspace: Workspace, target: DeployTarget) => {
   ];
   return lines.length === 0
     ? []
-    : [`  ${quote(workspace.dir)}: {\n${Arr.join(lines, '\n')}\n  },`];
+    : [`  ${quote(workspace.dir)}: {\n${Array.join(lines, '\n')}\n  },`];
 };
 
 export const knipConfig: Renderer = (ctx, aggregate) => {
@@ -244,7 +238,7 @@ export const knipConfig: Renderer = (ctx, aggregate) => {
     'bun-types',
     ...(ctx.config.taskRunner === 'turbo' ? ['turbo'] : []),
   ];
-  const body = Arr.join(
+  const body = Array.join(
     [
       ...(aggregate.ignore.length > 0
         ? [tsArray('ignore', aggregate.ignore, 0)]
@@ -256,7 +250,7 @@ export const knipConfig: Renderer = (ctx, aggregate) => {
       // alchemy loads each stack by path (`--config`), which knip can't see.
       // The other files in infra/ are shared code, reported when unused.
       `  '.': { entry: [${ctx.config.infra.kind === 'none' ? "'*.ts'" : "'*.ts', 'infra/**/*.run.ts'"}] },`,
-      ...Arr.flatMap(workspaces(ctx), (workspace) =>
+      ...Array.flatMap(workspaces(ctx), (workspace) =>
         knipWorkspace(workspace, deployTarget(ctx.config)),
       ),
       '},',
@@ -319,18 +313,18 @@ const jscpdIgnore = [
 const releaseHelpers = (ctx: GenContext) => {
   const apps = releasingApps(ctx);
   return apps.length > 1
-    ? Arr.map(apps, (app) => `**/apps/${app.name}/android-release.ts`)
+    ? Array.map(apps, (app) => `**/apps/${app.name}/android-release.ts`)
     : [];
 };
 
 export const jscpdConfig: Renderer = (ctx, aggregate) => [
   ownedJson('.jscpd.json', {
     pattern: '**/*',
-    ignore: Arr.dedupe([
+    ignore: Array.dedupe([
       ...jscpdIgnore,
       ...releaseHelpers(ctx),
-      ...Arr.map(aggregate.ignore, (glob) =>
-        Str.startsWith('**/')(glob) ? glob : `**/${glob}`,
+      ...Array.map(aggregate.ignore, (glob) =>
+        String.startsWith('**/')(glob) ? glob : `**/${glob}`,
       ),
     ]),
     threshold: 0,
@@ -358,8 +352,8 @@ export const rootTsconfig: Generator = () => ({
   // tsconfig; node_modules and dot-folders are skipped by the compiler.
   // tsc ignores .gitignore, so its other ignored folders are excluded here.
   "include": ["**/*"],
-  "exclude": [${Arr.join(
-    Arr.map(
+  "exclude": [${Array.join(
+    Array.map(
       [...WORKSPACE_ROOTS, 'tmp', 'dist', 'coverage'],
       (root) => `"${root}"`,
     ),
@@ -376,8 +370,8 @@ export const rootTsconfig: Generator = () => ({
 export const vitestConfig: Renderer = (ctx) => {
   const projects = pipe(
     workspaces(ctx),
-    Arr.filter((w) => w.kind !== 'theme'),
-    Arr.map((w) => w.dir),
+    Array.filter((w) => w.kind !== 'theme'),
+    Array.map((w) => w.dir),
   );
   return [
     owned(

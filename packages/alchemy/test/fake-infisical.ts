@@ -2,15 +2,14 @@ import { fromApiKey } from '@distilled.cloud/infisical/Credentials';
 import * as Provider from 'alchemy/Provider';
 import { noopSession } from 'alchemy/Report';
 import type { ResourceLike } from 'alchemy/Resource';
-import {
-  Array as Arr,
-  Effect,
-  Layer,
-  Predicate,
-  Redacted,
-  Schema,
-} from 'effect';
-import { HttpClient, HttpClientResponse } from 'effect/http';
+import * as Arr from 'effect/Array';
+import * as Effect from 'effect/Effect';
+import * as HttpClient from 'effect/http/HttpClient';
+import * as HttpClientResponse from 'effect/http/HttpClientResponse';
+import * as Layer from 'effect/Layer';
+import * as Predicate from 'effect/Predicate';
+import * as Redacted from 'effect/Redacted';
+import * as Schema from 'effect/Schema';
 
 // An in-memory Infisical behind the generated SDK the providers call, so
 // every request and response goes through its schemas.

@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr } from 'effect';
+import { Array } from 'effect';
 
 import {
   insertRegions,
@@ -10,7 +10,7 @@ import { region } from '../../src/generators/shared.ts';
 
 describe('regions', () => {
   it('parses //, # and <!-- --> markers', () => {
-    const text = Arr.join(
+    const text = Array.join(
       [
         region('a', 'one', '//'),
         'user text',
@@ -21,7 +21,7 @@ describe('regions', () => {
     );
     const regions = parseRegions(text);
     assert.deepStrictEqual(
-      Arr.map(regions, (r) => [r.id, r.body]),
+      Array.map(regions, (r) => [r.id, r.body]),
       [
         ['a', 'one'],
         ['b', 'two\nlines'],
@@ -86,11 +86,11 @@ describe('regions', () => {
   it('ignores markers inside markdown fences only when asked', () => {
     const text = `\`\`\`\n${region('a', 'example', '<!--')}\n\`\`\`\n~~~~\n${region('b', 'x', '<!--')}\n~~~~\n${region('c', 'real', '<!--')}\n`;
     assert.deepStrictEqual(
-      Arr.map(parseRegions(text, { fences: true }), (r) => r.id),
+      Array.map(parseRegions(text, { fences: true }), (r) => r.id),
       ['c'],
     );
     assert.deepStrictEqual(
-      Arr.map(parseRegions(text), (r) => r.id),
+      Array.map(parseRegions(text), (r) => r.id),
       ['a', 'b', 'c'],
     );
   });

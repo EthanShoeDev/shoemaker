@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect, Schema } from 'effect';
+import { Array, Effect, Schema } from 'effect';
 import { SqlClient } from 'effect/sql';
 import { equals } from 'shoemaker-utils/testing/assertions';
 
@@ -24,7 +24,7 @@ const setup = Effect.gen(function* () {
   const path = `${FLAGS}/${flag.id}`;
   const actions = Effect.map(
     host.entries,
-    Arr.map((entry) => entry.action),
+    Array.map((entry) => entry.action),
   );
   return { ...host, flag, path, actions };
 });
@@ -68,7 +68,7 @@ describe('the flags API', () => {
       yield* send('admin', 'DELETE', `${path}?version=4`);
       const all = yield* entries;
       assert.deepStrictEqual(
-        Arr.map(all, (entry) => [entry.action, entry.detail]),
+        Array.map(all, (entry) => [entry.action, entry.detail]),
         [
           ['flag.delete', 'new-checkout of project 1'],
           [
@@ -83,7 +83,7 @@ describe('the flags API', () => {
           ['flag.create', 'new-checkout of project 1'],
         ],
       );
-      assert.strictEqual(new Set(Arr.map(all, (e) => e.targetId)).size, 1);
+      assert.strictEqual(new Set(Array.map(all, (e) => e.targetId)).size, 1);
     }),
   );
 
@@ -161,7 +161,7 @@ describe('the flags API', () => {
         { concurrency: 1 },
       );
       assert.deepStrictEqual(
-        Arr.map(refused, ({ status }) => status),
+        Array.map(refused, ({ status }) => status),
         [400, 400],
       );
       const strict = yield* send('admin', 'PUT', path, {

@@ -1,14 +1,14 @@
 import { BunServices } from '@effect/platform-bun';
 import { assert, describe, it } from '@effect/vitest';
 import {
-  Array as Arr,
+  Array,
   Effect,
   FileSystem,
   Path,
   Predicate,
-  Record as Rec,
+  Record,
   Result,
-  String as Str,
+  String,
 } from 'effect';
 
 import {
@@ -51,17 +51,19 @@ const SHIPPED = [
  * that path. A host copies them as they are, so they must typecheck together.
  */
 const readmeFiles = Effect.fnUntraced(function* (readme: string) {
-  const blocks = Arr.map(
-    Array.from(Str.matchAll(/```ts\n\/\/ (\S+\.ts)\n[\s\S]*?```/gu)(readme)),
-    (match) => [match[1] ?? '', Str.slice(6, -3)(match[0])] as const,
+  const blocks = Array.map(
+    globalThis.Array.from(
+      String.matchAll(/```ts\n\/\/ (\S+\.ts)\n[\s\S]*?```/gu)(readme),
+    ),
+    (match) => [match[1] ?? '', String.slice(6, -3)(match[0])] as const,
   );
-  const paths = Arr.map(blocks, ([file]) => file);
-  if (Arr.dedupe(paths).length !== paths.length) {
+  const paths = Array.map(blocks, ([file]) => file);
+  if (Array.dedupe(paths).length !== paths.length) {
     return yield* Effect.die(
-      `README.md names a file twice: ${Arr.join(paths, ', ')}`,
+      `README.md names a file twice: ${Array.join(paths, ', ')}`,
     );
   }
-  if (!Arr.contains(paths, 'alchemy.run.ts')) {
+  if (!Array.contains(paths, 'alchemy.run.ts')) {
     return yield* Effect.die('README.md has no alchemy.run.ts example');
   }
   return blocks;
@@ -72,7 +74,7 @@ const readmeFiles = Effect.fnUntraced(function* (readme: string) {
  * alone, as an app package is, its declarations name the board's types only
  * through `/client`, the one subpath it imports.
  */
-const SHARED_CLIENT = `import * as Layer from 'effect/Layer';
+const SHARED_CLIENT = `import { Layer } from 'effect';
 import * as BoardClient from 'shoemaker-board/client';
 
 export const BoardBinding = BoardClient.layerBinding({ actor: 'site-agent' });
@@ -83,17 +85,24 @@ export const SignedIn = BoardBinding.pipe(
 
 /** `[name, local]` for each item of an `import { … }` or `export { … }`. */
 const specifiers = (list: string) =>
-  Arr.map(
-    Arr.filter(Arr.map(Str.split(list, ','), Str.trim), Str.isNonEmpty),
+  Array.map(
+    Array.filter(
+      Array.map(String.split(list, ','), String.trim),
+      String.isNonEmpty,
+    ),
     (item) => {
-      const [name, local] = Str.split(Str.replace(/^type /u, '')(item), ' as ');
+      const [name, local] = String.split(
+        String.replace(/^type /u, '')(item),
+        ' as ',
+      );
       return [name, local ?? name] as const;
     },
   );
 
 const listed = (pattern: RegExp, text: string) =>
-  Arr.flatMap(Array.from(Str.matchAll(pattern)(text)), (match) =>
-    specifiers(match[1] ?? ''),
+  Array.flatMap(
+    globalThis.Array.from(String.matchAll(pattern)(text)),
+    (match) => specifiers(match[1] ?? ''),
   );
 
 /**
@@ -107,8 +116,8 @@ const unnameable = Effect.fnUntraced(function* (pkg: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const manifest = yield* readJsonObject(path.join(pkg, 'package.json'));
-  const entries = Arr.filterMap(
-    Rec.values(Predicate.isObject(manifest.exports) ? manifest.exports : {}),
+  const entries = Array.filterMap(
+    Record.values(Predicate.isObject(manifest.exports) ? manifest.exports : {}),
     (target) =>
       Predicate.hasProperty(target, 'types') && Predicate.isString(target.types)
         ? Result.succeed(path.normalize(path.join(pkg, target.types)))
@@ -116,26 +125,29 @@ const unnameable = Effect.fnUntraced(function* (pkg: string) {
   );
   const dist = path.join(pkg, 'dist');
   const listing = yield* fs.readDirectory(dist);
-  const files = Arr.filter(listing, Str.endsWith('.d.mts'));
+  const files = Array.filter(listing, String.endsWith('.d.mts'));
   const problems: Array<string> = [];
   for (const file of files) {
     const text = yield* fs.readFileString(path.join(dist, file));
-    const exported = Arr.map(
+    const exported = Array.map(
       listed(/export \{([^}]*)\}/gu, text),
       ([name]) => name,
     );
-    if (Arr.contains(entries, path.join(dist, file))) {
+    if (Array.contains(entries, path.join(dist, file))) {
       for (const [, local] of listed(/import \{([^}]*)\} from "\.\//gu, text)) {
-        if (!Arr.contains(exported, local)) {
+        if (!Array.contains(exported, local)) {
           problems.push(`${file} uses ${local} without exporting it`);
         }
       }
     } else {
-      for (const match of Str.matchAll(
+      for (const match of String.matchAll(
         /^(?:declare )?(?:class|interface|type|const|function) ([\w$]+)/gmu,
       )(text)) {
         const name = match[1] ?? '';
-        if (!Str.endsWith('_base')(name) && !Arr.contains(exported, name)) {
+        if (
+          !String.endsWith('_base')(name) &&
+          !Array.contains(exported, name)
+        ) {
           problems.push(`${file} declares ${name} without exporting it`);
         }
       }
@@ -167,9 +179,9 @@ export const boardInstallTests = (
 
           const listed = yield* run('tar', [
             '-tzf',
-            Str.replace('file:', '')(tarball),
+            String.replace('file:', '')(tarball),
           ]);
-          const files = Str.split(listed, '\n');
+          const files = String.split(listed, '\n');
           for (const file of SHIPPED) assert.include(files, file);
 
           const { workspaces } = yield* readJsonObject(
@@ -180,8 +192,11 @@ export const boardInstallTests = (
               ? workspaces.catalog
               : {},
           );
-          const pinned = Rec.fromEntries(
-            Arr.map(PEERS, (name) => [name, rootCatalog[name] ?? ''] as const),
+          const pinned = Record.fromEntries(
+            Array.map(
+              PEERS,
+              (name) => [name, rootCatalog[name] ?? ''] as const,
+            ),
           );
           const dir = path.join(out, 'board-host');
           yield* fs.remove(dir, { recursive: true, force: true });

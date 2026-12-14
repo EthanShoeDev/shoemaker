@@ -1,6 +1,6 @@
 import { assert, describe, type Vitest } from '@effect/vitest';
 import {
-  Array as Arr,
+  Array,
   Context,
   DateTime,
   Effect,
@@ -9,7 +9,7 @@ import {
   Option,
   Schema,
   type Scope,
-  String as Str,
+  String,
 } from 'effect';
 import { HttpRouter, HttpServer } from 'effect/http';
 import { SqlClient, Statement } from 'effect/sql';
@@ -62,7 +62,7 @@ const history = Effect.fnUntraced(function* (product: string) {
   const rows = yield* sql`SELECT name FROM ${sql(`${product}_migrations`)}
     ORDER BY name`;
   const decoded = yield* Schema.decodeUnknownEffect(Names)(rows);
-  return Arr.map(decoded, (row) => row.name);
+  return Array.map(decoded, (row) => row.name);
 });
 
 // What an existing project's own migrations made, and what its code runs.
@@ -100,7 +100,7 @@ const oldSelect = Effect.gen(function* () {
     FROM admin_audit_log WHERE ${sql`1 = 1`}
     ORDER BY created_at DESC LIMIT ${51}`;
   const decoded = yield* Schema.decodeUnknownEffect(Targets)(rows);
-  return Arr.map(decoded, (row) => row.targetUserId);
+  return Array.map(decoded, (row) => row.targetUserId);
 });
 
 const makeUsers = Effect.fnUntraced(function* (
@@ -122,7 +122,7 @@ const roles = Effect.gen(function* () {
   const rows =
     yield* sql`SELECT email, role FROM ${sql('user')} ORDER BY email`;
   const decoded = yield* Schema.decodeUnknownEffect(Roles)(rows);
-  return Arr.map(decoded, (row) => [row.email, row.role]);
+  return Array.map(decoded, (row) => [row.email, row.role]);
 });
 
 const readAll = Effect.fnUntraced(function* (limit: number) {
@@ -134,7 +134,7 @@ const readAll = Effect.fnUntraced(function* (limit: number) {
       limit,
       cursor: Option.getOrUndefined(cursor),
     });
-    ids.push(...Arr.map(page.items, (item) => item.id));
+    ids.push(...Array.map(page.items, (item) => item.id));
     cursor = Option.fromNullOr(page.nextCursor);
   } while (Option.isSome(cursor));
   return ids;
@@ -224,7 +224,7 @@ export const databaseSuite = <E, R = never>(
         const exit = yield* runMigrations(product).pipe(
           Effect.provideService(Statement.CurrentTransformer, (statement) => {
             const [text] = statement.compile();
-            return Str.includes('stops_here')(text)
+            return String.includes('stops_here')(text)
               ? Effect.interrupt
               : Effect.succeed(statement);
           }),
@@ -281,7 +281,7 @@ export const databaseSuite = <E, R = never>(
         const first = yield* get('limit=2');
         const second = yield* get(`limit=2&cursor=${first.nextCursor}`);
         assert.deepStrictEqual(
-          Arr.map([...first.items, ...second.items], (item) => item.targetId),
+          Array.map([...first.items, ...second.items], (item) => item.targetId),
           ['3', '2', '1'],
         );
         assert.isNull(second.nextCursor);
@@ -392,7 +392,7 @@ export const databaseSuite = <E, R = never>(
         const { items, nextCursor } = yield* log.list({ limit: 10 });
         assert.isNull(nextCursor);
         assert.deepStrictEqual(
-          Arr.map(items, (item) => [
+          Array.map(items, (item) => [
             item.targetKind,
             item.targetId,
             item.targetUserId,
@@ -418,7 +418,7 @@ export const databaseSuite = <E, R = never>(
         yield* equals(oldSelect, ['user-3', 'user-2']);
         const { items } = yield* log.list({ limit: 10 });
         assert.deepStrictEqual(
-          Arr.map(items, (item) => [item.targetKind, item.targetId]),
+          Array.map(items, (item) => [item.targetKind, item.targetId]),
           [
             ['user', 'user-3'],
             ['user', 'user-2'],
@@ -473,7 +473,7 @@ export const databaseSuite = <E, R = never>(
         yield* equals(readAll(3), whole);
         const page = yield* log.list({ limit: 100 });
         assert.deepStrictEqual(
-          Arr.map(Arr.takeRight(page.items, 3), (item) => item.targetId),
+          Array.map(Array.takeRight(page.items, 3), (item) => item.targetId),
           ['3', '2', '1'],
         );
       }),
@@ -568,8 +568,10 @@ export const databaseSuite = <E, R = never>(
     test(
       'grants more accounts than one query takes',
       Effect.gen(function* () {
-        const emails = Arr.makeBy(120, (index) => `u${index}@example.com`);
-        yield* makeUsers(Arr.map(emails, (email) => [email, 'user'] as const));
+        const emails = Array.makeBy(120, (index) => `u${index}@example.com`);
+        yield* makeUsers(
+          Array.map(emails, (email) => [email, 'user'] as const),
+        );
         yield* sameMembers(promoteAdmins(emails), emails);
       }),
     );

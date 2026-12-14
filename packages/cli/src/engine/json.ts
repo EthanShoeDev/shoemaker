@@ -1,15 +1,15 @@
 import {
-  Array as Arr,
+  Array,
   Effect,
   Equal,
   JsonPointer,
   Option,
   Predicate,
-  Record as Rec,
+  Record,
   Result,
   Schema,
   SemVer,
-  String as Str,
+  String,
 } from 'effect';
 import { Json5 } from 'effect/encoding';
 
@@ -25,7 +25,7 @@ export const parseJsonObject = (text: string) => {
 };
 
 const isSorted = (keys: ReadonlyArray<string>) =>
-  Arr.every(
+  Array.every(
     keys,
     (key, index) => index === 0 || (keys[index - 1] ?? '') <= key,
   );
@@ -41,16 +41,16 @@ const insertionIndex = (
 ) => {
   if (sorted) {
     return Option.getOrElse(
-      Arr.findFirstIndex(keys, (existing) => existing > key),
+      Array.findFirstIndex(keys, (existing) => existing > key),
       () => keys.length,
     );
   }
-  const before = Arr.reverse(ownedKeys.slice(0, ownedKeys.indexOf(key)));
-  const anchor = Arr.findFirst(before, (owned) => keys.includes(owned));
+  const before = Array.reverse(ownedKeys.slice(0, ownedKeys.indexOf(key)));
+  const anchor = Array.findFirst(before, (owned) => keys.includes(owned));
   if (Option.isSome(anchor)) return keys.indexOf(anchor.value) + 1;
   const after = ownedKeys.slice(ownedKeys.indexOf(key) + 1);
   return Option.match(
-    Arr.findFirst(after, (owned) => keys.includes(owned)),
+    Array.findFirst(after, (owned) => keys.includes(owned)),
     {
       onNone: () => keys.length,
       onSome: (successor) => keys.indexOf(successor),
@@ -64,18 +64,18 @@ export const mergeJson = (
   existing: Record<string, unknown>,
   owned: Record<string, unknown>,
 ): Record<string, unknown> => {
-  const ownedKeys = Rec.keys(owned);
-  const sorted = isSorted(Rec.keys(existing)) && isSorted(ownedKeys);
-  const keys = Rec.keys(existing);
+  const ownedKeys = Record.keys(owned);
+  const sorted = isSorted(Record.keys(existing)) && isSorted(ownedKeys);
+  const keys = Record.keys(existing);
   for (const key of ownedKeys) {
-    if (!Rec.has(existing, key)) {
+    if (!Record.has(existing, key)) {
       keys.splice(insertionIndex(keys, key, ownedKeys, sorted), 0, key);
     }
   }
-  return Rec.fromEntries(
-    Arr.map(keys, (key) => {
+  return Record.fromEntries(
+    Array.map(keys, (key) => {
       const current = existing[key];
-      if (!Rec.has(owned, key)) return [key, current] as const;
+      if (!Record.has(owned, key)) return [key, current] as const;
       const value = owned[key];
       return [
         key,
@@ -93,7 +93,7 @@ export const ownedPointers = (
   owned: Record<string, unknown>,
   prefix = '',
 ): ReadonlyArray<string> =>
-  Arr.flatMap(Rec.toEntries(owned), ([key, value]) => {
+  Array.flatMap(Record.toEntries(owned), ([key, value]) => {
     const pointer = `${prefix}/${JsonPointer.escapeToken(key)}`;
     return Predicate.isObject(value)
       ? ownedPointers(value, pointer)
@@ -107,17 +107,17 @@ export const droppedEntries = (
   after: unknown,
   prefix = '',
 ): ReadonlyArray<{ readonly pointer: string; readonly entry: unknown }> => {
-  if (Arr.isArray(before)) {
-    const kept: ReadonlyArray<unknown> = Arr.isArray(after) ? after : [];
-    return Arr.filterMap(before, (entry) =>
-      Arr.containsWith(Equal.equals)(kept, entry)
+  if (Array.isArray(before)) {
+    const kept: ReadonlyArray<unknown> = Array.isArray(after) ? after : [];
+    return Array.filterMap(before, (entry) =>
+      Array.containsWith(Equal.equals)(kept, entry)
         ? Result.failVoid
         : Result.succeed({ pointer: prefix === '' ? '/' : prefix, entry }),
     );
   }
   if (!Predicate.isObject(before)) return [];
-  const next = Predicate.isObject(after) && !Arr.isArray(after) ? after : {};
-  return Arr.flatMap(Rec.toEntries(before), ([key, value]) =>
+  const next = Predicate.isObject(after) && !Array.isArray(after) ? after : {};
+  return Array.flatMap(Record.toEntries(before), ([key, value]) =>
     droppedEntries(
       value,
       next[key],
@@ -130,12 +130,12 @@ export const droppedEntries = (
 export const shapeOf = (pointers: ReadonlyArray<string>) => {
   const root: Record<string, unknown> = {};
   for (const pointer of pointers) {
-    const keys = Arr.map(
-      Str.split(pointer, '/').slice(1),
+    const keys = Array.map(
+      String.split(pointer, '/').slice(1),
       JsonPointer.unescapeToken,
     );
     let node = root;
-    Arr.forEach(keys, (key, index) => {
+    Array.forEach(keys, (key, index) => {
       if (index === keys.length - 1) {
         if (!Predicate.isObject(node[key])) node[key] = true;
         return;
@@ -155,8 +155,8 @@ export const ownedProjection = (
   existing: Record<string, unknown>,
   owned: Record<string, unknown>,
 ): Record<string, unknown> =>
-  Rec.fromEntries(
-    Arr.map(Rec.toEntries(owned), ([key, value]) => {
+  Record.fromEntries(
+    Array.map(Record.toEntries(owned), ([key, value]) => {
       const current = existing[key];
       return [
         key,
@@ -203,7 +203,7 @@ export const keepRaisedVersions = (
   inMap = false,
   top = true,
 ): Record<string, unknown> =>
-  Rec.map(owned, (value, key) => {
+  Record.map(owned, (value, key) => {
     const current = existing[key];
     const nested = inMap || VERSION_MAPS.has(key);
     if (Predicate.isObject(value)) {
@@ -233,7 +233,7 @@ export const maskVersions = (
   top = true,
 ): unknown =>
   Predicate.isObject(value)
-    ? Rec.map(value, (child, key) =>
+    ? Record.map(value, (child, key) =>
         !Predicate.isObject(child) &&
         isFloor(key, inMap, top && own) &&
         Option.isSome(floorOf(child))
@@ -257,10 +257,10 @@ export const renderJson = (value: unknown) =>
 // `null` array entry.
 const sortKeys = (value: unknown): unknown => {
   if (value === undefined) return null;
-  if (Arr.isArray(value)) return Arr.map(value, sortKeys);
+  if (Array.isArray(value)) return Array.map(value, sortKeys);
   if (!Predicate.isObject(value)) return value;
-  return Rec.fromEntries(
-    Arr.filterMap(Arr.sort(Rec.keys(value), Str.Order), (key) =>
+  return Record.fromEntries(
+    Array.filterMap(Array.sort(Record.keys(value), String.Order), (key) =>
       value[key] === undefined
         ? Result.failVoid
         : Result.succeed([key, sortKeys(value[key])] as const),

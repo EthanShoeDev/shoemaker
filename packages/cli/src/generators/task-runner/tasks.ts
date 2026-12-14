@@ -1,4 +1,4 @@
-import { Array as Arr, pipe } from 'effect';
+import { Array, pipe } from 'effect';
 
 import { hasAgentToolingSync } from '../../config/schema.ts';
 import type { GenContext, Generator } from '../../engine/types.ts';
@@ -40,7 +40,7 @@ export const optOutTasks = (
   pkg: string,
   names: ReadonlyArray<PackageCommand>,
 ): ReadonlyArray<TaskDef> =>
-  Arr.map(names, (name) => ({ name, package: pkg, command: null }));
+  Array.map(names, (name) => ({ name, package: pkg, command: null }));
 
 const packageTasks: ReadonlyArray<TaskDef> = [
   {
@@ -146,14 +146,14 @@ const rootTasks = (ctx: GenContext): ReadonlyArray<TaskDef> => [
   root({
     name: 'lint:check:root',
     aggregate: true,
-    dependsOn: Arr.map(rootChecks(ctx), (name) => `//#${name}`),
+    dependsOn: Array.map(rootChecks(ctx), (name) => `//#${name}`),
     comment:
       '=== Root-only tasks (bodies live in root package.json scripts) ===\nRepo-wide checkers. Packages reach them through `lint:check`; CI runs\n`//#lint:check:root` directly so they run even when no package changed.',
   }),
   root({
     name: 'lint:root',
     aggregate: true,
-    dependsOn: Arr.map(rootFixes(ctx), (name) => `//#${name}`),
+    dependsOn: Array.map(rootFixes(ctx), (name) => `//#${name}`),
   }),
   root({
     name: 'typecheck',
@@ -172,8 +172,8 @@ const rootTasks = (ctx: GenContext): ReadonlyArray<TaskDef> => [
       ...pipe(
         workspaces(ctx),
         // The theme package is CSS only and has no oxlint:fix to wait on.
-        Arr.filter((w) => w.kind !== 'theme'),
-        Arr.map((w) => `${w.name}#oxlint:fix`),
+        Array.filter((w) => w.kind !== 'theme'),
+        Array.map((w) => `${w.name}#oxlint:fix`),
       ),
     ],
     cache: false,

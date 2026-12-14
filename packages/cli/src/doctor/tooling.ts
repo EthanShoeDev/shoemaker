@@ -1,12 +1,12 @@
 import {
-  Array as Arr,
+  Array,
   Effect,
   Option,
   pipe,
   Predicate,
-  Record as Rec,
+  Record,
   Schema,
-  String as Str,
+  String,
 } from 'effect';
 
 import { analyzeCatalog } from '../checks/catalog.ts';
@@ -41,7 +41,7 @@ export const turboJsonc: DoctorCheck = {
   run: Effect.fnUntraced(function* (repo) {
     const json = yield* repo.glob('**/turbo.json');
     if (json.length > 0) {
-      return Arr.map(json, (path) =>
+      return Array.map(json, (path) =>
         fail(`${path} should be turbo.jsonc`, {
           path,
           fix: 'rename it to turbo.jsonc',
@@ -66,9 +66,9 @@ const TurboTasks = Schema.Struct({
 // `oxlint:fix`, `//#oxfmt:fix`, `knip:fix:danger`: any `fix` segment.
 export const isFixTask = (key: string) =>
   pipe(
-    Str.split(key, '#'),
-    Arr.last,
-    Option.exists((name) => Arr.contains(Str.split(name, ':'), 'fix')),
+    String.split(key, '#'),
+    Array.last,
+    Option.exists((name) => Array.contains(String.split(name, ':'), 'fix')),
   );
 
 export const turboFixUncached: DoctorCheck = {
@@ -82,7 +82,7 @@ export const turboFixUncached: DoctorCheck = {
       const turboSource = yield* repo.read(path);
       const turbo = decodeJsonc(TurboTasks, turboSource);
       if (Option.isNone(turbo)) continue;
-      for (const [key, task] of Rec.toEntries(turbo.value.tasks ?? {})) {
+      for (const [key, task] of Record.toEntries(turbo.value.tasks ?? {})) {
         // `"command": null` opts a package out: nothing runs, so nothing caches.
         const runs = !(
           Predicate.isObject(task) &&
@@ -124,7 +124,7 @@ export const turboTaskCommands: DoctorCheck = {
       return [
         fail(
           `${copies.length} package script(s) copy a turbo.jsonc task command and override it: ${listSome(
-            Arr.map(copies, (c) => `${c.manifest.path}#${c.name}`),
+            Array.map(copies, (c) => `${c.manifest.path}#${c.name}`),
           )}`,
           {
             fix: 'delete the copies so the shared turbo.jsonc command applies',
@@ -139,18 +139,18 @@ export const turboTaskCommands: DoctorCheck = {
     if (!turbo || packages.length < 2)
       return [pass('no package scripts copy a turbo task command')];
     const [first, ...rest] = packages;
-    const shared = Arr.filter(
-      Rec.toEntries(first?.pkg.scripts ?? {}),
+    const shared = Array.filter(
+      Record.toEntries(first?.pkg.scripts ?? {}),
       ([name, command]) =>
         !LIFECYCLE.has(name) &&
-        Arr.every(rest, (m) => m.pkg.scripts?.[name] === command),
+        Array.every(rest, (m) => m.pkg.scripts?.[name] === command),
     );
     return shared.length === 0
       ? [pass('no script is copied into every package')]
       : [
           fail(
             `copied into all ${packages.length} packages: ${listSome(
-              Arr.map(shared, ([name]) => name),
+              Array.map(shared, ([name]) => name),
             )}`,
             {
               fix: 'define each once as a task `command` in turbo.jsonc (futureFlags.experimentalTaskCommand) and delete the copies; shoemaker sync does this in a shoemaker repo',
@@ -166,7 +166,7 @@ export const scriptNames: DoctorCheck = {
     'Scripts are named <tool>:check / <tool>:fix (not lint:<tool>, fmt:*)',
   run: Effect.fnUntraced(function* (repo) {
     const manifests = yield* manifestsOf(repo);
-    const drifted = Arr.flatMap(scriptsOf(manifests), (s) => {
+    const drifted = Array.flatMap(scriptsOf(manifests), (s) => {
       const to = renameScript(s.name, s.command);
       return to === undefined
         ? []
@@ -190,14 +190,14 @@ export const bunTest: DoctorCheck = {
   description: 'Tests run through vitest (`bun run test`), never `bun test`',
   run: Effect.fnUntraced(function* (repo) {
     const manifests = yield* manifestsOf(repo);
-    const flagged = Arr.filter(scriptsOf(manifests), (s) =>
+    const flagged = Array.filter(scriptsOf(manifests), (s) =>
       /\bbun test\b/u.test(s.command),
     );
     return flagged.length === 0
       ? [pass('no `bun test` scripts')]
       : [
           fail(
-            `\`bun test\` in ${listSome(Arr.map(flagged, (s) => `${s.manifest.path}#${s.name}`))}`,
+            `\`bun test\` in ${listSome(Array.map(flagged, (s) => `${s.manifest.path}#${s.name}`))}`,
             {
               fix: 'use vitest with @effect/vitest (`vitest run`)',
             },
@@ -214,13 +214,13 @@ export const effectTsgo: DoctorCheck = {
     const manifests = yield* manifestsOf(repo);
     const [root] = manifests;
     if (root === undefined) return [];
-    const usesEffect = Arr.some(manifests, (m) => hasDep(m.pkg, 'effect'));
-    const tsgo = Arr.some(manifests, (m) => hasDep(m.pkg, '@effect/tsgo'));
+    const usesEffect = Array.some(manifests, (m) => hasDep(m.pkg, 'effect'));
+    const tsgo = Array.some(manifests, (m) => hasDep(m.pkg, '@effect/tsgo'));
     const prepare = root.pkg.scripts?.prepare;
     const findings: Array<Finding> = [];
     if (
       !tsgo &&
-      Arr.some(manifests, (m) => hasDep(m.pkg, '@effect/language-service'))
+      Array.some(manifests, (m) => hasDep(m.pkg, '@effect/language-service'))
     ) {
       findings.push(
         fail('uses @effect/language-service without @effect/tsgo', {
@@ -231,7 +231,7 @@ export const effectTsgo: DoctorCheck = {
     if (
       tsgo &&
       (prepare === undefined ||
-        !Str.includes('effect-tsgo patch --oxlint')(prepare))
+        !String.includes('effect-tsgo patch --oxlint')(prepare))
     ) {
       findings.push(
         fail(
@@ -258,6 +258,65 @@ export const effectTsgo: DoctorCheck = {
   }),
 };
 
+const Packages = Schema.String.pipe(Schema.Array, Schema.optional);
+
+const LanguageService = Schema.Struct({
+  compilerOptions: Schema.Struct({
+    plugins: Schema.Struct({
+      name: Schema.String,
+      barrelImportPackages: Packages,
+      namespaceImportPackages: Packages,
+    }).pipe(Schema.Array, Schema.optional),
+  }).pipe(Schema.optional),
+});
+
+// shoemaker-typescript-config's plugins entry sets barrelImportPackages, so
+// effecttsgo/prefer-barrel-import asks for `import { Effect } from 'effect'`.
+// A tsconfig that sets plugins replaces that entry whole, and must name an
+// import style of its own or the rule goes quiet.
+export const effectImportStyle: DoctorCheck = {
+  id: 'effect-import-style',
+  description:
+    'A tsconfig that sets its own plugins keeps an Effect import style (barrelImportPackages)',
+  run: Effect.fnUntraced(function* (repo) {
+    const manifests = yield* manifestsOf(repo);
+    if (!Array.some(manifests, (m) => hasDep(m.pkg, 'effect'))) return [];
+    const paths = yield* repo.glob('**/tsconfig*.json');
+    const findings: Array<Finding> = [];
+    for (const path of paths) {
+      const text = yield* repo.read(path);
+      const config = decodeJsonc(LanguageService, text);
+      const plugins = Option.flatMapNullishOr(
+        config,
+        (c) => c.compilerOptions?.plugins,
+      );
+      if (Option.isNone(plugins)) continue;
+      const styled = Array.some(
+        plugins.value,
+        (plugin) =>
+          plugin.name === '@effect/language-service' &&
+          Array.some(
+            [
+              ...(plugin.barrelImportPackages ?? []),
+              ...(plugin.namespaceImportPackages ?? []),
+            ],
+            (name) => name === 'effect',
+          ),
+      );
+      if (!styled)
+        findings.push(
+          fail(`${path} sets plugins without an Effect import style`, {
+            path,
+            fix: 'add { "name": "@effect/language-service", "diagnostics": false, "barrelImportPackages": ["effect"] } to its plugins, or drop plugins to inherit it',
+          }),
+        );
+    }
+    return findings.length > 0
+      ? findings
+      : [pass('Effect imports from the barrel, or a declared style')];
+  }),
+};
+
 export const typescript7: DoctorCheck = {
   id: 'typescript-7',
   description:
@@ -267,41 +326,41 @@ export const typescript7: DoctorCheck = {
     if (workspace === undefined) return [];
     const manifests = [workspace.root, ...workspace.packages];
     const findings: Array<Finding> = [];
-    const tsgoScripts = Arr.filter(scriptsOf(manifests), (s) =>
+    const tsgoScripts = Array.filter(scriptsOf(manifests), (s) =>
       invokes(s.command, 'tsgo'),
     );
     if (tsgoScripts.length > 0) {
       findings.push(
         fail(
-          `tsgo in ${listSome(Arr.map(tsgoScripts, (s) => `${s.manifest.path}#${s.name}`))}`,
+          `tsgo in ${listSome(Array.map(tsgoScripts, (s) => `${s.manifest.path}#${s.name}`))}`,
           { fix: 'run tsc (TypeScript 7) instead of tsgo' },
         ),
       );
     }
-    const preview = Arr.filter(manifests, (m) =>
+    const preview = Array.filter(manifests, (m) =>
       hasDep(m.pkg, '@typescript/native-preview'),
     );
     if (preview.length > 0) {
       findings.push(
         fail(
-          `@typescript/native-preview in ${listSome(Arr.map(preview, (m) => m.path))}`,
+          `@typescript/native-preview in ${listSome(Array.map(preview, (m) => m.path))}`,
           { fix: 'replace it with typescript ^7' },
         ),
       );
     }
-    const versions = Arr.flatMap(manifests, (m) => {
+    const versions = Array.flatMap(manifests, (m) => {
       const version = allDeps(m.pkg).typescript;
       if (version === undefined) return [];
       return [
-        Str.startsWith('catalog:')(version)
+        String.startsWith('catalog:')(version)
           ? (workspace.catalog.typescript ?? version)
           : version,
       ];
     });
-    const old = Arr.filter(versions, (v) => (majorOf(v) ?? 7) < 7);
+    const old = Array.filter(versions, (v) => (majorOf(v) ?? 7) < 7);
     if (old.length > 0) {
       findings.push(
-        fail(`typescript ${listSome(Arr.dedupe(old))} (want ^7)`, {
+        fail(`typescript ${listSome(Array.dedupe(old))} (want ^7)`, {
           fix: 'bump typescript to ^7',
         }),
       );
@@ -342,8 +401,8 @@ export const bunVersion: DoctorCheck = {
     const findings: Array<Finding> = [];
     const manager = root.pkg.packageManager;
     const version =
-      manager !== undefined && Str.startsWith('bun@')(manager)
-        ? Str.slice(4)(manager)
+      manager !== undefined && String.startsWith('bun@')(manager)
+        ? String.slice(4)(manager)
         : undefined;
     if (version !== CURRENT_BUN) {
       findings.push(
@@ -449,10 +508,10 @@ export const nixDevShell: DoctorCheck = {
     const [root] = yield* manifestsOf(repo);
     const known = pipe(
       [root?.pkg.name ?? '', repo.name],
-      Arr.map((value) => kebab(value)),
-      Arr.join(' '),
+      Array.map((value) => kebab(value)),
+      Array.join(' '),
     );
-    if (name !== undefined && !Str.includes(kebab(name))(known)) {
+    if (name !== undefined && !String.includes(kebab(name))(known)) {
       findings.push(
         fail(
           `flake description "${description}" names "${name}", which is not this repo`,
@@ -494,23 +553,24 @@ export const jscpd: DoctorCheck = {
     const findings: Array<Finding> = [];
     const off = pipe(
       JSCPD_KEYS,
-      Arr.filter((key) => config.value[key] !== JSCPD[key]),
-      Arr.map((key) => [key, JSCPD[key], config.value[key]] as const),
+      Array.filter((key) => config.value[key] !== JSCPD[key]),
+      Array.map((key) => [key, JSCPD[key], config.value[key]] as const),
     );
     if (off.length > 0) {
       findings.push(
         fail(
-          `.jscpd.json differs: ${Arr.join(
-            Arr.map(
+          `.jscpd.json differs: ${Array.join(
+            Array.map(
               off,
-              ([key, want, got]) => `${key} ${String(got)} (want ${want})`,
+              ([key, want, got]) =>
+                `${key} ${globalThis.String(got)} (want ${want})`,
             ),
             ', ',
           )}`,
           {
             path: '.jscpd.json',
-            fix: `set ${Arr.join(
-              Arr.map(off, ([key, want]) => `"${key}": ${want}`),
+            fix: `set ${Array.join(
+              Array.map(off, ([key, want]) => `"${key}": ${want}`),
               ', ',
             )}`,
           },
@@ -541,7 +601,7 @@ export const knip: DoctorCheck = {
       (yield* repo.exists('knip.ts')) || (yield* repo.exists('knip.config.ts'));
     if (json.length > 0) {
       findings.push(
-        fail(`${Arr.join(json, ', ')} should be knip.ts`, {
+        fail(`${Array.join(json, ', ')} should be knip.ts`, {
           path: json[0] ?? '',
           fix: 'convert to knip.ts with defineKnipConfig from shoemaker-knip-config',
         }),
@@ -563,8 +623,8 @@ export const knip: DoctorCheck = {
         }),
       );
     } else if (
-      !Str.includes('--no-config-hints')(script) ||
-      !Str.includes('--cache')(script)
+      !String.includes('--no-config-hints')(script) ||
+      !String.includes('--cache')(script)
     ) {
       findings.push(
         fail(`knip:check is "${script}"`, {
@@ -588,7 +648,7 @@ export const catalog: DoctorCheck = {
     if (violations.length === 0 && notInCatalog.length === 0) {
       return [
         pass(
-          `all dependencies use catalog: (${Rec.keys(catalogOf(workspace.root.pkg)).length} entries)`,
+          `all dependencies use catalog: (${Record.keys(catalogOf(workspace.root.pkg)).length} entries)`,
         ),
       ];
     }
@@ -613,19 +673,19 @@ export const shoemakerVersions: DoctorCheck = {
     if (workspace === undefined) return [];
     const family = new Set<string>(shoemakerFamily);
     const ranges = [
-      ...Arr.map(
-        Rec.toEntries(catalogOf(workspace.root.pkg)),
+      ...Array.map(
+        Record.toEntries(catalogOf(workspace.root.pkg)),
         ([name, range]) => ({ name, range, path: 'package.json (catalog)' }),
       ),
-      ...Arr.flatMap(allManifests(workspace), (manifest) =>
-        Arr.map(Rec.toEntries(allDeps(manifest.pkg)), ([name, range]) => ({
+      ...Array.flatMap(allManifests(workspace), (manifest) =>
+        Array.map(Record.toEntries(allDeps(manifest.pkg)), ([name, range]) => ({
           name,
           range,
           path: manifest.path,
         })),
       ),
     ];
-    const stale = Arr.filter(
+    const stale = Array.filter(
       ranges,
       ({ name, range }) =>
         family.has(name) &&
@@ -635,7 +695,7 @@ export const shoemakerVersions: DoctorCheck = {
     if (stale.length === 0) {
       return [pass(`shoemaker-* ranges admit ${cliVersion}`)];
     }
-    return Arr.map(stale, ({ name, range, path }) =>
+    return Array.map(stale, ({ name, range, path }) =>
       fail(`${name}@${range} excludes shoemaker ${cliVersion}`, {
         path,
         fix: `bun run shoemaker:sync (or set the range to ^${cliVersion}), then bun install`,
@@ -661,8 +721,8 @@ export const copiedScripts: DoctorCheck = {
     for (const script of COPIED) {
       const check = pipe(
         script,
-        Str.replace(/-check$/u, ''),
-        Str.replace('scrutinize-', ''),
+        String.replace(/-check$/u, ''),
+        String.replace('scrutinize-', ''),
       );
       for (const path of yield* repo.glob(`scripts/**/${script}.ts`)) {
         findings.push(
@@ -697,8 +757,8 @@ export const monorepoLayout: DoctorCheck = {
     }
     const findings: Array<Finding> = [];
     const scopes = new Set(
-      Arr.flatMap(workspace.packages, (m) =>
-        Arr.fromNullishOr(scopeOf(m.pkg.name)),
+      Array.flatMap(workspace.packages, (m) =>
+        Array.fromNullishOr(scopeOf(m.pkg.name)),
       ),
     );
     if (scopes.has('repo'))
@@ -708,16 +768,16 @@ export const monorepoLayout: DoctorCheck = {
         }),
       );
     const internal = new Map(
-      Arr.map(workspace.packages, (m) => [m.pkg.name ?? '', m.dir] as const),
+      Array.map(workspace.packages, (m) => [m.pkg.name ?? '', m.dir] as const),
     );
-    const rootInternal = Arr.filter(
-      Rec.keys(allDeps(workspace.root.pkg)),
+    const rootInternal = Array.filter(
+      Record.keys(allDeps(workspace.root.pkg)),
       (dep) => {
         const dir = internal.get(dep);
         return (
           dir !== undefined &&
-          !Str.startsWith('packages/config/')(dir) &&
-          !TOOLING.test(Arr.lastNonEmpty(Str.split(dep, '/')))
+          !String.startsWith('packages/config/')(dir) &&
+          !TOOLING.test(Array.lastNonEmpty(String.split(dep, '/')))
         );
       },
     );
@@ -733,8 +793,8 @@ export const monorepoLayout: DoctorCheck = {
       ? findings
       : [
           pass(
-            `${workspace.packages.length} workspace packages (${Arr.join(
-              Arr.map([...scopes], (s) => `@${s}`),
+            `${workspace.packages.length} workspace packages (${Array.join(
+              Array.map([...scopes], (s) => `@${s}`),
               ', ',
             )})`,
           ),
@@ -749,17 +809,17 @@ export const gitHooks: DoctorCheck = {
   run: Effect.fnUntraced(function* (repo) {
     const manifests = yield* manifestsOf(repo);
     const hooks = [
-      ...Arr.map((yield* repo.glob('.husky/*')).slice(0, 1), () => '.husky/'),
+      ...Array.map((yield* repo.glob('.husky/*')).slice(0, 1), () => '.husky/'),
       ...(yield* repo.glob('{lefthook,.lefthook}.{yml,yaml,json}')),
-      ...Arr.filter(
+      ...Array.filter(
         ['husky', 'lefthook', 'simple-git-hooks', 'lint-staged'],
-        (dep) => Arr.some(manifests, (m) => hasDep(m.pkg, dep)),
+        (dep) => Array.some(manifests, (m) => hasDep(m.pkg, dep)),
       ),
     ];
     return hooks.length === 0
       ? [pass('no git hooks')]
       : [
-          fail(`git hooks configured: ${Arr.join(hooks, ', ')}`, {
+          fail(`git hooks configured: ${Array.join(hooks, ', ')}`, {
             fix: 'remove them; run checks in CI',
           }),
         ];
@@ -777,7 +837,7 @@ export const vscode: DoctorCheck = {
           fix: 'shoemaker sync renders .vscode (vscode feature)',
         }),
       ];
-    return Str.includes('oxc.oxc-vscode')(settings)
+    return String.includes('oxc.oxc-vscode')(settings)
       ? [pass('.vscode uses oxc')]
       : [
           fail('.vscode/settings.json does not use oxc as the formatter', {
@@ -796,7 +856,7 @@ const tsCoverage: DoctorCheck = {
   run: Effect.fnUntraced(function* (repo) {
     const { failed, uncovered } = yield* coverage(repo);
     const findings = [
-      ...Arr.map(failed, ({ dir }) =>
+      ...Array.map(failed, ({ dir }) =>
         fail(
           `tsc could not list ${dir === '' ? 'tsconfig.json' : `${dir}/tsconfig.json`}`,
           {
@@ -804,7 +864,7 @@ const tsCoverage: DoctorCheck = {
           },
         ),
       ),
-      ...Arr.map(uncovered, ({ file, tsconfig }) =>
+      ...Array.map(uncovered, ({ file, tsconfig }) =>
         fail(`${file} is in no tsconfig`, {
           path: file,
           fix: `add its folder to ${tsconfig}'s include`,
@@ -825,6 +885,7 @@ export const toolingChecks = [
   scriptNames,
   bunTest,
   effectTsgo,
+  effectImportStyle,
   typescript7,
   bunVersion,
   nixDevShell,

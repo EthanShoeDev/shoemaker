@@ -1,11 +1,11 @@
 import {
-  Array as Arr,
+  Array,
   Config,
   Context,
   Effect,
   FileSystem,
   Option,
-  Record as Rec,
+  Record,
   Schema,
 } from 'effect';
 
@@ -73,7 +73,7 @@ export const renderFiles = Effect.fnUntraced(function* (
 
 // Each app's kind, by name, as the lock records it.
 export const appKinds = (config: ShoemakerConfig) =>
-  Rec.fromEntries(Arr.map(config.apps, (app) => [app.name, app.kind]));
+  Record.fromEntries(Array.map(config.apps, (app) => [app.name, app.kind]));
 
 // Renders the config and classifies every file against disk and the lock.
 export const planRepo = Effect.fnUntraced(function* (
@@ -87,11 +87,11 @@ export const planRepo = Effect.fnUntraced(function* (
   const installed =
     workspace === undefined
       ? []
-      : Arr.dedupe([
-          ...Arr.flatMap(allManifests(workspace), (manifest) =>
-            Rec.keys(allDeps(manifest.pkg)),
+      : Array.dedupe([
+          ...Array.flatMap(allManifests(workspace), (manifest) =>
+            Record.keys(allDeps(manifest.pkg)),
           ),
-          ...Rec.keys(workspace.catalog),
+          ...Record.keys(workspace.catalog),
         ]);
   const files = yield* renderFiles(config, installed);
   const plan = yield* makePlan(repo, files, lock, {

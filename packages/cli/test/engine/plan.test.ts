@@ -1,12 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import {
-  Array as Arr,
-  Effect,
-  Option,
-  Record as Rec,
-  Schema,
-  String as Str,
-} from 'effect';
+import { Array, Effect, Option, Record, Schema, String } from 'effect';
 
 import { JsonText } from '../../src/engine/json.ts';
 import type { Lock } from '../../src/engine/lock.ts';
@@ -41,14 +34,17 @@ const lockOf = Effect.fnUntraced(function* (
       ),
     { concurrency: 1 },
   );
-  return { cliVersion: '0.0.0', files: Rec.fromEntries(files) } satisfies Lock;
+  return {
+    cliVersion: '0.0.0',
+    files: Record.fromEntries(files),
+  } satisfies Lock;
 });
 
 const actions = (plan: Plan) =>
-  Rec.fromEntries(Arr.map(plan.files, (f) => [f.path, f.action] as const));
+  Record.fromEntries(Array.map(plan.files, (f) => [f.path, f.action] as const));
 
 const actionOf = (plan: Plan, path: string): Action | undefined =>
-  Option.getOrUndefined(Arr.findFirst(plan.files, (f) => f.path === path))
+  Option.getOrUndefined(Array.findFirst(plan.files, (f) => f.path === path))
     ?.action;
 
 describe('plan', () => {
@@ -92,7 +88,7 @@ describe('plan', () => {
       const repo = makeMemoryRepo({ 'a/x.txt': 'mine\n', 'b/y.txt': 'mine\n' });
       const plan = yield* makePlan(repo, files, undefined, { force: ['a/**'] });
       const forced = Option.getOrUndefined(
-        Arr.findFirst(plan.files, (f) => f.path === 'a/x.txt'),
+        Array.findFirst(plan.files, (f) => f.path === 'a/x.txt'),
       );
       assert.strictEqual(forced?.action, 'update');
       assert.strictEqual(forced?.forced, true);
@@ -241,8 +237,8 @@ describe('plan', () => {
         assert.strictEqual(planned?.action, 'update');
         assert.strictEqual(planned?.after, managed.content);
         assert.lengthOf(
-          Arr.filter(Str.split(planned?.after ?? '', '\n'), (line) =>
-            Str.includes('use flake')(line),
+          Array.filter(String.split(planned?.after ?? '', '\n'), (line) =>
+            String.includes('use flake')(line),
           ),
           1,
         );
@@ -387,10 +383,10 @@ describe('plan', () => {
         assert.deepStrictEqual(plan.orphans, ['gone.txt']);
         const next = yield* nextLock(previous, plan, '9.9.9');
         assert.strictEqual(next.cliVersion, '9.9.9');
-        assert.deepStrictEqual(Arr.sort(Rec.keys(next.files), Str.Order), [
-          'a.txt',
-          'b.txt',
-        ]);
+        assert.deepStrictEqual(
+          Array.sort(Record.keys(next.files), String.Order),
+          ['a.txt', 'b.txt'],
+        );
         assert.deepStrictEqual(next.files['b.txt'], previous.files['b.txt']);
       }),
   );

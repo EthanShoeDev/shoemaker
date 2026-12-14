@@ -1,10 +1,4 @@
-import {
-  Array as Arr,
-  Effect,
-  Option,
-  Record as Rec,
-  String as Str,
-} from 'effect';
+import { Array, Effect, Option, Record, String } from 'effect';
 
 import { formatContent, formatFiles } from './format.ts';
 import { matchesAny } from './glob.ts';
@@ -98,30 +92,32 @@ const kindChangesOf = (
   lock: Lock | undefined,
   apps: Readonly<Record<string, string>> | undefined,
 ): ReadonlyArray<KindChange> =>
-  Arr.flatMap(Rec.toEntries(apps ?? {}), ([app, to]) => {
+  Array.flatMap(Record.toEntries(apps ?? {}), ([app, to]) => {
     const from = lock?.apps?.[app];
     return from === undefined || from === to ? [] : [{ app, from, to }];
   });
 
 // The kind change of the app whose folder holds `path`, if it has one.
 const kindChangeAt = (path: string, changes: ReadonlyArray<KindChange>) =>
-  Arr.findFirst(changes, ({ app }) => Str.startsWith(`apps/${app}/`)(path));
+  Array.findFirst(changes, ({ app }) =>
+    String.startsWith(`apps/${app}/`)(path),
+  );
 
 const describeChange = ({ app, from, to }: KindChange) =>
   `${app} changed kind from ${from} to ${to}`;
 
-const toLf = Str.replaceAll('\r\n', '\n');
+const toLf = String.replaceAll('\r\n', '\n');
 
 // A CRLF checkout (core.autocrlf) is hashed as LF, and an edit shoemaker makes
 // to it keeps CRLF, so line endings alone are never drift.
 const usesCrlf = (text: string) =>
   Option.exists(
-    Str.indexOf('\n')(text),
+    String.indexOf('\n')(text),
     (eol) => eol > 0 && text[eol - 1] === '\r',
   );
 
 const withEol = (text: string, crlf: boolean) =>
-  crlf ? Str.replaceAll('\n', '\r\n')(toLf(text)) : text;
+  crlf ? String.replaceAll('\n', '\r\n')(toLf(text)) : text;
 
 const regionOptions = (path: string) => ({ fences: isMarkdown(path) });
 
@@ -182,7 +178,7 @@ export const fingerprint = Effect.fnUntraced(function* (
       const ids =
         'owned' in scope ? scope.owned : (ownedSet(scope.generated) ?? []);
       const canonical = yield* canonicalJson(
-        Arr.map(ids, (id) => [id, bodies.get(id) ?? null]),
+        Array.map(ids, (id) => [id, bodies.get(id) ?? null]),
       );
       return sha256(canonical);
     }
@@ -264,21 +260,21 @@ const desired = Effect.fnUntraced(function* (
       );
       const known =
         baseline?.strategy === 'managed' ? baseline.owned : undefined;
-      const lost = Arr.filter(
+      const lost = Array.filter(
         missing,
         (id) => known === undefined || known.includes(id),
       );
       if (duplicates.length > 0) {
         return {
           after,
-          problem: `shoemaker region(s) appear more than once: ${Arr.join(duplicates, ', ')}; keep one copy of each`,
+          problem: `shoemaker region(s) appear more than once: ${Array.join(duplicates, ', ')}; keep one copy of each`,
         } satisfies Desired;
       }
       return lost.length === 0
         ? ({ after } satisfies Desired)
         : ({
             after,
-            problem: `missing shoemaker region(s): ${Arr.join(lost, ', ')}`,
+            problem: `missing shoemaker region(s): ${Array.join(lost, ', ')}`,
           } satisfies Desired);
     }
     case 'json-merge': {
@@ -354,7 +350,7 @@ const droppedReason = Effect.fnUntraced(function* (
   );
   const more =
     dropped.length > SHOWN ? ` and ${dropped.length - SHOWN} more` : '';
-  return `would drop list entries shoemaker did not write (${Arr.join(shown, ', ')}${more}); --force never drops them, so remove them by hand first`;
+  return `would drop list entries shoemaker did not write (${Array.join(shown, ', ')}${more}); --force never drops them, so remove them by hand first`;
 });
 
 const formerPathsOf = (file: GeneratedFile): ReadonlyArray<string> =>
@@ -540,10 +536,10 @@ export const makePlan = Effect.fnUntraced(function* (
     (file) => classify(file, repo, lock, options, kindChanges),
     { concurrency: 16 },
   );
-  const paths = new Set(Arr.map(files, (f) => f.path));
+  const paths = new Set(Array.map(files, (f) => f.path));
   const orphans: Array<string> = [];
   const removed: Array<string> = [];
-  for (const path of Rec.keys(lock?.files ?? {})) {
+  for (const path of Record.keys(lock?.files ?? {})) {
     if (paths.has(path) || path === LOCK_PATH) continue;
     const entry = lock?.files[path];
     const whole = entry?.strategy === 'seed' || entry?.strategy === 'owned';
@@ -570,7 +566,7 @@ export const isWrite = (file: PlannedFile) =>
 
 // Whether applying the plan changes anything on disk.
 export const changesDisk = (plan: Plan) =>
-  Arr.some(plan.files, isWrite) || plan.removed.length > 0;
+  Array.some(plan.files, isWrite) || plan.removed.length > 0;
 
 export const isBlocked = (file: PlannedFile) =>
   file.action === 'conflict' || file.action === 'untracked';
@@ -587,7 +583,7 @@ export const nextLock = Effect.fnUntraced(function* (
   const files: Record<string, LockEntry> = {};
   const lock = withMovedSeeds(
     previous,
-    Arr.map(plan.files, (file) => file.generated),
+    Array.map(plan.files, (file) => file.generated),
   );
   for (const file of plan.files) {
     const old = lock?.files[file.path];
@@ -616,16 +612,16 @@ export const nextLock = Effect.fnUntraced(function* (
 const lockedApps = (previous: Lock | undefined, plan: Plan) => {
   const apps = plan.apps ?? previous?.apps;
   if (apps === undefined) return {};
-  const pending = Arr.filter(plan.kindChanges, ({ app }) =>
-    Arr.some(
+  const pending = Array.filter(plan.kindChanges, ({ app }) =>
+    Array.some(
       plan.files,
-      (file) => isBlocked(file) && Str.startsWith(`apps/${app}/`)(file.path),
+      (file) => isBlocked(file) && String.startsWith(`apps/${app}/`)(file.path),
     ),
   );
   return {
     apps: {
       ...apps,
-      ...Rec.fromEntries(Arr.map(pending, ({ app, from }) => [app, from])),
+      ...Record.fromEntries(Array.map(pending, ({ app, from }) => [app, from])),
     },
   };
 };

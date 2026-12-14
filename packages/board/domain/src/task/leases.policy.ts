@@ -1,6 +1,5 @@
 import * as Domain from '@alchemy.run/domain';
-import * as DateTime from 'effect/DateTime';
-import * as Effect from 'effect/Effect';
+import { DateTime, Effect } from 'effect';
 
 import { Thread } from '../thread/thread.aggregate.ts';
 import { TaskClaimed } from './claim-task.command.ts';

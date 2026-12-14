@@ -1,11 +1,6 @@
 import { describe, expect, it } from '@effect/vitest';
-import * as Arr from 'effect/Array';
-import * as Effect from 'effect/Effect';
-import * as Headers from 'effect/http/Headers';
-import * as Layer from 'effect/Layer';
-import * as Option from 'effect/Option';
-import * as Schema from 'effect/Schema';
-import * as Str from 'effect/String';
+import { Array, Effect, Layer, Option, Schema, String } from 'effect';
+import { Headers } from 'effect/http';
 
 import { ActorName } from '../domain/src/actor.ts';
 import { CurrentActor } from '../domain/src/current-actor.context.ts';
@@ -36,7 +31,7 @@ const Refusal = Schema.Struct({ _tag: Schema.String });
 /** The text of a tool call's first block, parsed. */
 const refusalOf = Effect.fnUntraced(function* (answer: unknown) {
   const result = yield* Schema.decodeUnknownEffect(ToolResult)(answer);
-  const text = Arr.head(result.content).pipe(
+  const text = Array.head(result.content).pipe(
     Option.map((block) => block.text),
     Option.getOrElse(() => ''),
   );
@@ -49,9 +44,9 @@ const refusalOf = Effect.fnUntraced(function* (answer: unknown) {
 
 const toolNames = Effect.fnUntraced(function* (listed: unknown) {
   const { tools } = yield* Schema.decodeUnknownEffect(ToolList)(listed);
-  return Arr.sort(
-    Arr.map(tools, (tool) => tool.name),
-    Str.Order,
+  return Array.sort(
+    Array.map(tools, (tool) => tool.name),
+    String.Order,
   );
 });
 

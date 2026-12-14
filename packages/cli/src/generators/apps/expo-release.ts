@@ -1,4 +1,4 @@
-import { Array as Arr, String as Str } from 'effect';
+import { Array, String } from 'effect';
 
 import {
   type AndroidRelease,
@@ -21,14 +21,14 @@ import { appDir } from './common.ts';
 // every APK must be signed with the same upload key.
 
 export const releasingApps = (ctx: GenContext) =>
-  Arr.filter(
+  Array.filter(
     ctx.config.apps,
     (app): app is App & { readonly androidRelease: AndroidRelease } =>
       isExpoKind(app.kind) && app.androidRelease !== undefined,
   );
 
 const signingKeys = (app: App) => {
-  const prefix = `${Str.toUpperCase(Str.replaceAll('-', '_')(app.name))}_ANDROID`;
+  const prefix = `${String.toUpperCase(String.replaceAll('-', '_')(app.name))}_ANDROID`;
   return {
     keystore: `${prefix}_KEYSTORE_BASE64`,
     password: `${prefix}_KEYSTORE_PASSWORD`,
@@ -228,8 +228,8 @@ const androidJob = (app: App) => {
   const dir = appDir(app);
   const keys = signingKeys(app);
   const tag = `needs.version.outputs.${app.name}`;
-  const secrets = Arr.join(
-    Arr.map(
+  const secrets = Array.join(
+    Array.map(
       [keys.keystore, keys.password, keys.alias],
       (key) => `          ${key}: ${expr(`secrets.${key}`)}`,
     ),
@@ -276,15 +276,15 @@ ${secrets}
 };
 
 export const releaseWorkflow = (ctx: GenContext, apps: ReadonlyArray<App>) => {
-  const versionOutputs = Arr.join(
-    Arr.map(
+  const versionOutputs = Array.join(
+    Array.map(
       apps,
       (app) => `      ${app.name}: ${expr(`steps.tags.outputs.${app.name}`)}`,
     ),
     '\n',
   );
-  const tagLines = Arr.join(
-    Arr.map(
+  const tagLines = Array.join(
+    Array.map(
       apps,
       (app) =>
         `          echo "${app.name}=$(jq -r '.[] | select(.name == "${ctx.pkg(app.name)}") | "\\(.name)@\\(.version)"' <<<"$PUBLISHED")" >> "$GITHUB_OUTPUT"`,
@@ -333,7 +333,7 @@ ${versionOutputs}
           PUBLISHED: ${expr("steps.changesets.outputs['published-packages']")}
         run: |
 ${tagLines}
-${Arr.join(Arr.map(apps, androidJob), '')}`;
+${Array.join(Array.map(apps, androidJob), '')}`;
 };
 
 export const releaseGenerator: Generator = (ctx) => {

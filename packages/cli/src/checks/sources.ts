@@ -1,4 +1,4 @@
-import { Array as Arr, Effect, pipe, String as Str } from 'effect';
+import { Array, Effect, pipe, String } from 'effect';
 
 import type { Repo } from '../engine/repo.ts';
 
@@ -12,19 +12,19 @@ const NOT_PROJECT =
 // ignored trees out of a scan without a full gitignore matcher.
 export const gitignoredDirs = (gitignore: string | undefined) =>
   pipe(
-    Str.split(gitignore ?? '', '\n'),
-    Arr.map((line) => Str.trim(line)),
-    Arr.filter((line) => /^\/?[\w.@-]+(?:\/[\w.@-]+)*\/?$/u.test(line)),
-    Arr.map((line) =>
-      pipe(line, Str.replace(/^\//u, ''), Str.replace(/\/$/u, '')),
+    String.split(gitignore ?? '', '\n'),
+    Array.map((line) => String.trim(line)),
+    Array.filter((line) => /^\/?[\w.@-]+(?:\/[\w.@-]+)*\/?$/u.test(line)),
+    Array.map((line) =>
+      pipe(line, String.replace(/^\//u, ''), String.replace(/\/$/u, '')),
     ),
   );
 
 export const isGitignored = (gitignore: string | undefined, file: string) =>
   pipe(
-    Str.split(gitignore ?? '', '\n'),
-    Arr.map((line) => pipe(line, Str.trim, Str.replace(/^\//u, ''))),
-    Arr.some((line) => line === file || line === `**/${file}`),
+    String.split(gitignore ?? '', '\n'),
+    Array.map((line) => pipe(line, String.trim, String.replace(/^\//u, ''))),
+    Array.some((line) => line === file || line === `**/${file}`),
   );
 
 // Project source files (JS/TS family), skipping vendored and ignored trees.
@@ -32,15 +32,16 @@ export const sourceFiles = Effect.fnUntraced(function* (repo: Repo) {
   const gitignore = yield* repo.read('.gitignore');
   const ignored = gitignoredDirs(gitignore);
   const matches = yield* repo.glob(SOURCES);
-  return Arr.filter(
+  return Array.filter(
     matches,
     (file) =>
       !NOT_PROJECT.test(`/${file}`) &&
       !/\.gen\.|\.d\.ts$/u.test(file) &&
-      !Arr.some(
+      !Array.some(
         ignored,
         (dir) =>
-          Str.startsWith(`${dir}/`)(file) || Str.includes(`/${dir}/`)(file),
+          String.startsWith(`${dir}/`)(file) ||
+          String.includes(`/${dir}/`)(file),
       ),
   );
 });

@@ -1,4 +1,4 @@
-import { Array as Arr, String as Str } from 'effect';
+import { Array, String } from 'effect';
 
 import {
   type AlchemyProvider,
@@ -45,7 +45,7 @@ type Cloud = 'cloudflare' | 'aws';
 // (oxfmt sorts imports).
 const providerImports = (config: ShoemakerConfig, state: StateStore) => {
   const providers = alchemyProviders(config);
-  return Arr.filter(
+  return Array.filter(
     PROVIDERS,
     (provider) => providers.includes(provider) || provider === state,
   );
@@ -63,15 +63,15 @@ export const providersExpression = (
   extra: ReadonlyArray<string> = [],
 ) => {
   const rest = [
-    ...Arr.map(
-      Arr.filter(providers, (provider) => provider !== 'aws'),
+    ...Array.map(
+      Array.filter(providers, (provider) => provider !== 'aws'),
       providerCall,
     ),
     ...extra,
   ];
   const [only] = rest;
   const merged =
-    rest.length > 1 ? `Layer.mergeAll(${Arr.join(rest, ', ')})` : only;
+    rest.length > 1 ? `Layer.mergeAll(${Array.join(rest, ', ')})` : only;
   if (!providers.includes('aws')) {
     // No provider yet: add one here with the first resource that needs it.
     return merged ?? 'Layer.empty';
@@ -102,9 +102,9 @@ const declaration = (
   id: string,
   props: ReadonlyArray<string>,
 ) =>
-  `${constructor}('${id}', {\n${Arr.join(
-    Arr.map(props, (prop) =>
-      Str.startsWith('//')(prop) ? `      ${prop}\n` : `      ${prop},\n`,
+  `${constructor}('${id}', {\n${Array.join(
+    Array.map(props, (prop) =>
+      String.startsWith('//')(prop) ? `      ${prop}\n` : `      ${prop},\n`,
     ),
     '',
   )}    })`;
@@ -183,7 +183,7 @@ const websites: Readonly<Record<Cloud, Partial<Record<App['kind'], Website>>>> =
 // a cycle, as every package already depends on the root.
 // https://alchemy.run/cloudflare/compute/workers/
 const workerApps = (config: ShoemakerConfig) =>
-  Arr.filter(
+  Array.filter(
     config.apps,
     (app) => app.kind === 'effect-api' && apiRuntimes(config, app).worker,
   );
@@ -196,7 +196,7 @@ type Deployed =
 // domain would fail or take it over: prod binds the domain, every other stage
 // a subdomain of it (a hostname can't hold the `_` of dev_$USER).
 const hostname = (domain: string, subdomain: string) =>
-  `stage === '${PROD_STAGE}' ? ${domain} : \`\${Str.replaceAll('_', '-')(stage)}.${subdomain}\``;
+  `stage === '${PROD_STAGE}' ? ${domain} : \`\${String.replaceAll('_', '-')(stage)}.${subdomain}\``;
 
 // The Stack names it only when several apps bind a domain.
 const HOST = `    const host = (domain: string) =>
@@ -206,7 +206,7 @@ const HOST = `    const host = (domain: string) =>
 // Cloudflare.
 const domainApps = (config: ShoemakerConfig) =>
   deployTarget(config) === 'cloudflare'
-    ? Arr.filter(
+    ? Array.filter(
         config.apps,
         (app) => app.kind === 'effect-ui' && app.domain !== undefined,
       )
@@ -217,7 +217,7 @@ const deployed = (config: ShoemakerConfig): ReadonlyArray<Deployed> => {
   if (target === 'none') return [];
   const workers = new Set(workerApps(config));
   const isShared = domainApps(config).length > 1;
-  return Arr.flatMap(config.apps, (app): ReadonlyArray<Deployed> => {
+  return Array.flatMap(config.apps, (app): ReadonlyArray<Deployed> => {
     if (workers.has(app)) return [{ app, kind: 'worker' }];
     const declare = websites[target][app.kind];
     return declare === undefined
@@ -240,7 +240,7 @@ const deployed = (config: ShoemakerConfig): ReadonlyArray<Deployed> => {
   });
 };
 
-const camelCase = (name: string) => Str.uncapitalize(pascalCase(name));
+const camelCase = (name: string) => String.uncapitalize(pascalCase(name));
 
 // Remote stores are created on first use, even by a plan.
 // https://alchemy.run/state-store/
@@ -308,8 +308,11 @@ const commentStatements = (list: ReadonlyArray<Deployed>) => [
   '        owner: github.owner,',
   '        repository: github.repository,',
   '        issueNumber: github.pr,',
-  `        body: Output.interpolate\`Preview stage \\\`\${stage}\\\`:\\n${Arr.join(
-    Arr.map(list, ({ app }) => `- ${app.name}: \${${camelCase(app.name)}.url}`),
+  `        body: Output.interpolate\`Preview stage \\\`\${stage}\\\`:\\n${Array.join(
+    Array.map(
+      list,
+      ({ app }) => `- ${app.name}: \${${camelCase(app.name)}.url}`,
+    ),
     '\\n',
   )}\`,`,
   '      });',
@@ -318,7 +321,7 @@ const commentStatements = (list: ReadonlyArray<Deployed>) => [
 
 const runSource = (config: ShoemakerConfig, state: StateStore) => {
   const list = deployed(config);
-  const hasWebsite = Arr.some(list, (entry) => entry.kind === 'website');
+  const hasWebsite = Array.some(list, (entry) => entry.kind === 'website');
   const providers = alchemyProviders(config);
   const deployment = ciDeploy(config);
   const comment =
@@ -331,10 +334,10 @@ const runSource = (config: ShoemakerConfig, state: StateStore) => {
     'Effect',
     ...(providers.length === 1 ? [] : ['Layer']),
     ...(hasWebsite ? ['Path'] : []),
-    ...(domain ? ['String as Str'] : []),
+    ...(domain ? ['String'] : []),
   ];
   const imports = [
-    ...Arr.map(
+    ...Array.map(
       providerImports(config, state),
       (provider) =>
         `import * as ${providerModules[provider].name} from '${providerModules[provider].pkg}';`,
@@ -342,9 +345,9 @@ const runSource = (config: ShoemakerConfig, state: StateStore) => {
     ...(state === 'postgres' ? [POSTGRES_STATE_IMPORT] : []),
     "import * as Alchemy from 'alchemy';",
     ...(comment ? ["import * as Output from 'alchemy/Output';"] : []),
-    `import { ${Arr.join(effectImports, ', ')} } from 'effect';`,
-    ...Arr.map(
-      Arr.filter(list, (entry) => entry.kind === 'worker'),
+    `import { ${Array.join(effectImports, ', ')} } from 'effect';`,
+    ...Array.map(
+      Array.filter(list, (entry) => entry.kind === 'worker'),
       ({ app }) =>
         `import ${pascalCase(app.name)} from './apps/${app.name}/src/worker.ts';`,
     ),
@@ -361,22 +364,22 @@ const runSource = (config: ShoemakerConfig, state: StateStore) => {
     ...(hasWebsite ? ['    const path = yield* Path.Path;'] : []),
     ...(needsStage ? ['    const stage = yield* Alchemy.Stage;'] : []),
     ...(domainApps(config).length > 1 ? [HOST] : []),
-    ...Arr.map(list, (entry) =>
+    ...Array.map(list, (entry) =>
       entry.kind === 'worker'
         ? `    const ${camelCase(entry.app.name)} = yield* ${pascalCase(entry.app.name)};`
         : `    const ${camelCase(entry.app.name)} = yield* ${entry.statement};`,
     ),
     ...(comment ? commentStatements(list) : []),
   ];
-  const outputs = Arr.map(
+  const outputs = Array.map(
     list,
     ({ app }) => `      ${camelCase(app.name)}: ${camelCase(app.name)}.url,`,
   );
   const program =
     list.length === 0
       ? 'Effect.succeed({})'
-      : `Effect.gen(function* () {\n${Arr.join(statements, '\n')}\n    return {\n${Arr.join(outputs, '\n')}\n    };\n  })`;
-  return `${Arr.join(imports, '\n')}
+      : `Effect.gen(function* () {\n${Array.join(statements, '\n')}\n    return {\n${Array.join(outputs, '\n')}\n    };\n  })`;
+  return `${Array.join(imports, '\n')}
 
 refuseOtherProfiles();
 
@@ -494,7 +497,7 @@ const rootTasks = (config: ShoemakerConfig): ReadonlyArray<TaskDef> => {
   // The root typecheck and lint read alchemy.run.ts, which imports each
   // Worker's source and, through it, the API's contract, so those sources are
   // part of their cache key.
-  const inputs = Arr.flatMap(workerApps(config), (app) => [
+  const inputs = Array.flatMap(workerApps(config), (app) => [
     `apps/${app.name}/package.json`,
     `apps/${app.name}/src/**`,
     `packages/${contractName(app)}/package.json`,
@@ -502,7 +505,7 @@ const rootTasks = (config: ShoemakerConfig): ReadonlyArray<TaskDef> => {
   ]);
   return inputs.length === 0
     ? []
-    : Arr.map(['typecheck', 'oxlint:check', 'oxlint:fix'], (name) => ({
+    : Array.map(['typecheck', 'oxlint:check', 'oxlint:fix'], (name) => ({
         name,
         root: true,
         inputs,
@@ -515,7 +518,7 @@ export const alchemyInfra = (ctx: GenContext): Contribution => {
   const { state } = config.infra;
   // A static site deploys its own build; every other website needs the
   // framework builders.
-  const buildsFramework = Arr.some(
+  const buildsFramework = Array.some(
     deployed(config),
     (entry) => entry.kind === 'website' && entry.app.kind !== 'effect-ui',
   );
@@ -525,7 +528,7 @@ export const alchemyInfra = (ctx: GenContext): Contribution => {
     '@effect/platform-bun',
     'alchemy',
     'effect',
-    ...Arr.map(
+    ...Array.map(
       providerImports(config, state),
       (provider) => providerModules[provider].pkg,
     ),

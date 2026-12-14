@@ -42,8 +42,7 @@ bun add shoemaker-board effect alchemy @alchemy.run/cloudflare @alchemy.run/doma
 import * as Cloudflare from '@alchemy.run/cloudflare';
 import * as DomainCloudflare from '@alchemy.run/domain/Cloudflare';
 import * as Alchemy from 'alchemy';
-import * as Effect from 'effect/Effect';
-import * as Layer from 'effect/Layer';
+import { Effect, Layer } from 'effect';
 import { Board } from 'shoemaker-board/alchemy';
 
 export default Alchemy.Stack(
@@ -92,8 +91,7 @@ without its web app is the Worker and the token:
 import * as Cloudflare from '@alchemy.run/cloudflare';
 import * as DomainCloudflare from '@alchemy.run/domain/Cloudflare';
 import * as Alchemy from 'alchemy';
-import * as Effect from 'effect/Effect';
-import * as Layer from 'effect/Layer';
+import { Effect, Layer } from 'effect';
 import {
   boardToken,
   BoardWorker,
@@ -132,9 +130,8 @@ the `Api` the stack above yields:
 ```ts
 // src/api.ts
 import * as Cloudflare from '@alchemy.run/cloudflare';
-import * as Effect from 'effect/Effect';
-import * as HttpServerResponse from 'effect/http/HttpServerResponse';
-import * as Layer from 'effect/Layer';
+import { Effect, Layer } from 'effect';
+import { HttpServerResponse } from 'effect/http';
 import { BoardApi, ChannelId, ThreadId } from 'shoemaker-board';
 import * as BoardClient from 'shoemaker-board/client';
 
@@ -269,8 +266,10 @@ What differs:
 
 - Style: kebab-case file and folder names (`thread/thread.aggregate.ts` for
   `Thread/Thread.aggregate.ts`), oxfmt's formatting, Schema classes built with
-  `.make`, tags checked with `Predicate.isTagged` or `Match`, and `effect/Array`,
-  `String` and `Record` in place of native methods.
+  `.make`, tags checked with `Predicate.isTagged` or `Match`, Effect's
+  `Array`, `String` and `Record` in place of native methods, and Effect
+  imported from its barrels (`import { Effect } from 'effect'`) where the
+  example imports one module at a time.
 
 - Imports of `@board/domain/*` and `@board/cli/*` are relative paths.
 - `server/src/session.ts` refuses a name that isn't 1 to 64 letters, digits,

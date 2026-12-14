@@ -1,6 +1,6 @@
 import { BunServices } from '@effect/platform-bun';
 import { assert, beforeAll, describe, it } from '@effect/vitest';
-import { Effect, FileSystem, Path, Record as Rec } from 'effect';
+import { Effect, FileSystem, Path, Record } from 'effect';
 
 import {
   readJsonObject,
@@ -154,7 +154,7 @@ const checkPreset = Effect.fnUntraced(function* (name: string) {
 });
 
 describe('generated repos install and pass their own checks', () => {
-  for (const name of Rec.keys(presets)) {
+  for (const name of Record.keys(presets)) {
     it.live(
       name,
       () => checkPreset(name).pipe(Effect.provide(BunServices.layer)),

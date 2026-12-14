@@ -1,12 +1,12 @@
 import {
-  Array as Arr,
+  Array,
   Effect,
   Option,
   Predicate,
-  Record as Rec,
+  Record,
   Result,
   Schema,
-  String as Str,
+  String,
 } from 'effect';
 import { Yaml } from 'effect/encoding';
 
@@ -44,7 +44,7 @@ export const agentsMd: DoctorCheck = {
         }),
       );
     }
-    if (claude === undefined || Str.trim(claude) !== '@AGENTS.md') {
+    if (claude === undefined || String.trim(claude) !== '@AGENTS.md') {
       findings.push(
         fail(
           claude === undefined
@@ -70,7 +70,7 @@ const mcpUrls = (text: string | undefined) => {
   const config = parseJsonc(text ?? '');
   const servers = Predicate.isObject(config) ? config.mcpServers : undefined;
   return Predicate.isObject(servers)
-    ? Arr.filterMap(Rec.values(servers), (server) =>
+    ? Array.filterMap(Record.values(servers), (server) =>
         Predicate.isObject(server) && Predicate.isString(server.url)
           ? Result.succeed(server.url)
           : Result.failVoid,
@@ -84,8 +84,8 @@ export const cloudflareObservabilityMcp: DoctorCheck = {
     'A repo that deploys to Cloudflare gives agents the Cloudflare observability MCP server',
   run: Effect.fnUntraced(function* (repo) {
     const manifests = yield* manifestsOf(repo);
-    const cloudflare = Arr.some(manifests, (manifest) =>
-      Arr.some(CLOUDFLARE_DEPS, (dep) => hasDep(manifest.pkg, dep)),
+    const cloudflare = Array.some(manifests, (manifest) =>
+      Array.some(CLOUDFLARE_DEPS, (dep) => hasDep(manifest.pkg, dep)),
     );
     if (!cloudflare) return [];
     // With agent tooling sync the source declares it and Rulesync publishes
@@ -160,13 +160,13 @@ export const openspec: DoctorCheck = {
       );
     }
     const stale = yield* Effect.filter(
-      Rec.toEntries(openspecSkillFiles),
+      Record.toEntries(openspecSkillFiles),
       ([path, content]) =>
         Effect.map(
           repo.read(path),
           (text) =>
             text === undefined ||
-            Str.replaceAll('\r\n', '\n')(text) !== content,
+            String.replaceAll('\r\n', '\n')(text) !== content,
         ),
       { concurrency: 16 },
     );
@@ -174,7 +174,7 @@ export const openspec: DoctorCheck = {
       findings.push(
         fail(
           `missing or outdated skill file(s): ${listSome(
-            Arr.map(stale, ([path]) => path),
+            Array.map(stale, ([path]) => path),
             3,
           )}`,
           {

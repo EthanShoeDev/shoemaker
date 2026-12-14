@@ -1,11 +1,4 @@
-import {
-  Array as Arr,
-  Effect,
-  Predicate,
-  Record as Rec,
-  Result,
-  String as Str,
-} from 'effect';
+import { Array, Effect, Predicate, Record, Result, String } from 'effect';
 import { Toml } from 'effect/encoding';
 
 import { isGitignored } from '../checks/sources.ts';
@@ -58,7 +51,8 @@ export const secretKind = (key: string, value: string) => {
   if (bearer?.[1] !== undefined) {
     return REFERENCE.test(bearer[1]) ? undefined : 'a literal bearer token';
   }
-  if (Arr.some(TOKEN_SHAPES, (shape) => shape.test(value))) return 'an API key';
+  if (Array.some(TOKEN_SHAPES, (shape) => shape.test(value)))
+    return 'an API key';
   const flag = SECRET_FLAG.exec(value);
   if (
     flag?.[1] !== undefined &&
@@ -89,14 +83,14 @@ const findSecrets = (
     const kind = secretKind(path.at(-1) ?? '', value);
     return kind === undefined
       ? []
-      : [`${Arr.join(path, '.')} contains ${kind}`];
+      : [`${Array.join(path, '.')} contains ${kind}`];
   }
-  if (Arr.isArray(value))
-    return Arr.flatMap(value, (item, index) =>
-      findSecrets(item, [...path, String(index)]),
+  if (Array.isArray(value))
+    return Array.flatMap(value, (item, index) =>
+      findSecrets(item, [...path, globalThis.String(index)]),
     );
   if (Predicate.isObject(value)) {
-    return Arr.flatMap(Rec.toEntries(value), ([key, item]) =>
+    return Array.flatMap(Record.toEntries(value), ([key, item]) =>
       findSecrets(item, [...path, key]),
     );
   }
@@ -138,7 +132,7 @@ export const mcpSecrets: DoctorCheck = {
     for (const { path, value } of documents) {
       const hits = findSecrets(value, []);
       if (hits.length === 0) continue;
-      const name = Arr.lastNonEmpty(Str.split(path, '/'));
+      const name = Array.lastNonEmpty(String.split(path, '/'));
       findings.push(
         isGitignored(gitignore, path) || isGitignored(gitignore, name)
           ? pass(

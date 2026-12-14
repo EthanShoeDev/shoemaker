@@ -27,6 +27,14 @@
     "types": ["node", "bun-types"],
     // Effect diagnostics are reported by oxlint (`effect-tsgo patch --oxlint`),
     // so the language service only provides hovers, refactors and quick fixes.
-    "plugins": [{ "name": "@effect/language-service", "diagnostics": false }]
+    // barrelImportPackages drives effecttsgo/prefer-barrel-import and makes
+    // auto-import write `import { Effect } from 'effect'`, as Effect's docs do.
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "diagnostics": false,
+        "barrelImportPackages": ["effect"]
+      }
+    ]
   }
 }

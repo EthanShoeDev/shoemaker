@@ -1,11 +1,4 @@
-import {
-  Array as Arr,
-  Effect,
-  Order,
-  pipe,
-  Record as Rec,
-  String as Str,
-} from 'effect';
+import { Array, Effect, Order, pipe, Record, String } from 'effect';
 
 import type { Repo } from '../engine/repo.ts';
 import {
@@ -34,10 +27,10 @@ import {
 const NOT_LOCKSTEP = ['@effect/tsgo', '@effect/language-service'];
 
 const isLockstep = (name: string) =>
-  (name === 'effect' || Str.startsWith('@effect/')(name)) &&
-  !Arr.some(
+  (name === 'effect' || String.startsWith('@effect/')(name)) &&
+  !Array.some(
     NOT_LOCKSTEP,
-    (prefix) => name === prefix || Str.startsWith(`${prefix}-`)(name),
+    (prefix) => name === prefix || String.startsWith(`${prefix}-`)(name),
   );
 
 const effectFamily = Effect.fnUntraced(function* (repo: Repo) {
@@ -71,16 +64,16 @@ const effectFamily = Effect.fnUntraced(function* (repo: Repo) {
         }
       : {
           ok: false,
-          report: `No hoisted \`effect\` in bun.lock and several versions resolved: ${Arr.join(effectVersions, ', ')}. Pin it in root \`overrides\` and run bun install.`,
+          report: `No hoisted \`effect\` in bun.lock and several versions resolved: ${Array.join(effectVersions, ', ')}. Pin it in root \`overrides\` and run bun install.`,
           fixes: [],
         };
   }
   const line = majorOf(expected);
-  const otherMajor = Arr.flatMap([...resolved], ([name, versions]) =>
+  const otherMajor = Array.flatMap([...resolved], ([name, versions]) =>
     pipe(
       [...versions],
-      Arr.filter((v) => majorOf(v) !== line),
-      Arr.map((v) => `${name}@${v}`),
+      Array.filter((v) => majorOf(v) !== line),
+      Array.map((v) => `${name}@${v}`),
     ),
   );
   for (const versions of resolved.values()) {
@@ -93,20 +86,20 @@ const effectFamily = Effect.fnUntraced(function* (repo: Repo) {
     otherMajor.length === 0
       ? []
       : [
-          `Not on effect ${line ?? '?'}.x, so not compared: ${Arr.join(Arr.sort(otherMajor, Order.String), ', ')}`,
+          `Not on effect ${line ?? '?'}.x, so not compared: ${Array.join(Array.sort(otherMajor, Order.String), ', ')}`,
         ];
 
   const byName = Order.mapInput(
     Order.String,
     ([name]: readonly [string, Set<string>]) => name,
   );
-  const problems = Arr.flatMap(
-    Arr.sort([...resolved], byName),
+  const problems = Array.flatMap(
+    Array.sort([...resolved], byName),
     ([name, versions]: readonly [string, Set<string>]) =>
       pipe(
         [...versions],
-        Arr.filter((version) => version !== expected),
-        Arr.map(
+        Array.filter((version) => version !== expected),
+        Array.map(
           (version) =>
             `  ERROR ${name}@${version} (effect is ${expected}): add "${name}": "${expected}" to root package.json overrides and run bun install`,
         ),
@@ -116,7 +109,7 @@ const effectFamily = Effect.fnUntraced(function* (repo: Repo) {
   return problems.length === 0
     ? {
         ok: true,
-        report: Arr.join(
+        report: Array.join(
           [
             `All ${resolved.size} effect packages resolve to ${expected}.`,
             ...notes,
@@ -127,7 +120,7 @@ const effectFamily = Effect.fnUntraced(function* (repo: Repo) {
       }
     : {
         ok: false,
-        report: Arr.join(
+        report: Array.join(
           [
             ...problems,
             '',
@@ -149,8 +142,8 @@ const effectFamily = Effect.fnUntraced(function* (repo: Repo) {
 // The version a package must resolve to, or undefined for no claim.
 type Pins = (name: string) => string | undefined;
 
-const isAlchemyScoped = Str.startsWith('@alchemy.run/');
-const isDistilled = Str.startsWith('@distilled.cloud/');
+const isAlchemyScoped = String.startsWith('@alchemy.run/');
+const isDistilled = String.startsWith('@distilled.cloud/');
 const EXACT = /^\d+\.\d+\.\d+(?:-[\w.]+)?$/u;
 
 type LockPackage = NonNullable<
@@ -172,7 +165,7 @@ const alchemyPins = Effect.fnUntraced(function* (repo: Repo) {
   const asked = new Map<string, Set<string>>();
   for (const pkg of packages) {
     if (!onTrain(pkg) || pkg.version !== alchemy) continue;
-    for (const [name, spec] of Rec.toEntries(pkg.dependencies)) {
+    for (const [name, spec] of Record.toEntries(pkg.dependencies)) {
       if (!EXACT.test(spec)) continue;
       asked.set(name, (asked.get(name) ?? new Set()).add(spec));
     }
@@ -181,13 +174,13 @@ const alchemyPins = Effect.fnUntraced(function* (repo: Repo) {
     specs?.size === 1 ? [...specs][0] : undefined;
   const distilled = only(
     new Set(
-      Arr.flatMap([...asked], ([name, specs]) =>
+      Array.flatMap([...asked], ([name, specs]) =>
         isDistilled(name) ? [...specs] : [],
       ),
     ),
   );
   const train = new Set(
-    Arr.map(Arr.filter(packages, onTrain), (pkg) => pkg.name),
+    Array.map(Array.filter(packages, onTrain), (pkg) => pkg.name),
   );
   const pins: Pins = (name) =>
     only(asked.get(name)) ??
@@ -196,7 +189,7 @@ const alchemyPins = Effect.fnUntraced(function* (repo: Repo) {
 });
 
 const pinProblems = (packages: ReadonlyArray<LockPackage>, pins: Pins) => {
-  const problems = Arr.flatMap(packages, (pkg) => {
+  const problems = Array.flatMap(packages, (pkg) => {
     const claimed =
       isAlchemyScoped(pkg.name) ||
       isDistilled(pkg.name) ||
@@ -206,7 +199,7 @@ const pinProblems = (packages: ReadonlyArray<LockPackage>, pins: Pins) => {
       ? []
       : [`  ERROR ${pkg.name}@${pkg.version} (alchemy pins ${expected})`];
   });
-  return Arr.sort(Arr.dedupe(problems), Order.String);
+  return Array.sort(Array.dedupe(problems), Order.String);
 };
 
 // Root catalog pins that disagree with their family's version: the fix
@@ -217,8 +210,8 @@ const catalogFixes = Effect.fnUntraced(function* (repo: Repo, pins: Pins) {
   const editor = makeEditor([workspace.root]);
   const at = catalogPath(workspace.root.pkg);
   const log: Array<string> = [];
-  for (const [name, pinned] of Arr.sort(
-    Rec.toEntries(workspace.catalog),
+  for (const [name, pinned] of Array.sort(
+    Record.toEntries(workspace.catalog),
     Order.mapInput(Order.String, ([name]: readonly [string, string]) => name),
   )) {
     const expected = pins(name);
@@ -270,7 +263,10 @@ const runEffectVersions = Effect.fnUntraced(function* (repo: Repo) {
         ];
   return {
     ok: effect.ok && problems.length === 0 && fixes.length === 0,
-    report: Arr.join([effect.report, ...alchemyReport, ...catalogReport], '\n'),
+    report: Array.join(
+      [effect.report, ...alchemyReport, ...catalogReport],
+      '\n',
+    ),
     fixes,
   };
 });

@@ -6,7 +6,7 @@ import * as Output from 'alchemy/Output';
 import { type CompiledStack, make as makeStack, Stack } from 'alchemy/Stack';
 import { Stage } from 'alchemy/Stage';
 import { inMemoryState } from 'alchemy/State';
-import { Effect, Layer, Record as Rec, Schema } from 'effect';
+import { Effect, Layer, Record, Schema } from 'effect';
 import { FetchHttpClient, HttpServerResponse } from 'effect/http';
 
 import { grantAdmins, migrate, migrateHost } from '../src/alchemy.ts';
@@ -96,7 +96,7 @@ describe('a Worker in a stack', () => {
         );
       const apiEnv = yield* env('Api');
       const plainEnv = yield* env('Plain');
-      assert.sameMembers(Rec.keys(actions), [
+      assert.sameMembers(Record.keys(actions), [
         'AdminMigrate',
         'PlainMigrate',
         'Admins',

@@ -3,13 +3,7 @@
 // generators/shared.ts). A region body is the lines between its markers.
 // Text is expected with LF line endings (plan.ts normalises CRLF first).
 
-import {
-  Array as Arr,
-  Option,
-  pipe,
-  Record as Rec,
-  String as Str,
-} from 'effect';
+import { Array, Option, pipe, Record, String } from 'effect';
 
 const MARKER =
   /^\s*(?:\/\/|#|<!--)\s*shoemaker:(?<kind>begin|end)\s+(?<id>[^\s>]+?)\s*(?:-->)?\s*$/u;
@@ -33,7 +27,8 @@ export const isMarkdown = (path: string) => /\.mdx?$/iu.test(path);
 
 const closesFence = (line: string, fence: string) =>
   new RegExp(
-    String.raw`^ {0,3}${Str.startsWith('`')(fence) ? '`' : '~'}{${fence.length},}\s*$`,
+    globalThis.String
+      .raw`^ {0,3}${String.startsWith('`')(fence) ? '`' : '~'}{${fence.length},}\s*$`,
     'u',
   ).test(line);
 
@@ -44,11 +39,11 @@ export const parseRegions = (
   text: string,
   options: RegionOptions = {},
 ): ReadonlyArray<Region> => {
-  const lines = Str.split(text, '\n');
+  const lines = String.split(text, '\n');
   const regions: Array<Region> = [];
   let open: { readonly id: string; readonly begin: number } | undefined;
   let fence: string | undefined;
-  Arr.forEach(lines, (line, index) => {
+  Array.forEach(lines, (line, index) => {
     if (options.fences === true) {
       if (fence !== undefined) {
         if (closesFence(line, fence)) fence = undefined;
@@ -70,7 +65,7 @@ export const parseRegions = (
         id,
         begin: open.begin,
         end: index,
-        body: Arr.join(lines.slice(open.begin + 1, index), '\n'),
+        body: Array.join(lines.slice(open.begin + 1, index), '\n'),
       });
       open = undefined;
     }
@@ -103,7 +98,7 @@ export interface RegionReplacement {
 // body, so an empty body (one blank line) and no body stay distinct and a
 // freshly written file is a fixed point.
 const regionLines = (text: string, options: RegionOptions) => {
-  const lines = Str.split(text, '\n');
+  const lines = String.split(text, '\n');
   const out = new Map<string, ReadonlyArray<string>>();
   for (const r of parseRegions(text, options)) {
     if (!out.has(r.id)) out.set(r.id, lines.slice(r.begin + 1, r.end));
@@ -120,7 +115,7 @@ export const replaceRegions = (
 ): RegionReplacement => {
   const wanted = regionLines(generated, options);
   const found = parseRegions(existing, options);
-  const lines = Str.split(existing, '\n');
+  const lines = String.split(existing, '\n');
   const out: Array<string> = [];
   let cursor = 0;
   for (const region of found) {
@@ -130,11 +125,11 @@ export const replaceRegions = (
     cursor = region.end;
   }
   out.push(...lines.slice(cursor));
-  const byId = Arr.groupBy(found, (r) => r.id);
+  const byId = Array.groupBy(found, (r) => r.id);
   return {
-    content: Arr.join(out, '\n'),
-    missing: Arr.filter([...wanted.keys()], (id) => !Rec.has(byId, id)),
-    duplicates: Arr.filter(
+    content: Array.join(out, '\n'),
+    missing: Array.filter([...wanted.keys()], (id) => !Record.has(byId, id)),
+    duplicates: Array.filter(
       [...wanted.keys()],
       (id) => (byId[id]?.length ?? 0) > 1,
     ),
@@ -150,41 +145,44 @@ export const insertRegions = (
   ids: ReadonlyArray<string>,
   options: RegionOptions = {},
 ) => {
-  const source = Str.split(generated, '\n');
+  const source = String.split(generated, '\n');
   const order = parseRegions(generated, options);
   let content = existing;
   for (const id of ids) {
-    const found = Arr.findFirstIndex(order, (r) => r.id === id);
+    const found = Array.findFirstIndex(order, (r) => r.id === id);
     if (Option.isNone(found)) continue;
     const index = found.value;
     const region = order[index];
     if (region === undefined) continue;
     const block = source.slice(region.begin, region.end + 1);
     const spaced = Option.exists(
-      Arr.get(source, region.begin - 1),
-      (line) => Str.trim(line) === '',
+      Array.get(source, region.begin - 1),
+      (line) => String.trim(line) === '',
     )
       ? ['', ...block]
       : block;
     const present = parseRegions(content, options);
     const anchor = pipe(
-      Arr.reverse(order.slice(0, index)),
-      Arr.findFirst((before) =>
-        Arr.findFirst(present, (r) => r.id === before.id),
+      Array.reverse(order.slice(0, index)),
+      Array.findFirst((before) =>
+        Array.findFirst(present, (r) => r.id === before.id),
       ),
     );
-    const lines = Str.split(content, '\n');
+    const lines = String.split(content, '\n');
     if (Option.isNone(anchor)) {
       // Before the trailing newline, so the file still ends with one.
       const end = lines.at(-1) === '' ? lines.length - 1 : lines.length;
       const blank =
         end === 0 ||
-        Option.exists(Arr.get(lines, end - 1), (line) => Str.trim(line) === '');
+        Option.exists(
+          Array.get(lines, end - 1),
+          (line) => String.trim(line) === '',
+        );
       lines.splice(end, 0, ...(blank ? block : spaced));
     } else {
       lines.splice(anchor.value.end + 1, 0, ...spaced);
     }
-    content = Arr.join(lines, '\n');
+    content = Array.join(lines, '\n');
   }
   return content;
 };

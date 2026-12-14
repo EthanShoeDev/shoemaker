@@ -1,11 +1,4 @@
-import {
-  Array as Arr,
-  Effect,
-  FileSystem,
-  Path,
-  Schema,
-  String as Str,
-} from 'effect';
+import { Array, Effect, FileSystem, Path, Schema, String } from 'effect';
 
 import { LOCK_PATH, type Lock, renderLock } from './lock.ts';
 import { isWrite, type Plan } from './plan.ts';
@@ -17,7 +10,7 @@ export class DirtyTreeError extends Schema.TaggedError<
 >()('DirtyTreeError', { message: Schema.String }) {}
 
 const firstLine = (text: string) =>
-  Arr.headNonEmpty(Str.split(Str.trim(text), '\n'));
+  Array.headNonEmpty(String.split(String.trim(text), '\n'));
 
 // Git is the undo button, so writes need a clean tree. A directory outside
 // any git repo (or without git installed) has nothing to protect. Any other
@@ -38,7 +31,7 @@ export const ensureCleanTree = Effect.fnUntraced(function* (root: string) {
     if (/not a git repository/iu.test(inside.stderr)) return;
     return yield* refuse(firstLine(inside.stderr) || `exit ${inside.code}`);
   }
-  if (Str.trim(inside.stdout) !== 'true') {
+  if (String.trim(inside.stdout) !== 'true') {
     return yield* refuse('not inside a git work tree');
   }
   const status = yield* runCapture(
@@ -51,9 +44,9 @@ export const ensureCleanTree = Effect.fnUntraced(function* (root: string) {
       firstLine(status.stderr) || `git status exited ${status.code}`,
     );
   }
-  if (Str.trim(status.stdout) !== '') {
+  if (String.trim(status.stdout) !== '') {
     return yield* DirtyTreeError.make({
-      message: `${root} has uncommitted changes. Commit them first, or pass --allow-dirty.\n${Str.trimEnd(status.stdout)}`,
+      message: `${root} has uncommitted changes. Commit them first, or pass --allow-dirty.\n${String.trimEnd(status.stdout)}`,
     });
   }
 });
@@ -97,7 +90,7 @@ export const applyPlan = Effect.fnUntraced(function* (
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  for (const file of Arr.filter(plan.files, isWrite)) {
+  for (const file of Array.filter(plan.files, isWrite)) {
     yield* writeFile(root, file.path, file.after);
     if (file.executable) yield* fs.chmod(path.join(root, file.path), 0o755);
   }

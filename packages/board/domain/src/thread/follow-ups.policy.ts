@@ -1,6 +1,5 @@
 import * as Domain from '@alchemy.run/domain';
-import * as DateTime from 'effect/DateTime';
-import * as Effect from 'effect/Effect';
+import { DateTime, Effect } from 'effect';
 
 import { DeliverFollowUp } from './deliver-follow-up.command.ts';
 import { FollowUpScheduled } from './schedule-follow-up.command.ts';

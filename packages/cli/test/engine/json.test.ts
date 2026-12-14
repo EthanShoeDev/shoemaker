@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Effect, Record as Rec } from 'effect';
+import { Effect, Record } from 'effect';
 
 import {
   canonicalJson,
@@ -30,7 +30,7 @@ describe('json-merge', () => {
 
   it('preserves existing key order and unowned keys', () => {
     const merged = mergeJson(existing, owned);
-    assert.deepStrictEqual(Rec.keys(merged), [
+    assert.deepStrictEqual(Record.keys(merged), [
       'name',
       'private',
       'scripts',
@@ -127,13 +127,13 @@ describe('json-merge', () => {
       { a: '1', c: 'mine', d: '1' },
       { a: '1', b: '2', d: '1', e: '2' },
     );
-    assert.deepStrictEqual(Rec.keys(catalog), ['a', 'b', 'c', 'd', 'e']);
+    assert.deepStrictEqual(Record.keys(catalog), ['a', 'b', 'c', 'd', 'e']);
     // Otherwise right after the owned key that precedes it.
     const scripts = mergeJson(
       { build: 'x', mine: 'y', test: 'z' },
       { build: 'x', typecheck: 'tsc', test: 'z' },
     );
-    assert.deepStrictEqual(Rec.keys(scripts), [
+    assert.deepStrictEqual(Record.keys(scripts), [
       'build',
       'typecheck',
       'mine',

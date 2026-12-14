@@ -4,14 +4,7 @@ import {
   ProfileStore,
   SuppressMissingProviderConfig,
 } from 'alchemy/Auth/Profile';
-import {
-  Config,
-  ConfigProvider,
-  Effect,
-  Option,
-  Schema,
-  String as Str,
-} from 'effect';
+import { Config, ConfigProvider, Effect, Option, Schema, String } from 'effect';
 
 // Refuses an Infisical login that would not reach the self-hosted instance in
 // INFISICAL_DOMAIN, before anything is sent. Alchemy logs in from the
@@ -38,7 +31,7 @@ const PROFILE_COMMAND =
 export const shellValue = (name: string) =>
   Effect.gen(function* () {
     const value = yield* Config.option(Config.String(name));
-    return Option.filter(value, Str.isNonEmpty);
+    return Option.filter(value, String.isNonEmpty);
   }).pipe(
     Effect.provideService(
       ConfigProvider.ConfigProvider,
@@ -46,7 +39,7 @@ export const shellValue = (name: string) =>
     ),
   );
 
-const host = (url: string) => Str.replace(/\/+$/u, '')(Str.trim(url));
+const host = (url: string) => String.replace(/\/+$/u, '')(String.trim(url));
 
 const mismatch = (message: string) =>
   Effect.fail(InfisicalHostMismatch.make({ message }));
@@ -91,7 +84,7 @@ const check = Effect.gen(function* () {
   const login = yield* Schema.decodeUnknownEffect(StoredLogin)(stored);
   const target = Option.filter(
     Option.fromNullishOr(login.apiBaseUrl),
-    Str.isNonEmpty,
+    String.isNonEmpty,
   );
   if (Option.isNone(target) || host(target.value) !== host(domain.value)) {
     const where = Option.isNone(target) ? "Infisical's cloud" : 'another host';

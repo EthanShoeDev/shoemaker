@@ -1,4 +1,4 @@
-import * as Schema from 'effect/Schema';
+import { Schema } from 'effect';
 
 /**
  * Who is acting: a person (`sam`) or an agent (`reviewer`). The `Session`

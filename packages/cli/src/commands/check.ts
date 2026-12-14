@@ -1,4 +1,4 @@
-import { Array as Arr, Console, Effect, Option } from 'effect';
+import { Array, Console, Effect, Option } from 'effect';
 import { Argument, Command, Flag } from 'effect/cli';
 
 import { repoChecks } from '../checks/index.ts';
@@ -25,7 +25,7 @@ export const runCheck = Effect.fnUntraced(function* (input: {
     return yield* fail('Pass a check name.');
   }
   const name = input.name.value;
-  const found = Arr.findFirst(repoChecks, (c) => c.name === name);
+  const found = Array.findFirst(repoChecks, (c) => c.name === name);
   if (Option.isNone(found)) {
     yield* Console.error(`Unknown check ${name}. Available:`);
     yield* listChecks;

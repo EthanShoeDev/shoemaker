@@ -3,7 +3,7 @@ import {
   Duration,
   Exit,
   Formatter,
-  Function as Fn,
+  Function,
   Option,
   Predicate,
   Tracer,
@@ -30,7 +30,7 @@ class LiveSpan extends Tracer.NativeSpan {
   ) {
     super(options);
     // Unsampled, or below the minimum trace level: Effect's exporters skip it.
-    this.#emit = this.sampled ? emit : Fn.constVoid;
+    this.#emit = this.sampled ? emit : Function.constVoid;
     this.#emit({
       type: 'start',
       span: {

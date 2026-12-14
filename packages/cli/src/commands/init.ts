@@ -1,12 +1,12 @@
 import {
-  Array as Arr,
+  Array,
   Console,
   Effect,
   FileSystem,
   Option,
   Path,
   Schema,
-  String as Str,
+  String,
 } from 'effect';
 import {
   Argument,
@@ -89,22 +89,22 @@ const EXTRAS = ['changesets', 'agents', 'vscode', 'openspec'] as const;
 const KEBAB = /^[a-z][a-z0-9-]*$/u;
 
 const isAppKind = (value: string): value is AppKind =>
-  Arr.some(APP_KINDS, (kind) => kind === value);
+  Array.some(APP_KINDS, (kind) => kind === value);
 const isDeployTarget = (value: string): value is DeployTarget =>
-  Arr.some(DEPLOY_TARGETS, (target) => target === value);
+  Array.some(DEPLOY_TARGETS, (target) => target === value);
 const isStateStore = (value: string): value is StateStore =>
-  Arr.some(STATE_STORES, (store) => store === value);
+  Array.some(STATE_STORES, (store) => store === value);
 const isProvider = (value: string): value is AlchemyProvider =>
-  Arr.some(PROVIDERS, (provider) => provider === value);
+  Array.some(PROVIDERS, (provider) => provider === value);
 
 const invalid = (option: string, value: string, expected: string) =>
   CliError.InvalidValue.make({ option, value, expected, kind: 'flag' });
 
 const splitList = (value: string) =>
-  Str.trim(value) === '' || Str.trim(value) === 'none'
+  String.trim(value) === '' || String.trim(value) === 'none'
     ? []
-    : Arr.filter(
-        Arr.map(Str.split(value, ','), (item) => Str.trim(item)),
+    : Array.filter(
+        Array.map(String.split(value, ','), (item) => String.trim(item)),
         (item) => item !== '',
       );
 
@@ -124,7 +124,7 @@ export const nameApps = (
   taken: ReadonlyArray<string> = [],
 ): ReadonlyArray<App> => {
   const used = new Set(taken);
-  return Arr.map(requested, ({ kind, name }) => {
+  return Array.map(requested, ({ kind, name }) => {
     // An explicit name is kept as is; a clash is reported by the caller.
     const candidate = name ?? unused(DEFAULT_APP_NAME[kind], used);
     used.add(candidate);
@@ -135,8 +135,8 @@ export const nameApps = (
 // The first TanStack Start app serves the first effect-api app at /api: one
 // origin and one deployment, so that is the default whenever both exist.
 const firstSiteAndApi = (apps: ReadonlyArray<App>) => {
-  const site = Arr.findFirst(apps, (app) => app.kind === 'tanstack-start');
-  const api = Arr.findFirst(apps, (app) => app.kind === 'effect-api');
+  const site = Array.findFirst(apps, (app) => app.kind === 'tanstack-start');
+  const api = Array.findFirst(apps, (app) => app.kind === 'effect-api');
   return Option.isSome(site) && Option.isSome(api)
     ? { site: site.value, api: api.value }
     : undefined;
@@ -144,7 +144,7 @@ const firstSiteAndApi = (apps: ReadonlyArray<App>) => {
 
 const serveApi = (apps: ReadonlyArray<App>, serve: boolean) => {
   const pair = firstSiteAndApi(apps);
-  return Arr.map(apps, ({ api: _served, ...app }): App =>
+  return Array.map(apps, ({ api: _served, ...app }): App =>
     serve && pair !== undefined && app.name === pair.site.name
       ? { ...app, api: pair.api.name }
       : app,
@@ -165,7 +165,7 @@ const frontendPackages = (
   packages: ReadonlyArray<Package>,
 ): ReadonlyArray<Package> =>
   Option.match(
-    Arr.findFirst(apps, (app) =>
+    Array.findFirst(apps, (app) =>
       app.kind === 'tanstack-start' && app.api !== undefined
         ? Option.some(app.api)
         : Option.none(),
@@ -177,8 +177,8 @@ const frontendPackages = (
           name: unused(
             'frontend',
             new Set([
-              ...Arr.map(apps, (app) => app.name),
-              ...Arr.map(packages, (pkg) => pkg.name),
+              ...Array.map(apps, (app) => app.name),
+              ...Array.map(packages, (pkg) => pkg.name),
             ]),
           ),
           kind: 'frontend',
@@ -198,14 +198,14 @@ const parseApps = (value: string) =>
   Effect.forEach(
     splitList(value),
     (entry) => {
-      const [kind, name] = Str.split(entry, ':');
+      const [kind, name] = String.split(entry, ':');
       return isAppKind(kind) && (name === undefined || KEBAB.test(name))
         ? Effect.succeed(name === undefined ? { kind } : { kind, name })
         : Effect.fail(
             invalid(
               'apps',
               entry,
-              `<kind>[:<name>], kind one of ${Arr.join(APP_KINDS, ', ')}`,
+              `<kind>[:<name>], kind one of ${Array.join(APP_KINDS, ', ')}`,
             ),
           );
     },
@@ -218,12 +218,12 @@ const parseApps = (value: string) =>
   );
 
 const toPackages = (names: ReadonlyArray<string>): ReadonlyArray<Package> =>
-  Arr.map(names, (name) => ({ name, kind: 'library' }));
+  Array.map(names, (name) => ({ name, kind: 'library' }));
 
 const parseLibraries = (value: string) => {
   const names = splitList(value);
   return Option.match(
-    Arr.findFirst(names, (name) => !KEBAB.test(name)),
+    Array.findFirst(names, (name) => !KEBAB.test(name)),
     {
       onNone: () => Effect.succeed(toPackages(names)),
       onSome: (bad) =>
@@ -232,12 +232,12 @@ const parseLibraries = (value: string) => {
   );
 };
 
-const INFRA_SYNTAX = `none | alchemy[:<deploy>[:<state>]], deploy one of ${Arr.join(DEPLOY_TARGETS, ', ')}, state one of ${Arr.join(STATE_STORES, ', ')}`;
+const INFRA_SYNTAX = `none | alchemy[:<deploy>[:<state>]], deploy one of ${Array.join(DEPLOY_TARGETS, ', ')}, state one of ${Array.join(STATE_STORES, ', ')}`;
 
 // `--infra none`, `--infra alchemy` (cloudflare, local state) or
 // `--infra alchemy:aws:aws`.
 const parseInfra = (value: string) => {
-  const [kind, deploy = 'cloudflare', state = 'local', ...rest] = Str.split(
+  const [kind, deploy = 'cloudflare', state = 'local', ...rest] = String.split(
     value,
     ':',
   );
@@ -252,18 +252,18 @@ const parseInfra = (value: string) => {
 
 // `--alchemy-providers github` or `cloudflare,github`; `none` for an empty list.
 const parseProviders = (value: string) => {
-  const names = Arr.filter(splitList(value), (name) => name !== 'none');
+  const names = Array.filter(splitList(value), (name) => name !== 'none');
   return Option.match(
-    Arr.findFirst(names, (name) => !isProvider(name)),
+    Array.findFirst(names, (name) => !isProvider(name)),
     {
       onNone: () =>
-        Effect.succeed(Arr.filter(PROVIDERS, (p) => names.includes(p))),
+        Effect.succeed(Array.filter(PROVIDERS, (p) => names.includes(p))),
       onSome: (bad) =>
         Effect.fail(
           invalid(
             'alchemy-providers',
             bad,
-            `${Arr.join(PROVIDERS, ', ')} or none`,
+            `${Array.join(PROVIDERS, ', ')} or none`,
           ),
         ),
     },
@@ -282,12 +282,12 @@ const toFeatures = (extras: ReadonlyArray<string>): Features => ({
 const parseExtras = (value: string) => {
   const extras = splitList(value);
   return Option.match(
-    Arr.findFirst(extras, (extra) => !Arr.some(EXTRAS, (e) => e === extra)),
+    Array.findFirst(extras, (extra) => !Array.some(EXTRAS, (e) => e === extra)),
     {
       onNone: () => Effect.succeed(toFeatures(extras)),
       onSome: (bad) =>
         Effect.fail(
-          invalid('extras', bad, `${Arr.join(EXTRAS, ', ')} or none`),
+          invalid('extras', bad, `${Array.join(EXTRAS, ', ')} or none`),
         ),
     },
   );
@@ -295,7 +295,7 @@ const parseExtras = (value: string) => {
 
 // Asked only when a site serves an API.
 const frontendPrompt = (apps: ReadonlyArray<App>) => {
-  const site = Arr.findFirst(
+  const site = Array.findFirst(
     apps,
     (app) => app.kind === 'tanstack-start' && app.api !== undefined,
   );
@@ -325,7 +325,7 @@ const servePrompt = (apps: ReadonlyArray<App>) => {
 
 const appsPrompt = Prompt.MultiSelect({
   message: 'Apps',
-  choices: Arr.map(APP_KINDS, (kind) => ({
+  choices: Array.map(APP_KINDS, (kind) => ({
     title: kind,
     value: kind,
     description: APP_DESCRIPTIONS[kind],
@@ -335,7 +335,7 @@ const appsPrompt = Prompt.MultiSelect({
     kinds.length === 0
       ? Prompt.succeed<AppsAnswer>({ apps: [], frontend: false })
       : Prompt.all(
-          Arr.map(nameApps(Arr.map(kinds, (kind) => ({ kind }))), (app) =>
+          Array.map(nameApps(Array.map(kinds, (kind) => ({ kind }))), (app) =>
             Prompt.String({
               message: `Name for the ${app.kind} app`,
               default: app.name,
@@ -387,8 +387,8 @@ const DEPLOY_CHOICES = [
 // Apps deploy to one of the chosen clouds, so the question only comes up
 // when there is one.
 const alchemyPrompt = (picked: ReadonlyArray<AlchemyProvider>) => {
-  const providers = Arr.filter(PROVIDERS, (p) => picked.includes(p));
-  const clouds = Arr.filter(DEPLOY_CHOICES, (choice) =>
+  const providers = Array.filter(PROVIDERS, (p) => picked.includes(p));
+  const clouds = Array.filter(DEPLOY_CHOICES, (choice) =>
     providers.includes(choice.value),
   );
   return Prompt.all([
@@ -499,7 +499,7 @@ const config = {
   ),
   apps: Flag.String('apps').pipe(
     Flag.withDescription(
-      `Comma list of <kind>[:<name>] (${Arr.join(APP_KINDS, ', ')}), or none`,
+      `Comma list of <kind>[:<name>] (${Array.join(APP_KINDS, ', ')}), or none`,
     ),
     Flag.mapEffect(parseApps),
     fallback('apps', appsPrompt),
@@ -548,7 +548,7 @@ const config = {
   ),
   alchemyProviders: Flag.String('alchemy-providers').pipe(
     Flag.withDescription(
-      `Comma list of extra alchemy providers (${Arr.join(PROVIDERS, ', ')}), or none; the deploy target's is always included`,
+      `Comma list of extra alchemy providers (${Array.join(PROVIDERS, ', ')}), or none; the deploy target's is always included`,
     ),
     Flag.mapEffect(parseProviders),
     Flag.optional,
@@ -606,7 +606,7 @@ const config = {
       'extras',
       Prompt.MultiSelect({
         message: 'Extras',
-        choices: Arr.map(EXTRAS, (extra) => ({
+        choices: Array.map(EXTRAS, (extra) => ({
           title: extra,
           value: extra,
           selected: defaults.features[extra] === true,
@@ -659,13 +659,13 @@ const config = {
 type InitInput = Command.Command.Config.Infer<typeof config>;
 
 const blankToNone = (value: Option.Option<string>) =>
-  Option.filter(value, (v) => Str.trim(v) !== '');
+  Option.filter(value, (v) => String.trim(v) !== '');
 
 const toKebab = (value: string) =>
-  Str.replaceAll(
+  String.replaceAll(
     /^[^a-z]+|-+$/gu,
     '',
-  )(Str.replaceAll(/[^a-z0-9-]+/gu, '-')(Str.toLowerCase(value)));
+  )(String.replaceAll(/[^a-z0-9-]+/gu, '-')(String.toLowerCase(value)));
 
 // `--alchemy-providers` adds to whatever `--infra` or the prompt chose.
 const withProviders = (
@@ -678,7 +678,7 @@ const withProviders = (
       infra.kind === 'alchemy'
         ? Effect.succeed<Infra>({
             ...infra,
-            providers: Arr.filter(
+            providers: Array.filter(
               PROVIDERS,
               (p) =>
                 providers.includes(p) || (infra.providers ?? []).includes(p),
@@ -740,7 +740,7 @@ const withAlchemyProfile = Effect.fnUntraced(function* (
   infra: Infra,
 ) {
   if (infra.kind !== 'alchemy') return infra;
-  const flagged = Option.map(input.alchemyProfile, Str.trim);
+  const flagged = Option.map(input.alchemyProfile, String.trim);
   const { canPrompt } = yield* TerminalCapabilities.TerminalCapabilities;
   const prompted =
     Option.isNone(flagged) && canPrompt
@@ -752,7 +752,7 @@ const withAlchemyProfile = Effect.fnUntraced(function* (
           }),
         ).pipe(Effect.catchTag('QuitError', () => fail('Cancelled')))
       : DEFAULT_PROFILE;
-  const answer = Option.getOrElse(flagged, () => Str.trim(prompted));
+  const answer = Option.getOrElse(flagged, () => String.trim(prompted));
   return answer === '' ? infra : { ...infra, profile: answer };
 });
 
@@ -766,7 +766,7 @@ const withInfisicalProject = Effect.fnUntraced(function* (
   name: string,
 ) {
   if (infra.kind !== 'alchemy' || secrets !== 'infisical') return infra;
-  const flagged = Option.map(input.infisicalProject, Str.trim);
+  const flagged = Option.map(input.infisicalProject, String.trim);
   const { canPrompt } = yield* TerminalCapabilities.TerminalCapabilities;
   const prompted =
     Option.isNone(flagged) && canPrompt
@@ -778,7 +778,7 @@ const withInfisicalProject = Effect.fnUntraced(function* (
           }),
         ).pipe(Effect.catchTag('QuitError', () => fail('Cancelled')))
       : '';
-  const answer = Option.getOrElse(flagged, () => Str.trim(prompted));
+  const answer = Option.getOrElse(flagged, () => String.trim(prompted));
   return answer === '' ? infra : { ...infra, infisicalProject: answer };
 });
 
@@ -805,7 +805,7 @@ const GITEA_DEPLOY = {
 
 // The first choice is the likeliest: the remote's host, else the CI answer.
 export const deployChoices = (remote: string, ci: Ci) => {
-  const host = GIT_REMOTE.exec(Str.trim(remote))?.[1];
+  const host = GIT_REMOTE.exec(String.trim(remote))?.[1];
   if (host === undefined)
     return ci === 'github'
       ? [GITHUB_DEPLOY, GITEA_DEPLOY, NO_DEPLOY]
@@ -816,7 +816,7 @@ export const deployChoices = (remote: string, ci: Ci) => {
 };
 
 export const remoteRepository = (remote: string) =>
-  GIT_REMOTE.exec(Str.trim(remote))?.[2] ?? '';
+  GIT_REMOTE.exec(String.trim(remote))?.[2] ?? '';
 
 const ciDeployPrompt = (remote: string, ci: Ci) =>
   Prompt.Select({
@@ -834,7 +834,7 @@ const ciDeployPrompt = (remote: string, ci: Ci) =>
         ? repository.pipe(
             Prompt.map((repo): InfraCi | undefined => ({
               forge,
-              repository: Str.trim(repo),
+              repository: String.trim(repo),
             })),
           )
         : Prompt.all([
@@ -845,7 +845,7 @@ const ciDeployPrompt = (remote: string, ci: Ci) =>
             }),
           ]).pipe(
             Prompt.map(([repo, previews]): InfraCi | undefined => ({
-              repository: Str.trim(repo),
+              repository: String.trim(repo),
               ...(previews ? {} : { previews: false }),
             })),
           );
@@ -861,7 +861,7 @@ const ciDeployAnswer = Effect.fnUntraced(function* (
   secrets: SecretsManager,
   root: string,
 ) {
-  const flagged = Option.map(input.ciDeploy, Str.trim);
+  const flagged = Option.map(input.ciDeploy, String.trim);
   if (Option.isSome(flagged)) {
     if (flagged.value === 'none') return undefined;
     if (infra.kind !== 'alchemy')
@@ -896,7 +896,7 @@ export const runInit = Effect.fnUntraced(function* (input: InitInput) {
 
   if ((yield* fs.exists(root)) && !input.force) {
     const rootEntries = yield* fs.readDirectory(root);
-    const entries = Arr.filter(rootEntries, (entry) => entry !== '.git');
+    const entries = Array.filter(rootEntries, (entry) => entry !== '.git');
     if (entries.length > 0) {
       return yield* fail(
         `${root} is not empty. Use \`shoemaker adopt\` for an existing repo, or pass --force.`,
@@ -989,9 +989,9 @@ export const runInit = Effect.fnUntraced(function* (input: InitInput) {
   }
 
   const relative = path.relative(path.resolve(), root);
-  const cd = Str.startsWith('..')(relative) ? root : relative;
+  const cd = String.startsWith('..')(relative) ? root : relative;
   yield* Console.log(
-    Arr.join(
+    Array.join(
       [
         '',
         s.bold('Next steps'),

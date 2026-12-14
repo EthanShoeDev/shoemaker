@@ -7,7 +7,7 @@ import {
   type JsonValue,
   StandardResolutionReasons,
 } from '@openfeature/server-sdk';
-import { Effect, Predicate, Record as Rec } from 'effect';
+import { Effect, Predicate, Record } from 'effect';
 
 import type { EvaluatedFlag, EvaluatedFlags } from '../core/flag-results.ts';
 import { PIN, type Pin } from './pin.ts';
@@ -63,7 +63,7 @@ export const handOver = Effect.fn('handOver')(function* (
           errorCode: ErrorCode.GENERAL,
         })),
     );
-  const results: EvaluatedFlags = yield* Effect.all(Rec.map(flags, answer), {
+  const results: EvaluatedFlags = yield* Effect.all(Record.map(flags, answer), {
     concurrency: 'unbounded',
   });
   return results;

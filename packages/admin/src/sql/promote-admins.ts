@@ -1,4 +1,4 @@
-import { Array as Arr, Effect, Result, Schema, String as Str } from 'effect';
+import { Array, Effect, Result, Schema, String } from 'effect';
 import { SqlClient } from 'effect/sql';
 
 import { parseRoles } from '../core/roles.ts';
@@ -16,7 +16,7 @@ export class AdminNotSignedUp extends Schema.TaggedError<
   { readonly brand: unique symbol }
 >()('AdminNotSignedUp', { emails: Schema.Array(Schema.String) }) {
   override get message() {
-    return `No account for ${Arr.join(this.emails, ', ')}: sign up once, then deploy again.`;
+    return `No account for ${Array.join(this.emails, ', ')}: sign up once, then deploy again.`;
   }
 }
 
@@ -39,17 +39,17 @@ const Accounts = Schema.Array(
 // `ADMIN_EMAILS`, separated by commas or whitespace. Sorted and without
 // repeats, so the same people always give the same list.
 export const parseAdminEmails = (value: string) =>
-  normalizeEmails(Str.split(value, /[\s,]+/u));
+  normalizeEmails(String.split(value, /[\s,]+/u));
 
 export const normalizeEmails = (emails: ReadonlyArray<string>) =>
-  Arr.sort(
-    Arr.dedupe(
-      Arr.filter(
-        Arr.map(emails, (email) => Str.toLowerCase(Str.trim(email))),
-        Str.isNonEmpty,
+  Array.sort(
+    Array.dedupe(
+      Array.filter(
+        Array.map(emails, (email) => String.toLowerCase(String.trim(email))),
+        String.isNonEmpty,
       ),
     ),
-    Str.Order,
+    String.Order,
   );
 
 // Gives the admin role to every listed account, beside its other roles, then
@@ -58,7 +58,7 @@ export const promoteAdmins = Effect.fn('promoteAdmins')(function* (
   emails: ReadonlyArray<string>,
 ) {
   const wanted = normalizeEmails(emails);
-  if (!Arr.isReadonlyArrayNonEmpty(wanted)) return [];
+  if (!Array.isReadonlyArrayNonEmpty(wanted)) return [];
   const sql = yield* SqlClient.SqlClient;
 
   const find = (list: ReadonlyArray<string>) =>
@@ -74,11 +74,11 @@ export const promoteAdmins = Effect.fn('promoteAdmins')(function* (
     readonly role: string | null;
   }) {
     const roles = parseRoles(account.role);
-    if (Arr.contains(roles, ADMIN)) return true;
+    if (Array.contains(roles, ADMIN)) return true;
     const unchanged =
       account.role === null ? sql`role IS NULL` : sql`role = ${account.role}`;
     const updated = yield* sql`UPDATE ${sql('user')}
-      SET role = ${Arr.join(Arr.append(roles, ADMIN), ',')}
+      SET role = ${Array.join(Array.append(roles, ADMIN), ',')}
       WHERE email = ${account.email} AND ${unchanged}
       RETURNING email`;
     return updated.length > 0;
@@ -87,9 +87,9 @@ export const promoteAdmins = Effect.fn('promoteAdmins')(function* (
   const attempt = Effect.fnUntraced(function* (email: string) {
     const accounts = yield* find([email]);
     // Deleted since it was first read.
-    if (!Arr.isReadonlyArrayNonEmpty(accounts)) return 'gone' as const;
+    if (!Array.isReadonlyArrayNonEmpty(accounts)) return 'gone' as const;
     const granted = yield* Effect.forEach(accounts, grant, { concurrency: 1 });
-    return Arr.every(granted, (done) => done)
+    return Array.every(granted, (done) => done)
       ? ('granted' as const)
       : ('contended' as const);
   });
@@ -103,11 +103,11 @@ export const promoteAdmins = Effect.fn('promoteAdmins')(function* (
   });
 
   const pages = yield* Effect.forEach(
-    Arr.chunksOf(wanted, EMAILS_PER_QUERY),
+    Array.chunksOf(wanted, EMAILS_PER_QUERY),
     find,
     { concurrency: 1 },
   );
-  const accounts = Arr.flatten(pages);
+  const accounts = Array.flatten(pages);
   const contended = yield* Effect.filter(
     accounts,
     (account) => Effect.map(grant(account), (done) => !done),
@@ -116,21 +116,23 @@ export const promoteAdmins = Effect.fn('promoteAdmins')(function* (
   const retried = yield* Effect.forEach(
     contended,
     (account) => {
-      const email = Str.toLowerCase(account.email);
+      const email = String.toLowerCase(account.email);
       return Effect.map(retry(email), (outcome) => ({ email, outcome }));
     },
     { concurrency: 1 },
   );
-  const gone = Arr.filterMap(retried, ({ email, outcome }) =>
+  const gone = Array.filterMap(retried, ({ email, outcome }) =>
     outcome === 'gone' ? Result.succeed(email) : Result.failVoid,
   );
 
-  const found = Arr.difference(
-    Arr.dedupe(Arr.map(accounts, (account) => Str.toLowerCase(account.email))),
+  const found = Array.difference(
+    Array.dedupe(
+      Array.map(accounts, (account) => String.toLowerCase(account.email)),
+    ),
     gone,
   );
-  const missing = Arr.difference(wanted, found);
-  if (Arr.isReadonlyArrayNonEmpty(missing)) {
+  const missing = Array.difference(wanted, found);
+  if (Array.isReadonlyArrayNonEmpty(missing)) {
     return yield* AdminNotSignedUp.make({ emails: missing });
   }
   return found;

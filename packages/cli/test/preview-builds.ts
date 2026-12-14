@@ -3,14 +3,14 @@ import { tarballUrl } from '@alchemy.run/pkg/Protocol';
 import { BunServices } from '@effect/platform-bun';
 import { assert, describe, it } from '@effect/vitest';
 import {
-  Array as Arr,
+  Array,
   Effect,
   FileSystem,
   Path,
   Predicate,
-  Record as Rec,
+  Record,
   Schema,
-  String as Str,
+  String,
 } from 'effect';
 import { Digest } from 'effect/crypto';
 
@@ -73,20 +73,23 @@ const freshDir = Effect.fnUntraced(function* (out: string, name: string) {
 });
 
 const hashes = (packages: ReadonlyArray<{ name: string; sha256: string }>) =>
-  Rec.fromEntries(Arr.map(packages, (pkg) => [pkg.name, pkg.sha256] as const));
+  Record.fromEntries(
+    Array.map(packages, (pkg) => [pkg.name, pkg.sha256] as const),
+  );
 
 // Every string inside a package.json value (exports maps nest).
 const strings = (value: unknown): ReadonlyArray<string> => {
   if (Predicate.isString(value)) return [value];
-  if (Arr.isArray(value)) return Arr.flatMap(value, strings);
-  if (Predicate.isObject(value)) return Arr.flatMap(Rec.values(value), strings);
+  if (Array.isArray(value)) return Array.flatMap(value, strings);
+  if (Predicate.isObject(value))
+    return Array.flatMap(Record.values(value), strings);
   return [];
 };
 
 const publishableNames = Effect.map(publishablePackages, (packages) =>
-  Arr.sort(
-    Arr.map(packages, (pkg) => pkg.name),
-    Str.Order,
+  Array.sort(
+    Array.map(packages, (pkg) => pkg.name),
+    String.Order,
   ),
 );
 
@@ -101,15 +104,15 @@ const previewBuildsMatchTheRelease = Effect.fnUntraced(function* (
   const dir = yield* freshDir(out, 'preview');
   const raws = yield* rawTarballs(packs);
   const packages = yield* repackAll(raws, PREVIEW_REGISTRY, dir);
-  const head = Str.repeat(40)('a');
+  const head = String.repeat(40)('a');
   const manifest = yield* previewManifest(packages, PREVIEW_REGISTRY, head);
   const decoded = yield* Schema.decodeEffect(ManifestJson)(manifest.text);
   const expected = yield* publishableNames;
   assert.deepStrictEqual(
-    Arr.map(decoded.packages, (pkg) => pkg.name),
+    Array.map(decoded.packages, (pkg) => pkg.name),
     expected,
   );
-  const urls = Rec.map(hashes(packages), (sha256, name) =>
+  const urls = Record.map(hashes(packages), (sha256, name) =>
     tarballUrl(PREVIEW_REGISTRY, name, sha256),
   );
   let linked = 0;
@@ -122,11 +125,11 @@ const previewBuildsMatchTheRelease = Effect.fnUntraced(function* (
     const json = yield* Schema.decodeEffect(PackageJson)(text);
     for (const section of SECTIONS) {
       const specs = stringRecord(json[section]);
-      for (const spec of Rec.values(specs)) {
+      for (const spec of Record.values(specs)) {
         assert.notMatch(spec, /^(workspace|catalog):/u, pkg.name);
       }
-      if (!Arr.contains(INSTALLED, section)) continue;
-      for (const [name, spec] of Rec.toEntries(specs)) {
+      if (!Array.contains(INSTALLED, section)) continue;
+      for (const [name, spec] of Record.toEntries(specs)) {
         const url = urls[name];
         if (url === undefined) continue;
         assert.strictEqual(spec, url, `${pkg.name} ${section}.${name}`);
@@ -135,7 +138,7 @@ const previewBuildsMatchTheRelease = Effect.fnUntraced(function* (
     }
     const entries = strings([json.exports, json.bin, json.main, json.types]);
     for (const entry of entries) {
-      if (Arr.contains(FROM_SOURCE[pkg.name] ?? [], entry)) continue;
+      if (Array.contains(FROM_SOURCE[pkg.name] ?? [], entry)) continue;
       assert.notInclude(entry, './src', pkg.name);
     }
   }
@@ -191,14 +194,14 @@ const previewBuildsAreReproducible = Effect.fnUntraced(function* (
   const thirdDir = yield* freshDir(out, 'preview-third');
   const third = yield* repackAll(changed, PREVIEW_REGISTRY, thirdDir);
   const before = hashes(first);
-  const moved = Arr.filter(third, (pkg) => before[pkg.name] !== pkg.sha256);
+  const moved = Array.filter(third, (pkg) => before[pkg.name] !== pkg.sha256);
   assert.deepStrictEqual(
-    Arr.map(moved, (pkg) => pkg.name),
+    Array.map(moved, (pkg) => pkg.name),
     ['shoemaker', 'shoemaker-oxfmt-config'],
   );
 });
 
-const CONSUMER = Arr.join(
+const CONSUMER = Array.join(
   [
     "import { defineAccess } from 'shoemaker-admin/access';",
     '',
@@ -223,12 +226,12 @@ const previewInstallsOutsideTheRepo = Effect.fnUntraced(function* (
   const flat = yield* freshDir(out, 'preview-flat');
   const raws = yield* rawTarballs(packs);
   const packages = yield* repackAll(raws, registry, flat);
-  const urls = Rec.map(hashes(packages), (sha256, name) =>
+  const urls = Record.map(hashes(packages), (sha256, name) =>
     tarballUrl(registry, name, sha256),
   );
   for (const pkg of packages) {
     const url = tarballUrl(registry, pkg.name, pkg.sha256);
-    const target = Str.replace(/^file:/u, '')(url);
+    const target = String.replace(/^file:/u, '')(url);
     yield* fs.makeDirectory(path.dirname(target), { recursive: true });
     yield* fs.copyFile(path.join(flat, pkg.file), target);
   }

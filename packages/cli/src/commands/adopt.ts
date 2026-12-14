@@ -1,4 +1,4 @@
-import { Array as Arr, Console, Effect } from 'effect';
+import { Array, Console, Effect } from 'effect';
 import { Argument, Command, Flag } from 'effect/cli';
 
 import { inferConfig } from '../adopt/infer.ts';
@@ -39,7 +39,7 @@ export const runAdopt = Effect.fnUntraced(function* (input: {
   // Ignored clones outside .external/ break the root typecheck and lint
   // here, and only here, once the generated configs land.
   const sources = yield* ignoredSources.run(repo);
-  const ignored = Arr.filter(sources, (f) => !f.ok);
+  const ignored = Array.filter(sources, (f) => !f.ok);
   for (const finding of ignored) {
     yield* Console.log(
       `\n${s.yellow('!')} ${finding.message}\n  ${s.dim('fix:')} ${finding.fix ?? ''}`,

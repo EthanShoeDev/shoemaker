@@ -1,4 +1,4 @@
-import * as Str from 'effect/String';
+import { String } from 'effect';
 
 interface Fetcher {
   readonly fetch: (request: Request) => Promise<Response>;
@@ -15,7 +15,7 @@ export default {
     env: { readonly ASSETS: Fetcher; readonly BOARD: Fetcher },
   ) {
     const { pathname } = new URL(request.url);
-    return Str.startsWith(pathname, '/api')
+    return String.startsWith(pathname, '/api')
       ? env.BOARD.fetch(request)
       : env.ASSETS.fetch(request);
   },

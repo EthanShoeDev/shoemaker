@@ -1,12 +1,9 @@
 #!/usr/bin/env bun
 import * as Domain from '@alchemy.run/domain';
 import { BunRuntime, BunServices } from '@effect/platform-bun';
-import * as Command from 'effect/cli/Command';
-import * as Config from 'effect/Config';
-import * as Effect from 'effect/Effect';
-import * as FetchHttpClient from 'effect/http/FetchHttpClient';
-import * as Layer from 'effect/Layer';
-import * as Str from 'effect/String';
+import { Config, Effect, Layer, String } from 'effect';
+import { Command } from 'effect/cli';
+import { FetchHttpClient } from 'effect/http';
 
 import { board } from './board.ts';
 
@@ -14,7 +11,7 @@ import { board } from './board.ts';
 const BoardProtocol = Layer.unwrap(
   Config.String('BOARD_URL').pipe(
     Effect.map((url) =>
-      Domain.protocolHttp(`${Str.replace(url, /\/$/, '')}/api`),
+      Domain.protocolHttp(`${String.replace(url, /\/$/, '')}/api`),
     ),
   ),
 ).pipe(Layer.provide(FetchHttpClient.layer));

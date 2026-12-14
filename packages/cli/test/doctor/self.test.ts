@@ -1,6 +1,6 @@
 import { BunServices } from '@effect/platform-bun';
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect, Path } from 'effect';
+import { Array, Effect, Path } from 'effect';
 
 import { doctorChecks } from '../../src/doctor/index.ts';
 import { makeRepo } from '../../src/engine/repo-live.ts';
@@ -22,22 +22,22 @@ describe('doctor on shoemaker itself', () => {
         const repo = yield* makeRepo(
           path.resolve(import.meta.dirname, '../../../..'),
         );
-        const checks = Arr.filter(
+        const checks = Array.filter(
           doctorChecks,
-          (c) => !Arr.contains(ACCEPTED, c.id),
+          (c) => !Array.contains(ACCEPTED, c.id),
         );
         const found = yield* Effect.forEach(
           checks,
           (check) =>
             Effect.map(check.run(repo), (findings) =>
-              Arr.map(
-                Arr.filter(findings, (f) => !f.ok),
+              Array.map(
+                Array.filter(findings, (f) => !f.ok),
                 (f) => `${check.id}: ${f.message}`,
               ),
             ),
           { concurrency: 1 },
         );
-        assert.deepStrictEqual(Arr.flatten(found), []);
+        assert.deepStrictEqual(Array.flatten(found), []);
       }).pipe(Effect.provide(BunServices.layer)),
     30_000,
   );

@@ -1,7 +1,5 @@
 import { toCli } from '@alchemy.run/domain/Cli';
-import * as Config from 'effect/Config';
-import * as Effect from 'effect/Effect';
-import * as Redacted from 'effect/Redacted';
+import { Config, Effect, Redacted } from 'effect';
 
 import { BoardApi, exposed } from '../../domain/src/board-api.api.ts';
 import { sessionHeaders } from '../../domain/src/session.middleware.ts';

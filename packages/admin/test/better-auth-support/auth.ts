@@ -7,7 +7,7 @@ import {
 } from '@alchemy.run/better-auth';
 import { RuntimeContext } from 'alchemy/RuntimeContext';
 import type { BetterAuthPlugin } from 'better-auth';
-import { Array as Arr, Effect, Layer, Schema, String as Str } from 'effect';
+import { Array, Effect, Layer, Schema, String } from 'effect';
 
 import {
   adminPlugin,
@@ -217,12 +217,12 @@ export const makeAuth = (db: TestDb, extra: Extra = {}, beside: Beside = {}) =>
 export const cookieHeader = (setCookies: ReadonlyArray<string>) => {
   const jar = new Map<string, string>();
   for (const setCookie of setCookies) {
-    const [pair] = Str.split(setCookie, ';');
-    const [name] = Str.split(pair, '=');
+    const [pair] = String.split(setCookie, ';');
+    const [name] = String.split(pair, '=');
     if (/max-age=0/iu.test(setCookie)) jar.delete(name);
     else jar.set(name, pair);
   }
-  return Arr.join([...jar.values()], '; ');
+  return Array.join([...jar.values()], '; ');
 };
 
 // A store that answers from what it was last given, like any cache.
@@ -240,7 +240,7 @@ export const memoryStorage = (values: Map<string, string>) =>
     increment: (key) =>
       Effect.sync(() => {
         const next = Number(values.get(key) ?? 0) + 1;
-        values.set(key, String(next));
+        values.set(key, globalThis.String(next));
         return next;
       }),
   });

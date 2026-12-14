@@ -1,15 +1,19 @@
 import * as Alchemy from 'alchemy';
-import * as Context from 'effect/Context';
-import * as Effect from 'effect/Effect';
-import * as Cookies from 'effect/http/Cookies';
-import * as Headers from 'effect/http/Headers';
-import { HttpServerRequest } from 'effect/http/HttpServerRequest';
-import * as HttpServerResponse from 'effect/http/HttpServerResponse';
-import * as Layer from 'effect/Layer';
-import * as Option from 'effect/Option';
-import * as Redacted from 'effect/Redacted';
-import * as Schema from 'effect/Schema';
-import * as Str from 'effect/String';
+import {
+  Context,
+  Effect,
+  Layer,
+  Option,
+  Redacted,
+  Schema,
+  String,
+} from 'effect';
+import {
+  Cookies,
+  Headers,
+  HttpServerRequest,
+  HttpServerResponse,
+} from 'effect/http';
 
 import { ActorName } from '../../domain/src/actor.ts';
 import { CurrentActor } from '../../domain/src/current-actor.context.ts';
@@ -41,8 +45,8 @@ const sameToken = (a: string, b: string) => {
   // oxlint-disable-next-line no-bitwise -- XOR folds every difference in without a branch, which keeps the comparison constant-time
   let diff = a.length ^ b.length;
   for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    const unitA = Option.getOrElse(Str.codePointAt(a, i), () => 0);
-    const unitB = Option.getOrElse(Str.codePointAt(b, i), () => 0);
+    const unitA = Option.getOrElse(String.codePointAt(a, i), () => 0);
+    const unitB = Option.getOrElse(String.codePointAt(b, i), () => 0);
     // oxlint-disable-next-line no-bitwise -- as above
     diff |= unitA ^ unitB;
   }
@@ -58,8 +62,8 @@ const cookieOf = (headers: Headers.Headers, name: string) =>
 const tokenOf = (headers: Headers.Headers) =>
   Headers.get(headers, 'authorization').pipe(
     Option.flatMap((value) =>
-      Str.startsWith(value, 'Bearer ')
-        ? Option.some(Str.slice(value, 'Bearer '.length))
+      String.startsWith(value, 'Bearer ')
+        ? Option.some(String.slice(value, 'Bearer '.length))
         : Option.none(),
     ),
     Option.orElse(() => cookieOf(headers, TOKEN_COOKIE)),
@@ -130,7 +134,7 @@ export const SignIn = Schema.Struct({
  * upgrades included.
  */
 export const sessionRoute = Effect.gen(function* () {
-  const request = yield* HttpServerRequest;
+  const request = yield* HttpServerRequest.HttpServerRequest;
   const options = {
     httpOnly: true,
     secure: true,

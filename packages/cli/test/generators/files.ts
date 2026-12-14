@@ -1,12 +1,5 @@
 import { assert } from '@effect/vitest';
-import {
-  Array as Arr,
-  Effect,
-  Predicate,
-  Record as Rec,
-  Result,
-  Schema,
-} from 'effect';
+import { Array, Effect, Predicate, Record, Result, Schema } from 'effect';
 
 import { renderFile } from '../../src/engine/format.ts';
 import { renderJson } from '../../src/engine/json.ts';
@@ -30,8 +23,8 @@ export const textOf = (file: GeneratedFile) => {
 const plainJsonc = (value: Jsonc): Schema.Json => {
   if (value instanceof Commented) return plainJsonc(value.value);
   if (isScalar(value)) return value;
-  if (isList(value)) return Arr.map(value, plainJsonc);
-  return Rec.filterMap(value, (entry) =>
+  if (isList(value)) return Array.map(value, plainJsonc);
+  return Record.filterMap(value, (entry) =>
     entry === undefined ? Result.failVoid : Result.succeed(plainJsonc(entry)),
   );
 };
@@ -58,7 +51,9 @@ export const stringOf = (value: Schema.Json | undefined) => {
 
 // Generated files by path, read as text or as a JSON object.
 export const lookup = (files: ReadonlyArray<GeneratedFile>) => {
-  const byPath = new Map(Arr.map(files, (file) => [file.path, file] as const));
+  const byPath = new Map(
+    Array.map(files, (file) => [file.path, file] as const),
+  );
   const file = (path: string) => {
     const found = byPath.get(path);
     if (found === undefined) throw new Error(`${path} was not generated`);

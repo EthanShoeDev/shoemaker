@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect } from 'effect';
+import { Array, Effect } from 'effect';
 
 import { renderConfigFile } from '../../src/config/render.ts';
 import { alchemySecrets } from '../../src/doctor/alchemy-secrets.ts';
@@ -24,7 +24,7 @@ describe('alchemy-secrets doctor check', () => {
     Effect.gen(function* () {
       const findings = yield* runCheck(alchemySecrets, generated());
       assert.deepStrictEqual(
-        Arr.map(findings, (f) => f.ok),
+        Array.map(findings, (f) => f.ok),
         [true],
       );
     }),
@@ -38,7 +38,7 @@ describe('alchemy-secrets doctor check', () => {
           'export const INFISICAL_PROJECT: string | undefined = undefined;\n',
       });
       assert.deepStrictEqual(
-        Arr.map(found, (f) => f.path),
+        Array.map(found, (f) => f.path),
         ['shoemaker.config.ts'],
       );
     }),
@@ -56,7 +56,7 @@ describe('alchemy-secrets doctor check', () => {
             "const names = ['INFISICAL_CLIENT_ID', 'INFISICAL_CLIENT_SECRET'];\n",
         });
         assert.deepStrictEqual(
-          Arr.map(found, (f) => f.path),
+          Array.map(found, (f) => f.path),
           ['alchemy.run.ts', 'infra/github.run.ts'],
         );
       }),

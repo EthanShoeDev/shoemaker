@@ -140,6 +140,27 @@ layer(services)('defineShoemakerConfig under oxlint', (it) => {
     }),
   );
 
+  it.effect('reports a renamed Effect import, not a namespace import', () =>
+    Effect.gen(function* () {
+      const { output } = yield* lint(
+        'effect-imports',
+        facade({ scope: 'probe' }),
+        {
+          'named.ts':
+            "import { Array as Arr } from 'effect';\nexport const head = Arr.head;\n",
+          'deep.ts':
+            "import * as Arr from 'effect/Array';\nexport const head = Arr.head;\n",
+        },
+      );
+      expect(reportsAt(output, 'named.ts')).toContain(
+        'effect-imports(no-renamed-effect-import)',
+      );
+      expect(reportsAt(output, 'deep.ts')).not.toContain(
+        'effect-imports(no-renamed-effect-import)',
+      );
+    }),
+  );
+
   it.effect(
     'reports process.env inside Effect.gen and allows it at module level in Vite config',
     () =>

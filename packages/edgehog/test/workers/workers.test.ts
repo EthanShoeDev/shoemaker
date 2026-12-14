@@ -1,6 +1,6 @@
 import { NodeServices } from '@effect/platform-node';
 import { assert, it } from '@effect/vitest';
-import { Effect, Schema, Stream, String as Str } from 'effect';
+import { Effect, Schema, Stream, String } from 'effect';
 import { ChildProcess } from 'effect/process';
 
 import { Report } from './report.ts';
@@ -23,7 +23,7 @@ const run = Effect.fnUntraced(function* (worker: string) {
     { concurrency: 'unbounded' },
   );
   assert.strictEqual(Number(code), 0, `${out}${errors}`);
-  const report = yield* Schema.decodeEffect(Report)(Str.trim(out));
+  const report = yield* Schema.decodeEffect(Report)(String.trim(out));
   // What workerd says when a request waits for another's, or uses what is its.
   assert.notMatch(report.output, /uncaught|hung|different request/iu);
   assert.deepStrictEqual(report.cold, {

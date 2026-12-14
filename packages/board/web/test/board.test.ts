@@ -1,7 +1,5 @@
 import { expect, it } from '@effect/vitest';
-import * as Arr from 'effect/Array';
-import * as Effect from 'effect/Effect';
-import * as Option from 'effect/Option';
+import { Array, Effect, Option } from 'effect';
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
 import { Story } from 'effect/ui/testing';
 
@@ -162,7 +160,7 @@ it.effect(
           },
         }),
       );
-      expect(Arr.map(s.model.timeline, (line) => line.text)).toEqual([
+      expect(Array.map(s.model.timeline, (line) => line.text)).toEqual([
         'Working on it.',
       ]);
       expect(s.model.timelineCursor).toEqual(Option.some(2));

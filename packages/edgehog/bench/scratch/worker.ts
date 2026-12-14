@@ -2,15 +2,15 @@ import * as Cloudflare from '@alchemy.run/cloudflare';
 import { D1Client } from '@effect/sql-d1';
 import { sha256 } from 'alchemy/Util/sha256';
 import {
-  Array as Arr,
+  Array,
   Config,
   DateTime,
   Effect,
   Layer,
-  Number as Num,
+  Number,
   Option,
   Schema,
-  String as Str,
+  String,
 } from 'effect';
 import { SecureRandom } from 'effect/crypto';
 import { Headers, HttpServerRequest, HttpServerResponse } from 'effect/http';
@@ -37,8 +37,8 @@ const metered = (db: Database) => {
     prepare: (query: string) => db.prepare(query),
     batch: <T>(statements: Parameters<Database['batch']>[0]) =>
       db.batch<T>(statements).then((results) => {
-        written += Num.sumAll(
-          Arr.map(results, ({ meta }) => meta.rows_written),
+        written += Number.sumAll(
+          Array.map(results, ({ meta }) => meta.rows_written),
         );
         return results;
       }),
@@ -146,7 +146,7 @@ export default class BenchWorker extends Cloudflare.Worker<BenchWorker>()(
           () => '',
         );
         const digest = yield* sha256(
-          Str.replace(/^Bearer /u, '')(authorization),
+          String.replace(/^Bearer /u, '')(authorization),
         );
         // What ingest does with an unknown key: no body, no storage.
         if (digest !== expected || request.method !== 'POST') {

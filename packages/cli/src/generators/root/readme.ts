@@ -1,4 +1,4 @@
-import { Array as Arr } from 'effect';
+import { Array } from 'effect';
 
 import type { ShoemakerConfig } from '../../config/schema.ts';
 import type { Generator } from '../../engine/types.ts';
@@ -98,8 +98,8 @@ ${secretsLine(config)}- Nix dev shell (\`direnv allow\` or \`nix develop\`)
 ${
   config.apps.length === 0
     ? ''
-    : `\n## Apps\n\n${Arr.join(
-        Arr.map(config.apps, (app) => `- \`apps/${app.name}\` (${app.kind})`),
+    : `\n## Apps\n\n${Array.join(
+        Array.map(config.apps, (app) => `- \`apps/${app.name}\` (${app.kind})`),
         '\n',
       )}\n`
 }

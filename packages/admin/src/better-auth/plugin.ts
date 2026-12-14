@@ -4,7 +4,7 @@ import type {
   BetterAuthPlugin,
 } from 'better-auth';
 import { admin, type AdminOptions } from 'better-auth/plugins/admin';
-import { Array as Arr, Schema } from 'effect';
+import { Array, Schema } from 'effect';
 
 import { guardAdapter, guardStorage, IMPERSONATION_SECONDS } from './guard.ts';
 import { isAdminPath, isStop } from './path.ts';
@@ -43,7 +43,7 @@ export interface GuardedOptions<
 
 // Thrown as Better Auth starts, so it serves nothing.
 const refuseUnsafe = (options: BetterAuthOptions) => {
-  const plugins = Arr.filter(
+  const plugins = Array.filter(
     options.plugins ?? [],
     (plugin) => plugin.id === 'admin',
   );

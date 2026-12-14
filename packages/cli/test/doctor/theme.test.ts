@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect, Record as Rec, String as Str } from 'effect';
+import { Array, Effect, Record, String } from 'effect';
 
 import { themeImports, themeTokens } from '../../src/doctor/theme.ts';
 import { sampleConfig } from '../generators/apps/helpers.ts';
@@ -17,7 +17,7 @@ const generated = render(
 const tokens = generated.text('packages/theme/tokens.css');
 
 const messages = (found: ReadonlyArray<{ readonly message: string }>) =>
-  Arr.map(found, (f) => f.message);
+  Array.map(found, (f) => f.message);
 
 describe('theme-tokens doctor check', () => {
   it.effect('says nothing for a repo without themes', () =>
@@ -35,7 +35,7 @@ describe('theme-tokens doctor check', () => {
         'packages/theme/tokens.css': tokens,
       });
       assert.deepStrictEqual(
-        Arr.map(findings, (f) => [f.ok, f.message]),
+        Array.map(findings, (f) => [f.ok, f.message]),
         [[true, 'theme tokens consistent in 1 stylesheet']],
       );
     }),
@@ -43,7 +43,7 @@ describe('theme-tokens doctor check', () => {
 
   it.effect('flags a theme missing a color', () =>
     Effect.gen(function* () {
-      const broken = Str.replace(
+      const broken = String.replace(
         /(@variant dark \{[^}]*?)\s*--color-ring: [^;]*;/u,
         '$1',
       )(tokens);
@@ -80,7 +80,7 @@ describe('theme-tokens doctor check', () => {
     () =>
       Effect.gen(function* () {
         const broken = `@plugin '@tailwindcss/typography';
-${Str.replace('--color-ring: unset;', '')(tokens)}`;
+${String.replace('--color-ring: unset;', '')(tokens)}`;
         const brokenPluginFailures = yield* failures(themeTokens, {
           'packages/theme/tokens.css': broken,
         });
@@ -98,8 +98,8 @@ const workspace = Effect.fnUntraced(function* (
   const manifests = yield* jsonFiles({
     'package.json': { name: 'sample', workspaces: ['apps/*', 'packages/*'] },
     'packages/theme/package.json': { name: '@sample/theme' },
-    ...Rec.fromEntries(
-      Arr.map(Rec.toEntries(apps), ([name, app]) => [
+    ...Record.fromEntries(
+      Array.map(Record.toEntries(apps), ([name, app]) => [
         `apps/${name}/package.json`,
         { name: `@sample/${name}`, dependencies: app.deps },
       ]),
@@ -107,8 +107,8 @@ const workspace = Effect.fnUntraced(function* (
   });
   return {
     ...manifests,
-    ...Rec.fromEntries(
-      Arr.map(Rec.toEntries(apps), ([name, app]) => [
+    ...Record.fromEntries(
+      Array.map(Record.toEntries(apps), ([name, app]) => [
         `apps/${name}/src/styles.css`,
         app.css,
       ]),
@@ -138,7 +138,7 @@ describe('theme-imports doctor check', () => {
       });
       const findings = yield* runCheck(themeImports, files);
       assert.deepStrictEqual(
-        Arr.map(findings, (f) => [f.ok, f.message]),
+        Array.map(findings, (f) => [f.ok, f.message]),
         [[true, '1 app share @sample/theme']],
       );
     }),

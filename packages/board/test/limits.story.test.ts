@@ -1,7 +1,6 @@
 import { Story } from '@alchemy.run/domain/Story';
 import { describe, it } from '@effect/vitest';
-import * as Arr from 'effect/Array';
-import * as Str from 'effect/String';
+import { Array, String } from 'effect';
 
 import { ActorName } from '../domain/src/actor.ts';
 import { Board, BoardHandlers } from '../domain/src/board.model.ts';
@@ -65,10 +64,10 @@ const refused = (limit: Limit) =>
   Story.rejected(LimitReached.make({ limit, max: LIMITS[limit] }));
 
 /** `n` characters: one more than a limit of `n - 1`. */
-const chars = (n: number) => Str.repeat(n)('x');
+const chars = (n: number) => String.repeat(n)('x');
 
 /** `n` copies of what `make(i)` makes. */
-const times = <A>(n: number, make: (i: number) => A) => Arr.makeBy(n, make);
+const times = <A>(n: number, make: (i: number) => A) => Array.makeBy(n, make);
 
 const task = {
   channel: dev,
@@ -193,7 +192,7 @@ describe('Every limit refuses what would pass it, and stores nothing', () => {
       Story.when(LabelThread.make({ threadId: t1.id, remove: ['n=0'] })),
       Story.then(
         t1,
-        ThreadLabeled.make({ labels: Arr.drop(many, 1), by: sam }),
+        ThreadLabeled.make({ labels: Array.drop(many, 1), by: sam }),
       ),
     );
   });

@@ -1,13 +1,13 @@
 import { assert, describe, it } from '@effect/vitest';
 import {
-  Array as Arr,
+  Array,
   Context,
   Effect,
   Layer,
   Option,
   Ref,
   Schema,
-  String as Str,
+  String,
 } from 'effect';
 import { Cookies, Headers, HttpRouter, HttpServer } from 'effect/http';
 import {
@@ -71,7 +71,7 @@ describe('an id the database finds by another spelling', () => {
   it.effect('is no way to change or delete oneself', () =>
     Effect.gen(function* () {
       const { ada, asAda, customer, entries, services } = yield* setup;
-      const own = `/users/${Str.toUpperCase(ada.id)}`;
+      const own = `/users/${String.toUpperCase(ada.id)}`;
       const roles = post({ roles: ['user'] }, 'PUT');
       for (const [path, init] of [
         [`${own}/roles`, roles],
@@ -83,14 +83,14 @@ describe('an id the database finds by another spelling', () => {
       const directory = Context.get(services, UserDirectory);
       const self = yield* directory.get(ada.id);
       assert.deepStrictEqual(self.roles, ['admin', 'owner']);
-      const other = `/users/${Str.toUpperCase(customer.id)}`;
+      const other = `/users/${String.toUpperCase(customer.id)}`;
       yield* asAda(`${other}/roles`, post({ roles: ['host'] }, 'PUT'));
       yield* asAda(`${other}/password-link`, post());
       yield* asAda(other, { method: 'DELETE' });
       const recorded = yield* entries;
       assert.deepStrictEqual(
-        Arr.map(recorded, (entry) => entry.targetUserId),
-        Arr.replicate(customer.id, 3),
+        Array.map(recorded, (entry) => entry.targetUserId),
+        Array.replicate(customer.id, 3),
       );
     }),
   );
@@ -100,7 +100,7 @@ describe('an id the database finds by another spelling', () => {
       const { ada, asAda, entries, services } = yield* setup;
       for (const action of ['ban', 'impersonate']) {
         const response = yield* asAda(
-          `/users/${Str.toUpperCase(ada.id)}/${action}`,
+          `/users/${String.toUpperCase(ada.id)}/${action}`,
           post({}),
         );
         assert.strictEqual(response.status, 403, action);
@@ -118,15 +118,15 @@ describe('an id the database finds by another spelling', () => {
       const { asAda, customer, entries } = yield* setup;
       for (const action of ['impersonate', 'ban', 'unban']) {
         const response = yield* asAda(
-          `/users/${Str.toUpperCase(customer.id)}/${action}`,
+          `/users/${String.toUpperCase(customer.id)}/${action}`,
           post({}),
         );
         assert.strictEqual(response.status, 204, action);
       }
       const recorded = yield* entries;
       assert.deepStrictEqual(
-        Arr.map(recorded, (entry) => entry.targetUserId),
-        Arr.replicate(customer.id, 3),
+        Array.map(recorded, (entry) => entry.targetUserId),
+        Array.replicate(customer.id, 3),
       );
     }),
   );
@@ -212,9 +212,9 @@ describe('A missing audit entry is never silent', () => {
       assert.strictEqual(response.status, 500);
       assert.deepStrictEqual(response.headers.getSetCookie(), []);
       const lines = yield* logs.lines;
-      const said = Arr.filter(
+      const said = Array.filter(
         lines,
-        Str.includes('An admin action happened without an audit entry'),
+        String.includes('An admin action happened without an audit entry'),
       );
       assert.lengthOf(said, 1);
       assert.include(said[0] ?? '', customer.id);

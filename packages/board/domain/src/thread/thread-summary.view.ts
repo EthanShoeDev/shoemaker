@@ -1,6 +1,5 @@
 import * as Domain from '@alchemy.run/domain';
-import * as Effect from 'effect/Effect';
-import * as Schema from 'effect/Schema';
+import { Effect, Schema } from 'effect';
 
 import { ActorName } from '../actor.ts';
 import { ChannelId } from '../channel/channel.id.ts';

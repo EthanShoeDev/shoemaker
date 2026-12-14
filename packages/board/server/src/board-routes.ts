@@ -1,7 +1,5 @@
-import * as Effect from 'effect/Effect';
-import * as HttpRouter from 'effect/http/HttpRouter';
-import * as HttpServerResponse from 'effect/http/HttpServerResponse';
-import * as Layer from 'effect/Layer';
+import { Effect, Layer } from 'effect';
+import { HttpRouter, HttpServerResponse } from 'effect/http';
 
 import { BoardApi } from '../../domain/src/board-api.api.ts';
 import { BoardMcp } from './board-mcp.ts';

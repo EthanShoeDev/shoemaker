@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect, Option, String as Str } from 'effect';
+import { Array, Effect, Option, String } from 'effect';
 
 import { sha256 } from '../../src/engine/hash.ts';
 import { canonicalJson, ownedProjection } from '../../src/engine/json.ts';
@@ -20,7 +20,7 @@ const file = (
 
 const planned = (plan: Plan, path: string) => {
   const found = Option.getOrUndefined(
-    Arr.findFirst(plan.files, (f) => f.path === path),
+    Array.findFirst(plan.files, (f) => f.path === path),
   );
   assert.isDefined(found, `${path} is in the plan`);
   return {
@@ -67,7 +67,7 @@ describe('dependency versions are a floor', () => {
     Effect.gen(function* () {
       const first = yield* sync({}, [generated('vitest', '^0.1.0')], undefined);
       const raised = {
-        'package.json': Str.replace(
+        'package.json': String.replace(
           '^0.1.0',
           '^0.2.1',
         )(read(first.disk, 'package.json')),
@@ -111,7 +111,7 @@ describe('dependency versions are a floor', () => {
     Effect.gen(function* () {
       const first = yield* sync({}, [generated('vitest', '^0.1.0')], undefined);
       const edited = {
-        'package.json': Str.replace(
+        'package.json': String.replace(
           '^0.1.0',
           'file:../oxlint-config',
         )(read(first.disk, 'package.json')),
@@ -145,7 +145,7 @@ describe('owned key / region set changes between versions', () => {
         const v1 = [jsonMerge('package.json', { scripts: { a: 'x' } })];
         const first = yield* sync({}, v1, undefined);
         const edited = {
-          'package.json': Str.replace(
+          'package.json': String.replace(
             '"x"',
             '"mine"',
           )(read(first.disk, 'package.json')),
@@ -266,7 +266,10 @@ describe('managed regions', () => {
         ];
         const first = yield* sync({}, generated, undefined);
         const duplicated = `${read(first.disk, 'AGENTS.md')}\n${region('rules', 'generated v1', '<!--')}\n`;
-        const edited = Str.replace('generated v1', 'MY HAND EDIT')(duplicated);
+        const edited = String.replace(
+          'generated v1',
+          'MY HAND EDIT',
+        )(duplicated);
         const second = yield* sync(
           { 'AGENTS.md': edited },
           generated,
@@ -519,7 +522,7 @@ describe('line endings', () => {
       const v1 = [jsonMerge('package.json', { name: 'x' })];
       const first = yield* sync({}, v1, undefined);
       const crlf = {
-        'package.json': Str.replaceAll(
+        'package.json': String.replaceAll(
           '\n',
           '\r\n',
         )(read(first.disk, 'package.json')),

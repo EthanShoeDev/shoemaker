@@ -1,14 +1,16 @@
 import * as Domain from '@alchemy.run/domain';
 import { describe, expect, it } from '@effect/vitest';
-import * as Arr from 'effect/Array';
-import * as Clock from 'effect/Clock';
-import * as Effect from 'effect/Effect';
-import * as HttpRouter from 'effect/http/HttpRouter';
-import * as Layer from 'effect/Layer';
-import * as Option from 'effect/Option';
-import * as Redacted from 'effect/Redacted';
-import * as Schema from 'effect/Schema';
-import * as Str from 'effect/String';
+import {
+  Array,
+  Clock,
+  Effect,
+  Layer,
+  Option,
+  Redacted,
+  Schema,
+  String,
+} from 'effect';
+import { HttpRouter } from 'effect/http';
 
 import { Board, BoardHandlers } from '../../domain/src/board.model.ts';
 import { BoardRoutes } from '../src/board-routes.ts';
@@ -51,7 +53,7 @@ const Leased = Schema.Struct({
 
 /** The text of a tool call's first block, parsed: where MCP carries a rejection. */
 const rejectionOf = (result: typeof ToolResult.Type) =>
-  Arr.head(result.content).pipe(
+  Array.head(result.content).pipe(
     Option.map((block) => block.text),
     Option.getOrElse(() => ''),
     Schema.decodeEffect(Json),
@@ -108,7 +110,7 @@ describe('the board over MCP', () => {
     Effect.gen(function* () {
       const mcp = yield* mcpOver;
       const listed = yield* mcp.tools;
-      expect(Arr.map(listed.tools, (tool) => tool.name)).toEqual(
+      expect(Array.map(listed.tools, (tool) => tool.name)).toEqual(
         expect.arrayContaining([
           'BoardApi_CreateTask_send',
           'BoardApi_ReadyTasks_ask',
@@ -170,7 +172,7 @@ describe('the board over MCP', () => {
         timeline.structuredContent,
       );
       expect(
-        Arr.map(
+        Array.map(
           entries,
           (entry) => `${entry.event.author}: ${entry.event.kind}`,
         ),
@@ -223,7 +225,7 @@ describe('the board over MCP', () => {
     ' ',
     '-',
     'a;b',
-    Str.repeat('a', 65),
+    String.repeat('a', 65),
   ])('the name %j is refused, even with the token', (actor) =>
     Effect.gen(function* () {
       const mcp = yield* mcpOver;
@@ -244,7 +246,7 @@ describe('the board over MCP', () => {
     'fixer-2',
     'claude_code.1',
     'Ethan Shumate',
-    Str.repeat('a', 64),
+    String.repeat('a', 64),
   ])('the name %j is accepted', (actor) =>
     Effect.gen(function* () {
       const mcp = yield* mcpOver;
@@ -362,14 +364,16 @@ describe("the web app's session", () => {
         expect(signedIn.status).toBe(200);
         const setCookies = signedIn.headers.getSetCookie();
         expect(
-          Arr.every(
+          Array.every(
             setCookies,
             (c) => /HttpOnly/i.test(c) && /SameSite=Strict/i.test(c),
           ),
         ).toBe(true);
         // What the browser sends back on every request and WebSocket upgrade.
-        const cookie = Arr.join(
-          Arr.map(setCookies, (c) => Arr.headNonEmpty(Str.split(c, ';'))),
+        const cookie = Array.join(
+          Array.map(setCookies, (c) =>
+            Array.headNonEmpty(String.split(c, ';')),
+          ),
           '; ',
         );
 
@@ -410,7 +414,7 @@ describe("the web app's session", () => {
           headers: { cookie },
         });
         expect(
-          Arr.every(signedOut.headers.getSetCookie(), (c) =>
+          Array.every(signedOut.headers.getSetCookie(), (c) =>
             /Max-Age=0/i.test(c),
           ),
         ).toBe(true);

@@ -1,4 +1,4 @@
-import { Array as Arr, String as Str, TextDiff } from 'effect';
+import { Array, String, TextDiff } from 'effect';
 
 import type { Action, Plan, PlannedFile } from './plan.ts';
 
@@ -74,15 +74,15 @@ export const renderSummary = (
   style: Style,
   options: { readonly verbose?: boolean } = {},
 ) => {
-  const lines: Array<string> = Arr.map(
+  const lines: Array<string> = Array.map(
     plan.kindChanges,
     ({ app, from, to }) =>
       `  ${style.yellow('kind     ')} ${app}${style.dim(` - ${from} to ${to}: starter files nobody edited are replaced`)}`,
   );
   for (const action of ORDER) {
     const quiet = action === 'unchanged' || action === 'skip';
-    const label = style[COLOR[action]](Str.padEnd(9)(action));
-    const shown = Arr.filter(
+    const label = style[COLOR[action]](String.padEnd(9)(action));
+    const shown = Array.filter(
       plan.files,
       (f) =>
         f.action === action &&
@@ -108,10 +108,10 @@ export const renderSummary = (
     );
   }
   const counts = countActions(plan);
-  const totals = Arr.join(
+  const totals = Array.join(
     [
-      ...Arr.map(
-        Arr.filter(ORDER, (action) => counts[action] > 0),
+      ...Array.map(
+        Array.filter(ORDER, (action) => counts[action] > 0),
         (action) => `${counts[action]} ${action}`,
       ),
       ...(plan.removed.length > 0 ? [`${plan.removed.length} remove`] : []),
@@ -119,7 +119,7 @@ export const renderSummary = (
     ', ',
   );
   lines.push(totals === '' ? 'Nothing to sync.' : totals);
-  return Arr.join(lines, '\n');
+  return Array.join(lines, '\n');
 };
 
 export const renderDiff = (file: PlannedFile, style: Style) => {
@@ -129,18 +129,18 @@ export const renderDiff = (file: PlannedFile, style: Style) => {
     toFile: `b/${file.path}`,
     context: 3,
   });
-  const styled = Arr.map(Str.split(Str.trimEnd(diff), '\n'), (line) =>
-    Str.startsWith('+++')(line) || Str.startsWith('---')(line)
+  const styled = Array.map(String.split(String.trimEnd(diff), '\n'), (line) =>
+    String.startsWith('+++')(line) || String.startsWith('---')(line)
       ? style.bold(line)
-      : Str.startsWith('@@')(line)
+      : String.startsWith('@@')(line)
         ? style.cyan(line)
-        : Str.startsWith('+')(line)
+        : String.startsWith('+')(line)
           ? style.green(line)
-          : Str.startsWith('-')(line)
+          : String.startsWith('-')(line)
             ? style.red(line)
             : line,
   );
-  return Arr.join(styled, '\n');
+  return Array.join(styled, '\n');
 };
 
 // Diffs for updates and for what blocked files would become. New files are
@@ -150,9 +150,9 @@ export const renderDiffs = (
   style: Style,
   options: { readonly verbose?: boolean } = {},
 ) =>
-  Arr.join(
-    Arr.map(
-      Arr.filter(
+  Array.join(
+    Array.map(
+      Array.filter(
         plan.files,
         (f) =>
           (f.action === 'create' && options.verbose === true) ||

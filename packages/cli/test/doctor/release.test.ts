@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect } from 'effect';
+import { Array, Effect } from 'effect';
 
 import { androidDevShell, androidRelease } from '../../src/doctor/release.ts';
 import { failures, jsonFiles, runCheck } from './helpers.ts';
@@ -29,7 +29,7 @@ describe('android-release doctor check', () => {
         ...tagged,
       });
       assert.deepStrictEqual(
-        Arr.map(findings, (f) => [f.ok, f.message]),
+        Array.map(findings, (f) => [f.ok, f.message]),
         [[true, 'Android releases set up for mobile']],
       );
     }),
@@ -46,7 +46,7 @@ describe('android-release doctor check', () => {
         ...restricted,
       });
       assert.deepStrictEqual(
-        Arr.map(found, (f) => f.path),
+        Array.map(found, (f) => f.path),
         ['apps/mobile/app.config.ts', '.changeset/config.json'],
       );
     }),
@@ -62,7 +62,7 @@ describe('android-dev-shell doctor check', () => {
         'flake.nix': '{ outputs = _: {}; }\n',
       });
       assert.deepStrictEqual(
-        Arr.map(stale, (f) => f.path),
+        Array.map(stale, (f) => f.path),
         ['flake.nix'],
       );
       const wired = yield* failures(androidDevShell, {

@@ -1,14 +1,14 @@
 import {
-  Array as Arr,
+  Array,
   Clock,
   DateTime,
   Duration,
   Effect,
   Exit,
-  Number as Num,
+  Number,
   Order,
   Schema,
-  String as Str,
+  String,
 } from 'effect';
 import { SecureRandom } from 'effect/crypto';
 import { SqlClient } from 'effect/sql';
@@ -33,7 +33,7 @@ export interface Workload {
 
 // A typical stack, scrubbed.
 const PROPERTY_BYTES = 4096;
-const properties = Str.repeat(PROPERTY_BYTES)('x');
+const properties = String.repeat(PROPERTY_BYTES)('x');
 
 const many: Limits = {
   ...defaultLimits,
@@ -100,8 +100,8 @@ export const workloads: ReadonlyArray<Workload> = [
 
 // What each detail can cost at most, as if nothing were refused or counted.
 const mostRows = (work: Workload) => {
-  const issues = Num.min(work.fingerprints, work.limits.newIssuesPerHour);
-  const details = Num.min(
+  const issues = Number.min(work.fingerprints, work.limits.newIssuesPerHour);
+  const details = Number.min(
     work.occurrences,
     work.fingerprints * work.limits.detailsPerIssuePerHour,
   );
@@ -125,11 +125,12 @@ export const ownCost = (options: {
 }) => {
   const { perMillion } = prices;
   const rows =
-    SETUP_ROWS + options.rounds * Num.sumAll(Arr.map(options.works, mostRows));
+    SETUP_ROWS +
+    options.rounds * Number.sumAll(Array.map(options.works, mostRows));
   const requests =
     options.rounds *
-    Num.sumAll(
-      Arr.map(options.works, (work) => work.occurrences * work.sends + 10),
+    Number.sumAll(
+      Array.map(options.works, (work) => work.occurrences * work.sends + 10),
     );
   const dollars =
     (rows * perMillion.d1RowsWritten +
@@ -156,7 +157,7 @@ const StoredCounts = Schema.Tuple([
 ]);
 
 const percentile = (sorted: ReadonlyArray<number>, at: number) =>
-  sorted[Num.min(sorted.length - 1, Math.floor(sorted.length * at))] ?? 0;
+  sorted[Number.min(sorted.length - 1, Math.floor(sorted.length * at))] ?? 0;
 
 const millis = (from: bigint, to: bigint) =>
   Duration.toMillis(Duration.nanos(to - from));
@@ -178,20 +179,20 @@ export const runWorkload = Effect.fnUntraced(function* (
   });
   const ids = yield* Effect.replicateEffect(random.uuidV4(), work.occurrences);
   const now = yield* DateTime.now;
-  const singles: ReadonlyArray<Occurrence> = Arr.map(ids, (id, index) => ({
+  const singles: ReadonlyArray<Occurrence> = Array.map(ids, (id, index) => ({
     project,
     id,
     fingerprint: `fingerprint-${index % work.fingerprints}`,
     rules: 1,
     title: 'TypeError: cannot read a property',
     person: `person-${index % 100}`,
-    traceId: Str.padStart(32, '0')(String(index)),
+    traceId: String.padStart(32, '0')(globalThis.String(index)),
     occurredAt: now,
     receivedAt: now,
     properties,
   }));
-  const events = Arr.flatMap(singles, (event) =>
-    Arr.replicate(event, work.sends),
+  const events = Array.flatMap(singles, (event) =>
+    Array.replicate(event, work.sends),
   );
 
   const details: Array<number> = [];
@@ -219,7 +220,7 @@ export const runWorkload = Effect.fnUntraced(function* (
     // Moves each total, so the next write sets it again.
     if (index > 0) {
       yield* Effect.forEach(
-        Arr.take(singles, work.fingerprints),
+        Array.take(singles, work.fingerprints),
         (event) => collector.collect({ ...event, id: `${event.id}-${index}` }),
         { concurrency: 1, discard: true },
       );
@@ -245,7 +246,7 @@ export const runWorkload = Effect.fnUntraced(function* (
     Effect.orDie,
   );
   const { rowsToday } = yield* collector.usage;
-  const sorted = Arr.sort(details, Order.Number);
+  const sorted = Array.sort(details, Order.Number);
   const elapsed = millis(started, collected);
   return {
     name: work.name,
@@ -255,10 +256,10 @@ export const runWorkload = Effect.fnUntraced(function* (
     elapsedMs: Math.round(elapsed),
     perSecond: Math.round((events.length / elapsed) * 1000),
     detailsPerSecond: Math.round((details.length / elapsed) * 1000),
-    detailP50: Num.round(percentile(sorted, 0.5), 2),
-    detailP95: Num.round(percentile(sorted, 0.95), 2),
-    detailP99: Num.round(percentile(sorted, 0.99), 2),
-    flushMs: Arr.map(flushes, (ms) => Num.round(ms, 2)),
+    detailP50: Number.round(percentile(sorted, 0.5), 2),
+    detailP95: Number.round(percentile(sorted, 0.95), 2),
+    detailP99: Number.round(percentile(sorted, 0.99), 2),
+    flushMs: Array.map(flushes, (ms) => Number.round(ms, 2)),
     stored,
     // What the fixed costs say was written.
     chargedRows: rowsToday,

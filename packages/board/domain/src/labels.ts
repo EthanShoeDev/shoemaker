@@ -1,5 +1,4 @@
-import * as Arr from 'effect/Array';
-import * as Schema from 'effect/Schema';
+import { Array, Schema } from 'effect';
 
 /** Labels on a thread, each a `key=value` pair by convention: `kind=bug`, `pr=812`. */
 export const Labels = Schema.Array(Schema.String).annotate({
@@ -9,4 +8,4 @@ export type Labels = typeof Labels.Type;
 
 /** Whether `labels` has every label in `wanted`. */
 export const hasAll = (labels: Labels, wanted: Labels): boolean =>
-  Arr.every(wanted, (label) => labels.includes(label));
+  Array.every(wanted, (label) => labels.includes(label));

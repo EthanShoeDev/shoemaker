@@ -1,11 +1,4 @@
-import {
-  Array as Arr,
-  Order,
-  pipe,
-  Record as Rec,
-  type Schema,
-  String as Str,
-} from 'effect';
+import { Array, Order, pipe, Record, type Schema, String } from 'effect';
 
 import type { ShoemakerConfig } from '../../config/schema.ts';
 import type { Generator, Renderer } from '../../engine/types.ts';
@@ -23,12 +16,12 @@ import { hasExpoProject, managed, owned, seedJson } from '../shared.ts';
 const nixString = (text: string) =>
   `"${pipe(
     text,
-    Str.replaceAll('\\', String.raw`\\`),
-    Str.replaceAll('"', String.raw`\"`),
-    Str.replaceAll('${', String.raw`\${`),
-    Str.replaceAll('\n', String.raw`\n`),
-    Str.replaceAll('\r', String.raw`\r`),
-    Str.replaceAll('\t', String.raw`\t`),
+    String.replaceAll('\\', globalThis.String.raw`\\`),
+    String.replaceAll('"', globalThis.String.raw`\"`),
+    String.replaceAll('${', globalThis.String.raw`\${`),
+    String.replaceAll('\n', globalThis.String.raw`\n`),
+    String.replaceAll('\r', globalThis.String.raw`\r`),
+    String.replaceAll('\t', globalThis.String.raw`\t`),
   )}"`;
 
 // Prebuilt bun release archives for the version in `packageManager`
@@ -60,7 +53,7 @@ const BUN_SOURCES = [
 
 // A `#` region whose markers sit at the indentation of the body.
 const nixRegion = (id: string, body: string, pad: string) =>
-  Arr.join(
+  Array.join(
     [`${pad}# shoemaker:begin ${id}`, body, `${pad}# shoemaker:end ${id}`],
     '\n',
   );
@@ -68,13 +61,13 @@ const nixRegion = (id: string, body: string, pad: string) =>
 const bunOverlay = () => {
   const sources = pipe(
     BUN_SOURCES,
-    Arr.map(
+    Array.map(
       ([system, archive, hash]) => `              "${system}" = prev.fetchurl {
                 url = "https://github.com/oven-sh/bun/releases/download/bun-v\${finalAttrs.version}/bun-${archive}.zip";
                 hash = "${hash}";
               };`,
     ),
-    Arr.join('\n'),
+    Array.join('\n'),
   );
   return `    # nixpkgs lags bun releases, so repoint the prebuilt release archives at
     # the version in package.json \`packageManager\`; CI runs in this shell.
@@ -131,7 +124,7 @@ const ANDROID_SHELL = `
       android = import ./nix/android.nix {inherit pkgs default;};`;
 
 const { platform, buildTools, agpBuildTools, ndk, cmake } = androidToolchain;
-const dashed = (version: string) => Str.replaceAll('.', '-')(version);
+const dashed = (version: string) => String.replaceAll('.', '-')(version);
 
 // Owned, so a toolchain bump reaches every repo through sync; flake.nix only
 // imports it.
@@ -192,7 +185,7 @@ const OPENSPEC_BIN = `          # The OpenSpec bun.lock pins, as the command its
           '')`;
 
 export const flake: Renderer = (ctx, aggregate) => {
-  const packages = Arr.dedupe([
+  const packages = Array.dedupe([
     'bun',
     'nodejs_24',
     ...aggregate.nixPackages,
@@ -203,7 +196,7 @@ export const flake: Renderer = (ctx, aggregate) => {
       ? ctx.config.name
       : `${ctx.config.name}: ${ctx.config.description}`;
   const android = hasAndroid(ctx.config);
-  const shellHook = Arr.join(
+  const shellHook = Array.join(
     [
       '          export TZ=UTC',
       ...(hasOpenspec(ctx.config)
@@ -238,9 +231,9 @@ ${nixRegion('bun', bunOverlay(), '    ')}
         packages = with pkgs; [
 ${nixRegion(
   'packages',
-  Arr.join(
+  Array.join(
     [
-      ...Arr.map(packages, (p) => `          ${p}`),
+      ...Array.map(packages, (p) => `          ${p}`),
       ...(hasOpenspec(ctx.config) ? [OPENSPEC_BIN] : []),
     ],
     '\n',
@@ -295,11 +288,11 @@ const flakeLock = (android: boolean) => {
     : { nixpkgs: nixpkgsNode, root: { inputs: { nixpkgs: 'nixpkgs' } } };
   return {
     // Keys sorted, as nix writes them.
-    nodes: Rec.fromEntries(
-      Arr.sort(
-        Rec.toEntries(nodes),
+    nodes: Record.fromEntries(
+      Array.sort(
+        Record.toEntries(nodes),
         Order.mapInput(
-          Str.Order,
+          String.Order,
           ([key]: readonly [string, Schema.Json]) => key,
         ),
       ),

@@ -1,4 +1,4 @@
-import { Array as Arr, Option } from 'effect';
+import { Array, Option } from 'effect';
 
 import type { App, ShoemakerConfig } from '../../config/schema.ts';
 import { deployTarget } from '../infra/target.ts';
@@ -17,7 +17,7 @@ export const servedApi = (config: ShoemakerConfig, site: App) =>
   site.api === undefined
     ? undefined
     : Option.getOrUndefined(
-        Arr.findFirst(
+        Array.findFirst(
           config.apps,
           (app) => app.kind === 'effect-api' && app.name === site.api,
         ),
@@ -25,7 +25,7 @@ export const servedApi = (config: ShoemakerConfig, site: App) =>
 
 // Whether a site serves this effect-api app, so it deploys with the site.
 export const isServed = (config: ShoemakerConfig, api: App) =>
-  Arr.some(
+  Array.some(
     config.apps,
     (app) => app.kind === 'tanstack-start' && app.api === api.name,
   );
@@ -46,7 +46,7 @@ export const apiRuntimes = (config: ShoemakerConfig, api: App) => ({
 // The frontend package that holds an effect-api app's client atoms, if any.
 export const frontendFor = (config: ShoemakerConfig, api: App) =>
   Option.getOrUndefined(
-    Arr.findFirst(
+    Array.findFirst(
       config.packages,
       (pkg) => pkg.kind === 'frontend' && pkg.api === api.name,
     ),

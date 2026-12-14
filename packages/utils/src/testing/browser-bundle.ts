@@ -1,11 +1,4 @@
-import {
-  Array as Arr,
-  Effect,
-  FileSystem,
-  Path,
-  Record as Rec,
-  Schema,
-} from 'effect';
+import { Array, Effect, FileSystem, Path, Record, Schema } from 'effect';
 import { ChildProcess } from 'effect/process';
 
 const Bundle = Schema.fromJsonString(
@@ -45,7 +38,9 @@ export const browserBundle = (entry: string) =>
       fs.readFileString(report),
       Schema.decodeEffect(Bundle),
     );
-    return Arr.flatMap(Rec.values(outputs), ({ inputs }) =>
-      Rec.keys(Rec.filter(inputs, ({ bytesInOutput }) => bytesInOutput > 0)),
+    return Array.flatMap(Record.values(outputs), ({ inputs }) =>
+      Record.keys(
+        Record.filter(inputs, ({ bytesInOutput }) => bytesInOutput > 0),
+      ),
     );
   }).pipe(Effect.scoped);

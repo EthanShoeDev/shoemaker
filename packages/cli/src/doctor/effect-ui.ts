@@ -1,4 +1,4 @@
-import { Array as Arr, Effect, String as Str } from 'effect';
+import { Array, Effect, String } from 'effect';
 
 import { hasDep } from '../checks/workspace.ts';
 import { fail, manifestsOf, pass } from './shared.ts';
@@ -19,7 +19,7 @@ export const effectUiServerEntry: DoctorCheck = {
       if (!/['"](?:@effect|effect)\/ui\/html\/HtmlServerVite['"]/u.test(source))
         continue;
       rendered += 1;
-      const dir = Str.replace(/\/vite\.config\.ts$/u, '')(path);
+      const dir = String.replace(/\/vite\.config\.ts$/u, '')(path);
       if (!(yield* repo.exists(`${dir}/src/entry.server.ts`))) {
         findings.push(
           fail(`${dir} server-renders but has no src/entry.server.ts`, {
@@ -49,7 +49,7 @@ export const effectUiMetro: DoctorCheck = {
     "An Effect UI native app's Metro config wraps Expo's with NativeMetro.withEffectUi",
   run: Effect.fnUntraced(function* (repo) {
     const manifests = yield* manifestsOf(repo);
-    const apps = Arr.filter(manifests, (manifest) =>
+    const apps = Array.filter(manifests, (manifest) =>
       hasDep(manifest.pkg, '@effect/ui-native'),
     );
     const findings: Array<Finding> = [];
@@ -59,7 +59,7 @@ export const effectUiMetro: DoctorCheck = {
       );
       const path = `${dir}/${configs[0] ?? 'metro.config.ts'}`;
       const source = (yield* repo.read(path)) ?? '';
-      if (!Str.includes('withEffectUi')(source)) {
+      if (!String.includes('withEffectUi')(source)) {
         findings.push(
           fail(
             `${dir} depends on @effect/ui-native, but its Metro config does not wrap Expo's: release builds would bundle without the Vite pre-bundle`,

@@ -1,4 +1,4 @@
-import { Array as Arr, String as Str } from 'effect';
+import { Array, String } from 'effect';
 
 import type { ShoemakerConfig } from './schema.ts';
 
@@ -10,13 +10,13 @@ const PRINT_WIDTH = 80;
 
 const quote = (value: string) => {
   // oxfmt picks the quote needing fewer escapes, single on a tie.
-  const singles = Str.split(value, "'").length;
-  const doubles = Str.split(value, '"').length;
+  const singles = String.split(value, "'").length;
+  const doubles = String.split(value, '"').length;
   const q = doubles < singles ? '"' : "'";
-  const escaped = Str.replaceAll(
+  const escaped = String.replaceAll(
     '\n',
     '\\n',
-  )(Str.replaceAll(q, `\\${q}`)(Str.replaceAll('\\', '\\\\')(value)));
+  )(String.replaceAll(q, `\\${q}`)(String.replaceAll('\\', '\\\\')(value)));
   return `${q}${escaped}${q}`;
 };
 
@@ -31,15 +31,15 @@ const prop =
 const bool =
   (key: string, value: boolean): Line =>
   (indent) =>
-    `${indent}${key}: ${String(value)},`;
+    `${indent}${key}: ${globalThis.String(value)},`;
 
 const object =
   (key: string | undefined, lines: ReadonlyArray<Line>): Line =>
   (indent) => {
     const head = key === undefined ? indent : `${indent}${key}: `;
     const inner = `${indent}  `;
-    const body = Arr.join(
-      Arr.map(lines, (line) => line(inner)),
+    const body = Array.join(
+      Array.map(lines, (line) => line(inner)),
       '\n',
     );
     return `${head}{\n${body}\n${indent}},`;
@@ -49,12 +49,12 @@ const strings =
   (key: string, values: ReadonlyArray<string>): Line =>
   (indent) => {
     const head = `${indent}${key}: `;
-    const inline = `[${Arr.join(Arr.map(values, quote), ', ')}]`;
+    const inline = `[${Array.join(Array.map(values, quote), ', ')}]`;
     if (values.length === 0 || head.length + inline.length + 1 <= PRINT_WIDTH) {
       return `${head}${inline},`;
     }
-    const items = Arr.map(values, (value) => `${indent}  ${quote(value)},`);
-    return `${head}[\n${Arr.join(items, '\n')}\n${indent}],`;
+    const items = Array.map(values, (value) => `${indent}  ${quote(value)},`);
+    return `${head}[\n${Array.join(items, '\n')}\n${indent}],`;
   };
 
 const objects =
@@ -63,8 +63,10 @@ const objects =
     const head = `${indent}${key}: `;
     if (items.length === 0) return `${head}[],`;
     const inner = `${indent}  `;
-    const rendered = Arr.map(items, (lines) => object(undefined, lines)(inner));
-    return `${head}[\n${Arr.join(rendered, '\n')}\n${indent}],`;
+    const rendered = Array.map(items, (lines) =>
+      object(undefined, lines)(inner),
+    );
+    return `${head}[\n${Array.join(rendered, '\n')}\n${indent}],`;
   };
 
 // Field order follows the schema so diffs between renders stay small.
@@ -74,7 +76,7 @@ const configLines = (config: ShoemakerConfig): ReadonlyArray<Line> => [
   prop('description', config.description),
   objects(
     'apps',
-    Arr.map(config.apps, (app) => [
+    Array.map(config.apps, (app) => [
       prop('name', app.name),
       prop('kind', app.kind),
       ...(app.api === undefined ? [] : [prop('api', app.api)]),
@@ -94,7 +96,7 @@ const configLines = (config: ShoemakerConfig): ReadonlyArray<Line> => [
   ),
   objects(
     'packages',
-    Arr.map(config.packages, (pkg) => [
+    Array.map(config.packages, (pkg) => [
       prop('name', pkg.name),
       prop('kind', pkg.kind),
       ...(pkg.api === undefined ? [] : [prop('api', pkg.api)]),
@@ -167,12 +169,12 @@ export const renderInlineEntry = (entry: {
 }) => `{ name: ${quote(entry.name)}, kind: ${quote(entry.kind)} }`;
 
 export const renderConfigFile = (config: ShoemakerConfig) =>
-  Arr.join(
+  Array.join(
     [
       "import { defineConfig } from 'shoemaker/config';",
       '',
       'export default defineConfig({',
-      ...Arr.map(configLines(config), (line) => line('  ')),
+      ...Array.map(configLines(config), (line) => line('  ')),
       '});',
       '',
     ],

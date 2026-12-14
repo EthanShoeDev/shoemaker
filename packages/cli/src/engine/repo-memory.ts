@@ -1,4 +1,4 @@
-import { Array as Arr, Effect, Record as Rec, String as Str } from 'effect';
+import { Array, Effect, Record, String } from 'effect';
 
 import { matchesAny } from './glob.ts';
 import type { Repo } from './repo.ts';
@@ -9,18 +9,18 @@ export const makeMemoryRepo = (
   root = '/repo',
 ): Repo => ({
   root,
-  name: Arr.lastNonEmpty(Str.split(root, '/')),
+  name: Array.lastNonEmpty(String.split(root, '/')),
   read: (file) => Effect.succeed(files[file]),
   exists: (file) =>
     Effect.succeed(
-      Rec.has(files, file) ||
-        Arr.some(Rec.keys(files), Str.startsWith(`${file}/`)),
+      Record.has(files, file) ||
+        Array.some(Record.keys(files), String.startsWith(`${file}/`)),
     ),
   glob: (pattern) =>
     Effect.succeed(
-      Arr.sort(
-        Arr.filter(Rec.keys(files), (f) => matchesAny(f, [pattern])),
-        Str.Order,
+      Array.sort(
+        Array.filter(Record.keys(files), (f) => matchesAny(f, [pattern])),
+        String.Order,
       ),
     ),
 });

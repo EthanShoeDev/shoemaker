@@ -1,12 +1,8 @@
 import { NodeHttpServer, NodeServices } from '@effect/platform-node';
 import { describe, expect, it } from '@effect/vitest';
-import * as Effect from 'effect/Effect';
-import * as HttpRouter from 'effect/http/HttpRouter';
-import * as HttpServer from 'effect/http/HttpServer';
-import * as Layer from 'effect/Layer';
+import { Effect, Layer, Schema, Stream } from 'effect';
+import { HttpRouter, HttpServer } from 'effect/http';
 import { ChildProcess } from 'effect/process';
-import * as Schema from 'effect/Schema';
-import * as Stream from 'effect/Stream';
 
 import { Json, routesWith, SharedSession, TOKEN } from './support.ts';
 

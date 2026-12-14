@@ -4,23 +4,21 @@ import { tmpdir } from 'node:os';
 
 import { assert, describe, it } from '@effect/vitest';
 import { StackModuleLoader } from 'alchemy/Alchemist/Entrypoint';
-import {
-  Array as Arr,
-  Cause,
-  Config,
-  ConfigProvider,
-  Effect,
-  Exit,
-  Layer,
-  Option,
-  Order,
-  Path,
-  Predicate,
-  Record as Rec,
-  Redacted,
-  Schema,
-  String as Str,
-} from 'effect';
+import * as Arr from 'effect/Array';
+import * as Cause from 'effect/Cause';
+import * as Config from 'effect/Config';
+import * as ConfigProvider from 'effect/ConfigProvider';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Layer from 'effect/Layer';
+import * as Option from 'effect/Option';
+import * as Order from 'effect/Order';
+import * as Path from 'effect/Path';
+import * as Predicate from 'effect/Predicate';
+import * as Rec from 'effect/Record';
+import * as Redacted from 'effect/Redacted';
+import * as Schema from 'effect/Schema';
+import * as Str from 'effect/String';
 
 import { StackSecrets } from '../stack-secrets/src/index.ts';
 import stageStack, {

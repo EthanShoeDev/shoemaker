@@ -1,6 +1,6 @@
 import { NodeServices } from '@effect/platform-node';
 import { assert, describe, it, layer } from '@effect/vitest';
-import { Array as Arr, Config, Effect } from 'effect';
+import { Array, Config, Effect } from 'effect';
 import { SqlClient } from 'effect/sql';
 import { equals, fails } from 'shoemaker-utils/testing/assertions';
 import {
@@ -49,24 +49,24 @@ describe.skipIf(!available)(
                 const database = yield* postgres.database;
                 // Each deploy opens its own connections.
                 const applied = yield* Effect.all(
-                  Arr.makeBy(DEPLOYS, () =>
+                  Array.makeBy(DEPLOYS, () =>
                     runMigrations(adminMigrations).pipe(
                       Effect.provide(database),
                     ),
                   ),
                   { concurrency: 'unbounded' },
                 );
-                const names = Arr.map(
+                const names = Array.map(
                   adminMigrations.migrations,
                   (m) => m.name,
                 );
-                assert.sameMembers(Arr.flatten(applied), names);
+                assert.sameMembers(Array.flatten(applied), names);
                 const recorded = yield* SqlClient.SqlClient.use(
                   (sql) => sql`SELECT name FROM admin_migrations ORDER BY name`,
                 ).pipe(Effect.provide(database));
                 assert.deepStrictEqual(
                   recorded,
-                  Arr.map(names, (name) => ({ name })),
+                  Array.map(names, (name) => ({ name })),
                 );
               }
             }),
@@ -92,7 +92,7 @@ describe.skipIf(!available)(
                 ],
               };
               yield* Effect.all(
-                Arr.makeBy(DEPLOYS, () =>
+                Array.makeBy(DEPLOYS, () =>
                   runMigrations(product).pipe(Effect.provide(database)),
                 ),
                 { concurrency: 'unbounded' },
@@ -130,12 +130,12 @@ describe.skipIf(!available)(
                 ],
               };
               const applied = yield* Effect.all(
-                Arr.makeBy(2, () =>
+                Array.makeBy(2, () =>
                   runMigrations(product).pipe(Effect.provide(database)),
                 ),
                 { concurrency: 'unbounded' },
               );
-              assert.sameMembers(Arr.flatten(applied), ['1', '2']);
+              assert.sameMembers(Array.flatten(applied), ['1', '2']);
             }),
           TIMED_OUT,
         );
@@ -152,7 +152,7 @@ describe.skipIf(!available)(
                 yield* sql`INSERT INTO ${sql('user')} VALUES ('a@x.com', 'host')`;
               }).pipe(Effect.provide(database));
               yield* Effect.all(
-                Arr.makeBy(DEPLOYS, () =>
+                Array.makeBy(DEPLOYS, () =>
                   promoteAdmins(['a@x.com']).pipe(Effect.provide(database)),
                 ),
                 { concurrency: 'unbounded' },

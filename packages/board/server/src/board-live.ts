@@ -1,5 +1,5 @@
 import * as DomainCloudflare from '@alchemy.run/domain/Cloudflare';
-import * as Layer from 'effect/Layer';
+import { Layer } from 'effect';
 
 import { Board, BoardHandlers } from '../../domain/src/board.model.ts';
 import { BoardTokenLive, SessionLive } from './session.ts';

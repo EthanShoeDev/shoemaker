@@ -1,6 +1,6 @@
 import { NodeServices } from '@effect/platform-node';
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect, FileSystem, Path, Schema, Stream } from 'effect';
+import { Array, Effect, FileSystem, Path, Schema, Stream } from 'effect';
 import { ChildProcess } from 'effect/process';
 
 // What the pinned SDK does, which ingest is written against. The fixtures are
@@ -34,17 +34,17 @@ const load = Effect.fnUntraced(function* (name: string) {
 });
 
 const bodies = (fixture: typeof Fixture.Type) =>
-  Arr.flatMap(fixture.steps, (step) =>
-    Arr.map(step.sent, (sent) => sent.body ?? ''),
+  Array.flatMap(fixture.steps, (step) =>
+    Array.map(step.sent, (sent) => sent.body ?? ''),
   );
 
 // Per request to the Worker, whether an error and whether a check-in was sent.
 const kinds = (fixture: typeof Fixture.Type) =>
-  Arr.map(fixture.steps, (step) => ({
-    error: Arr.some(step.sent, (sent) =>
+  Array.map(fixture.steps, (step) => ({
+    error: Array.some(step.sent, (sent) =>
       /\n\{"type":"event"\}/u.test(sent.body ?? ''),
     ),
-    checkIn: Arr.some(step.sent, (sent) =>
+    checkIn: Array.some(step.sent, (sent) =>
       /\n\{"type":"check_in"\}/u.test(sent.body ?? ''),
     ),
   }));
@@ -97,7 +97,7 @@ it.layer(NodeServices.layer)('the Sentry SDK', (it) => {
       Effect.gen(function* () {
         const fixture = yield* load('answer-500');
         assert.deepStrictEqual(
-          Arr.map(fixture.steps, (step) => step.sent.length),
+          Array.map(fixture.steps, (step) => step.sent.length),
           [1, 1],
         );
       }),
@@ -107,7 +107,7 @@ it.layer(NodeServices.layer)('the Sentry SDK', (it) => {
       Effect.gen(function* () {
         const fixture = yield* load('no-answer');
         assert.deepStrictEqual(
-          Arr.map(fixture.steps, (step) => [
+          Array.map(fixture.steps, (step) => [
             step.worker.says,
             step.sent.length,
           ]),

@@ -1,4 +1,4 @@
-import { Array as Arr, Option, Record as Rec, String as Str } from 'effect';
+import { Array, Option, Record, String } from 'effect';
 
 // `secrets.NAME` and `secrets['NAME']` in a workflow's expressions.
 const SECRET_REFERENCE =
@@ -8,10 +8,10 @@ const SECRET_REFERENCE =
 const PROVIDED = ['GITHUB_TOKEN'];
 
 export const secretsRead = (workflow: string) =>
-  Arr.dedupe(
-    Arr.getSomes(
-      Arr.map(
-        Arr.fromIterable(Str.matchAll(SECRET_REFERENCE)(workflow)),
+  Array.dedupe(
+    Array.getSomes(
+      Array.map(
+        Array.fromIterable(String.matchAll(SECRET_REFERENCE)(workflow)),
         (match) => Option.fromNullishOr(match[1] ?? match[2]),
       ),
     ),
@@ -22,16 +22,16 @@ export const undeclaredSecrets = (
   workflows: Readonly<Record<string, string>>,
   declared: ReadonlyArray<string>,
 ) =>
-  Rec.filter(
-    Rec.map(workflows, (text) =>
-      Arr.sort(
-        Arr.filter(
+  Record.filter(
+    Record.map(workflows, (text) =>
+      Array.sort(
+        Array.filter(
           secretsRead(text),
           (name) =>
-            !Arr.contains(declared, name) && !Arr.contains(PROVIDED, name),
+            !Array.contains(declared, name) && !Array.contains(PROVIDED, name),
         ),
-        Str.Order,
+        String.Order,
       ),
     ),
-    Arr.isArrayNonEmpty,
+    Array.isArrayNonEmpty,
   );

@@ -1,15 +1,15 @@
 import { BunServices } from '@effect/platform-bun';
 import { assert, describe, it } from '@effect/vitest';
 import {
-  Array as Arr,
+  Array,
   Effect,
   FileSystem,
   Path,
   Predicate,
-  Record as Rec,
+  Record,
   Result,
   Schema,
-  String as Str,
+  String,
 } from 'effect';
 import { Json5 } from 'effect/encoding';
 
@@ -60,7 +60,7 @@ const serverIds = (text: string) => {
   const servers = Result.isSuccess(parsed)
     ? (parsed.success as { readonly mcpServers?: unknown }).mcpServers
     : undefined;
-  return Predicate.isObject(servers) ? Rec.keys(servers) : [];
+  return Predicate.isObject(servers) ? Record.keys(servers) : [];
 };
 
 const sync = (dir: string, next: ShoemakerConfig) =>
@@ -82,7 +82,7 @@ const lockedPaths = (dir: string) =>
   Effect.gen(function* () {
     const repo = yield* makeRepo(dir);
     const lock = yield* readLock(repo);
-    return Rec.keys(lock?.files ?? {});
+    return Record.keys(lock?.files ?? {});
   });
 
 describe('agent tooling sync', () => {
@@ -142,7 +142,7 @@ describe('agent tooling sync', () => {
     );
     // Rulesync writes .mcp.json now; shoemaker leaves it alone.
     assert.notInclude(
-      Arr.map(files, (f) => f.path),
+      Array.map(files, (f) => f.path),
       '.mcp.json',
     );
     for (const ignored of [MCP_SOURCE, '.mcp.json', '.codex/config.toml']) {
@@ -197,7 +197,7 @@ describe('agent tooling sync', () => {
       { ...config.features, agents: false },
     ]) {
       const { files, text, json } = render(withFeatures(features));
-      const paths = Arr.map(files, (f) => f.path);
+      const paths = Array.map(files, (f) => f.path);
       assert.notInclude(paths, 'rulesync.jsonc');
       assert.notInclude(paths, MCP_SOURCE);
       assert.notInclude(
@@ -226,11 +226,11 @@ describe('agent tooling sync on disk', () => {
         yield* run(['init', '--yes', '--no-git', on], out);
         const written = yield* readText(on, 'shoemaker.config.ts');
         assert.include(written, 'agentToolingSync: true');
-        const lines = Arr.flatMap(out, (entry) => Str.split(entry, '\n'));
-        const steps = Arr.filter(lines, (line) =>
+        const lines = Array.flatMap(out, (entry) => String.split(entry, '\n'));
+        const steps = Array.filter(lines, (line) =>
           /bun (?:install|run agents:sync)/u.test(line),
         );
-        assert.deepStrictEqual(Arr.map(steps, Str.trim), [
+        assert.deepStrictEqual(Array.map(steps, String.trim), [
           'bun install',
           'bun run agents:sync',
         ]);
@@ -241,7 +241,7 @@ describe('agent tooling sync on disk', () => {
           ['init', '--yes', '--no-git', '--extras', 'vscode', off],
           plain,
         );
-        assert.notInclude(Arr.join(plain, '\n'), 'agents:sync');
+        assert.notInclude(Array.join(plain, '\n'), 'agents:sync');
       }).pipe(Effect.provide(BunServices.layer)),
     60_000,
   );
@@ -286,7 +286,7 @@ describe('agent tooling sync on disk', () => {
         yield* sync(dir, config);
         const generated = yield* readText(dir, MCP_SOURCE);
         // A project server after the region, as the file's header asks.
-        const withDocs = Str.replace(
+        const withDocs = String.replace(
           '// shoemaker:end mcp-servers\n',
           '// shoemaker:end mcp-servers\n    "docs": { "type": "http", "url": "https://docs.example.com/mcp" },\n',
         )(generated);
@@ -319,7 +319,7 @@ describe('agent tooling sync on disk', () => {
           '.agents/mcp_config.json': `{\n  "mcpServers": {\n    "cloudflare-observability": {\n      "serverUrl": "${CLOUDFLARE_OBSERVABILITY_MCP}"\n    }\n  }\n}\n`,
           '.codex/config.toml': `[mcp_servers.cloudflare-observability]\nurl = "${CLOUDFLARE_OBSERVABILITY_MCP}"\n`,
         };
-        for (const [file, content] of Rec.toEntries(native)) {
+        for (const [file, content] of Record.toEntries(native)) {
           yield* writeText(dir, file, content);
         }
 
@@ -330,7 +330,7 @@ describe('agent tooling sync on disk', () => {
           const kept = yield* exists(dir, file);
           assert.isTrue(kept, file);
         }
-        for (const [file, content] of Rec.toEntries(native)) {
+        for (const [file, content] of Record.toEntries(native)) {
           const text = yield* readText(dir, file);
           assert.strictEqual(text, content, file);
         }

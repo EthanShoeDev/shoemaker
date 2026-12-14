@@ -67,6 +67,15 @@ they're the setup I use for my own repos.
   the compiler and oxlint skip. A gitignored clone anywhere else is
   typechecked and linted on your machine only, where CI never sees it, and
   `shoemaker doctor` (and `adopt`) names the folder to move.
+  Effect is imported from its barrels under its own names, as Effect's docs
+  do: `import { Array, Effect } from 'effect'`, never `effect/Effect` or
+  `Array as Arr`. `effecttsgo/prefer-barrel-import` and
+  `effect-imports/no-renamed-effect-import` enforce it. Where a file needs
+  the native global, it writes `globalThis.String`. A package can choose
+  Alchemy's one-module-at-a-time style instead with `namespaceImportPackages`
+  in its tsconfig, as `shoemaker-alchemy` does: there each module loads on
+  its own and the barrel's ~45 ms start-up cost is skipped. `doctor` checks
+  that a tsconfig setting its own `plugins` keeps one of the two.
 - **Task runner**: turbo or nx
 - **Secrets**: `secrets: 'infisical' | 'none'`. With `infisical` (which
   requires `infra.kind: 'alchemy'`), the Alchemy stack's `secrets` list

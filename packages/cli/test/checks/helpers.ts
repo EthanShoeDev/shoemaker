@@ -1,11 +1,11 @@
-import { Effect, Option, Record as Rec, Schema } from 'effect';
+import { Effect, Option, Record, Schema } from 'effect';
 
 import { JsonText } from '../../src/engine/json.ts';
 
 // Fixture files from JSON values, each written on one line.
 export const compactJsonFiles = (files: Readonly<Record<string, unknown>>) =>
   Effect.all(
-    Rec.map(files, (value) => Schema.encodeUnknownEffect(JsonText)(value)),
+    Record.map(files, (value) => Schema.encodeUnknownEffect(JsonText)(value)),
     { concurrency: 1 },
   );
 

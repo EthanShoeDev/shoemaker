@@ -1,4 +1,4 @@
-import { String as Str } from 'effect';
+import { String } from 'effect';
 
 import type { ShoemakerConfig } from '../../src/config/schema.ts';
 
@@ -24,7 +24,7 @@ export const expoOnly = (defaults: Defaults): ShoemakerConfig => ({
 // that carry dependency versions are left out: they move every week.
 export const fixtureScope = {
   expo: (path: string) =>
-    Str.startsWith('apps/mobile/')(path) ||
+    String.startsWith('apps/mobile/')(path) ||
     [
       'bunfig.toml',
       'nix/android.nix',

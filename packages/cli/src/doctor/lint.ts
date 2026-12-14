@@ -1,12 +1,4 @@
-import {
-  Array as Arr,
-  Effect,
-  Option,
-  pipe,
-  Record as Rec,
-  Schema,
-  String as Str,
-} from 'effect';
+import { Array, Effect, Option, pipe, Record, Schema, String } from 'effect';
 
 import { decodeJsonc, invokes, stripComments } from '../checks/workspace.ts';
 import type { Repo } from '../engine/repo.ts';
@@ -54,7 +46,7 @@ const OxlintRc = Schema.Struct({
 const isWarn = (severity: unknown): boolean =>
   severity === 'warn' ||
   severity === 1 ||
-  (Arr.isArray(severity) && isWarn(severity[0]));
+  (Array.isArray(severity) && isWarn(severity[0]));
 
 const oxlintTs = (repo: Repo) =>
   repo
@@ -67,7 +59,7 @@ const oxlintTs = (repo: Repo) =>
 
 const usesShared = (source: string | undefined, pkg: string) =>
   source !== undefined &&
-  (Str.includes(`'${pkg}'`)(source) || Str.includes(`"${pkg}"`)(source));
+  (String.includes(`'${pkg}'`)(source) || String.includes(`"${pkg}"`)(source));
 
 export const oxlintConfigFormat: DoctorCheck = {
   id: 'oxlint-config-ts',
@@ -76,7 +68,7 @@ export const oxlintConfigFormat: DoctorCheck = {
     const rcs = yield* globAll(repo, OXLINT_RC);
     const hasTs = yield* repo.exists(OXLINT_TS);
     if (rcs.length > 0) {
-      return Arr.map(rcs, (path) =>
+      return Array.map(rcs, (path) =>
         fail(`${path} should be ${OXLINT_TS}`, {
           path,
           fix: `move it to ${OXLINT_TS} on ${SHARED_OXLINT}`,
@@ -101,14 +93,14 @@ export const oxlintSharedConfig: DoctorCheck = {
     if (source === undefined) {
       const rcSource = yield* repo.read('.oxlintrc.json');
       const rc = decodeJsonc(OxlintRc, rcSource);
-      const missing = Arr.filter(
+      const missing = Array.filter(
         CATEGORIES,
         (c) => Option.getOrUndefined(rc)?.categories?.[c] !== 'error',
       );
       return [
         fail(
           missing.length > 0
-            ? `no ${OXLINT_TS}; categories not at error: ${Arr.join(missing, ', ')}`
+            ? `no ${OXLINT_TS}; categories not at error: ${Array.join(missing, ', ')}`
             : `no ${OXLINT_TS}`,
           { fix: `add ${OXLINT_TS} on ${SHARED_OXLINT}` },
         ),
@@ -117,14 +109,14 @@ export const oxlintSharedConfig: DoctorCheck = {
     if (usesShared(source, SHARED_OXLINT))
       return [pass(`${OXLINT_TS} uses ${SHARED_OXLINT}`)];
     const findings: Array<Finding> = [];
-    const missing = Arr.filter(
+    const missing = Array.filter(
       CATEGORIES,
       (c) => !new RegExp(`\\b${c}\\s*:\\s*['"]error['"]`, 'u').test(source),
     );
     if (missing.length > 0) {
       findings.push(
         fail(
-          `hand-rolled ${OXLINT_TS}: categories not at error: ${Arr.join(missing, ', ')}`,
+          `hand-rolled ${OXLINT_TS}: categories not at error: ${Array.join(missing, ', ')}`,
           {
             path: OXLINT_TS,
             fix: `switch to defineShoemakerConfig from ${SHARED_OXLINT} (sets all 6 categories to error)`,
@@ -132,14 +124,14 @@ export const oxlintSharedConfig: DoctorCheck = {
         ),
       );
     }
-    const options = Arr.filter(
+    const options = Array.filter(
       ['typeAware', 'typeCheck'],
       (option) => !new RegExp(`\\b${option}\\s*:\\s*true`, 'u').test(source),
     );
     if (options.length > 0) {
       findings.push(
         fail(
-          `hand-rolled ${OXLINT_TS}: options missing ${Arr.join(options, ', ')}`,
+          `hand-rolled ${OXLINT_TS}: options missing ${Array.join(options, ', ')}`,
           {
             path: OXLINT_TS,
             fix: `set options: { typeAware: true, typeCheck: true, reportUnusedDisableDirectives: 'error' }, or use ${SHARED_OXLINT}`,
@@ -173,19 +165,19 @@ export const oxlintNoWarn: DoctorCheck = {
       const rc = Option.getOrUndefined(decodeJsonc(OxlintRc, rcSource));
       const rules = [
         rc?.rules,
-        ...Arr.map(rc?.overrides ?? [], (o) => o.rules),
+        ...Array.map(rc?.overrides ?? [], (o) => o.rules),
       ];
       const warned = [
         ...pipe(
-          Rec.toEntries(rc?.categories ?? {}),
-          Arr.filter(([, s]) => isWarn(s)),
-          Arr.map(([c]) => `category ${c}`),
+          Record.toEntries(rc?.categories ?? {}),
+          Array.filter(([, s]) => isWarn(s)),
+          Array.map(([c]) => `category ${c}`),
         ),
-        ...Arr.flatMap(rules, (r) =>
+        ...Array.flatMap(rules, (r) =>
           pipe(
-            Rec.toEntries(r ?? {}),
-            Arr.filter(([, s]) => isWarn(s)),
-            Arr.map(([rule]) => rule),
+            Record.toEntries(r ?? {}),
+            Array.filter(([, s]) => isWarn(s)),
+            Array.map(([rule]) => rule),
           ),
         ),
       ];
@@ -200,7 +192,7 @@ export const oxlintNoWarn: DoctorCheck = {
     }
     for (const path of yield* repo.glob('**/oxlint.config.{ts,mts,js,mjs}')) {
       const source = stripComments((yield* repo.read(path)) ?? '');
-      const lines = Arr.flatMap(Str.split(source, '\n'), (line, index) =>
+      const lines = Array.flatMap(String.split(source, '\n'), (line, index) =>
         /['"]warn['"]/u.test(line) ? [`line ${index + 1}`] : [],
       );
       if (lines.length > 0) {
@@ -232,8 +224,8 @@ export const oxlintUnusedDirectives: DoctorCheck = {
       return [pass("reportUnusedDisableDirectives: 'error'")];
     }
     const manifests = yield* manifestsOf(repo);
-    const viaCli = Arr.some(scriptsOf(manifests), (s) =>
-      Str.includes('--report-unused-disable-directives-severity=error')(
+    const viaCli = Array.some(scriptsOf(manifests), (s) =>
+      String.includes('--report-unused-disable-directives-severity=error')(
         s.command,
       ),
     );
@@ -259,7 +251,7 @@ export const oxlintCliFlags: DoctorCheck = {
     'Type-aware settings live in oxlint options, not in --type-aware/--type-check CLI flags',
   run: Effect.fnUntraced(function* (repo) {
     const manifests = yield* manifestsOf(repo);
-    const flagged = Arr.filter(
+    const flagged = Array.filter(
       scriptsOf(manifests),
       (s) => invokes(s.command, 'oxlint') && TYPE_AWARE_FLAGS.test(s.command),
     );
@@ -268,7 +260,7 @@ export const oxlintCliFlags: DoctorCheck = {
     return [
       fail(
         `${flagged.length} oxlint script(s) pass type-aware flags on the CLI: ${listSome(
-          Arr.map(flagged, (s) => `${s.manifest.path}#${s.name}`),
+          Array.map(flagged, (s) => `${s.manifest.path}#${s.name}`),
           4,
         )}`,
         {
@@ -285,10 +277,10 @@ export const oxfmtConfigFormat: DoctorCheck = {
   run: Effect.fnUntraced(function* (repo) {
     const rcs = yield* globAll(repo, OXFMT_RC);
     if (rcs.length > 0) {
-      return Arr.map(rcs, (path) =>
+      return Array.map(rcs, (path) =>
         fail(`${path} should be ${OXFMT_TS}`, {
           path,
-          ...(Str.includes('/')(path)
+          ...(String.includes('/')(path)
             ? {
                 fix: `fold into the root ${OXFMT_TS} ignorePatterns/overrides and delete it`,
               }
@@ -334,7 +326,7 @@ export const oxfmtSortImports: DoctorCheck = {
       const rcSource = yield* repo.read(path);
       const rc = decodeJsonc(OxfmtRc, rcSource);
       if (Option.isSome(rc)) {
-        const enabled = Arr.some(
+        const enabled = Array.some(
           [rc.value.sortImports, rc.value.experimentalSortImports],
           (value) => value !== undefined && value !== false,
         );
@@ -373,9 +365,9 @@ export const retiredPlugins: DoctorCheck = {
     ];
     for (const path of configs) {
       const source = stripComments((yield* repo.read(path)) ?? '');
-      const rules = Arr.dedupe(
-        Arr.map([...Str.matchAll(RETIRED)(source)], (m) =>
-          Str.slice(1, -1)(m[0]),
+      const rules = Array.dedupe(
+        Array.map([...String.matchAll(RETIRED)(source)], (m) =>
+          String.slice(1, -1)(m[0]),
         ),
       );
       if (rules.length > 0) {
@@ -388,7 +380,7 @@ export const retiredPlugins: DoctorCheck = {
       }
     }
     for (const path of yield* repo.glob(RETIRED_FILES)) {
-      if (Str.includes('/vendor/')(path)) continue;
+      if (String.includes('/vendor/')(path)) continue;
       findings.push(
         fail(`retired plugin source ${path}`, {
           path,

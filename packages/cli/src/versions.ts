@@ -1,4 +1,4 @@
-import { Record as Rec, String as Str } from 'effect';
+import { Record, String } from 'effect';
 
 import { cliVersion } from './engine/meta.ts';
 
@@ -193,14 +193,14 @@ export type Dependency = keyof typeof versions;
 const pinned: Readonly<Record<string, string>> = versions;
 
 export const isDependency = (name: string): name is Dependency =>
-  Rec.has(pinned, name);
+  Record.has(pinned, name);
 
 // alchemy and its @alchemy.run packages, with the @distilled.cloud SDKs they
 // pin: each family releases at one version.
 export const isAlchemyPackage = (name: string) =>
   name === 'alchemy' ||
-  Str.startsWith('@alchemy.run/')(name) ||
-  Str.startsWith('@distilled.cloud/')(name);
+  String.startsWith('@alchemy.run/')(name) ||
+  String.startsWith('@distilled.cloud/')(name);
 
 const effectPackages: ReadonlySet<string> = new Set(effectFamily);
 
@@ -216,7 +216,7 @@ export const versionOf = (name: string): string => {
   // `@effect/sql-d1`) is held to the same release as those pinned here.
   if (!isDependency(name) && isEffectPackage(name)) return effect;
   if (!isDependency(name) && isAlchemyPackage(name))
-    return Str.startsWith('@distilled.cloud/')(name) ? distilled : alchemy;
+    return String.startsWith('@distilled.cloud/')(name) ? distilled : alchemy;
   if (!isDependency(name)) {
     throw new Error(
       `No pinned version for "${name}". Add it to packages/cli/src/versions.ts.`,

@@ -1,5 +1,17 @@
 {
   "extends": "shoemaker-typescript-config/tsconfig.base.json",
+  "compilerOptions": {
+    // Alchemy imports Effect one module at a time (`effect/Effect`), and these
+    // modules load inside its runs: the `effect` barrel would add ~45 ms to
+    // every unbundled start. Replaces the base's plugins entry whole.
+    "plugins": [
+      {
+        "name": "@effect/language-service",
+        "diagnostics": false,
+        "namespaceImportPackages": ["effect"]
+      }
+    ]
+  },
   "include": [
     "gitea/**/*.ts",
     "infisical/**/*.ts",

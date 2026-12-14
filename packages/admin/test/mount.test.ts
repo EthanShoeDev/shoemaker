@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Cause, Context, Effect, Exit, Layer, String as Str } from 'effect';
+import { Cause, Context, Effect, Exit, Layer, String } from 'effect';
 import {
   HttpClient,
   HttpClientRequest,
@@ -112,7 +112,7 @@ describe('The host chooses where a product is mounted', () => {
             HttpClient.HttpClient,
             HttpClient.make((request, url) =>
               Effect.map(
-                send(Str.slice(SITE.length)(url.href), {
+                send(String.slice(SITE.length)(url.href), {
                   method: request.method,
                   headers: request.headers,
                 }),

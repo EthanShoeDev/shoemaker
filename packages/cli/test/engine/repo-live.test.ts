@@ -1,6 +1,6 @@
 import { BunServices } from '@effect/platform-bun';
 import { assert, describe, it } from '@effect/vitest';
-import { Effect, FileSystem, Path, Record as Rec } from 'effect';
+import { Effect, FileSystem, Path, Record } from 'effect';
 
 import { runCapture } from '../../src/engine/process.ts';
 import { makeRepo } from '../../src/engine/repo-live.ts';
@@ -24,7 +24,7 @@ const files = {
 const write = Effect.fnUntraced(function* (dir: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  for (const [file, content] of Rec.toEntries(files)) {
+  for (const [file, content] of Record.toEntries(files)) {
     yield* fs.makeDirectory(path.dirname(path.join(dir, file)), {
       recursive: true,
     });

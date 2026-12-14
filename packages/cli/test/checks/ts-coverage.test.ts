@@ -1,11 +1,11 @@
 import { assert, describe, it } from '@effect/vitest';
 import {
-  Array as Arr,
+  Array,
   Effect,
   FileSystem,
   Option,
   Path,
-  Record as Rec,
+  Record,
   Schema,
 } from 'effect';
 
@@ -21,7 +21,7 @@ const SOURCE = 'export const value = 1;\n';
 
 // A generated package tsconfig, minus the shared base it extends (not
 // installed in the fixture). Its include and exclude are what is tested.
-const packageConfig = Rec.remove(
+const packageConfig = Record.remove(
   record(jsonOf(packageTsconfig('apps/web'))),
   'extends',
 );
@@ -35,7 +35,7 @@ const fixture = (files: Readonly<Record<string, string>>) =>
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const dir = yield* scratch();
-    for (const [file, content] of Rec.toEntries(files))
+    for (const [file, content] of Record.toEntries(files))
       yield* writeText(dir, file, content);
     yield* fs.symlink(
       path.resolve(import.meta.dirname, '../../../../node_modules'),
@@ -120,7 +120,7 @@ describe('ts-coverage', () => {
     withBun(
       Effect.gen(function* () {
         const check = Option.getOrThrow(
-          Arr.findFirst(doctorChecks, (c) => c.id === 'ts-coverage'),
+          Array.findFirst(doctorChecks, (c) => c.id === 'ts-coverage'),
         );
         const configs = yield* tsconfigs({
           compilerOptions,
@@ -134,8 +134,8 @@ describe('ts-coverage', () => {
         });
         const findings = yield* check.run(repo);
         assert.deepStrictEqual(
-          Arr.map(
-            Arr.filter(findings, (f) => !f.ok),
+          Array.map(
+            Array.filter(findings, (f) => !f.ok),
             (f) => f.path,
           ),
           ['apps/web/e2e/home.ts'],

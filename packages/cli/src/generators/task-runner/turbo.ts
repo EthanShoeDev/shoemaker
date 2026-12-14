@@ -1,4 +1,4 @@
-import { Array as Arr, Record as Rec, String as Str } from 'effect';
+import { Array, Record, String } from 'effect';
 
 import type { GeneratedFile, Renderer } from '../../engine/types.ts';
 import { workspaces } from '../root/workspaces.ts';
@@ -10,7 +10,7 @@ import { mergeTasks, taskKey } from './refs.ts';
 // The schema turbo ships matches the installed version and needs no network,
 // so VS Code never asks to trust a remote schema host.
 const schemaFrom = (dir: string) =>
-  `${dir === '.' ? './' : Str.repeat(Str.split(dir, '/').length)('../')}node_modules/turbo/schema.json`;
+  `${dir === '.' ? './' : String.repeat(String.split(dir, '/').length)('../')}node_modules/turbo/schema.json`;
 
 const HEADER = `Task-inheritance pattern:
   "^task"        -> run \`task\` in all DEPENDENCY packages first
@@ -66,20 +66,20 @@ const tasksObject = (
   tasks: ReadonlyArray<TaskDef>,
   key: (task: TaskDef) => string,
 ) =>
-  Rec.fromEntries(
-    Arr.map(tasks, (task) => [key(task), turboTask(task)] as const),
+  Record.fromEntries(
+    Array.map(tasks, (task) => [key(task), turboTask(task)] as const),
   );
 
 export const turboRenderer: Renderer = (ctx, aggregate) => {
   if (ctx.config.taskRunner !== 'turbo') return [];
   const tasks = mergeTasks(aggregate.tasks);
-  const shared = Arr.filter(tasks, (task) => task.package === undefined);
+  const shared = Array.filter(tasks, (task) => task.package === undefined);
   const ordered = [
-    ...Arr.filter(shared, (task) => task.root !== true),
-    ...Arr.filter(shared, (task) => task.root === true),
+    ...Array.filter(shared, (task) => task.root !== true),
+    ...Array.filter(shared, (task) => task.root === true),
   ];
-  const declaredEnv = Arr.map(aggregate.env, (v) => v.key);
-  const commands = Arr.some(
+  const declaredEnv = Array.map(aggregate.env, (v) => v.key);
+  const commands = Array.some(
     tasks,
     (task) => task.command !== undefined && task.command !== null,
   );
@@ -112,7 +112,7 @@ export const turboRenderer: Renderer = (ctx, aggregate) => {
     ),
     globalPassThroughEnv: commented(
       "Runtime vars (ports, Alchemy/Infisical login and profile discovery, secrets)\nreach tasks without keying the cache. Vite's build-time VITE_* vars are\nhashed by turbo's framework inference. NIX_* passes through by default.",
-      Arr.dedupe([
+      Array.dedupe([
         'TMPDIR',
         'HOME',
         'USER',
@@ -129,10 +129,10 @@ export const turboRenderer: Renderer = (ctx, aggregate) => {
   });
 
   const dirs = new Map(
-    Arr.map(workspaces(ctx), (w) => [w.name, w.dir] as const),
+    Array.map(workspaces(ctx), (w) => [w.name, w.dir] as const),
   );
   const byPackage = Map.groupBy(
-    Arr.filter(tasks, (task) => task.package !== undefined),
+    Array.filter(tasks, (task) => task.package !== undefined),
     (task) => task.package ?? '',
   );
   const overrides: Array<GeneratedFile> = [];

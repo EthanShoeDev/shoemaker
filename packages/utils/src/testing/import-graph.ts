@@ -1,11 +1,11 @@
 import {
-  Array as Arr,
+  Array,
   Effect,
   FileSystem,
   Option,
   Path,
-  Record as Rec,
-  String as Str,
+  Record,
+  String,
 } from 'effect';
 
 // What one entry's files are and what they may import (design.md, decision 7).
@@ -31,20 +31,22 @@ const STATIC =
 const DYNAMIC = /\bimport\(\s*'([^']+)'/gu;
 
 export const importsIn = (source: string): ReadonlyArray<Import> => [
-  ...Arr.map([...Str.matchAll(STATIC)(source)], (match) => ({
+  ...Array.map([...String.matchAll(STATIC)(source)], (match) => ({
     specifier: match[2] ?? '',
     typeOnly: match[1] !== undefined,
   })),
-  ...Arr.map([...Str.matchAll(DYNAMIC)(source)], (match) => ({
+  ...Array.map([...String.matchAll(DYNAMIC)(source)], (match) => ({
     specifier: match[1] ?? '',
     typeOnly: false,
   })),
 ];
 
 const ownerOf = (rules: Rules, file: string) =>
-  Arr.findFirst(Rec.toEntries(rules), ([, entry]) =>
-    Arr.some(entry.owns, (owned) =>
-      Str.endsWith('/')(owned) ? Str.startsWith(owned)(file) : file === owned,
+  Array.findFirst(Record.toEntries(rules), ([, entry]) =>
+    Array.some(entry.owns, (owned) =>
+      String.endsWith('/')(owned)
+        ? String.startsWith(owned)(file)
+        : file === owned,
     ),
   ).pipe(Option.map(([name]) => name));
 
@@ -57,7 +59,7 @@ export const violations = Effect.fnUntraced(function* (
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const found: Array<string> = [];
-  for (const [name, entry] of Rec.toEntries(rules)) {
+  for (const [name, entry] of Record.toEntries(rules)) {
     const pending = [`${name}.ts`];
     const seen = new Set<string>();
     while (pending.length > 0) {
@@ -75,7 +77,7 @@ export const violations = Effect.fnUntraced(function* (
       }
       const source = yield* fs.readFileString(path.join(root, file));
       for (const { specifier } of importsIn(source)) {
-        if (Str.startsWith('.')(specifier)) {
+        if (String.startsWith('.')(specifier)) {
           pending.push(
             path.relative(
               root,
@@ -83,10 +85,11 @@ export const violations = Effect.fnUntraced(function* (
             ),
           );
         } else if (
-          !Arr.some(
+          !Array.some(
             entry.packages,
             (allowed) =>
-              specifier === allowed || Str.startsWith(`${allowed}/`)(specifier),
+              specifier === allowed ||
+              String.startsWith(`${allowed}/`)(specifier),
           )
         ) {
           found.push(`${name} reaches '${specifier}' in ${file}`);
@@ -94,5 +97,5 @@ export const violations = Effect.fnUntraced(function* (
       }
     }
   }
-  return Arr.dedupe(found);
+  return Array.dedupe(found);
 });

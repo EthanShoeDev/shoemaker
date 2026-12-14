@@ -1,4 +1,4 @@
-import { Array as Arr, Effect, Order, Record as Rec } from 'effect';
+import { Array, Effect, Order, Record } from 'effect';
 
 import {
   allManifests,
@@ -32,19 +32,22 @@ export const manifestsOf = Effect.fnUntraced(function* (repo: Repo) {
 });
 
 export const scriptsOf = (manifests: ReadonlyArray<Manifest>) =>
-  Arr.flatMap(manifests, (manifest) =>
-    Arr.map(Rec.toEntries(manifest.pkg.scripts ?? {}), ([name, command]) => ({
-      manifest,
-      name,
-      command,
-    })),
+  Array.flatMap(manifests, (manifest) =>
+    Array.map(
+      Record.toEntries(manifest.pkg.scripts ?? {}),
+      ([name, command]) => ({
+        manifest,
+        name,
+        command,
+      }),
+    ),
   );
 
 // `a, b, c and 4 more`.
 export const listSome = (items: ReadonlyArray<string>, max = 5) =>
   items.length <= max
-    ? Arr.join(items, ', ')
-    : `${Arr.join(items.slice(0, max), ', ')} and ${items.length - max} more`;
+    ? Array.join(items, ', ')
+    : `${Array.join(items.slice(0, max), ', ')} and ${items.length - max} more`;
 
 export const OXLINT_RC = ['**/.oxlintrc.json', '**/.oxlintrc.jsonc'];
 export const OXFMT_RC = ['**/.oxfmtrc.json', '**/.oxfmtrc.jsonc'];
@@ -57,5 +60,5 @@ export const globAll = Effect.fnUntraced(function* (
   for (const pattern of patterns) {
     for (const file of yield* repo.glob(pattern)) found.add(file);
   }
-  return Arr.sort(found, Order.String);
+  return Array.sort(found, Order.String);
 });

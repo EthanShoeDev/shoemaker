@@ -16,7 +16,7 @@ import { Credentials } from '@alchemy.run/cloudflare/Credentials';
 import { WorkerBundle } from '@alchemy.run/cloudflare/Workers/Sources/Rolldown';
 import { BunRuntime, BunServices } from '@effect/platform-bun';
 import {
-  Array as Arr,
+  Array,
   Console,
   Duration,
   Effect,
@@ -24,7 +24,7 @@ import {
   Layer,
   Result,
   Schema,
-  String as Str,
+  String,
 } from 'effect';
 import { Argument, Command } from 'effect/cli';
 import { FetchHttpClient } from 'effect/http';
@@ -50,8 +50,8 @@ const bundle = Effect.fnUntraced(function* (worker: string) {
     extraOptions: undefined,
     rules: undefined,
   });
-  return Arr.filterMap(built.files, ({ content, path }) =>
-    Str.isString(content) && /\.m?js$/u.test(path)
+  return Array.filterMap(built.files, ({ content, path }) =>
+    String.isString(content) && /\.m?js$/u.test(path)
       ? Result.succeed({ name: path, type: 'ESModule' as const, content })
       : Result.failVoid,
   );
@@ -127,7 +127,7 @@ const serve = Effect.fnUntraced(function* (worker: string) {
   const together = (send: Effect.Effect<string>) =>
     send.pipe(
       Effect.replicateEffect(REQUESTS, { concurrency: 'unbounded' }),
-      Effect.map(Arr.dedupe),
+      Effect.map(Array.dedupe),
     );
 
   // One that has served nothing, over a database that has the flag, in a
@@ -194,7 +194,7 @@ const serve = Effect.fnUntraced(function* (worker: string) {
     { cold, aborted, early, refresh, changed },
     { concurrency: 'unbounded' },
   );
-  return { ...found, output: Arr.join(said, '') };
+  return { ...found, output: Array.join(said, '') };
 });
 
 const main = Command.make(

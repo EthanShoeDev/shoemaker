@@ -1,10 +1,4 @@
-import {
-  Array as Arr,
-  Match,
-  Predicate,
-  Record as Rec,
-  String as Str,
-} from 'effect';
+import { Array, Match, Predicate, Record, String } from 'effect';
 
 import type {
   FlagCondition,
@@ -33,7 +27,7 @@ const failed = (
 const TARGETING_KEY = 'targetingKey';
 
 const own = (context: FlagContext, property: string) =>
-  Rec.has(context, property) ? context[property] : undefined;
+  Record.has(context, property) ? context[property] : undefined;
 
 const compareText = (
   operator: 'contains' | 'ends_with' | 'starts_with',
@@ -41,9 +35,9 @@ const compareText = (
   part: string,
 ) =>
   Match.value(operator).pipe(
-    Match.when('contains', () => Str.includes(part)(text)),
-    Match.when('starts_with', () => Str.startsWith(part)(text)),
-    Match.when('ends_with', () => Str.endsWith(part)(text)),
+    Match.when('contains', () => String.includes(part)(text)),
+    Match.when('starts_with', () => String.startsWith(part)(text)),
+    Match.when('ends_with', () => String.endsWith(part)(text)),
     Match.exhaustive,
   );
 
@@ -64,7 +58,7 @@ const matches = (condition: FlagCondition, context: FlagContext): boolean => {
   const actual = own(context, condition.property);
   switch (condition.operator) {
     case 'in': {
-      return Arr.some(condition.values, (value) => value === actual);
+      return Array.some(condition.values, (value) => value === actual);
     }
     case 'not_in': {
       const isScalar =
@@ -72,7 +66,7 @@ const matches = (condition: FlagCondition, context: FlagContext): boolean => {
         Predicate.isNumber(actual) ||
         Predicate.isBoolean(actual);
       return (
-        isScalar && !Arr.some(condition.values, (value) => value === actual)
+        isScalar && !Array.some(condition.values, (value) => value === actual)
       );
     }
     case 'contains':
@@ -111,7 +105,7 @@ const serve = (
   reason: FlagMatch['reason'],
 ): FlagResolution => {
   const variants: Readonly<Record<string, FlagValue>> = config.variants;
-  const value = Rec.has(variants, variant) ? variants[variant] : undefined;
+  const value = Record.has(variants, variant) ? variants[variant] : undefined;
   return value === undefined
     ? failed('PARSE_ERROR', `The flag has no variant ${variant}.`)
     : {
@@ -147,7 +141,7 @@ const evaluate = (
   // Every share of a flag looks at one position, so it is worked out once.
   let position: number | undefined;
   for (const { conditions, share, variant } of config.rules) {
-    if (!Arr.every(conditions, (condition) => matches(condition, context))) {
+    if (!Array.every(conditions, (condition) => matches(condition, context))) {
       continue;
     }
     if (share === undefined) {

@@ -1,4 +1,4 @@
-import { Array as Arr } from 'effect';
+import { Array } from 'effect';
 
 import type { App } from '../../config/schema.ts';
 import type { Contribution, GenContext } from '../../engine/types.ts';
@@ -416,7 +416,7 @@ export const effectUiNativeApp = (ctx: GenContext, app: App): Contribution => {
       seed(`${dir}/test/Home.scene.test.ts`, sceneTestSource),
       seed(`${dir}/README.md`, readme(ctx, app)),
     ],
-    tasks: Arr.map(['ios', 'android'], (name) => ({
+    tasks: Array.map(['ios', 'android'], (name) => ({
       name,
       package: ctx.pkg(app.name),
       persistent: true,

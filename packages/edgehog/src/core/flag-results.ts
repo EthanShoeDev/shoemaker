@@ -1,4 +1,4 @@
-import { Predicate, Record as Rec, Schema } from 'effect';
+import { Predicate, Record, Schema } from 'effect';
 
 // One flag as a server evaluated it: an answer, and nothing of the rules that
 // gave it.
@@ -33,7 +33,7 @@ export const readFlag = <A extends Schema.Json>(
   key: string,
   fallback: A,
 ): Widened<A> => {
-  const value = Rec.has(flags, key) ? flags[key]?.value : undefined;
+  const value = Record.has(flags, key) ? flags[key]?.value : undefined;
   return (
     value !== undefined && typeOf(value) === typeOf(fallback) ? value : fallback
   ) as Widened<A>;

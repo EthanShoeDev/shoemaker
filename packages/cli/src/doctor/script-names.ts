@@ -1,4 +1,4 @@
-import { Array as Arr, Option, pipe, String as Str } from 'effect';
+import { Array, Option, pipe, String } from 'effect';
 
 // `<tool>:check` / `<tool>:fix` naming. Returns the preferred name for a
 // drifted script, or undefined when the name is already fine.
@@ -33,15 +33,15 @@ const TOOLS = [
   'tsc',
 ];
 const toolOf = (base: string, command: string) => {
-  const [first, ...rest] = Str.split(base, ':');
+  const [first, ...rest] = String.split(base, ':');
   if (TOOLS.includes(first) || first === 'nix') return base;
   return Option.match(
-    Arr.findFirst(TOOLS, (name) =>
+    Array.findFirst(TOOLS, (name) =>
       new RegExp(`(?:^|[\\s/])${name}(?=\\s|$)`, 'u').test(command),
     ),
     {
       onNone: () => base,
-      onSome: (tool) => Arr.join([tool, ...rest], ':'),
+      onSome: (tool) => Array.join([tool, ...rest], ':'),
     },
   );
 };
@@ -50,16 +50,20 @@ export const renameScript = (name: string, command: string) => {
   // Aggregates belong to the task runner; a root `lint` script is left alone.
   if (name === 'lint' || name === 'lint:check' || name === 'lint:fix')
     return undefined;
-  if (Str.startsWith('lint:')(name)) {
+  if (String.startsWith('lint:')(name)) {
     const base = toolOf(
-      pipe(name, Str.slice('lint:'.length), Str.replace(/-check$/u, ':check')),
+      pipe(
+        name,
+        String.slice('lint:'.length),
+        String.replace(/-check$/u, ':check'),
+      ),
       command,
     );
     if (/(?:^|:)(?:check|fix)(?::|$)/u.test(base)) return base;
     return `${base}:${FIX_FLAG.test(command) ? 'fix' : 'check'}`;
   }
   if (/^fmt(?::|$)/u.test(name)) {
-    const check = Str.includes('check')(name) || FMT_CHECK.test(command);
+    const check = String.includes('check')(name) || FMT_CHECK.test(command);
     return `${fmtTool(command)}:${check ? 'check' : 'fix'}`;
   }
   if (name === 'nix:fmt') return 'nix:fmt:fix';

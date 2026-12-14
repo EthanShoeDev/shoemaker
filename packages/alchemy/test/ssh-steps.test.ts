@@ -1,6 +1,9 @@
 import { describe, expect, it } from '@effect/vitest';
 import { sha256 } from 'alchemy/Util/sha256';
-import { Array as Arr, Effect, Record as Rec, String as Str } from 'effect';
+import * as Arr from 'effect/Array';
+import * as Effect from 'effect/Effect';
+import * as Rec from 'effect/Record';
+import * as Str from 'effect/String';
 
 import * as Ssh from '../ssh/src/index.ts';
 import { writeScript } from '../ssh/src/steps/internal.ts';

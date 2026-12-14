@@ -1,8 +1,7 @@
 import * as Cloudflare from '@alchemy.run/cloudflare';
 import type * as DomainAi from '@alchemy.run/domain/Ai';
-import * as Effect from 'effect/Effect';
-import * as HttpRouter from 'effect/http/HttpRouter';
-import * as Layer from 'effect/Layer';
+import { Effect, Layer } from 'effect';
+import { HttpRouter } from 'effect/http';
 
 import type { BoardApi } from '../../domain/src/board-api.api.ts';
 import { BoardLive } from './board-live.ts';

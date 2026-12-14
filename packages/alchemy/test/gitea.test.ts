@@ -10,21 +10,19 @@ import { layerNonInteractive } from 'alchemy/Interaction';
 import * as Secrets from 'alchemy/Secrets';
 import { make as makeStack } from 'alchemy/Stack';
 import { inMemoryState } from 'alchemy/State';
-import {
-  Array as Arr,
-  Config,
-  ConfigProvider,
-  Effect,
-  Exit,
-  Layer,
-  Option,
-  Order,
-  Predicate,
-  Record as Rec,
-  Redacted,
-  Schema,
-  String as Str,
-} from 'effect';
+import * as Arr from 'effect/Array';
+import * as Config from 'effect/Config';
+import * as ConfigProvider from 'effect/ConfigProvider';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Layer from 'effect/Layer';
+import * as Option from 'effect/Option';
+import * as Order from 'effect/Order';
+import * as Predicate from 'effect/Predicate';
+import * as Rec from 'effect/Record';
+import * as Redacted from 'effect/Redacted';
+import * as Schema from 'effect/Schema';
+import * as Str from 'effect/String';
 
 import * as Gitea from '../gitea/src/index.ts';
 

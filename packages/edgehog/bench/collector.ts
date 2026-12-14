@@ -1,5 +1,5 @@
 import {
-  Array as Arr,
+  Array,
   Clock,
   DateTime,
   Effect,
@@ -137,7 +137,7 @@ export const makeCollector = Effect.fnUntraced(function* (options: {
 
   // Once a minute. A total that has not moved is not written again.
   const flush = Effect.fn('bench.flush')(function* () {
-    const moved = Arr.filterMap([...counts.values()], (row) =>
+    const moved = Array.filterMap([...counts.values()], (row) =>
       row.total === row.written
         ? Result.failVoid
         : Result.succeed({ row, total: row.total }),
@@ -149,7 +149,7 @@ export const makeCollector = Effect.fnUntraced(function* (options: {
         run,
         hour,
         at,
-        counted: Arr.map(moved, ({ row, total }) => ({ ...row, total })),
+        counted: Array.map(moved, ({ row, total }) => ({ ...row, total })),
       }),
     );
     for (const { row, total } of moved) row.written = total;

@@ -1,10 +1,5 @@
 import * as Domain from '@alchemy.run/domain';
-import * as Arr from 'effect/Array';
-import * as DateTime from 'effect/DateTime';
-import * as Effect from 'effect/Effect';
-import * as Option from 'effect/Option';
-import * as Predicate from 'effect/Predicate';
-import * as Schema from 'effect/Schema';
+import { Array, DateTime, Effect, Option, Predicate, Schema } from 'effect';
 
 import { ActorName } from '../actor.ts';
 import { ChannelId } from '../channel/channel.id.ts';
@@ -99,7 +94,7 @@ const unique = <A>(items: ReadonlyArray<A>): ReadonlyArray<A> => {
 
 /** `labels` without `remove`, then with `add`, each label once. */
 const relabel = (labels: Labels, add: Labels, remove: Labels): Labels =>
-  unique([...Arr.filter(labels, (label) => !remove.includes(label)), ...add]);
+  unique([...Array.filter(labels, (label) => !remove.includes(label)), ...add]);
 
 const withTask = (thread: ThreadState, task: TaskStatus): ThreadState =>
   Predicate.isTagged(thread, 'Open') ? { ...thread, task } : thread;
@@ -181,7 +176,7 @@ export class Thread extends Domain.Aggregate(
         const labels = unique(cmd.labels ?? []);
         const waitingOn = unique(dependsOn);
         const refused = firstBroken({
-          id: Arr.some([id, cmd.channel, ...waitingOn], (name) =>
+          id: Array.some([id, cmd.channel, ...waitingOn], (name) =>
             tooLong('id', name),
           ),
           title: tooLong('title', cmd.title),
@@ -355,7 +350,7 @@ export class Thread extends Domain.Aggregate(
           ? [
               DependencyDone.make({
                 dependency: cmd.dependency,
-                waitingOn: Arr.filter(
+                waitingOn: Array.filter(
                   task.waitingOn,
                   (dep) => dep !== cmd.dependency,
                 ),
@@ -456,7 +451,7 @@ export class Thread extends Domain.Aggregate(
       }),
       ScheduleFollowUp: (_, events) =>
         Option.match(
-          Arr.findFirst(events, (e) =>
+          Array.findFirst(events, (e) =>
             Predicate.isTagged(e, 'FollowUpScheduled')
               ? Option.some(e)
               : Option.none(),

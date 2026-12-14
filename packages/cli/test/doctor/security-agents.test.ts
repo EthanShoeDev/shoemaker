@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect } from 'effect';
+import { Array, Effect } from 'effect';
 
 import {
   agentsMd,
@@ -59,8 +59,8 @@ describe('security doctor checks', () => {
         'mcpServers.betterstack.headers.Authorization',
       );
       assert.notInclude(
-        Arr.join(
-          Arr.map(found, (f) => `${f.message} ${f.fix ?? ''}`),
+        Array.join(
+          Array.map(found, (f) => `${f.message} ${f.fix ?? ''}`),
           '\n',
         ),
         TOKEN,
@@ -122,8 +122,8 @@ Authorization = "Bearer ${TOKEN}"
 `,
         };
         const found = yield* failures(mcpSecrets, files);
-        const messages = Arr.join(
-          Arr.map(found, (f) => f.message),
+        const messages = Array.join(
+          Array.map(found, (f) => f.message),
           '\n',
         );
         assert.lengthOf(found, 3);
@@ -137,8 +137,8 @@ Authorization = "Bearer ${TOKEN}"
         // Codex's other settings are not MCP config.
         assert.notInclude(messages, 'api_key_note');
         assert.notInclude(
-          Arr.join(
-            Arr.map(found, (f) => `${f.message} ${f.fix ?? ''}`),
+          Array.join(
+            Array.map(found, (f) => `${f.message} ${f.fix ?? ''}`),
             '\n',
           ),
           TOKEN,
@@ -180,10 +180,10 @@ describe('agents doctor check', () => {
         'AGENTS.md': '# x',
         'CLAUDE.md': '@AGENTS.md\n',
       });
-      assert.isTrue(Arr.every(good, (f) => f.ok));
+      assert.isTrue(Array.every(good, (f) => f.ok));
       const bad = yield* failures(agentsMd, { 'CLAUDE.md': '# Guidance\n' });
       assert.deepStrictEqual(
-        Arr.map(bad, (f) => f.message),
+        Array.map(bad, (f) => f.message),
         ['no AGENTS.md', 'CLAUDE.md is not `@AGENTS.md`'],
       );
       assert.include(bad[0]?.fix ?? '', 'move CLAUDE.md to AGENTS.md');

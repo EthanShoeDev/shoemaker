@@ -1,4 +1,4 @@
-import { Array as Arr, Record as Rec, String as Str } from 'effect';
+import { Array, Record, String } from 'effect';
 
 import {
   hasAgentToolingSync,
@@ -51,8 +51,11 @@ export const rootTooling: Generator = (ctx) => ({
 
 // The root lints every file outside the workspace packages, which lint
 // themselves; oxlint already skips what .gitignore does.
-const ROOT_LINT_SCOPE = Arr.join(
-  [...Arr.map(WORKSPACE_ROOTS, (root) => `--ignore-pattern '${root}/**'`), '.'],
+const ROOT_LINT_SCOPE = Array.join(
+  [
+    ...Array.map(WORKSPACE_ROOTS, (root) => `--ignore-pattern '${root}/**'`),
+    '.',
+  ],
   ' ',
 );
 
@@ -108,7 +111,7 @@ export const rootPackageJson: Generator = (ctx) => ({
         : { description: ctx.config.description }),
       type: 'module',
       workspaces: {
-        packages: Arr.map(WORKSPACE_ROOTS, (root) => `${root}/*`),
+        packages: Array.map(WORKSPACE_ROOTS, (root) => `${root}/*`),
       },
       scripts: scripts(ctx.config),
       devDependencies: catalogDeps(rootDevDependencies(ctx.config)),
@@ -133,28 +136,28 @@ export const rootPackageJson: Generator = (ctx) => ({
 //   the repo installs, generated or added by the repo, is held to the
 //   release the catalog pins, with the @distilled.cloud SDKs they pin.
 const overrides = (ctx: GenContext, catalog: ReadonlyArray<string>) =>
-  Rec.fromEntries(
-    Arr.sortWith(
+  Record.fromEntries(
+    Array.sortWith(
       [
-        ...Arr.map(
+        ...Array.map(
           effectFamily,
           (name) => [name, ctx.version('effect')] as const,
         ),
-        ...Arr.map(
-          Arr.filter(catalog, isAlchemyPackage),
+        ...Array.map(
+          Array.filter(catalog, isAlchemyPackage),
           (name) => [name, ctx.version(name)] as const,
         ),
       ],
       ([name]) => name,
-      Str.Order,
+      String.Order,
     ),
   );
 
 export const rootCatalog: Renderer = (ctx, aggregate) => [
   jsonMerge('package.json', {
     workspaces: {
-      catalog: Rec.fromEntries(
-        Arr.map(
+      catalog: Record.fromEntries(
+        Array.map(
           aggregate.catalog,
           (name) => [name, ctx.version(name)] as const,
         ),

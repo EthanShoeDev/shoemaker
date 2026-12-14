@@ -1,4 +1,4 @@
-import { Array as Arr, Effect, String as Str } from 'effect';
+import { Array, Effect, String } from 'effect';
 
 import { runCapture } from '../engine/process.ts';
 import type { Repo } from '../engine/repo.ts';
@@ -12,7 +12,7 @@ const TS_PATHSPECS = ['ts', 'tsx', 'mts', 'cts'];
 const SKIPPED = /^(?:node_modules|dist|tmp|coverage|build)$/u;
 
 const lines = (text: string) =>
-  Arr.filter(Str.split(text, '\n'), (line) => line !== '');
+  Array.filter(String.split(text, '\n'), (line) => line !== '');
 
 const git = (repo: Repo, args: ReadonlyArray<string>) =>
   runCapture('git', args, repo.root);
@@ -29,19 +29,20 @@ export const ignoredSourceDirs = Effect.fnUntraced(function* (repo: Repo) {
   ]);
   // Outside a git repo, or without git, nothing is ignored.
   if (listed.code !== 0) return undefined;
-  const listedDirs = Arr.map(
-    Arr.filter(lines(listed.stdout), Str.endsWith('/')),
-    Str.slice(0, -1),
+  const listedDirs = Array.map(
+    Array.filter(lines(listed.stdout), String.endsWith('/')),
+    String.slice(0, -1),
   );
   // An untracked folder holding only ignored ones is listed too: name the
   // ignored folder, not its parent.
-  const dirs = Arr.filter(
+  const dirs = Array.filter(
     listedDirs,
     (dir) =>
-      !Arr.some(
-        Str.split(dir, '/'),
-        (segment) => Str.startsWith('.')(segment) || SKIPPED.test(segment),
-      ) && !Arr.some(listedDirs, (other) => Str.startsWith(`${dir}/`)(other)),
+      !Array.some(
+        String.split(dir, '/'),
+        (segment) => String.startsWith('.')(segment) || SKIPPED.test(segment),
+      ) &&
+      !Array.some(listedDirs, (other) => String.startsWith(`${dir}/`)(other)),
   );
   return yield* Effect.filter(
     dirs,
@@ -52,7 +53,7 @@ export const ignoredSourceDirs = Effect.fnUntraced(function* (repo: Repo) {
         '--ignored',
         '--exclude-standard',
         '--',
-        ...Arr.map(TS_PATHSPECS, (ext) => `:(glob)${dir}/**/*.${ext}`),
+        ...Array.map(TS_PATHSPECS, (ext) => `:(glob)${dir}/**/*.${ext}`),
       ]);
       return sources.code === 0 && lines(sources.stdout).length > 0;
     }),
@@ -72,7 +73,7 @@ export const ignoredSources: DoctorCheck = {
     if (dirs.length === 0) {
       return [pass('no gitignored TypeScript outside .external/')];
     }
-    return Arr.map(dirs, (dir) =>
+    return Array.map(dirs, (dir) =>
       fail(
         `${dir} is gitignored and holds TypeScript the root typecheck and lint read on this machine only`,
         {

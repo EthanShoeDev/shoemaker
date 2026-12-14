@@ -1,4 +1,4 @@
-import { Array as Arr, Option, String as Str } from 'effect';
+import { Array, Option, String } from 'effect';
 
 // Never touch another Cloudflare account. Credentials come from the alchemy
 // profile, and the state store is created before a Stack's body runs, so
@@ -13,14 +13,14 @@ const REPOSITORY = 'EthanShoeDev/shoemaker';
 
 const profileFlag = (args: ReadonlyArray<string>) =>
   Option.flatMap(
-    Arr.findFirstIndex(
+    Array.findFirstIndex(
       args,
-      (arg) => arg === '--profile' || Str.startsWith('--profile=')(arg),
+      (arg) => arg === '--profile' || String.startsWith('--profile=')(arg),
     ),
     (at) =>
       args[at] === '--profile'
-        ? Arr.get(args, at + 1)
-        : Option.some(Str.slice('--profile='.length)(args[at] ?? '')),
+        ? Array.get(args, at + 1)
+        : Option.some(String.slice('--profile='.length)(args[at] ?? '')),
   );
 
 // Why alchemy must not run with this environment and arguments, if it must not.

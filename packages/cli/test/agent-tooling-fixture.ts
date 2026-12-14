@@ -1,4 +1,4 @@
-import { Effect, FileSystem, Path, String as Str } from 'effect';
+import { Effect, FileSystem, Path, String } from 'effect';
 
 import { MCP_SOURCE } from '../src/generators/root/agent-tooling.ts';
 import { writeText } from './commands/helpers.ts';
@@ -33,11 +33,11 @@ Read references/guide.md, then greet.
 const CODEX_SETTINGS = 'model = "gpt-5"\n\n[profiles.fast]\nmodel = "o4"\n';
 
 const withFixture = (source: string) =>
-  Str.replace(
+  String.replace(
     /\n {2}\}\n\}\n$/u,
     `\n  },\n${CODEX_BLOCK}}\n`,
   )(
-    Str.replace(
+    String.replace(
       '// shoemaker:end mcp-servers\n',
       `// shoemaker:end mcp-servers\n${PROJECT_SERVERS}`,
     )(source),

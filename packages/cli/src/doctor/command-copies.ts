@@ -1,11 +1,11 @@
 import {
-  Array as Arr,
+  Array,
   Effect,
   Option,
   Predicate,
-  Record as Rec,
+  Record,
   Schema,
-  String as Str,
+  String,
 } from 'effect';
 
 import { decodeJsonc, readWorkspace } from '../checks/workspace.ts';
@@ -22,12 +22,12 @@ const TurboJsonc = Schema.Struct({
 
 // A task `command` is an argv, or a per-toolchain map of them.
 const argvOf = (command: unknown) => {
-  const argv = Arr.isArray(command)
+  const argv = Array.isArray(command)
     ? command
     : Predicate.isObject(command)
       ? command.javascript
       : undefined;
-  return Arr.isArray(argv) && Arr.every(argv, Predicate.isString)
+  return Array.isArray(argv) && Array.every(argv, Predicate.isString)
     ? argv
     : undefined;
 };
@@ -35,13 +35,13 @@ const argvOf = (command: unknown) => {
 // `bun run tsc --noEmit` (a turbo command) runs what the script `tsc --noEmit`
 // runs.
 const normalize = (words: ReadonlyArray<string>) =>
-  Arr.join(
+  Array.join(
     words[0] === 'bun' && words[1] === 'run' ? words.slice(2) : words,
     ' ',
   );
 
 const wordsOf = (script: string) =>
-  Arr.filter(Str.split(Str.trim(script), /\s+/u), Str.isNonEmpty);
+  Array.filter(String.split(String.trim(script), /\s+/u), String.isNonEmpty);
 
 // Package scripts identical to a root turbo.jsonc task `command`. A package
 // script overrides the command, so a copy keeps running the old definition
@@ -52,18 +52,20 @@ export const commandCopies = Effect.fnUntraced(function* (repo: Repo) {
   const turbo = decodeJsonc(TurboJsonc, turboSource);
   if (workspace === undefined || Option.isNone(turbo)) return [];
   const commands = new Map(
-    Arr.flatMap(Rec.toEntries(turbo.value.tasks ?? {}), ([name, task]) => {
+    Array.flatMap(Record.toEntries(turbo.value.tasks ?? {}), ([name, task]) => {
       const argv = argvOf(task.command);
-      return Str.includes('#')(name) || argv === undefined
+      return String.includes('#')(name) || argv === undefined
         ? []
         : [[name, normalize(argv)] as const];
     }),
   );
-  return Arr.flatMap(workspace.packages, (manifest) =>
-    Arr.flatMap(Rec.toEntries(manifest.pkg.scripts ?? {}), ([name, script]) =>
-      commands.get(name) === normalize(wordsOf(script))
-        ? [{ manifest, name }]
-        : [],
+  return Array.flatMap(workspace.packages, (manifest) =>
+    Array.flatMap(
+      Record.toEntries(manifest.pkg.scripts ?? {}),
+      ([name, script]) =>
+        commands.get(name) === normalize(wordsOf(script))
+          ? [{ manifest, name }]
+          : [],
     ),
   );
 });

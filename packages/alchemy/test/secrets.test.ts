@@ -1,17 +1,15 @@
 import { assert, describe, it } from '@effect/vitest';
 import * as Alchemist from 'alchemy/Alchemist';
-import {
-  Array as Arr,
-  ConfigProvider,
-  Effect,
-  FileSystem,
-  Option,
-  Path,
-  Redacted,
-  Result,
-  Schema,
-  String as Str,
-} from 'effect';
+import * as Arr from 'effect/Array';
+import * as ConfigProvider from 'effect/ConfigProvider';
+import * as Effect from 'effect/Effect';
+import * as FileSystem from 'effect/FileSystem';
+import * as Option from 'effect/Option';
+import * as Path from 'effect/Path';
+import * as Redacted from 'effect/Redacted';
+import * as Result from 'effect/Result';
+import * as Schema from 'effect/Schema';
+import * as Str from 'effect/String';
 
 import { Secret, SecretCheck } from '../secrets/src/index.ts';
 

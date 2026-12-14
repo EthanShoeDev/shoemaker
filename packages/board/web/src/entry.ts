@@ -1,13 +1,8 @@
 import * as Domain from '@alchemy.run/domain';
+import { Effect, Layer, Option, Schema, String } from 'effect';
 import { SecureRandom } from 'effect/crypto';
-import * as Effect from 'effect/Effect';
-import * as FetchHttpClient from 'effect/http/FetchHttpClient';
-import * as HttpClient from 'effect/http/HttpClient';
-import * as Layer from 'effect/Layer';
-import * as Option from 'effect/Option';
-import * as Schema from 'effect/Schema';
-import * as Socket from 'effect/socket/Socket';
-import * as Str from 'effect/String';
+import { FetchHttpClient, HttpClient } from 'effect/http';
+import { Socket } from 'effect/socket';
 import { BrowserHost } from 'effect/ui/html';
 
 import { ActorName } from '../../domain/src/actor.ts';
@@ -49,7 +44,7 @@ const Main = Layer.unwrap(
           new URLSearchParams(location.search).get('channel') ?? 'dev',
         ),
         // Names this page's new threads, so each is unique across reloads.
-        session: yield* random.uuidV4().pipe(Effect.map(Str.slice(0, 8))),
+        session: yield* random.uuidV4().pipe(Effect.map(String.slice(0, 8))),
       },
       root,
     );

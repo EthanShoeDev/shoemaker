@@ -1,11 +1,11 @@
 import {
-  Array as Arr,
+  Array,
   Effect,
   Predicate,
-  Record as Rec,
+  Record,
   Result,
   Schema,
-  String as Str,
+  String,
 } from 'effect';
 
 import { JsonText } from '../../engine/json.ts';
@@ -45,7 +45,7 @@ export const isScalar = (
   Predicate.isNull(value);
 
 export const isList = (value: Jsonc): value is ReadonlyArray<Jsonc> =>
-  Arr.isArray(value);
+  Array.isArray(value);
 
 const inline = Effect.fnUntraced(function* (
   value: Jsonc,
@@ -55,11 +55,11 @@ const inline = Effect.fnUntraced(function* (
   if (value instanceof Commented) return undefined;
   if (isList(value)) {
     const items = yield* Effect.forEach(value, inline, { concurrency: 1 });
-    return Arr.every(items, Predicate.isNotUndefined)
-      ? `[${Arr.join(items, ', ')}]`
+    return Array.every(items, Predicate.isNotUndefined)
+      ? `[${Array.join(items, ', ')}]`
       : undefined;
   }
-  return Arr.every(Rec.values(value), (entry) => entry === undefined)
+  return Array.every(Record.values(value), (entry) => entry === undefined)
     ? '{}'
     : undefined;
 });
@@ -74,7 +74,7 @@ const print = Effect.fnUntraced(function* (
   if (flat !== undefined && prefixWidth + flat.length + 1 <= WIDTH) return flat;
   const inner = `${indent}  `;
   const items = (lines: ReadonlyArray<string>) =>
-    Arr.map(lines, (line, i) =>
+    Array.map(lines, (line, i) =>
       i === lines.length - 1 ? `${line}${comma}` : `${line},`,
     );
   if (isList(value)) {
@@ -87,20 +87,20 @@ const print = Effect.fnUntraced(function* (
         ),
       { concurrency: 1 },
     );
-    return `[\n${Arr.join(items(lines), '\n')}\n${indent}]`;
+    return `[\n${Array.join(items(lines), '\n')}\n${indent}]`;
   }
   if (isScalar(value) || value instanceof Commented) return flat ?? '';
   // Each entry is its comment lines plus one value line; only value lines
   // take commas.
   const entries = yield* Effect.forEach(
-    Arr.filterMap(Rec.toEntries(value), ([key, raw]) =>
+    Array.filterMap(Record.toEntries(value), ([key, raw]) =>
       raw === undefined ? Result.failVoid : Result.succeed([key, raw] as const),
     ),
     Effect.fnUntraced(function* ([key, raw]: readonly [string, Jsonc]) {
       const entry = raw instanceof Commented ? raw.value : raw;
       const comments =
         raw instanceof Commented
-          ? Arr.map(Str.split(raw.comment, '\n'), (line) =>
+          ? Array.map(String.split(raw.comment, '\n'), (line) =>
               line === '' ? `${inner}//` : `${inner}// ${line}`,
             )
           : [];
@@ -111,9 +111,12 @@ const print = Effect.fnUntraced(function* (
     }),
     { concurrency: 1 },
   );
-  const lines = items(Arr.map(entries, (e) => e.line));
-  const body = Arr.flatMap(entries, (e, i) => [...e.comments, lines[i] ?? '']);
-  return `{\n${Arr.join(body, '\n')}\n${indent}}`;
+  const lines = items(Array.map(entries, (e) => e.line));
+  const body = Array.flatMap(entries, (e, i) => [
+    ...e.comments,
+    lines[i] ?? '',
+  ]);
+  return `{\n${Array.join(body, '\n')}\n${indent}}`;
 });
 
 // `.jsonc` files (turbo) take trailing commas; oxfmt prints `.json` files

@@ -1,4 +1,4 @@
-import { Effect, Predicate, Record as Rec, Schema } from 'effect';
+import { Effect, Predicate, Record, Schema } from 'effect';
 
 // What one project may use. Each is finite, has a default, and can be changed
 // but not turned off.
@@ -41,7 +41,7 @@ export const defaultLimits: Limits = {
   sendsPerAlert: 5,
 };
 
-export const limitNames = Rec.keys(defaultLimits);
+export const limitNames = Record.keys(defaultLimits);
 
 const known: ReadonlySet<string> = new Set(limitNames);
 
@@ -62,7 +62,7 @@ export class InvalidLimit extends Schema.TaggedError<
 export const resolveLimits = Effect.fnUntraced(function* (
   configured: Readonly<Record<string, unknown>> | Partial<Limits> = {},
 ) {
-  for (const [limit, value] of Rec.toEntries<string, unknown>({
+  for (const [limit, value] of Record.toEntries<string, unknown>({
     ...configured,
   })) {
     const isLimit =

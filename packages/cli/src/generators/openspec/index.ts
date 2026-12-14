@@ -1,4 +1,4 @@
-import { Array as Arr, Record as Rec } from 'effect';
+import { Array, Record } from 'effect';
 
 import type { ShoemakerConfig } from '../../config/schema.ts';
 import type { Generator } from '../../engine/types.ts';
@@ -13,11 +13,11 @@ export const hasOpenspec = (config: ShoemakerConfig) =>
   config.features.openspec === true;
 
 // Repo-relative path -> contents.
-export const openspecSkillFiles = Rec.fromEntries(
-  Arr.flatMap(SKILL_ROOTS, (root) =>
-    Arr.map(
-      Rec.toEntries(openspecSkills),
-      ([file, lines]) => [`${root}/${file}`, Arr.join(lines, '\n')] as const,
+export const openspecSkillFiles = Record.fromEntries(
+  Array.flatMap(SKILL_ROOTS, (root) =>
+    Array.map(
+      Record.toEntries(openspecSkills),
+      ([file, lines]) => [`${root}/${file}`, Array.join(lines, '\n')] as const,
     ),
   ),
 );
@@ -38,14 +38,15 @@ export const openspecGenerator: Generator = (ctx) =>
           seed('openspec/changes/archive/.gitkeep', ''),
           // Tells OpenSpec which tools the skills are installed for.
           seed('.agents/skills/.openspec-target', 'claude own-files\n'),
-          ...Arr.map(Rec.toEntries(openspecSkillFiles), ([path, content]) =>
-            owned(path, content),
+          ...Array.map(
+            Record.toEntries(openspecSkillFiles),
+            ([path, content]) => owned(path, content),
           ),
         ],
         // Written by OpenSpec and agents, in OpenSpec's own layout.
         ignore: [
           'openspec/**',
-          ...Arr.map(SKILL_ROOTS, (root) => `${root}/openspec*/**`),
+          ...Array.map(SKILL_ROOTS, (root) => `${root}/openspec*/**`),
         ],
       }
     : {};

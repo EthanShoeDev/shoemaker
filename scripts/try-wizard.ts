@@ -1,9 +1,9 @@
+import { Array, Console, Effect, FileSystem, Path } from 'effect';
 // Runs the interactive `shoemaker init` wizard against locally packed packages,
 // so it can be tried before anything is on npm. The repo lands in tmp/<name>
 // (gitignored), which is wiped first.
 //
 //   bun scripts/try-wizard.ts [name]   (or `bun run wizard:local`)
-import { Array as Arr, Console, Effect, FileSystem, Path } from 'effect';
 import { Argument, Command } from 'effect/cli';
 
 import { writeJson } from './lib/json.ts';
@@ -49,7 +49,7 @@ const tryWizard = Command.make(
     yield* pinTarballs(path.join(out, 'package.json'), overrides);
 
     yield* Console.log(
-      Arr.join(
+      Array.join(
         [
           '',
           `Generated ${path.relative(root, out)} (not installed).`,

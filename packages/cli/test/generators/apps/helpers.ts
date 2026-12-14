@@ -1,5 +1,5 @@
 import { assert } from '@effect/vitest';
-import { Array as Arr, Effect, Record as Rec, String as Str } from 'effect';
+import { Array, Effect, Record, String } from 'effect';
 import { format } from 'oxfmt';
 
 import {
@@ -43,10 +43,10 @@ export const assertStrategies = (
 export const assertCatalogComplete = (contribution: Contribution) => {
   const catalog = new Set(contribution.catalog);
   for (const file of contribution.files ?? []) {
-    if (!Str.endsWith('package.json')(file.path)) continue;
+    if (!String.endsWith('package.json')(file.path)) continue;
     const manifest = record(jsonOf(file));
     for (const field of ['dependencies', 'devDependencies']) {
-      for (const [name, spec] of Rec.toEntries(record(manifest[field]))) {
+      for (const [name, spec] of Record.toEntries(record(manifest[field]))) {
         if (spec !== 'catalog:') continue;
         assert.isTrue(
           catalog.has(name),
@@ -64,13 +64,13 @@ const isSource = (path: string) => /\.(?:ts|tsx)$/u.test(path);
 // a format error.
 export const assertSourcesParse = (files: ReadonlyArray<GeneratedFile>) =>
   Effect.forEach(
-    Arr.filter(files, (file) => isSource(file.path)),
+    Array.filter(files, (file) => isSource(file.path)),
     (file) =>
       Effect.promise(() => format(file.path, textOf(file), {})).pipe(
         Effect.tap((result) =>
           Effect.sync(() =>
             assert.deepStrictEqual(
-              Arr.map(result.errors, (error) => error.message),
+              Array.map(result.errors, (error) => error.message),
               [],
               file.path,
             ),

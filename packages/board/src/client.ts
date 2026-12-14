@@ -2,13 +2,9 @@
 // a host's own Worker or program that acts on the board.
 import * as Cloudflare from '@alchemy.run/cloudflare';
 import { RuntimeContext } from 'alchemy/RuntimeContext';
-import * as Effect from 'effect/Effect';
-import * as Headers from 'effect/http/Headers';
-import * as HttpClient from 'effect/http/HttpClient';
-import * as HttpClientError from 'effect/http/HttpClientError';
-import * as Layer from 'effect/Layer';
-import * as Redacted from 'effect/Redacted';
-import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
+import { Effect, Layer, Redacted } from 'effect';
+import { Headers, HttpClient, HttpClientError } from 'effect/http';
+import { RpcMiddleware } from 'effect/rpc';
 
 import { BoardApi } from '../domain/src/board-api.api.ts';
 import { Session, sessionHeaders } from '../domain/src/session.middleware.ts';

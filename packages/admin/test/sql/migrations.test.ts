@@ -1,11 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import {
-  Array as Arr,
-  Effect,
-  Number as Num,
-  Ref,
-  String as Str,
-} from 'effect';
+import { Array, Effect, Number, Ref, String } from 'effect';
 import { SqlClient, Statement } from 'effect/sql';
 import { equals } from 'shoemaker-utils/testing/assertions';
 import { d1, sqlite } from 'shoemaker-utils/testing/databases';
@@ -33,7 +27,7 @@ describe('a lost reply', () => {
 describe('a new, empty database', () => {
   it.effect('gets every migration again', () =>
     Effect.gen(function* () {
-      const names = Arr.map(adminMigrations.migrations, ({ name }) => name);
+      const names = Array.map(adminMigrations.migrations, ({ name }) => name);
       const migrated = runMigrations(adminMigrations);
       yield* equals(Effect.provide(migrated, sqlite), names);
       yield* equals(Effect.provide(migrated, sqlite), names);
@@ -61,8 +55,8 @@ describe('a role that changes while admin is granted', () => {
         Effect.provideService(Statement.CurrentTransformer, (statement) =>
           Effect.gen(function* () {
             const [text] = statement.compile();
-            if (Str.startsWith('UPDATE')(text)) {
-              const grant = yield* Ref.updateAndGet(grants, Num.increment);
+            if (String.startsWith('UPDATE')(text)) {
+              const grant = yield* Ref.updateAndGet(grants, Number.increment);
               yield* Effect.orDie(between(grant));
             }
             return statement;

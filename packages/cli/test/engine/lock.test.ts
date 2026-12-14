@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Effect, Exit, Option, String as Str } from 'effect';
+import { Effect, Exit, Option, String } from 'effect';
 
 import {
   type Lock,
@@ -25,8 +25,8 @@ describe('lock', () => {
       assert.deepStrictEqual(parsedLock, lock);
       // Paths are sorted so the lock diffs cleanly.
       assert.isBelow(
-        Option.getOrElse(Str.indexOf('a.ts')(text), () => -1),
-        Option.getOrElse(Str.indexOf('b.json')(text), () => -1),
+        Option.getOrElse(String.indexOf('a.ts')(text), () => -1),
+        Option.getOrElse(String.indexOf('b.json')(text), () => -1),
       );
     }),
   );
@@ -45,8 +45,8 @@ describe('lock', () => {
           site: 'effect-ui',
         });
         assert.isBelow(
-          Option.getOrElse(Str.indexOf('"api"')(text), () => -1),
-          Option.getOrElse(Str.indexOf('"site"')(text), () => -1),
+          Option.getOrElse(String.indexOf('"api"')(text), () => -1),
+          Option.getOrElse(String.indexOf('"site"')(text), () => -1),
         );
         const bare = yield* renderLock(lock);
         const old = yield* parseLock(bare);

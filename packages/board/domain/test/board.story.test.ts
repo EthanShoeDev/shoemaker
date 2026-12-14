@@ -1,6 +1,6 @@
 import { Story } from '@alchemy.run/domain/Story';
 import { describe, expect, it } from '@effect/vitest';
-import * as Arr from 'effect/Array';
+import { Array } from 'effect';
 
 import { ActorName } from '../src/actor.ts';
 import { Board, BoardHandlers } from '../src/board.model.ts';
@@ -70,8 +70,8 @@ const as = (actor: ActorName) => Story.provide(CurrentActor, actor);
 const ready =
   (...threads: ReadonlyArray<{ readonly id: string }>) =>
   (rows: ReadonlyArray<{ readonly threadId: string }>) =>
-    expect(Arr.map(rows, (row) => row.threadId)).toEqual(
-      Arr.map(threads, (thread) => thread.id),
+    expect(Array.map(rows, (row) => row.threadId)).toEqual(
+      Array.map(threads, (thread) => thread.id),
     );
 
 const dev = ChannelId.make('dev');

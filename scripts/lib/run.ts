@@ -1,5 +1,5 @@
 import { BunRuntime, BunServices } from '@effect/platform-bun';
-import { Array as Arr, Effect, Schema, Stream, String as Str } from 'effect';
+import { Array, Effect, Schema, Stream, String } from 'effect';
 import { Digest } from 'effect/crypto';
 import { FetchHttpClient, HttpClient } from 'effect/http';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
@@ -13,7 +13,7 @@ export class CommandFailed extends Schema.TaggedError<
   output: Schema.String,
 }) {
   override get message() {
-    const tail = Arr.join(Str.split(this.output, '\n').slice(-40), '\n');
+    const tail = Array.join(String.split(this.output, '\n').slice(-40), '\n');
     return `\`${this.command}\` exited ${this.code}\n${tail}`;
   }
 }
@@ -57,7 +57,7 @@ export const run = Effect.fnUntraced(function* (
   const result = yield* capture(command, args, options);
   if (result.code !== 0) {
     return yield* CommandFailed.make({
-      command: Arr.join([command, ...args], ' '),
+      command: Array.join([command, ...args], ' '),
       code: result.code,
       output: result.output,
     });
@@ -85,7 +85,7 @@ export const runInherit = Effect.fnUntraced(function* (
   const code = Number(exitCode);
   if (code !== 0) {
     return yield* CommandFailed.make({
-      command: Arr.join([command, ...args], ' '),
+      command: Array.join([command, ...args], ' '),
       code,
       output: '',
     });

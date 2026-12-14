@@ -1,5 +1,5 @@
 import {
-  Array as Arr,
+  Array,
   Console,
   Effect,
   Equal,
@@ -35,8 +35,8 @@ const shared = {
 };
 
 const takenNames = (config: ShoemakerConfig) => [
-  ...Arr.map(config.apps, (app) => app.name),
-  ...Arr.map(config.packages, (pkg) => pkg.name),
+  ...Array.map(config.apps, (app) => app.name),
+  ...Array.map(config.packages, (pkg) => pkg.name),
 ];
 
 type Addition =

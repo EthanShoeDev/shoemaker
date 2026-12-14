@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect, String as Str } from 'effect';
+import { Array, Effect, String } from 'effect';
 
 import { alchemyProfile } from '../../src/doctor/alchemy-profile.ts';
 import { profileSource } from '../../src/generators/infra/profile.ts';
@@ -15,7 +15,7 @@ describe('alchemy-profile doctor check', () => {
       const found = yield* failures(alchemyProfile, {
         'shoemaker.config.ts': CONFIG,
         'alchemy.run.ts': GUARDED,
-        'infra/github.run.ts': Str.replace(
+        'infra/github.run.ts': String.replace(
           './infra/profile.ts',
           './profile.ts',
         )(GUARDED),
@@ -34,7 +34,7 @@ describe('alchemy-profile doctor check', () => {
         'infra/profile.ts': profileSource(undefined),
       });
       assert.deepStrictEqual(
-        Arr.map(found, (f) => f.path),
+        Array.map(found, (f) => f.path),
         ['shoemaker.config.ts', 'alchemy.run.ts', 'infra/github.run.ts'],
       );
       assert.include(found[0]?.fix ?? '', 'set infra.profile');
@@ -52,7 +52,7 @@ describe('alchemy-profile doctor check', () => {
         'infra/profile.ts': profileSource('personal'),
       });
       assert.deepStrictEqual(
-        Arr.map(found, (f) => f.path),
+        Array.map(found, (f) => f.path),
         ['infra/dns/zones.run.ts'],
       );
     }),

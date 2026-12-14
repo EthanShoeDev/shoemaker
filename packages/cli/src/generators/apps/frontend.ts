@@ -1,4 +1,4 @@
-import { Array as Arr, Option } from 'effect';
+import { Array, Option } from 'effect';
 
 import type { Package } from '../../config/schema.ts';
 import type { Contribution, GenContext } from '../../engine/types.ts';
@@ -98,7 +98,7 @@ export const greeting = (name: string) =>
 `;
 
 const greetingsTestSource = `import { assert, it } from '@effect/vitest';
-import { Effect, String as Str } from 'effect';
+import { Effect, String } from 'effect';
 import { AtomRegistry } from 'effect/reactivity';
 
 import { apiTransport, withApiTransport } from '../src/api-client.ts';
@@ -106,7 +106,7 @@ import { greeting } from '../src/greetings.ts';
 
 // Answers like the API would, so the atoms run without a server.
 const fakeApi = (request: Request) => {
-  const name = Str.replace('/api/greetings/', '')(new URL(request.url).pathname);
+  const name = String.replace('/api/greetings/', '')(new URL(request.url).pathname);
   return Promise.resolve(
     Response.json({ message: \`Hello, \${decodeURIComponent(name)}!\` }),
   );
@@ -144,7 +144,7 @@ Each module is imported by path: \`${ctx.pkg(pkg.name)}/greetings\`.
 export const frontend = (ctx: GenContext, pkg: Package): Contribution => {
   const dir = packageDir(pkg);
   const api = Option.getOrUndefined(
-    Arr.findFirst(
+    Array.findFirst(
       ctx.config.apps,
       (app) => app.kind === 'effect-api' && app.name === pkg.api,
     ),

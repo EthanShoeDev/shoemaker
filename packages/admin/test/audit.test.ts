@@ -1,13 +1,13 @@
 import { assert, describe, it } from '@effect/vitest';
 import {
-  Array as Arr,
+  Array,
   Context,
   Effect,
   Layer,
-  Number as Num,
+  Number,
   Ref,
   Schema,
-  String as Str,
+  String,
 } from 'effect';
 import { HttpRouter, HttpServer, HttpServerResponse } from 'effect/http';
 import {
@@ -145,7 +145,7 @@ const trail = <A>(use: (trail: AuditTrail['Service']) => Effect.Effect<A>) =>
 
 const setup = Effect.gen(function* () {
   const calls = yield* Ref.make(0);
-  const called = Ref.update(calls, Num.increment);
+  const called = Ref.update(calls, Number.increment);
   const ProjectHandlers = HttpApiBuilder.group(
     ProjectApi,
     'project',
@@ -257,7 +257,7 @@ describe('Every admin write is recorded', () => {
       yield* asAda('/flags', post());
       const all = yield* entries;
       assert.deepStrictEqual(
-        Arr.map(all, (entry) => [
+        Array.map(all, (entry) => [
           entry.targetKind,
           entry.targetId,
           entry.targetUserId,
@@ -318,7 +318,7 @@ describe('Every admin write is recorded', () => {
       yield* asAda('/export');
       const recorded = yield* entries;
       assert.deepStrictEqual(
-        Arr.map(recorded, (entry) => entry.action),
+        Array.map(recorded, (entry) => entry.action),
         ['customers.export'],
       );
     }),
@@ -413,7 +413,7 @@ describe('A missing audit entry is never silent', () => {
       const recorded = yield* entries;
       assert.deepStrictEqual(recorded, []);
       const lines = yield* logged;
-      const about = Arr.filter(lines, Str.includes('outcome is unknown'));
+      const about = Array.filter(lines, String.includes('outcome is unknown'));
       assert.strictEqual(about.length, 2);
       for (const part of [ada.id, 'action=breaks', 'flag:a', 'detail=half']) {
         assert.include(about[0], part);
@@ -447,7 +447,7 @@ describe('The log can be read page by page', () => {
         `/audit?limit=1&cursor=${encodeURIComponent(first.nextCursor ?? '')}`,
       );
       assert.deepStrictEqual(
-        Arr.map([...first.items, ...second.items], (entry) => entry.targetId),
+        Array.map([...first.items, ...second.items], (entry) => entry.targetId),
         ['b', 'a'],
       );
       assert.strictEqual(second.nextCursor, null);
@@ -460,14 +460,14 @@ describe('The log can be read page by page', () => {
     Effect.gen(function* () {
       const { asAda, log } = yield* setup;
       yield* Effect.forEach(
-        Arr.range(1, 201),
+        Array.range(1, 201),
         (n) =>
           log.record({
             actorId: 'ada',
             actorEmail: null,
             action: 'many',
             target: null,
-            detail: String(n),
+            detail: globalThis.String(n),
           }),
         { concurrency: 1, discard: true },
       );
@@ -481,7 +481,7 @@ describe('The log can be read page by page', () => {
         const page = yield* Effect.promise(() => response.json()).pipe(
           Effect.flatMap(Schema.decodeUnknownEffect(AuditPage)),
         );
-        assert.strictEqual(page.items.length, size, String(query));
+        assert.strictEqual(page.items.length, size, globalThis.String(query));
       }
     }),
   );

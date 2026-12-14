@@ -1,17 +1,19 @@
 import * as Domain from '@alchemy.run/domain';
-import * as Arr from 'effect/Array';
-import * as Command from 'effect/cli/Command';
-import * as ConfigProvider from 'effect/ConfigProvider';
-import * as Console from 'effect/Console';
-import * as Effect from 'effect/Effect';
-import * as FileSystem from 'effect/FileSystem';
-import * as FetchHttpClient from 'effect/http/FetchHttpClient';
-import * as Layer from 'effect/Layer';
-import * as Path from 'effect/Path';
-import * as ChildProcessSpawner from 'effect/process/ChildProcessSpawner';
-import * as Schema from 'effect/Schema';
-import * as Stdio from 'effect/Stdio';
-import * as Terminal from 'effect/Terminal';
+import {
+  Array,
+  ConfigProvider,
+  Console,
+  Effect,
+  FileSystem,
+  Layer,
+  Path,
+  Schema,
+  Stdio,
+  Terminal,
+} from 'effect';
+import { Command } from 'effect/cli';
+import { FetchHttpClient } from 'effect/http';
+import { ChildProcessSpawner } from 'effect/process';
 
 import { board } from '../../cli/src/board.ts';
 import { sessionHeaders } from '../../domain/src/session.middleware.ts';
@@ -137,9 +139,9 @@ export const runCli = (
     const console: Console.Console = {
       ...globalThis.console,
       log: (...line: ReadonlyArray<unknown>) =>
-        void stdout.push(Arr.join(Arr.map(line, String), ' ')),
+        void stdout.push(Array.join(Array.map(line, String), ' ')),
       error: (...line: ReadonlyArray<unknown>) =>
-        void stderr.push(Arr.join(Arr.map(line, String), ' ')),
+        void stderr.push(Array.join(Array.map(line, String), ' ')),
     };
     yield* Command.runWith(board, { version: '1.0.0' })(args).pipe(
       Effect.provide([
@@ -160,9 +162,9 @@ export const runCli = (
       Effect.provideService(Domain.DefaultConsistency, 'strong'),
       Effect.exit,
     );
-    const out = Arr.join(stdout, '\n');
+    const out = Array.join(stdout, '\n');
     return {
       stdout: out === '' ? undefined : yield* Schema.decodeEffect(Json)(out),
-      stderr: Arr.join(stderr, '\n'),
+      stderr: Array.join(stderr, '\n'),
     };
   });

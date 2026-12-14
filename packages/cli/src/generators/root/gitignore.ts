@@ -1,4 +1,4 @@
-import { Array as Arr } from 'effect';
+import { Array } from 'effect';
 
 import type { Renderer } from '../../engine/types.ts';
 import { managed, region } from '../shared.ts';
@@ -28,11 +28,11 @@ const BASE = [
 ];
 
 export const gitignore: Renderer = (_ctx, aggregate) => {
-  const lines = Arr.dedupe([...BASE, ...aggregate.gitignore]);
+  const lines = Array.dedupe([...BASE, ...aggregate.gitignore]);
   return [
     managed(
       '.gitignore',
-      `${region('shoemaker', Arr.join(lines, '\n'), '#')}\n\n# Project-specific ignores go below.\n`,
+      `${region('shoemaker', Array.join(lines, '\n'), '#')}\n\n# Project-specific ignores go below.\n`,
     ),
   ];
 };

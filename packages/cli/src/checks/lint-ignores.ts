@@ -1,4 +1,4 @@
-import { Array as Arr, Effect, Order, String as Str } from 'effect';
+import { Array, Effect, Order, String } from 'effect';
 
 import type { Repo } from '../engine/repo.ts';
 import { sourceFiles } from './sources.ts';
@@ -54,18 +54,18 @@ export interface Directive {
 }
 
 export const findDirectives = (file: string, source: string) =>
-  Arr.flatMap(Str.split(source, '\n'), (line, index) => {
+  Array.flatMap(String.split(source, '\n'), (line, index) => {
     for (const directive of DIRECTIVES) {
       const match = directive.regex.exec(line);
       if (match !== null) {
         // `*/` closes a block comment; it is not a description.
-        const rest = Str.replace(/\*\/.*$/u, '')(match[1] ?? '');
+        const rest = String.replace(/\*\/.*$/u, '')(match[1] ?? '');
         const found: Directive = {
           file,
           line: index + 1,
           name: directive.name,
           described: directive.reason.test(rest),
-          text: Str.trim(line),
+          text: String.trim(line),
         };
         return [found];
       }
@@ -80,9 +80,9 @@ const runLintIgnores = Effect.fnUntraced(function* (repo: Repo) {
     const source = yield* repo.read(file);
     if (source !== undefined) directives.push(...findDirectives(file, source));
   }
-  const undescribed = Arr.filter(directives, (d) => !d.described);
+  const undescribed = Array.filter(directives, (d) => !d.described);
   const count = (key: (d: Directive) => string) =>
-    countsOf(Arr.map(directives, key));
+    countsOf(Array.map(directives, key));
 
   const lines = [
     '# Lint Ignore Report',
@@ -90,7 +90,7 @@ const runLintIgnores = Effect.fnUntraced(function* (repo: Repo) {
     `- Scanned files: ${files.length}`,
     `- Directives: ${directives.length}`,
     `- Without a description: ${undescribed.length}`,
-    `- Files with directives: ${new Set(Arr.map(directives, (d) => d.file)).size}`,
+    `- Files with directives: ${new Set(Array.map(directives, (d) => d.file)).size}`,
   ];
   if (directives.length > 0) {
     lines.push(
@@ -99,7 +99,7 @@ const runLintIgnores = Effect.fnUntraced(function* (repo: Repo) {
       '',
       '| Directive | Count |',
       '|---|---|',
-      ...Arr.map(
+      ...Array.map(
         count((d) => d.name),
         ([name, n]) => `| \`${name}\` | ${n} |`,
       ),
@@ -108,15 +108,15 @@ const runLintIgnores = Effect.fnUntraced(function* (repo: Repo) {
       '',
       '| File | Count |',
       '|---|---|',
-      ...Arr.map(
+      ...Array.map(
         count((d) => d.file),
         ([file, n]) => `| \`${file}\` | ${n} |`,
       ),
       '',
       '## Findings',
       '',
-      ...Arr.map(
-        Arr.sort(
+      ...Array.map(
+        Array.sort(
           directives,
           Order.combine(
             Order.mapInput(Order.String, (d: Directive) => d.file),
@@ -133,7 +133,7 @@ const runLintIgnores = Effect.fnUntraced(function* (repo: Repo) {
   }
   return {
     ok: undescribed.length === 0,
-    report: Arr.join(lines, '\n'),
+    report: Array.join(lines, '\n'),
     fixes: [],
   };
 });

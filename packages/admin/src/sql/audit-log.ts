@@ -1,11 +1,4 @@
-import {
-  Array as Arr,
-  DateTime,
-  Effect,
-  Layer,
-  Schema,
-  String as Str,
-} from 'effect';
+import { Array, DateTime, Effect, Layer, Schema, String } from 'effect';
 import { SecureRandom } from 'effect/crypto';
 import { SqlClient } from 'effect/sql';
 
@@ -21,7 +14,7 @@ const USER = 'user';
 
 // No row can hold a NUL, which Postgres refuses to even compare with.
 const StoredText = Schema.NonEmptyString.check(
-  Schema.makeFilter((text) => !Str.includes('\0')(text)),
+  Schema.makeFilter((text) => !String.includes('\0')(text)),
 );
 
 // The last row's `created_at` and `id` as stored, so the next page compares
@@ -103,7 +96,7 @@ const make = Effect.gen(function* () {
       Effect.flatMap(Schema.decodeUnknownEffect(Rows)),
       Effect.orDie,
     );
-    const page = Arr.take(rows, options.limit);
+    const page = Array.take(rows, options.limit);
     const last = page.at(-1);
     return {
       items: yield* Effect.orDie(

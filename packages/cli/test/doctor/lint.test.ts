@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect } from 'effect';
+import { Array, Effect } from 'effect';
 
 import {
   oxfmtConfigFormat,
@@ -30,7 +30,7 @@ describe('oxlint doctor checks', () => {
           'apps/a/.oxlintrc.json': '{}',
         });
         assert.deepStrictEqual(
-          Arr.map(found, (f) => [f.path, f.fix]),
+          Array.map(found, (f) => [f.path, f.fix]),
           [
             [
               '.oxlintrc.json',

@@ -1,7 +1,8 @@
 import { fileURLToPath } from 'node:url';
 
 import { assert, describe, it } from '@effect/vitest';
-import { Effect, Redacted } from 'effect';
+import * as Effect from 'effect/Effect';
+import * as Redacted from 'effect/Redacted';
 
 import { StackSecrets } from '../stack-secrets/src/index.ts';
 import {

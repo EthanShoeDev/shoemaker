@@ -1,4 +1,4 @@
-import { Array as Arr } from 'effect';
+import { Array } from 'effect';
 
 import type { ShoemakerConfig } from '../../config/schema.ts';
 import type { Generator } from '../../engine/types.ts';
@@ -219,7 +219,7 @@ export const changesets: Generator = (ctx) =>
             ignore: [],
             // Apps are private packages; an Android release starts from
             // the tag `changeset tag` gives its new version.
-            ...(Arr.some(
+            ...(Array.some(
               ctx.config.apps,
               (app) => app.androidRelease !== undefined,
             )

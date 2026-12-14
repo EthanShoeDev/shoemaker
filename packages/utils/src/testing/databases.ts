@@ -9,7 +9,7 @@ import * as DeployD1 from '@alchemy.run/cloudflare/D1/SQL';
 import { D1Client } from '@effect/sql-d1';
 import { PgliteClient } from '@effect/sql-pglite';
 import { SqliteClient } from '@effect/sql-sqlite-node';
-import { Array as Arr, Effect, Layer, Predicate, String as Str } from 'effect';
+import { Array, Effect, Layer, Predicate, String } from 'effect';
 
 interface Query {
   readonly sql: string;
@@ -22,21 +22,21 @@ export const makeD1Server = () => {
   const stats = { refused: 0 };
   let lostAt: string | undefined;
   const run = ({ sql, params = [] }: Query) => {
-    if (lostAt !== undefined && Str.includes(lostAt)(sql)) {
+    if (lostAt !== undefined && String.includes(lostAt)(sql)) {
       lostAt = undefined;
       throw new Error('The request was lost.');
     }
     return {
       results: database
         .prepare(sql)
-        .all(...Arr.map(params, (param) => param as SQLInputValue)),
+        .all(...Array.map(params, (param) => param as SQLInputValue)),
       success: true,
     };
   };
   const batch = (queries: ReadonlyArray<Query>) => {
     database.exec('BEGIN');
     try {
-      const result = Arr.map(queries, run);
+      const result = Array.map(queries, run);
       database.exec('COMMIT');
       return result;
     } catch (error) {

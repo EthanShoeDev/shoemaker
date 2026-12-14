@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect, Fiber, Ref, References, Tracer } from 'effect';
+import { Array, Effect, Fiber, Ref, References, Tracer } from 'effect';
 import { TestClock } from 'effect/testing';
 import { equals } from 'shoemaker-utils/testing/assertions';
 
@@ -33,7 +33,7 @@ describe('cached definitions', () => {
   it.effect('are read at most once a minute, however often they are used', () =>
     Effect.gen(function* () {
       const { storage, read } = make();
-      for (const _second of Arr.range(1, 600)) {
+      for (const _second of Array.range(1, 600)) {
         yield* Effect.replicateEffect(read, 10, { discard: true });
         yield* TestClock.adjust('1 second');
       }
@@ -60,7 +60,7 @@ describe('cached definitions', () => {
       const { storage, read, events } = make();
       yield* read;
       yield* Ref.set(storage.outage, 'down');
-      for (const _second of Arr.range(1, 160)) {
+      for (const _second of Array.range(1, 160)) {
         yield* TestClock.adjust('1 second');
         yield* equals(read, first);
       }
@@ -79,7 +79,7 @@ describe('cached definitions', () => {
     Effect.gen(function* () {
       const { storage, read, events } = make();
       yield* Ref.set(storage.outage, 'down');
-      for (const _second of Arr.range(1, 60)) {
+      for (const _second of Array.range(1, 60)) {
         yield* equals(read, null);
         yield* TestClock.adjust('1 second');
       }
@@ -100,7 +100,7 @@ describe('cached definitions', () => {
       );
       yield* TestClock.adjust('1 second');
       const found = yield* Fiber.join(readers);
-      assert.isTrue(Arr.every(found, (definitions) => definitions === first));
+      assert.isTrue(Array.every(found, (definitions) => definitions === first));
       yield* equals(storage.reads, 1);
     }),
   );
@@ -120,7 +120,9 @@ describe('cached definitions', () => {
       assert.isUndefined(readers.pollUnsafe());
       yield* TestClock.adjust('200 millis');
       const found = yield* Fiber.join(readers);
-      assert.isTrue(Arr.every(found, (definitions) => definitions === second));
+      assert.isTrue(
+        Array.every(found, (definitions) => definitions === second),
+      );
       yield* equals(storage.reads, 2);
       assert.deepStrictEqual(events, ['ready', 'changed']);
     }),
@@ -138,7 +140,7 @@ describe('cached definitions', () => {
       );
       yield* TestClock.adjust('5 seconds');
       const found = yield* Fiber.join(readers);
-      assert.isTrue(Arr.every(found, (definitions) => definitions === first));
+      assert.isTrue(Array.every(found, (definitions) => definitions === first));
       assert.deepStrictEqual(events, ['ready', 'stale']);
       // Known to be late, so nobody waits for the next attempt but who makes it.
       yield* TestClock.adjust('5 seconds');
@@ -231,7 +233,7 @@ describe('cached definitions', () => {
     Effect.gen(function* () {
       const { storage, read } = make();
       yield* Ref.set(storage.outage, 'slow');
-      for (const _time of Arr.range(1, 100)) {
+      for (const _time of Array.range(1, 100)) {
         const gone = yield* Effect.forkChild(read);
         yield* Effect.yieldNow;
         yield* Fiber.interrupt(gone);
@@ -246,7 +248,7 @@ describe('cached definitions', () => {
       const { storage, read } = make();
       yield* TestClock.setTime(10_000_000);
       yield* read;
-      for (const at of Arr.range(1, 100)) {
+      for (const at of Array.range(1, 100)) {
         yield* TestClock.setTime(10_000_000 - at * 1000);
         yield* read;
       }

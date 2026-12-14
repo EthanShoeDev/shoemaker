@@ -1,10 +1,4 @@
-import {
-  Array as Arr,
-  type Data,
-  Effect,
-  type Schema,
-  String as Str,
-} from 'effect';
+import { Array, type Data, Effect, type Schema, String } from 'effect';
 import { type FormatConfig, format } from 'oxfmt';
 import { shoemakerFormat } from 'shoemaker-oxfmt-config';
 
@@ -23,11 +17,11 @@ const baseOptions: FormatConfig = oxfmtOptions;
 // they are resolved here. Like oxfmt, a glob without a slash matches the file
 // name at any depth.
 const optionsFor = (path: string) =>
-  Arr.reduce(overrides, baseOptions, (options, override) =>
+  Array.reduce(overrides, baseOptions, (options, override) =>
     matchesAny(
       path,
-      Arr.map(override.files, (glob) =>
-        Str.includes('/')(glob) ? glob : `**/${glob}`,
+      Array.map(override.files, (glob) =>
+        String.includes('/')(glob) ? glob : `**/${glob}`,
       ),
     )
       ? { ...options, ...override.options }

@@ -1,5 +1,4 @@
-import type { Effect } from 'effect';
-import type { PlatformError } from 'effect/PlatformError';
+import type { Effect, PlatformError } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process';
 
 import type { FileChange, Repo } from '../engine/repo.ts';
@@ -24,7 +23,7 @@ export interface RepoCheck {
     options: { readonly fix: boolean },
   ) => Effect.Effect<
     CheckResult,
-    PlatformError,
+    PlatformError.PlatformError,
     ChildProcessSpawner.ChildProcessSpawner
   >;
 }

@@ -1,4 +1,4 @@
-import * as Schema from 'effect/Schema';
+import { Schema } from 'effect';
 
 import { ActorName } from '../actor.ts';
 import { ThreadId } from '../thread/thread.id.ts';

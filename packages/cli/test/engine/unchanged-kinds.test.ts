@@ -1,13 +1,6 @@
 import { BunServices } from '@effect/platform-bun';
 import { assert, describe, it } from '@effect/vitest';
-import {
-  Array as Arr,
-  Effect,
-  FileSystem,
-  Path,
-  Record as Rec,
-  Schema,
-} from 'effect';
+import { Array, Effect, FileSystem, Path, Record, Schema } from 'effect';
 
 import { defaultConfig } from '../../src/config/schema.ts';
 import { formatFiles } from '../../src/engine/format.ts';
@@ -23,7 +16,7 @@ const rendered = Effect.fnUntraced(function* (
   scope: (path: string) => boolean,
 ) {
   const files = yield* formatFiles(
-    Arr.filter(generate(config).files, (f) => scope(f.path)),
+    Array.filter(generate(config).files, (f) => scope(f.path)),
   );
   const entries = yield* Effect.forEach(
     files,
@@ -35,7 +28,7 @@ const rendered = Effect.fnUntraced(function* (
     }),
     { concurrency: 1 },
   );
-  return Rec.fromEntries(entries);
+  return Record.fromEntries(entries);
 });
 
 const Fixture = Schema.fromJsonString(

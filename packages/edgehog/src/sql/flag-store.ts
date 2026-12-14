@@ -1,5 +1,5 @@
 import {
-  Array as Arr,
+  Array,
   Context,
   DateTime,
   Effect,
@@ -102,7 +102,7 @@ const make = Effect.gen(function* () {
         FROM edgehog_flag WHERE project_id = ${projectId}`;
       const decoded = yield* Schema.decodeUnknownEffect(DefinitionRows)(rows);
       return new Map(
-        Arr.map(decoded, ({ definition, ...row }) => [
+        Array.map(decoded, ({ definition, ...row }) => [
           row.key,
           { ...row, config: decodeConfig(definition) },
         ]),
@@ -117,7 +117,7 @@ const make = Effect.gen(function* () {
       Effect.flatMap(Schema.decodeUnknownEffect(Rows)),
       Effect.orDie,
     );
-    return Arr.head(rows);
+    return Array.head(rows);
   });
 
   const get = Effect.fn('FlagStore.get')(function* (
@@ -135,8 +135,8 @@ const make = Effect.gen(function* () {
       Effect.flatMap(Schema.decodeUnknownEffect(Rows)),
       Effect.orDie,
     );
-    return Arr.sort(
-      Arr.map(rows, toFlag),
+    return Array.sort(
+      Array.map(rows, toFlag),
       Order.mapInput(Order.String, (flag: Flag) => flag.key),
     );
   });

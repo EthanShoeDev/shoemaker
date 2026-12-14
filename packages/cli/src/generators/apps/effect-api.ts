@@ -56,13 +56,13 @@ export class Api extends HttpApi.make('${app.name}')
 const contractTestSource = (served: boolean) => {
   const prefix = served ? '/api' : '';
   return `import { assert, it } from '@effect/vitest';
-import { Record as Rec } from 'effect';
+import { Record } from 'effect';
 import { OpenApi } from 'effect/http-api';
 
 import { Api } from '../src/index.ts';
 
 it('documents every endpoint', () => {
-  assert.sameMembers(Rec.keys(OpenApi.fromApi(Api).paths), [
+  assert.sameMembers(Record.keys(OpenApi.fromApi(Api).paths), [
     '${prefix}/health',
     '${prefix}/greetings/{name}',
   ]);

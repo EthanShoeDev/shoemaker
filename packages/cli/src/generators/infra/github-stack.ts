@@ -1,4 +1,4 @@
-import { Array as Arr, String as Str } from 'effect';
+import { Array, String } from 'effect';
 
 import {
   isInfisicalProjectId,
@@ -55,8 +55,8 @@ const CLOUDFLARE_DOMAIN_PERMISSIONS = [
 ];
 
 const quoted = (values: ReadonlyArray<string>) =>
-  Arr.join(
-    Arr.map(values, (value) => `'${value}'`),
+  Array.join(
+    Array.map(values, (value) => `'${value}'`),
     ', ',
   );
 
@@ -263,13 +263,13 @@ export const githubStackSource = (
   deploy: CiDeploy,
 ) => {
   // The schema guarantees `owner/name`.
-  const [owner, repository] = Str.split(deploy.ci.repository, '/');
+  const [owner, repository] = String.split(deploy.ci.repository, '/');
   const cloud = PROVIDER[deploy.cloud];
   const postgres = deploy.state === 'postgres';
   const infisical = readsInfisical(config);
   const creates = createsProject(config);
   const shoemakerInfisical = usesShoemakerInfisical(config, deploy);
-  const imports = Arr.dedupe([
+  const imports = Array.dedupe([
     `import * as ${cloud.name} from '${cloud.pkg}';`,
     deploy.state === 'postgres'
       ? POSTGRES_STATE_IMPORT
@@ -289,8 +289,8 @@ export const githubStackSource = (
     'Layer',
     ...(deploy.cloud === 'cloudflare' ? ['Redacted'] : []),
   ];
-  return `${Arr.join(imports, '\n')}
-import { ${Arr.join(effect, ', ')} } from 'effect';
+  return `${Array.join(imports, '\n')}
+import { ${Array.join(effect, ', ')} } from 'effect';
 ${
   infisical
     ? `
@@ -358,7 +358,7 @@ export const githubStack = (ctx: GenContext): Contribution => {
   const deploy = ciDeploy(ctx.config);
   if (deploy === undefined) return {};
   // The CLI runs it from the root, like alchemy.run.ts.
-  const devDependencies = Arr.dedupe([
+  const devDependencies = Array.dedupe([
     PROVIDER[deploy.cloud].pkg,
     ...(deploy.state === 'postgres'
       ? POSTGRES_STATE_PACKAGES

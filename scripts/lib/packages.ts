@@ -1,11 +1,11 @@
 import {
-  Array as Arr,
+  Array,
   Config,
   Effect,
   FileSystem,
   Path,
   Predicate,
-  String as Str,
+  String,
 } from 'effect';
 import { HttpClient } from 'effect/http';
 
@@ -24,7 +24,7 @@ export const publishablePackages = Effect.gen(function* () {
   const root = yield* repoRoot;
   const dirs = yield* fs.readDirectory(path.join(root, 'packages'));
   const found = yield* Effect.forEach(
-    Arr.sort(dirs, Str.Order),
+    Array.sort(dirs, String.Order),
     (dir) =>
       Effect.gen(function* () {
         const cwd = path.join(root, 'packages', dir);
@@ -34,13 +34,13 @@ export const publishablePackages = Effect.gen(function* () {
         if (manifest.private === true) return undefined;
         return {
           cwd,
-          name: String(manifest.name),
-          version: String(manifest.version),
+          name: globalThis.String(manifest.name),
+          version: globalThis.String(manifest.version),
         };
       }),
     { concurrency: 1 },
   );
-  return Arr.filter(found, Predicate.isNotUndefined);
+  return Array.filter(found, Predicate.isNotUndefined);
 });
 
 // The registry answers 404 for a name or version it has never seen.

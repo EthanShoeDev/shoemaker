@@ -1,11 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import {
-  Array as Arr,
-  pipe,
-  Predicate,
-  Record as Rec,
-  String as Str,
-} from 'effect';
+import { Array, pipe, Predicate, Record, String } from 'effect';
 
 import {
   hasAgentToolingSync,
@@ -75,7 +69,7 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
       const script = stringOf(scripts[name]);
       assert.include(script, "--ignore-pattern 'apps/**'", name);
       assert.include(script, "--ignore-pattern 'packages/**'", name);
-      assert.isTrue(Str.endsWith(' .')(script), name);
+      assert.isTrue(String.endsWith(' .')(script), name);
     }
   });
 
@@ -104,7 +98,7 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
     );
     assert.strictEqual(
       byPath.has('bunfig.toml'),
-      Arr.some(config.apps, (app) => app.kind === 'expo'),
+      Array.some(config.apps, (app) => app.kind === 'expo'),
     );
   });
 
@@ -115,7 +109,7 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
     if (hasAgentToolingSync(config)) {
       assert.isFalse(byPath.has('.mcp.json'));
       assert.strictEqual(
-        Str.includes(CLOUDFLARE_OBSERVABILITY_MCP)(text(MCP_SOURCE)),
+        String.includes(CLOUDFLARE_OBSERVABILITY_MCP)(text(MCP_SOURCE)),
         cloudflare,
       );
       return;
@@ -144,39 +138,39 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
     const catalog = record(record(root.workspaces).catalog);
     const missing = pipe(
       files,
-      Arr.filter((f) => Str.endsWith('package.json')(f.path)),
-      Arr.flatMap((f) => {
+      Array.filter((f) => String.endsWith('package.json')(f.path)),
+      Array.flatMap((f) => {
         const manifest = record(jsonOf(f));
-        return Arr.flatMap(dependencyFields, (field) =>
+        return Array.flatMap(dependencyFields, (field) =>
           pipe(
-            Rec.toEntries(record(manifest[field])),
-            Arr.filter(
+            Record.toEntries(record(manifest[field])),
+            Array.filter(
               ([dep, spec]) => spec === 'catalog:' && !(dep in catalog),
             ),
-            Arr.map(([dep]) => `${f.path}: ${dep}`),
+            Array.map(([dep]) => `${f.path}: ${dep}`),
           ),
         );
       }),
     );
     assert.deepStrictEqual(missing, []);
-    for (const [dep, version] of Rec.toEntries(catalog)) {
+    for (const [dep, version] of Record.toEntries(catalog)) {
       assert.notStrictEqual(version, 'latest', dep);
     }
   });
 
   it('keeps the root free of internal workspace dependencies', () => {
     const root = json('package.json');
-    assert.strictEqual(Rec.keys(root)[0], 'name');
+    assert.strictEqual(Record.keys(root)[0], 'name');
     assert.strictEqual(root.packageManager, 'bun@1.4.5');
     assert.deepStrictEqual(record(root.devEngines).packageManager, {
       name: 'bun',
       version: '1.4.5',
     });
-    const internal = Arr.flatMap(dependencyFields, (field) =>
-      Arr.filter(
-        Rec.toEntries(record(root[field])),
+    const internal = Array.flatMap(dependencyFields, (field) =>
+      Array.filter(
+        Record.toEntries(record(root[field])),
         ([dep, spec]) =>
-          spec === 'workspace:*' || Str.startsWith(`@${config.scope}/`)(dep),
+          spec === 'workspace:*' || String.startsWith(`@${config.scope}/`)(dep),
       ),
     );
     assert.deepStrictEqual(internal, []);
@@ -194,16 +188,16 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
   it('holds every Alchemy package it installs to the catalog pin, sorted', () => {
     const overrides = record(json('package.json').overrides);
     const catalog = record(record(json('package.json').workspaces).catalog);
-    const alchemy = Arr.filter(
-      Rec.keys(catalog),
-      (dep) => dep === 'alchemy' || Str.startsWith('@alchemy.run/')(dep),
+    const alchemy = Array.filter(
+      Record.keys(catalog),
+      (dep) => dep === 'alchemy' || String.startsWith('@alchemy.run/')(dep),
     );
     assert.strictEqual(alchemy.length > 0, config.infra.kind === 'alchemy');
     for (const dep of alchemy) {
       assert.strictEqual(overrides[dep], catalog[dep], dep);
     }
-    const names = Rec.keys(overrides);
-    assert.deepStrictEqual(names, Arr.sort(names, Str.Order));
+    const names = Record.keys(overrides);
+    assert.deepStrictEqual(names, Array.sort(names, String.Order));
   });
 
   it('holds an Alchemy package the repo added itself to the same release', () => {
@@ -256,14 +250,14 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
   });
 
   it('balances every managed region', () => {
-    for (const f of Arr.filter(files, (g) => g.strategy === 'managed')) {
+    for (const f of Array.filter(files, (g) => g.strategy === 'managed')) {
       const content = textOf(f);
-      const begins = Arr.map(
-        [...Str.matchAll(/shoemaker:begin (\S+)/gu)(content)],
+      const begins = Array.map(
+        [...String.matchAll(/shoemaker:begin (\S+)/gu)(content)],
         (m) => m[1],
       );
-      const ends = Arr.map(
-        [...Str.matchAll(/shoemaker:end (\S+)/gu)(content)],
+      const ends = Array.map(
+        [...String.matchAll(/shoemaker:end (\S+)/gu)(content)],
         (m) => m[1],
       );
       assert.isAbove(begins.length, 0, f.path);
@@ -272,20 +266,20 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
   });
 
   it('lists every generated workspace as a vitest project', () => {
-    const generatedDirs = Arr.sort(
+    const generatedDirs = Array.sort(
       pipe(
         files,
-        Arr.map(
+        Array.map(
           (f) =>
             /^((?:apps|packages)\/[^/]+)\/package\.json$/u.exec(f.path)?.[1],
         ),
-        Arr.filter(Predicate.isNotUndefined),
+        Array.filter(Predicate.isNotUndefined),
       ),
-      Str.Order,
+      String.Order,
     );
-    const known = Arr.sort(
-      Arr.map(workspaces(makeContext(config)), (w) => w.dir),
-      Str.Order,
+    const known = Array.sort(
+      Array.map(workspaces(makeContext(config)), (w) => w.dir),
+      String.Order,
     );
     assert.deepStrictEqual(known, generatedDirs);
     const vitest = text('vitest.config.ts');
@@ -338,7 +332,8 @@ describe('flake.nix description', () => {
     }).text('flake.nix');
     assert.include(
       flake,
-      String.raw`description = "sample-minimal: uses \${HOME}, \"quotes\" and \\ backslashes";`,
+      globalThis.String
+        .raw`description = "sample-minimal: uses \${HOME}, \"quotes\" and \\ backslashes";`,
     );
   });
 });
@@ -451,8 +446,8 @@ describe('Effect UI apps', () => {
       assert.notProperty(overrides, '@effect/ui');
       assert.notProperty(overrides, '@effect/ui-kit');
       // Sorted with the effect family, as bun writes it back.
-      const names = Rec.keys(overrides);
-      assert.deepStrictEqual(names, Arr.sort(names, Str.Order));
+      const names = Record.keys(overrides);
+      assert.deepStrictEqual(names, Array.sort(names, String.Order));
     }
   });
 
@@ -485,8 +480,8 @@ describe('Effect UI apps', () => {
     assert.deepStrictEqual(
       pipe(
         workspaces(makeContext(config)),
-        Arr.filter((w) => Str.startsWith('apps/')(w.dir)),
-        Arr.map((w) => [w.dir, w.rendering]),
+        Array.filter((w) => String.startsWith('apps/')(w.dir)),
+        Array.map((w) => [w.dir, w.rendering]),
       ),
       [
         ['apps/site', 'ssr'],
@@ -517,7 +512,7 @@ describe('Effect UI apps', () => {
     const knip = render(
       withApps([{ name: 'mobile', kind: 'effect-ui-native' }]),
     ).text('knip.ts');
-    const [, block = ''] = Str.split(knip, "'apps/mobile'");
+    const [, block = ''] = String.split(knip, "'apps/mobile'");
     assert.include(block, "entry: ['src/main.ts'],");
     for (const name of [
       'react',
@@ -529,7 +524,7 @@ describe('Effect UI apps', () => {
       assert.match(block, new RegExp(`\\n\\s+'${name}',`, 'u'), name);
     }
     // One reason above each group of dependencies.
-    assert.lengthOf(Str.split(block, 'ignoreDependencies'), 2);
+    assert.lengthOf(String.split(block, 'ignoreDependencies'), 2);
     assert.include(block, "// React Native's peer; the app never loads it.");
   });
 

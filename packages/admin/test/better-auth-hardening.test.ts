@@ -1,7 +1,7 @@
 import { assert, describe, it } from '@effect/vitest';
 import { memoryAdapter } from 'better-auth/adapters/memory';
 import {
-  Array as Arr,
+  Array,
   Context,
   DateTime,
   Deferred,
@@ -12,7 +12,7 @@ import {
   Predicate,
   Schema,
   Scope,
-  String as Str,
+  String,
 } from 'effect';
 import { Headers, HttpServerRequest } from 'effect/http';
 
@@ -78,16 +78,16 @@ const impersonationBy = (it_: {
   readonly db: TestDb;
   readonly ada: { readonly id: string };
 }) =>
-  Arr.findFirst(
+  Array.findFirst(
     it_.db.session,
     (session) => session.impersonatedBy === it_.ada.id,
   ).pipe(Option.getOrThrow);
 
 const dropDontRemember = (cookie: string) =>
-  Arr.join(
-    Arr.filter(
-      Str.split(cookie, '; '),
-      (pair) => !Str.includes('dont_remember')(pair),
+  Array.join(
+    Array.filter(
+      String.split(cookie, '; '),
+      (pair) => !String.includes('dont_remember')(pair),
     ),
     '; ',
   );
@@ -165,8 +165,8 @@ describe('the hour of an impersonation', () => {
       const cookie = yield* it_.impersonate;
       yield* it_.send({ ...getSession, cookie: dropDontRemember(cookie) });
       const now = yield* realNow;
-      const copies = Arr.filter(
-        Arr.flatMap([...values.values()], (value) =>
+      const copies = Array.filter(
+        Array.flatMap([...values.values()], (value) =>
           Option.toArray(Schema.decodeOption(Copy)(value)),
         ),
         ({ session }) => session.impersonatedBy === it_.ada.id,
@@ -204,7 +204,7 @@ describe('a ban', () => {
   it.live('ends more impersonations than D1 binds parameters', () =>
     Effect.gen(function* () {
       const it_ = yield* sqliteWorld();
-      yield* Effect.forEach(Arr.range(1, 101), () => it_.impersonate, {
+      yield* Effect.forEach(Array.range(1, 101), () => it_.impersonate, {
         concurrency: 1,
         discard: true,
       });
@@ -229,7 +229,7 @@ describe('a ban', () => {
       yield* it_.directory.ban(it_.ada.id, null);
       const live = yield* liveOf(it_, 'impersonatedBy', it_.ada.id);
       assert.lengthOf(live, 0);
-      const rows = Arr.filter(
+      const rows = Array.filter(
         it_.db.session,
         (session) => session.impersonatedBy === it_.ada.id,
       );
@@ -250,9 +250,9 @@ describe('a ban', () => {
       const impersonator = yield* Effect.exit(
         it_.directory.ban(it_.ada.id, null),
       );
-      assert.include(String(impersonator), 'does not end');
+      assert.include(globalThis.String(impersonator), 'does not end');
       const target = yield* Effect.exit(it_.directory.ban(it_.bob.id, null));
-      assert.include(String(target), 'does not end');
+      assert.include(globalThis.String(target), 'does not end');
     }),
   );
 
@@ -292,7 +292,7 @@ describe('a change of roles', () => {
     Effect.gen(function* () {
       const it_ = yield* world();
       yield* Effect.forEach(
-        Arr.range(1, 60),
+        Array.range(1, 60),
         () => it_.accounts.signIn(it_.bob.id),
         {
           concurrency: 1,
@@ -302,7 +302,7 @@ describe('a change of roles', () => {
       // Sessions without the field, which the memory adapter's
       // `impersonatedBy ne null` matches.
       assert.isTrue(
-        Arr.every(sessionsOf(it_.db, it_.bob.id), (row) =>
+        Array.every(sessionsOf(it_.db, it_.bob.id), (row) =>
           Predicate.isUndefined(row.impersonatedBy),
         ),
       );
@@ -404,7 +404,7 @@ describe('stopping an impersonation', () => {
         Effect.flatMap(Schema.decodeUnknownEffect(AuditPage)),
       );
       assert.deepStrictEqual(
-        Arr.map(Arr.reverse(page.items), (entry) => [
+        Array.map(Array.reverse(page.items), (entry) => [
           entry.action,
           entry.actorId,
           entry.actorEmail,
@@ -483,7 +483,7 @@ describe('impersonating', () => {
 });
 
 // The letter a, percent-encoded that many times.
-const encodedOver = (times: number) => `%${Str.repeat(times)('25')}61`;
+const encodedOver = (times: number) => `%${String.repeat(times)('25')}61`;
 
 describe('the wrapper', () => {
   it.effect('hands over nothing that could be an admin path', () =>
@@ -572,7 +572,7 @@ describe('the ports', () => {
         ),
         Effect.exit,
       );
-      assert.include(String(exit), 'needs the scope');
+      assert.include(globalThis.String(exit), 'needs the scope');
       const services = yield* AdminSessions.pipe(
         Effect.provide(it_.auth.ports),
       );

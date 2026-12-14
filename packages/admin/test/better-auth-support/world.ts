@@ -1,4 +1,4 @@
-import { Array as Arr, Effect, Layer, Option } from 'effect';
+import { Array, Effect, Layer, Option } from 'effect';
 import { Cookies, Headers } from 'effect/http';
 
 import {
@@ -70,7 +70,7 @@ export const world = Effect.fnUntraced(function* (
 });
 
 export const sessionsOf = (db: TestDb, userId: string) =>
-  Arr.filter(db.session, (row) => row.userId === userId);
+  Array.filter(db.session, (row) => row.userId === userId);
 
 export const userRow = (db: TestDb, id: string) =>
-  Arr.findFirst(db.user, (row) => row.id === id).pipe(Option.getOrThrow);
+  Array.findFirst(db.user, (row) => row.id === id).pipe(Option.getOrThrow);

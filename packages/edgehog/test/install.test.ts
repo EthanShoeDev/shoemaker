@@ -1,6 +1,6 @@
 import { NodeServices } from '@effect/platform-node';
 import { assert, it } from '@effect/vitest';
-import { Array as Arr, Effect } from 'effect';
+import { Array, Effect } from 'effect';
 import { INSTALL_TIMEOUT, installed } from 'shoemaker-utils/testing/install';
 
 const MANIFESTS = [
@@ -31,7 +31,7 @@ it.layer(NodeServices.layer)('installing the package', (it) => {
           '@openfeature/server-sdk',
         ]);
         assert.deepStrictEqual(
-          Arr.filter(names, (name) => UNWANTED.test(name)),
+          Array.filter(names, (name) => UNWANTED.test(name)),
           [],
         );
       }),
@@ -48,7 +48,9 @@ it.layer(NodeServices.layer)('installing the package', (it) => {
         });
         assert.include(names, 'shoemaker-edgehog');
         assert.deepStrictEqual(
-          Arr.filter(names, (name) => /^(?:@openfeature|alchemy)/u.test(name)),
+          Array.filter(names, (name) =>
+            /^(?:@openfeature|alchemy)/u.test(name),
+          ),
           [],
         );
       }),

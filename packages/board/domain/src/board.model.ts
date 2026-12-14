@@ -1,5 +1,5 @@
 import * as Domain from '@alchemy.run/domain';
-import * as Layer from 'effect/Layer';
+import { Layer } from 'effect';
 
 import {
   ChannelBoard,

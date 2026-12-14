@@ -1,4 +1,4 @@
-import { Array as Arr, pipe, Record as Rec, String as Str } from 'effect';
+import { Array, pipe, Record, String } from 'effect';
 
 import type { GeneratedFile, Renderer } from '../../engine/types.ts';
 import { workspaces } from '../root/workspaces.ts';
@@ -26,7 +26,7 @@ const mapDependsOn = (
   rootProject: string,
   inRoot: boolean,
 ) =>
-  Arr.flatMap(refs, (ref): ReadonlyArray<NxDependsOn> => {
+  Array.flatMap(refs, (ref): ReadonlyArray<NxDependsOn> => {
     const parsed = parseRef(ref);
     if (parsed.task === TRANSIT) return [];
     if (parsed.kind === 'dependencies') {
@@ -43,12 +43,12 @@ const mapDependsOn = (
 
 const mapInput = (input: string, inRoot: boolean) => {
   const base = inRoot ? '{workspaceRoot}' : '{projectRoot}';
-  const negated = Str.startsWith('!')(input);
-  const path = negated ? Str.slice(1)(input) : input;
+  const negated = String.startsWith('!')(input);
+  const path = negated ? String.slice(1)(input) : input;
   if (path === '$TURBO_DEFAULT$')
     return inRoot ? '{workspaceRoot}/**/*' : 'default';
-  const mapped = Str.startsWith('$TURBO_ROOT$/')(path)
-    ? `{workspaceRoot}/${Str.slice('$TURBO_ROOT$/'.length)(path)}`
+  const mapped = String.startsWith('$TURBO_ROOT$/')(path)
+    ? `{workspaceRoot}/${String.slice('$TURBO_ROOT$/'.length)(path)}`
     : `${base}/${path}`;
   return negated ? `!${mapped}` : mapped;
 };
@@ -64,11 +64,11 @@ const nxTarget = (task: TaskDef, rootProject: string) => {
       ? inRoot
         ? ['{workspaceRoot}/**/*']
         : undefined
-      : Arr.map(task.inputs, (input) => mapInput(input, inRoot));
+      : Array.map(task.inputs, (input) => mapInput(input, inRoot));
   const inputs = [
     ...(declared ?? (readsDependencies ? ['default'] : [])),
     ...(readsDependencies ? ['^default'] : []),
-    ...Arr.map(task.env ?? [], (env) => ({ env })),
+    ...Array.map(task.env ?? [], (env) => ({ env })),
   ];
   const aggregate = isAggregate(task);
   const cache = !aggregate && task.cache !== false && task.persistent !== true;
@@ -82,9 +82,10 @@ const nxTarget = (task: TaskDef, rootProject: string) => {
     ...(task.outputs === undefined
       ? {}
       : {
-          outputs: Arr.map(
+          outputs: Array.map(
             task.outputs,
-            (output) => `{projectRoot}/${Str.replace(/\/\*\*$/u, '')(output)}`,
+            (output) =>
+              `{projectRoot}/${String.replace(/\/\*\*$/u, '')(output)}`,
           ),
         }),
     ...(aggregate ? {} : { cache }),
@@ -98,24 +99,24 @@ const targets = (
 ): Record<string, Jsonc> =>
   pipe(
     tasks,
-    Arr.filter((task) => task.name !== TRANSIT),
-    Arr.map((task) => [task.name, nxTarget(task, rootProject)] as const),
-    Rec.fromEntries,
+    Array.filter((task) => task.name !== TRANSIT),
+    Array.map((task) => [task.name, nxTarget(task, rootProject)] as const),
+    Record.fromEntries,
   );
 
 export const nxRenderer: Renderer = (ctx, aggregate) => {
   if (ctx.config.taskRunner !== 'nx') return [];
   const rootProject = ctx.config.name;
   const tasks = mergeTasks(aggregate.tasks);
-  const shared = Arr.filter(
+  const shared = Array.filter(
     tasks,
     (task) => task.package === undefined && task.root !== true,
   );
-  const rootTasks = Arr.filter(tasks, (task) => task.root === true);
+  const rootTasks = Array.filter(tasks, (task) => task.root === true);
   const aggregates = pipe(
     shared,
-    Arr.filter(isAggregate),
-    Arr.map((task) => task.name),
+    Array.filter(isAggregate),
+    Array.map((task) => task.name),
   );
 
   const nxJson = ownedJsonc('nx.json', {
@@ -145,24 +146,26 @@ export const nxRenderer: Renderer = (ctx, aggregate) => {
   });
 
   const byPackage = Map.groupBy(
-    Arr.filter(tasks, (task) => task.package !== undefined),
+    Array.filter(tasks, (task) => task.package !== undefined),
     (task) => task.package ?? '',
   );
   const known = workspaces(ctx);
   for (const pkg of byPackage.keys()) {
-    if (!Arr.some(known, (w) => w.name === pkg)) {
+    if (!Array.some(known, (w) => w.name === pkg)) {
       throw new Error(`Task override for unknown workspace package ${pkg}`);
     }
   }
-  const projects: ReadonlyArray<GeneratedFile> = Arr.map(known, (workspace) =>
+  const projects: ReadonlyArray<GeneratedFile> = Array.map(known, (workspace) =>
     ownedJsonc(`${workspace.dir}/project.json`, {
       $schema: '../../node_modules/nx/schemas/project-schema.json',
       name: workspace.name,
       targets: {
-        ...Rec.fromEntries(Arr.map(aggregates, (name) => [name, {}] as const)),
+        ...Record.fromEntries(
+          Array.map(aggregates, (name) => [name, {}] as const),
+        ),
         // An opted-out task has no script, so nx has no target to run.
         ...targets(
-          Arr.filter(
+          Array.filter(
             byPackage.get(workspace.name) ?? [],
             (task) => task.command !== null,
           ),

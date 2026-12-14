@@ -1,14 +1,14 @@
 import { BunServices } from '@effect/platform-bun';
 import { assert, describe, it } from '@effect/vitest';
 import {
-  Array as Arr,
+  Array,
   Effect,
   FileSystem,
   Option,
   Path,
-  Record as Rec,
+  Record,
   Schema,
-  String as Str,
+  String,
 } from 'effect';
 
 import { admits } from '../src/checks/workspace.ts';
@@ -57,7 +57,7 @@ describe('shoemaker family versions', () => {
     Effect.gen(function* () {
       const { config } = yield* readRepo;
       const group = Option.getOrThrow(
-        Arr.findFirst(config.fixed, Arr.contains('shoemaker')),
+        Array.findFirst(config.fixed, Array.contains('shoemaker')),
       );
       assert.sameMembers([...group], [...shoemakerFamily]);
     }),
@@ -68,7 +68,7 @@ describe('shoemaker family versions', () => {
       const { manifests } = yield* readRepo;
       for (const name of shoemakerFamily) {
         const { version } = Option.getOrThrow(
-          Arr.findFirst(manifests, (pkg) => pkg.name === name),
+          Array.findFirst(manifests, (pkg) => pkg.name === name),
         );
         assert.isTrue(
           admits(versions[name], version),
@@ -80,19 +80,19 @@ describe('shoemaker family versions', () => {
 });
 
 describe('Alchemy versions', () => {
-  const pinnedAlchemy = Arr.filter(
-    Arr.filter(Rec.keys(versions), isDependency),
+  const pinnedAlchemy = Array.filter(
+    Array.filter(Record.keys(versions), isDependency),
     isAlchemyPackage,
   );
 
   it('are npm releases, one version per family', () => {
     assert.include(pinnedAlchemy, '@alchemy.run/infisical');
     for (const kind of ['alchemy', 'distilled']) {
-      const pins = Arr.map(
-        Arr.filter(
+      const pins = Array.map(
+        Array.filter(
           pinnedAlchemy,
           (name) =>
-            Str.startsWith('@distilled.cloud/')(name) ===
+            String.startsWith('@distilled.cloud/')(name) ===
             (kind === 'distilled'),
         ),
         (name) => versions[name],

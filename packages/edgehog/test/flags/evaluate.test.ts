@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, String as Str } from 'effect';
+import { Array, String } from 'effect';
 
 import {
   evaluateFlag,
@@ -26,10 +26,10 @@ const share = (percentage: number): FlagRule => ({
 });
 
 const PEOPLE = 20_000;
-const people = Arr.makeBy(PEOPLE, (at) => `person-${at}`);
+const people = Array.makeBy(PEOPLE, (at) => `person-${at}`);
 const inRollout = (config: FlagConfig, key = 'rollout') =>
   new Set(
-    Arr.filter(
+    Array.filter(
       people,
       (targetingKey) =>
         value(evaluateFlag(define(key, config), { targetingKey })) === true,
@@ -50,7 +50,9 @@ describe('a flag', () => {
       },
     ];
     assert.deepStrictEqual(
-      Arr.map(falsy, (config) => value(evaluateFlag(define('f', config), {}))),
+      Array.map(falsy, (config) =>
+        value(evaluateFlag(define('f', config), {})),
+      ),
       [false, '', 0],
     );
   });
@@ -110,7 +112,7 @@ describe('a flag', () => {
     const before = inRollout(boolean([share(20)]));
     const after = inRollout(boolean([share(40)]));
     assert.closeTo(after.size / PEOPLE, 0.4, 0.01);
-    assert.isTrue(Arr.every([...before], (person) => after.has(person)));
+    assert.isTrue(Array.every([...before], (person) => after.has(person)));
   });
 
   it('moves nobody when rules are added, reordered or edited', () => {
@@ -166,7 +168,7 @@ describe('a flag', () => {
       },
     ]);
     const all = inRollout(boolean([share(50)]), 'both');
-    for (const targetingKey of Arr.take(people, 200)) {
+    for (const targetingKey of Array.take(people, 200)) {
       const pro = evaluateFlag(define('both', config), {
         plan: 'pro',
         targetingKey,
@@ -237,7 +239,7 @@ describe('a flag', () => {
   it('refuses a targeting key that would be costly', () => {
     const flag = define('f', boolean([share(50)]));
     const at = (length: number) =>
-      reason(evaluateFlag(flag, { targetingKey: Str.repeat(length)('x') }));
+      reason(evaluateFlag(flag, { targetingKey: String.repeat(length)('x') }));
     assert.notStrictEqual(at(1000), 'INVALID_CONTEXT');
     assert.strictEqual(at(1001), 'INVALID_CONTEXT');
   });

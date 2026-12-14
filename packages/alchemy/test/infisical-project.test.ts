@@ -1,13 +1,11 @@
 import { assert, describe, it } from '@effect/vitest';
 import { Unowned } from 'alchemy/AdoptPolicy';
-import {
-  Array as Arr,
-  Effect,
-  Layer,
-  Option,
-  Schema,
-  String as Str,
-} from 'effect';
+import * as Arr from 'effect/Array';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import * as Option from 'effect/Option';
+import * as Schema from 'effect/Schema';
+import * as Str from 'effect/String';
 
 import {
   type Project,

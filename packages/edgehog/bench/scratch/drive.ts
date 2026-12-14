@@ -4,15 +4,15 @@
 //   node bench/scratch/drive.ts --url https://... --blocked  the edge rule
 import { NodeRuntime, NodeServices } from '@effect/platform-node';
 import {
-  Array as Arr,
+  Array,
   Clock,
   Config,
   Console,
   Duration,
   Effect,
-  Number as Num,
+  Number,
   Order,
-  Record as Rec,
+  Record,
   Redacted,
 } from 'effect';
 import { Command, Flag } from 'effect/cli';
@@ -47,15 +47,15 @@ const timed = Effect.fnUntraced(function* (
 const summary = (
   results: ReadonlyArray<{ readonly status: number; readonly ms: number }>,
 ) => {
-  const sorted = Arr.sort(
-    Arr.map(results, ({ ms }) => ms),
+  const sorted = Array.sort(
+    Array.map(results, ({ ms }) => ms),
     Order.Number,
   );
   const at = (share: number) =>
-    Num.round(sorted[Math.floor((sorted.length - 1) * share)] ?? 0, 1);
+    Number.round(sorted[Math.floor((sorted.length - 1) * share)] ?? 0, 1);
   return {
-    statuses: Rec.map(
-      Arr.groupBy(results, ({ status }) => String(status)),
+    statuses: Record.map(
+      Array.groupBy(results, ({ status }) => String(status)),
       (group) => group.length,
     ),
     p50: at(0.5),
@@ -109,7 +109,7 @@ const benchmark = Effect.fnUntraced(function* (url: string) {
   const flushed = yield* timed(post('/flush'));
   yield* Console.log('flushed', flushed.text);
   const refused = yield* Effect.forEach(
-    Arr.range(1, REFUSALS),
+    Array.range(1, REFUSALS),
     () => timed(HttpClientRequest.post(`${url}/collect`)),
     { concurrency: CONCURRENCY },
   );
@@ -121,7 +121,7 @@ const benchmark = Effect.fnUntraced(function* (url: string) {
 
 const blocked = Effect.fnUntraced(function* (url: string) {
   const results = yield* Effect.forEach(
-    Arr.range(1, BLOCKED),
+    Array.range(1, BLOCKED),
     () => timed(HttpClientRequest.post(`${url}/collect`)),
     { concurrency: CONCURRENCY },
   );

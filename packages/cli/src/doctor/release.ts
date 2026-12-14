@@ -1,4 +1,4 @@
-import { Array as Arr, Effect, Option, Schema, String as Str } from 'effect';
+import { Array, Effect, Option, Schema, String } from 'effect';
 
 import { decodeJsonc } from '../checks/workspace.ts';
 import { fail, pass } from './shared.ts';
@@ -21,12 +21,12 @@ export const androidRelease: DoctorCheck = {
     if (helpers.length === 0) return [];
     const findings: Array<Finding> = [];
     for (const helper of helpers) {
-      const dir = Str.replace(/\/android-release\.ts$/u, '')(helper);
+      const dir = String.replace(/\/android-release\.ts$/u, '')(helper);
       const configPath = `${dir}/app.config.ts`;
       const appConfig = yield* repo.read(configPath);
       if (
         appConfig === undefined ||
-        !Str.includes('withAndroidRelease(')(appConfig)
+        !String.includes('withAndroidRelease(')(appConfig)
       ) {
         findings.push(
           fail(`${configPath} does not use withAndroidRelease`, {
@@ -56,8 +56,11 @@ export const androidRelease: DoctorCheck = {
       ? findings
       : [
           pass(
-            `Android releases set up for ${Arr.join(
-              Arr.map(helpers, (helper) => Str.split(helper, '/')[1] ?? helper),
+            `Android releases set up for ${Array.join(
+              Array.map(
+                helpers,
+                (helper) => String.split(helper, '/')[1] ?? helper,
+              ),
               ', ',
             )}`,
           ),
@@ -73,8 +76,8 @@ export const androidDevShell: DoctorCheck = {
   run: Effect.fnUntraced(function* (repo) {
     if (!(yield* repo.exists('nix/android.nix'))) return [];
     const flake = (yield* repo.read('flake.nix')) ?? '';
-    return Str.includes('./nix/android.nix')(flake) &&
-      Str.includes('android-nixpkgs.overlays.default')(flake)
+    return String.includes('./nix/android.nix')(flake) &&
+      String.includes('android-nixpkgs.overlays.default')(flake)
       ? [pass('flake.nix has the android dev shell')]
       : [
           fail('flake.nix does not expose nix/android.nix', {

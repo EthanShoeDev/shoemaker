@@ -1,10 +1,4 @@
-import {
-  Array as Arr,
-  Number as Num,
-  Predicate,
-  Record as Rec,
-  Schema,
-} from 'effect';
+import { Array, Number, Predicate, Record, Schema } from 'effect';
 
 const MAX_VARIANTS = 50;
 const MAX_RULES = 50;
@@ -74,16 +68,17 @@ const MAX_DEPTH = 20;
 // An own `__proto__` survives JSON, and what a caller copies it into gains
 // those properties. Anything nested further is not configuration.
 const isPlain = (value: unknown, depth = 0): boolean => {
-  if (Arr.isArray(value)) {
+  if (Array.isArray(value)) {
     return (
-      depth < MAX_DEPTH && Arr.every(value, (item) => isPlain(item, depth + 1))
+      depth < MAX_DEPTH &&
+      Array.every(value, (item) => isPlain(item, depth + 1))
     );
   }
   return (
     !Predicate.isObject(value) ||
     (depth < MAX_DEPTH &&
-      !Rec.has(value, '__proto__') &&
-      Arr.every(Rec.values(value), (item) => isPlain(item, depth + 1)))
+      !Record.has(value, '__proto__') &&
+      Array.every(Record.values(value), (item) => isPlain(item, depth + 1)))
   );
 };
 
@@ -107,9 +102,9 @@ export const FlagConfig = Schema.Union([
 ]).check(
   Schema.makeFilter((config) => {
     const variants: Readonly<Record<string, Schema.Json>> = config.variants;
-    const names = Rec.keys(variants);
+    const names = Record.keys(variants);
     const issues: Array<Schema.FilterIssue> = [];
-    if (!Num.between({ minimum: 1, maximum: MAX_VARIANTS })(names.length)) {
+    if (!Number.between({ minimum: 1, maximum: MAX_VARIANTS })(names.length)) {
       issues.push({
         path: ['variants'],
         issue: `a flag has 1 to ${MAX_VARIANTS} variants`,
@@ -129,7 +124,7 @@ export const FlagConfig = Schema.Union([
     if (!names.includes(config.defaultVariant)) {
       issues.push({ path: ['defaultVariant'], issue: 'not a variant' });
     }
-    Arr.forEach(config.rules, (rule, at) => {
+    Array.forEach(config.rules, (rule, at) => {
       if (!names.includes(rule.variant)) {
         issues.push({ path: ['rules', at, 'variant'], issue: 'not a variant' });
       }

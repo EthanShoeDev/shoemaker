@@ -1,4 +1,4 @@
-import { Array as Arr, pipe, String as Str } from 'effect';
+import { Array, pipe, String } from 'effect';
 
 import type { App, Package } from '../../config/schema.ts';
 import type {
@@ -36,18 +36,18 @@ export const effectTestDevDependencies = [
 // Catalog names for a package: its own deps plus the tsconfig base that
 // `workspacePackageJson` always adds.
 export const catalogOf = (...groups: ReadonlyArray<ReadonlyArray<string>>) =>
-  Arr.dedupe([...groups.flat(), 'shoemaker-typescript-config']);
+  Array.dedupe([...groups.flat(), 'shoemaker-typescript-config']);
 
 export const mergeContributions = (
   contributions: ReadonlyArray<Contribution>,
 ): Contribution => ({
-  files: Arr.flatMap(contributions, (c) => c.files ?? []),
-  tasks: Arr.flatMap(contributions, (c) => c.tasks ?? []),
-  env: Arr.flatMap(contributions, (c) => c.env ?? []),
-  catalog: Arr.dedupe(Arr.flatMap(contributions, (c) => c.catalog ?? [])),
-  nixPackages: Arr.flatMap(contributions, (c) => c.nixPackages ?? []),
-  gitignore: Arr.flatMap(contributions, (c) => c.gitignore ?? []),
-  ignore: Arr.flatMap(contributions, (c) => c.ignore ?? []),
+  files: Array.flatMap(contributions, (c) => c.files ?? []),
+  tasks: Array.flatMap(contributions, (c) => c.tasks ?? []),
+  env: Array.flatMap(contributions, (c) => c.env ?? []),
+  catalog: Array.dedupe(Array.flatMap(contributions, (c) => c.catalog ?? [])),
+  nixPackages: Array.flatMap(contributions, (c) => c.nixPackages ?? []),
+  gitignore: Array.flatMap(contributions, (c) => c.gitignore ?? []),
+  ignore: Array.flatMap(contributions, (c) => c.ignore ?? []),
 });
 
 export const forApps =
@@ -59,8 +59,8 @@ export const forApps =
     mergeContributions(
       pipe(
         ctx.config.apps,
-        Arr.filter((app) => app.kind === kind),
-        Arr.map((app) => build(ctx, app)),
+        Array.filter((app) => app.kind === kind),
+        Array.map((app) => build(ctx, app)),
       ),
     );
 
@@ -73,8 +73,8 @@ export const forPackages =
     mergeContributions(
       pipe(
         ctx.config.packages,
-        Arr.filter((pkg) => pkg.kind === kind),
-        Arr.map((pkg) => build(ctx, pkg)),
+        Array.filter((pkg) => pkg.kind === kind),
+        Array.map((pkg) => build(ctx, pkg)),
       ),
     );
 
@@ -98,14 +98,14 @@ export interface VitestOptions {
 const testBlock = (options: VitestOptions, indent: string) => {
   const include = pipe(
     options.include ?? ['test/**/*.test.{ts,tsx}'],
-    Arr.map((pattern) => `'${pattern}'`),
-    Arr.join(', '),
+    Array.map((pattern) => `'${pattern}'`),
+    Array.join(', '),
   );
   return `${indent}test: {
 ${pipe(
   [`include: [${include}]`, ...(options.extra ?? [])],
-  Arr.map((entry) => `${indent}  ${entry},`),
-  Arr.join('\n'),
+  Array.map((entry) => `${indent}  ${entry},`),
+  Array.join('\n'),
 )}
 ${indent}},`;
 };
@@ -115,8 +115,8 @@ const pluginsEntry = (options: VitestOptions) =>
     ? ''
     : `  plugins: [${pipe(
         options.plugins,
-        Arr.map((plugin) => plugin.call),
-        Arr.join(', '),
+        Array.map((plugin) => plugin.call),
+        Array.join(', '),
       )}],\n`;
 
 // A project config, so the root vitest `projects` list can hold every
@@ -124,8 +124,8 @@ const pluginsEntry = (options: VitestOptions) =>
 export const vitestConfig = (dir: string, options: VitestOptions = {}) => {
   const pluginImports = pipe(
     options.plugins ?? [],
-    Arr.map((plugin) => `${plugin.imports}\n`),
-    Arr.join(''),
+    Array.map((plugin) => `${plugin.imports}\n`),
+    Array.join(''),
   );
   return owned(
     `${dir}/vitest.config.${options.extension ?? 'ts'}`,
@@ -153,4 +153,4 @@ ${pluginsEntry(options)}${testBlock(options, '  ')}
 };
 
 export const pascalCase = (name: string) =>
-  pipe(name, Str.split('-'), Arr.map(Str.capitalize), Arr.join(''));
+  pipe(name, String.split('-'), Array.map(String.capitalize), Array.join(''));

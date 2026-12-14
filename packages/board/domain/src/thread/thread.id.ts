@@ -1,4 +1,4 @@
-import * as Schema from 'effect/Schema';
+import { Schema } from 'effect';
 
 /** A thread on the board: a conversation, which may also be a task. */
 export const ThreadId = Schema.String.pipe(Schema.brand('ThreadId')).annotate({

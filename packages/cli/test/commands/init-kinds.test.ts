@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr } from 'effect';
+import { Array } from 'effect';
 
 import {
   APP_DESCRIPTIONS,
@@ -18,7 +18,7 @@ describe('the wizard app kinds', () => {
       'effect-cli',
     ]);
     assert.deepStrictEqual(
-      Arr.map(APP_KINDS, (kind) => APP_DESCRIPTIONS[kind]),
+      Array.map(APP_KINDS, (kind) => APP_DESCRIPTIONS[kind]),
       [
         'TanStack Start web app',
         'Effect UI web app',

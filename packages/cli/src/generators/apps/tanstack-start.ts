@@ -1,4 +1,4 @@
-import { Array as Arr } from 'effect';
+import { Array } from 'effect';
 
 import type { App } from '../../config/schema.ts';
 import type { Contribution, GenContext } from '../../engine/types.ts';
@@ -64,8 +64,8 @@ const tanstackStartPlugin = (
       importProtection: {
         behavior: 'error',
         client: {
-          specifiers: [${Arr.join(
-            Arr.map(clientDeniedSpecifiers(ctx, apiPackage), (s) => `'${s}'`),
+          specifiers: [${Array.join(
+            Array.map(clientDeniedSpecifiers(ctx, apiPackage), (s) => `'${s}'`),
             ', ',
           )}],
         },

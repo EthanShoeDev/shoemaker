@@ -16,18 +16,18 @@ import {
   ServerProviderStatus,
 } from '@openfeature/server-sdk';
 import {
-  Array as Arr,
+  Array,
   Effect,
   Exit,
   FileSystem,
   Match,
   Option,
   Predicate,
-  Record as Rec,
+  Record,
   Ref,
   References,
   Schema,
-  String as Str,
+  String,
 } from 'effect';
 import { Hex } from 'effect/encoding';
 import { TestClock } from 'effect/testing';
@@ -97,7 +97,7 @@ const typeOf = (value: unknown): FlagType => {
 const toDefinitions = (
   flags: (typeof Canonical.Type)['flags'],
 ): ReadonlyArray<FlagDefinition> =>
-  Arr.map(Rec.toEntries(flags), ([key, flag]) =>
+  Array.map(Record.toEntries(flags), ([key, flag]) =>
     define(key, {
       type: typeOf(flag.variants[flag.defaultVariant]),
       enabled: flag.state === 'ENABLED',
@@ -154,7 +154,7 @@ const { canonical, features } = await Effect.runPromise(
     return {
       canonical: toDefinitions(flags.flags),
       features: yield* Effect.forEach(
-        Arr.filter(files, Str.endsWith('.feature')),
+        Array.filter(files, String.endsWith('.feature')),
         (name) =>
           Effect.map(fs.readFileString(`${VENDOR}/${name}`), (source) => ({
             name,
@@ -217,7 +217,7 @@ const makeWorld = Effect.fnUntraced(function* (mode: Mode) {
   const occurred = (name: string) =>
     Effect.gen(function* () {
       yield* settle;
-      const at = Arr.findFirstIndex(fired, (event) => event.name === name);
+      const at = Array.findFirstIndex(fired, (event) => event.name === name);
       if (Option.isNone(at)) return yield* Effect.die(`no ${name} event`);
       flagsFired = fired.splice(at.value, 1)[0]?.flags ?? [];
     });
@@ -348,8 +348,8 @@ const makeWorld = Effect.fnUntraced(function* (mode: Mode) {
       (_args, step) =>
         Effect.sync(() => {
           const rows = step.argument?.dataTable?.rows ?? [];
-          for (const row of Arr.drop(rows, 1)) {
-            const [key = '', type = '', written = ''] = Arr.map(
+          for (const row of Array.drop(rows, 1)) {
+            const [key = '', type = '', written = ''] = Array.map(
               row.cells,
               (cell) => cell.value,
             );
@@ -402,19 +402,21 @@ const makeWorld = Effect.fnUntraced(function* (mode: Mode) {
   ];
 
   return Effect.fnUntraced(function* (step: PickleStep) {
-    const found = Arr.findFirst(steps, ([pattern]) => pattern.test(step.text));
+    const found = Array.findFirst(steps, ([pattern]) =>
+      pattern.test(step.text),
+    );
     if (Option.isNone(found)) {
       return yield* Effect.die(new Error(`No step for: ${step.text}`));
     }
     const [pattern, run] = found.value;
-    yield* run(Arr.drop(pattern.exec(step.text) ?? [], 1), step);
+    yield* run(Array.drop(pattern.exec(step.text) ?? [], 1), step);
   });
 });
 
 let ids = 0;
 const newId = () => {
   ids += 1;
-  return String(ids);
+  return globalThis.String(ids);
 };
 
 const pickles = (
@@ -426,18 +428,18 @@ const pickles = (
     new GherkinClassicTokenMatcher(),
   );
   const compiled = compile(parser.parse(file.source), file.name, newId);
-  return Arr.map(compiled, (pickle, at) => {
-    const missing = Arr.filter(
-      Arr.map(pickle.tags, (tag) => tag.name),
+  return Array.map(compiled, (pickle, at) => {
+    const missing = Array.filter(
+      Array.map(pickle.tags, (tag) => tag.name),
       (tag) => !declared.has(tag),
     );
     return {
       steps: pickle.steps,
       skipped: missing.length > 0,
-      name: Arr.join(
+      name: Array.join(
         [
           `${at + 1}. ${pickle.name}`,
-          ...Arr.map(missing, (tag) => `(needs ${tag})`),
+          ...Array.map(missing, (tag) => `(needs ${tag})`),
         ],
         ' ',
       ),
@@ -468,7 +470,7 @@ it.layer(NodeServices.layer)('the pinned suite', (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const names = yield* fs.readDirectory(VENDOR);
-      const files = Arr.filter(names, (name) =>
+      const files = Array.filter(names, (name) =>
         /\.(?:feature|json)$/u.test(name),
       );
       const sums = yield* Effect.forEach(
@@ -482,7 +484,7 @@ it.layer(NodeServices.layer)('the pinned suite', (it) => {
         }),
         { concurrency: 1 },
       );
-      assert.deepStrictEqual(Rec.fromEntries(sums), PINNED);
+      assert.deepStrictEqual(Record.fromEntries(sums), PINNED);
     }),
   );
 });
@@ -491,9 +493,9 @@ describe.each(MODES)(
   'OpenFeature’s provider conformance suite, $mode',
   ({ declared, mode, skipped: expected }) => {
     it('skips only what is not declared', () => {
-      const all = Arr.flatMap(features, (file) => pickles(file, declared));
+      const all = Array.flatMap(features, (file) => pickles(file, declared));
       assert.lengthOf(
-        Arr.filter(all, ({ skipped }) => skipped),
+        Array.filter(all, ({ skipped }) => skipped),
         expected,
       );
       assert.lengthOf(all, 65);

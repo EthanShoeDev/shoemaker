@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect, Exit, String as Str } from 'effect';
+import { Array, Effect, Exit, String } from 'effect';
 
 import {
   appendLog,
@@ -29,7 +29,7 @@ const span = (
 });
 
 const table = (...spans: Array<SpanInfo>) =>
-  new Map(Arr.map(spans, (s) => [s.spanId, s] as const));
+  new Map(Array.map(spans, (s) => [s.spanId, s] as const));
 
 describe('span tree', () => {
   it('orders roots and children by start time, parents first', () => {
@@ -41,7 +41,7 @@ describe('span tree', () => {
       span('grandchild', 25, 'child-a'),
     );
     assert.deepStrictEqual(
-      Arr.map(flattenTree(buildSpanTree(spans)), (s) => s.spanId),
+      Array.map(flattenTree(buildSpanTree(spans)), (s) => s.spanId),
       ['root', 'child-a', 'grandchild', 'child-b', 'late-root'],
     );
   });
@@ -49,7 +49,7 @@ describe('span tree', () => {
   it('shows a span whose parent is not tracked as a root', () => {
     const roots = buildSpanTree(table(span('orphan', 5, 'remote-parent')));
     assert.deepStrictEqual(
-      Arr.map(roots, (node) => node.span.spanId),
+      Array.map(roots, (node) => node.span.spanId),
       ['orphan'],
     );
   });
@@ -126,7 +126,7 @@ describe('trace export', () => {
     Effect.gen(function* () {
       const json = yield* encodeTraceExport(trace);
       const exit = yield* Effect.exit(
-        decodeTraceExport(Str.replace('"version": 1', '"version": 2')(json)),
+        decodeTraceExport(String.replace('"version": 1', '"version": 2')(json)),
       );
       assert.isTrue(Exit.isFailure(exit));
     }),

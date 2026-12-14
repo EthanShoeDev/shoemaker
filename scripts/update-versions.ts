@@ -14,19 +14,19 @@
 // The weekly update-versions workflow runs it with --changeset, then lint and
 // the tests (e2e included), and opens a PR.
 import {
-  Array as Arr,
+  Array,
   Console,
   Effect,
   FileSystem,
   Option,
   Path,
   Predicate,
-  Record as Rec,
-  RegExp as Regex,
+  Record,
+  RegExp,
   Result,
   Schema,
   SemVer,
-  String as Str,
+  String,
 } from 'effect';
 import { Command, Flag } from 'effect/cli';
 import { HttpClient } from 'effect/http';
@@ -81,15 +81,15 @@ const fetchJson = Effect.fnUntraced(function* <S extends Schema.Top>(
 // `name` -> the constant its entry names (`effect,` or `'x': tanstackRouter`).
 const constantsOf = (source: string) => {
   const literals = new Map(
-    Arr.map(
-      [...Str.matchAll(/^const (\w+) = '([^']+)';$/gmu)(source)],
+    Array.map(
+      [...String.matchAll(/^const (\w+) = '([^']+)';$/gmu)(source)],
       (match) => [match[1] ?? '', match[2] ?? ''] as const,
     ),
   );
   // Every entry that takes a constant's value, and each constant's first.
   const users = new Set<string>();
   const anchors = new Map<string, string>();
-  for (const match of Str.matchAll(
+  for (const match of String.matchAll(
     /^ {2}(?:'([^']+)'|([\w-]+))(?:: (\w+))?,$/gmu,
   )(source)) {
     const name = match[1] ?? match[2] ?? '';
@@ -127,8 +127,8 @@ const proposeChanges = Effect.fnUntraced(function* (source: string) {
   // Pins that are not npm versions (snapshot URLs) are never looked up: npm
   // may not know the name at all.
   const lookups = [
-    ...Arr.filter(
-      Rec.keys(pinned),
+    ...Array.filter(
+      Record.keys(pinned),
       (name) => !users.has(name) && NPM_SPEC.test(pinned[name] ?? ''),
     ),
     ...anchors.values(),
@@ -169,7 +169,7 @@ const proposeChanges = Effect.fnUntraced(function* (source: string) {
       );
       if (missing.length > 0) {
         held.push(
-          `effect ${version}: not yet published for ${Arr.join(missing, ', ')}`,
+          `effect ${version}: not yet published for ${Array.join(missing, ', ')}`,
         );
         continue;
       }
@@ -178,7 +178,7 @@ const proposeChanges = Effect.fnUntraced(function* (source: string) {
   }
 
   const expoTo = Option.match(
-    Arr.findFirst(changes, (change) => change.name === 'const expoSdk'),
+    Array.findFirst(changes, (change) => change.name === 'const expoSdk'),
     { onNone: () => pinned.expo, onSome: (change) => change.to },
   );
   const expoVersion = NPM_SPEC.exec(expoTo ?? '')?.[2];
@@ -190,7 +190,7 @@ const proposeChanges = Effect.fnUntraced(function* (source: string) {
           NativeModules,
         );
 
-  for (const [name, current] of Rec.toEntries(pinned)) {
+  for (const [name, current] of Record.toEntries(pinned)) {
     if (users.has(name)) continue;
     const reason = HELD[name];
     if (reason !== undefined) {
@@ -210,15 +210,18 @@ const proposeChanges = Effect.fnUntraced(function* (source: string) {
 });
 
 const applyChanges = (source: string, changes: ReadonlyArray<Change>) =>
-  Arr.reduce(changes, source, (text, { name, from, to }) => {
-    const pattern = Str.startsWith('const ')(name)
-      ? new RegExp(`^(${Regex.escape(name)} = )'${Regex.escape(from)}';$`, 'mu')
-      : new RegExp(
-          `^( {2}(?:'${Regex.escape(name)}'|${Regex.escape(name)}): )'${Regex.escape(from)}',$`,
+  Array.reduce(changes, source, (text, { name, from, to }) => {
+    const pattern = String.startsWith('const ')(name)
+      ? new globalThis.RegExp(
+          `^(${RegExp.escape(name)} = )'${RegExp.escape(from)}';$`,
+          'mu',
+        )
+      : new globalThis.RegExp(
+          `^( {2}(?:'${RegExp.escape(name)}'|${RegExp.escape(name)}): )'${RegExp.escape(from)}',$`,
           'mu',
         );
-    const end = Str.startsWith('const ')(name) ? ';' : ',';
-    return Str.replace(pattern, `$1'${to}'${end}`)(text);
+    const end = String.startsWith('const ')(name) ? ';' : ',';
+    return String.replace(pattern, `$1'${to}'${end}`)(text);
   });
 
 // The root package.json text with each Alchemy catalog pin moved to its
@@ -231,14 +234,14 @@ const alchemyCatalog = (
     readonly distilled: string | undefined;
   },
 ) =>
-  Arr.reduce(Rec.toEntries(catalog), text, (acc, [name, from]) => {
+  Array.reduce(Record.toEntries(catalog), text, (acc, [name, from]) => {
     if (!isAlchemyPackage(name)) return acc;
-    const to = Str.startsWith('@distilled.cloud/')(name)
+    const to = String.startsWith('@distilled.cloud/')(name)
       ? moved.distilled
       : moved.alchemy;
     return to === undefined || to === from
       ? acc
-      : Str.replace(`"${name}": "${from}"`, `"${name}": "${to}"`)(acc);
+      : String.replace(`"${name}": "${from}"`, `"${name}": "${to}"`)(acc);
   });
 
 const changesetOf = (changes: ReadonlyArray<Change>) =>
@@ -248,11 +251,11 @@ const changesetOf = (changes: ReadonlyArray<Change>) =>
 
 Generated repos get newer dependency versions:
 
-${Arr.join(
-  Arr.map(
+${Array.join(
+  Array.map(
     changes,
     ({ name, from, to }) =>
-      `- \`${Str.replace('const ', '')(name)}\`: ${from} → ${to}`,
+      `- \`${String.replace('const ', '')(name)}\`: ${from} → ${to}`,
   ),
   '\n',
 )}
@@ -289,7 +292,7 @@ const updateVersions = Command.make(
     if (dryRun) return;
     yield* fs.writeFileString(file, applyChanges(source, changes));
     const movedTo = (constant: string) =>
-      Arr.findFirst(changes, ({ name }) => name === `const ${constant}`).pipe(
+      Array.findFirst(changes, ({ name }) => name === `const ${constant}`).pipe(
         Option.map(({ to }) => to),
         Option.getOrUndefined,
       );
@@ -315,7 +318,7 @@ const updateVersions = Command.make(
       // The root catalog moved, so the lockfile follows.
       yield* run('bun', ['install', '--lockfile-only'], { cwd: root });
     }
-    const openspec = Arr.findFirst(
+    const openspec = Array.findFirst(
       changes,
       (change) => change.name === '@fission-ai/openspec',
     );

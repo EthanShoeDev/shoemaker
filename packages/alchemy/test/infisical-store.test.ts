@@ -1,14 +1,12 @@
 import { assert, describe, it } from '@effect/vitest';
 import * as Alchemist from 'alchemy/Alchemist';
-import {
-  Array as Arr,
-  ConfigProvider,
-  Effect,
-  Exit,
-  Redacted,
-  Schema,
-  String as Str,
-} from 'effect';
+import * as Arr from 'effect/Array';
+import * as ConfigProvider from 'effect/ConfigProvider';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as Redacted from 'effect/Redacted';
+import * as Schema from 'effect/Schema';
+import * as Str from 'effect/String';
 
 import { InfisicalStore } from '../infisical/src/index.ts';
 import { secretsServices } from '../stack-secrets/src/load.ts';

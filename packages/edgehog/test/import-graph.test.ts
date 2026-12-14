@@ -1,13 +1,6 @@
 import { NodeServices } from '@effect/platform-node';
 import { assert, it } from '@effect/vitest';
-import {
-  Array as Arr,
-  Effect,
-  FileSystem,
-  Path,
-  Record as Rec,
-  String as Str,
-} from 'effect';
+import { Array, Effect, FileSystem, Path, Record, String } from 'effect';
 import { browserBundle } from 'shoemaker-utils/testing/browser-bundle';
 import {
   importsIn,
@@ -73,8 +66,8 @@ it.layer(NodeServices.layer)('the import graph', (it) => {
       const fs = yield* FileSystem.FileSystem;
       const files = yield* fs.readDirectory(src);
       assert.sameMembers(
-        Arr.filter(files, Str.endsWith('.ts')),
-        Arr.map(Rec.keys(rules), (name) => `${name}.ts`),
+        Array.filter(files, String.endsWith('.ts')),
+        Array.map(Record.keys(rules), (name) => `${name}.ts`),
       );
     }),
   );
@@ -84,11 +77,11 @@ it.layer(NodeServices.layer)('the import graph', (it) => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const files = yield* fs.readDirectory(src, { recursive: true });
-      for (const file of Arr.filter(files, Str.endsWith('.ts'))) {
-        const [top] = Str.split(/[./]/u)(file);
+      for (const file of Array.filter(files, String.endsWith('.ts'))) {
+        const [top] = String.split(/[./]/u)(file);
         const source = yield* fs.readFileString(path.join(src, file));
         for (const { specifier } of importsIn(source)) {
-          const [name, entry] = Str.split(specifier, '/');
+          const [name, entry] = String.split(specifier, '/');
           if (name !== 'shoemaker-admin' || entry === undefined) continue;
           assert.include(ADMIN[top] ?? [], entry, `${file}: ${specifier}`);
         }
@@ -101,7 +94,7 @@ it.layer(NodeServices.layer)('the import graph', (it) => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped();
-      for (const name of Rec.keys(rules)) {
+      for (const name of Record.keys(rules)) {
         yield* fs.writeFileString(path.join(root, `${name}.ts`), '');
       }
       yield* fs.writeFileString(
@@ -123,7 +116,7 @@ it.layer(NodeServices.layer)('the import graph', (it) => {
         const files = yield* browserBundle(`${src}/${entry}.ts`);
         assert.isAbove(files.length, 1);
         assert.deepStrictEqual(
-          Arr.filter(files, (file) => SERVER_CODE.test(file)),
+          Array.filter(files, (file) => SERVER_CODE.test(file)),
           [],
         );
       }),
@@ -135,12 +128,12 @@ it.layer(NodeServices.layer)('the import graph', (it) => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const files = yield* fs.readDirectory(src, { recursive: true });
-      for (const file of Arr.filter(files, (name) =>
+      for (const file of Array.filter(files, (name) =>
         /^(?:flags|openfeature|sql\/flag|server\/flags|contract\/flags|core\/flag)/u.test(
           name,
         ),
       )) {
-        if (!Str.endsWith('.ts')(file)) continue;
+        if (!String.endsWith('.ts')(file)) continue;
         const source = yield* fs.readFileString(path.join(src, file));
         for (const { specifier } of importsIn(source)) {
           assert.notMatch(specifier, /limits|ingest|event-store|analytics/u);
@@ -152,7 +145,7 @@ it.layer(NodeServices.layer)('the import graph', (it) => {
   it.effect('of sql would be noticed in one', () =>
     Effect.gen(function* () {
       const files = yield* browserBundle(`${src}/sql.ts`);
-      assert.isTrue(Arr.some(files, (file) => SERVER_CODE.test(file)));
+      assert.isTrue(Array.some(files, (file) => SERVER_CODE.test(file)));
     }),
   );
 });

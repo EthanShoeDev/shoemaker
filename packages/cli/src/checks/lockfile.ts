@@ -1,12 +1,12 @@
 import {
-  Array as Arr,
+  Array,
   Effect,
-  Number as Num,
+  Number,
   Option,
-  Record as Rec,
-  Schema,
-  String as Str,
   pipe,
+  Record,
+  Schema,
+  String,
 } from 'effect';
 
 import type { Repo } from '../engine/repo.ts';
@@ -29,8 +29,8 @@ export const readLockResolutions = Effect.fnUntraced(function* (repo: Repo) {
   return Option.isNone(lock)
     ? new Map<string, string>()
     : new Map(
-        Arr.map(
-          Rec.toEntries(lock.value.packages),
+        Array.map(
+          Record.toEntries(lock.value.packages),
           ([installPath, [resolved]]) => [installPath, resolved] as const,
         ),
       );
@@ -40,11 +40,11 @@ export const readLockResolutions = Effect.fnUntraced(function* (repo: Repo) {
 // the scope's: a URL version (a tarball or a git ref) may have `@`s of its own.
 export const splitResolved = (resolved: string) =>
   pipe(
-    Str.indexOf('@')(Str.slice(1)(resolved)),
-    Option.map(Num.increment),
+    String.indexOf('@')(String.slice(1)(resolved)),
+    Option.map(Number.increment),
     Option.map((at) => ({
-      name: Str.slice(0, at)(resolved),
-      version: Str.slice(at + 1)(resolved),
+      name: String.slice(0, at)(resolved),
+      version: String.slice(at + 1)(resolved),
     })),
     Option.getOrUndefined,
   );
@@ -63,7 +63,7 @@ export const readLockPackages = Effect.fnUntraced(function* (repo: Repo) {
   if (text === undefined) return undefined;
   const lock = decodeJsonc(Lockfile, text);
   if (Option.isNone(lock)) return [];
-  return Arr.flatMap(Rec.values(lock.value.packages), (entry) => {
+  return Array.flatMap(Record.values(lock.value.packages), (entry) => {
     const parsed = splitResolved(entry[0]);
     if (parsed === undefined) return [];
     const meta = Option.getOrUndefined(

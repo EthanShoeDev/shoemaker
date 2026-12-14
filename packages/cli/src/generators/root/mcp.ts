@@ -1,4 +1,4 @@
-import { Record as Rec } from 'effect';
+import { Record } from 'effect';
 
 import {
   hasAgentToolingSync,
@@ -39,7 +39,7 @@ export const mcpConfig: Generator = (ctx) => {
   const servers = mcpServers(ctx.config);
   return ctx.config.features.agents &&
     !hasAgentToolingSync(ctx.config) &&
-    !Rec.isEmptyRecord(servers)
+    !Record.isEmptyRecord(servers)
     ? {
         files: [jsonMerge('.mcp.json', { mcpServers: servers })],
       }

@@ -1,16 +1,17 @@
 import { NodeServices } from '@effect/platform-node';
 import { describe, expect, it } from '@effect/vitest';
-import {
-  Cause,
-  Effect,
-  Exit,
-  FileSystem,
-  Layer,
-  Path,
-  String as Str,
-} from 'effect';
-import { KeyFormat, SecureRandom, Signature } from 'effect/crypto';
-import { ChildProcess, ChildProcessSpawner } from 'effect/process';
+import * as Cause from 'effect/Cause';
+import * as KeyFormat from 'effect/crypto/KeyFormat';
+import * as SecureRandom from 'effect/crypto/SecureRandom';
+import * as Signature from 'effect/crypto/Signature';
+import * as Effect from 'effect/Effect';
+import * as Exit from 'effect/Exit';
+import * as FileSystem from 'effect/FileSystem';
+import * as Layer from 'effect/Layer';
+import * as Path from 'effect/Path';
+import * as ChildProcess from 'effect/process/ChildProcess';
+import * as ChildProcessSpawner from 'effect/process/ChildProcessSpawner';
+import * as Str from 'effect/String';
 
 import * as Ssh from '../ssh/src/index.ts';
 

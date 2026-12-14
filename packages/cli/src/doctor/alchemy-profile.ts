@@ -1,4 +1,4 @@
-import { Effect, String as Str } from 'effect';
+import { Effect, String } from 'effect';
 
 import { fail, globAll, pass } from './shared.ts';
 import type { DoctorCheck, Finding } from './types.ts';
@@ -30,7 +30,7 @@ export const alchemyProfile: DoctorCheck = {
     }
     const findings: Array<Finding> = [];
     const module = yield* repo.read('infra/profile.ts');
-    if (module === undefined || Str.includes(UNSET_PROFILE)(module)) {
+    if (module === undefined || String.includes(UNSET_PROFILE)(module)) {
       findings.push(
         fail(
           'infra.profile is unset, so alchemy deploys with whichever profile the shell selects',
@@ -45,7 +45,7 @@ export const alchemyProfile: DoctorCheck = {
       const source = yield* repo.read(stack);
       if (source === undefined) continue;
       findings.push(
-        Str.includes(GUARD_CALL)(source)
+        String.includes(GUARD_CALL)(source)
           ? pass(`${stack} refuses other alchemy profiles`, stack)
           : fail(`${stack} does not refuse other alchemy profiles`, {
               path: stack,

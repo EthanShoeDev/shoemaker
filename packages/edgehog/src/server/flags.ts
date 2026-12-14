@@ -1,4 +1,4 @@
-import { Array as Arr, Effect, Equal } from 'effect';
+import { Array, Effect, Equal } from 'effect';
 import { HttpApiBuilder } from 'effect/http-api';
 import { AuditTrail } from 'shoemaker-admin';
 import { adminApi } from 'shoemaker-admin/server';
@@ -21,15 +21,15 @@ const describe = (before: FlagConfig, after: FlagConfig) => {
     before.enabled === after.enabled
       ? []
       : [after.enabled ? 'turned on' : 'turned off'];
-  const changed = Arr.filter(
+  const changed = Array.filter(
     FIELDS,
     (field) => !Equal.equals(before[field], after[field]),
   );
-  return Arr.join(
+  return Array.join(
     [
       ...turned,
-      ...(Arr.isReadonlyArrayNonEmpty(changed)
-        ? [`changed ${Arr.join(changed, ', ')}`]
+      ...(Array.isReadonlyArrayNonEmpty(changed)
+        ? [`changed ${Array.join(changed, ', ')}`]
         : []),
     ],
     '; ',
@@ -42,7 +42,7 @@ const FlagsHandlers = HttpApiBuilder.group(FlagsApi, 'flags', (handlers) =>
     const projects = yield* FlagProjects;
 
     const checkProject = (projectId: number) =>
-      Arr.some(projects, (project) => project.id === projectId)
+      Array.some(projects, (project) => project.id === projectId)
         ? Effect.void
         : Effect.fail(FlagProjectNotFound.make({ projectId }));
 

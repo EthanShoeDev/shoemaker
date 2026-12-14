@@ -1,10 +1,10 @@
-import { Array as Arr, Option, String as Str, pipe } from 'effect';
+import { Array, Option, pipe, String } from 'effect';
 
 const MAX_DECODINGS = 8;
 
 // One round of percent-decoding. What does not decode stays as it is.
 const decodeOnce = (path: string) =>
-  // oxlint-disable-next-line effecttsgo/prefer-effect-string -- each match needs decoding, which String.replaceAll cannot do
+  // oxlint-disable-next-line effecttsgo/prefer-effect-string -- each match needs decoding, which globalThis.String.replaceAll cannot do
   path.replaceAll(/(?:%[0-9a-f]{2})+/giu, (escaped) => {
     try {
       return decodeURIComponent(escaped);
@@ -30,35 +30,35 @@ const decode = (path: string) => {
 export const plainPath = (path: string) =>
   Option.map(decode(path), (decoded) => {
     const kept: Array<string> = [];
-    const segments = Str.split(
+    const segments = String.split(
       pipe(
         decoded,
-        Str.replaceAll('\\', '/'),
-        Str.replaceAll(/[\p{Cc}\s]/gu, ''),
+        String.replaceAll('\\', '/'),
+        String.replaceAll(/[\p{Cc}\s]/gu, ''),
       ),
       '/',
     );
     for (const raw of segments) {
-      const segment = Str.replace(/;.*$/u, '')(raw);
+      const segment = String.replace(/;.*$/u, '')(raw);
       if (segment === '..') kept.pop();
       else if (segment !== '' && segment !== '.') kept.push(segment);
     }
-    return `/${Str.toLowerCase(Arr.join(kept, '/'))}`;
+    return `/${String.toLowerCase(Array.join(kept, '/'))}`;
   });
 
 const isUnder = (path: string, parent: string) =>
-  path === parent || Str.startsWith(`${parent}/`)(path);
+  path === parent || String.startsWith(`${parent}/`)(path);
 
 const adminPaths = (bases: ReadonlyArray<string>) =>
-  Arr.map(bases, (base) => `${Str.replace(/\/+$/u, '')(base)}/admin`);
+  Array.map(bases, (base) => `${String.replace(/\/+$/u, '')(base)}/admin`);
 
 export const isAdminPath = (pathname: string, bases: ReadonlyArray<string>) =>
   Option.match(plainPath(pathname), {
     // Nothing honest is spelled like that.
     onNone: () => true,
     onSome: (plain) =>
-      Arr.some(adminPaths(bases), (admin) =>
-        isUnder(plain, Str.toLowerCase(admin)),
+      Array.some(adminPaths(bases), (admin) =>
+        isUnder(plain, String.toLowerCase(admin)),
       ),
   });
 
@@ -69,7 +69,7 @@ export const isStop = (
   bases: ReadonlyArray<string>,
 ) =>
   method === 'POST' &&
-  Arr.some(
+  Array.some(
     adminPaths(bases),
     (admin) => pathname === `${admin}/stop-impersonating`,
   );

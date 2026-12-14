@@ -46,14 +46,14 @@ export default defineConfig({
 const ssrViteConfig = (
   app: App,
 ) => `import { DevToolsVite } from '@effect/ui-devtools/node';
-import { plugin as htmlServer } from 'effect/ui/html/HtmlServerVite';
+import * as HtmlServerVite from 'effect/ui/html/HtmlServerVite';
 import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
 
 export default defineConfig({
   plugins: [
     tailwindcss(),
-    htmlServer({
+    HtmlServerVite.plugin({
       entry: '/src/entry.server.ts',
       serverOutDir: 'dist/server',${app.domain === undefined ? '' : `\n      origin: 'https://${app.domain}',`}
     }),
@@ -344,11 +344,11 @@ export const prerender = [
 
 const serverDeclaration = `// The web handler \`vite build\` emits to dist/server/index.js, typed here so
 // typecheck runs before any build. Import it as \`#server\`.
-import type { Context } from 'effect/Context';
+import type { Context } from 'effect';
 
 export declare const handler: (
   request: Request,
-  context?: Context<never>,
+  context?: Context.Context<never>,
 ) => Promise<Response>;
 export declare const dispose: () => Promise<void>;
 `;

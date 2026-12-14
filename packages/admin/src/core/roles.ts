@@ -1,4 +1,4 @@
-import { Array as Arr, String as Str } from 'effect';
+import { Array, String } from 'effect';
 
 // The role of an account nobody gave another. Every project defines it.
 export const DEFAULT_ROLE = 'user';
@@ -7,9 +7,9 @@ export const DEFAULT_ROLE = 'user';
 // trimming, and reads an empty list as the default role; everything here goes
 // through this instead.
 export const parseRoles = (stored: string | null | undefined) => {
-  const roles = Arr.filter(
-    Arr.map(Str.split(stored ?? '', ','), Str.trim),
-    Str.isNonEmpty,
+  const roles = Array.filter(
+    Array.map(String.split(stored ?? '', ','), String.trim),
+    String.isNonEmpty,
   );
-  return Arr.isReadonlyArrayNonEmpty(roles) ? roles : [DEFAULT_ROLE];
+  return Array.isReadonlyArrayNonEmpty(roles) ? roles : [DEFAULT_ROLE];
 };

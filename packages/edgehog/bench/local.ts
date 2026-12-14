@@ -11,12 +11,12 @@ import { NodeRuntime, NodeServices } from '@effect/platform-node';
 import { D1Client } from '@effect/sql-d1';
 import { SqliteClient } from '@effect/sql-sqlite-node';
 import {
-  Array as Arr,
+  Array,
   Console,
   Effect,
   FileSystem,
   Layer,
-  Number as Num,
+  Number,
   Option,
   Predicate,
   Schema,
@@ -67,8 +67,8 @@ const runAll = Effect.fnUntraced(function* (database: string, meter: Meter) {
 });
 
 const rowsIn = (result: ReadonlyArray<{ readonly meta?: unknown }>) =>
-  Num.sumAll(
-    Arr.map(result, ({ meta }) =>
+  Number.sumAll(
+    Array.map(result, ({ meta }) =>
       Predicate.hasProperty(meta, 'rows_written') &&
       Predicate.isNumber(meta.rows_written)
         ? meta.rows_written

@@ -1,12 +1,4 @@
-import {
-  Array as Arr,
-  Effect,
-  Number as Num,
-  Option,
-  Record as Rec,
-  String as Str,
-  pipe,
-} from 'effect';
+import { Array, Effect, Number, Option, pipe, Record, String } from 'effect';
 
 import type { Repo } from '../engine/repo.ts';
 import { readLockResolutions } from './lockfile.ts';
@@ -31,17 +23,17 @@ interface PatchTarget {
 export const parsePatch = (contents: string) => {
   const targets: Array<PatchTarget> = [];
   let current: PatchTarget | undefined;
-  for (const line of Str.split(contents, '\n')) {
+  for (const line of String.split(contents, '\n')) {
     const header = /^diff --git a\/.+ b\/(.+)$/u.exec(line);
     if (header?.[1] !== undefined) {
       current = { file: header[1], addedLines: [] };
       targets.push(current);
     } else if (
       current !== undefined &&
-      Str.startsWith('+')(line) &&
-      !Str.startsWith('+++')(line)
+      String.startsWith('+')(line) &&
+      !String.startsWith('+++')(line)
     ) {
-      const added = pipe(line, Str.slice(1), Str.trim);
+      const added = pipe(line, String.slice(1), String.trim);
       if (added.length >= MIN_SIGNIFICANT_LINE_LENGTH)
         current.addedLines.push(added);
     }
@@ -61,13 +53,13 @@ const checkPatch = Effect.fnUntraced(function* (
   // ends at the first `@` past the scope marker.
   const at = pipe(
     key,
-    Str.slice(1),
-    Str.indexOf('@'),
-    Option.map(Num.increment),
+    String.slice(1),
+    String.indexOf('@'),
+    Option.map(Number.increment),
     Option.getOrElse(() => -1),
   );
-  const pkgName = Str.slice(0, at)(key);
-  const keyedVersion = Str.slice(at + 1)(key);
+  const pkgName = String.slice(0, at)(key);
+  const keyedVersion = String.slice(at + 1)(key);
   const error = (message: string): Array<Problem> => [
     { level: 'error', message },
   ];
@@ -127,17 +119,17 @@ const checkPatch = Effect.fnUntraced(function* (
         message: `${key}: "${target.file}" has no distinctive added lines to verify, so only the version key was checked for it.`,
       });
     } else {
-      const missing = Arr.filter(
+      const missing = Array.filter(
         target.addedLines,
-        (line) => !Str.includes(line)(contents),
+        (line) => !String.includes(line)(contents),
       );
       if (missing.length > 0) {
         problems.push({
           level: 'error',
-          message: Arr.join(
+          message: Array.join(
             [
               `${key}: "${target.file}" in node_modules does not contain ${missing.length} of the ${target.addedLines.length} line(s) this patch adds: the patch is NOT applied.`,
-              ...Arr.map(missing.slice(0, 3), (line) => `      + ${line}`),
+              ...Array.map(missing.slice(0, 3), (line) => `      + ${line}`),
               '      Try `bun install` first; if that does not fix it, regenerate the patch.',
             ],
             '\n',
@@ -152,7 +144,7 @@ const checkPatch = Effect.fnUntraced(function* (
 const runPatches = Effect.fnUntraced(function* (repo: Repo) {
   const root = yield* readManifest(repo, 'package.json');
   const patched = root?.pkg.patchedDependencies ?? {};
-  const entries = Rec.toEntries(patched);
+  const entries = Record.toEntries(patched);
   const patchFiles = yield* repo.glob('patches/*.patch');
 
   const resolutions =
@@ -163,7 +155,9 @@ const runPatches = Effect.fnUntraced(function* (repo: Repo) {
   }
   // Orphans: bun ignores patch files not wired into patchedDependencies.
   const referenced = new Set(
-    Arr.map(Rec.values(patched), (path) => Str.replace(/^\.\//u, '')(path)),
+    Array.map(Record.values(patched), (path) =>
+      String.replace(/^\.\//u, '')(path),
+    ),
   );
   for (const file of patchFiles) {
     if (!referenced.has(file)) {
@@ -181,20 +175,20 @@ const runPatches = Effect.fnUntraced(function* (repo: Repo) {
       fixes: [],
     };
   }
-  const errors = Arr.filter(problems, (p) => p.level === 'error');
-  const warnings = Arr.filter(problems, (p) => p.level === 'warn');
+  const errors = Array.filter(problems, (p) => p.level === 'error');
+  const warnings = Array.filter(problems, (p) => p.level === 'warn');
   const summary =
     errors.length > 0
       ? `${errors.length} patch(es) are not taking effect.`
       : `All ${entries.length} patches are applied.${warnings.length > 0 ? ` ${warnings.length} warning(s) above.` : ''}`;
   return {
     ok: errors.length === 0,
-    report: Arr.join(
+    report: Array.join(
       [
         `Verifying ${entries.length} patched dependencies...`,
         '',
-        ...Arr.map(warnings, (w) => `  WARN  ${w.message}`),
-        ...Arr.map(errors, (e) => `  ERROR ${e.message}`),
+        ...Array.map(warnings, (w) => `  WARN  ${w.message}`),
+        ...Array.map(errors, (e) => `  ERROR ${e.message}`),
         '',
         summary,
       ],

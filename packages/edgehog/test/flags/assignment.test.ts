@@ -1,21 +1,16 @@
 import { NodeServices } from '@effect/platform-node';
 import { assert, describe, it } from '@effect/vitest';
-import {
-  Array as Arr,
-  Effect,
-  FileSystem,
-  Option,
-  Schema,
-  String as Str,
-} from 'effect';
+import { Array, Effect, FileSystem, Option, Schema, String } from 'effect';
 import { Hex } from 'effect/encoding';
 
 import { assignment, inShare } from '../../src/flags.ts';
 import { sha1 } from '../../src/flags/sha1.ts';
 
 const digest = (bytes: Uint8Array) =>
-  Arr.join(
-    Arr.map(sha1(bytes), (word) => Str.padStart(8, '0')(word.toString(16))),
+  Array.join(
+    Array.map(sha1(bytes), (word) =>
+      String.padStart(8, '0')(word.toString(16)),
+    ),
     '',
   );
 const utf8 = (text: string) => new TextEncoder().encode(text);
@@ -35,7 +30,10 @@ describe('sha1', () => {
         'abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq',
         '84983e441c3bd26ebaae4aa1f95129e5e54670f1',
       ],
-      [Str.repeat(1_000_000)('a'), '34aa973cd4c4daa4f61eeb2bdbad27316534016f'],
+      [
+        String.repeat(1_000_000)('a'),
+        '34aa973cd4c4daa4f61eeb2bdbad27316534016f',
+      ],
       ['', 'da39a3ee5e6b4b0d3255bfef95601890afd80709'],
     ] as const;
     for (const [input, expected] of known) {
@@ -93,8 +91,8 @@ const readHere = (file: string) =>
 
 describe('a share', () => {
   it('includes who is exactly at its edge', () => {
-    const at = Arr.findFirst(
-      Arr.makeBy(200, (n) => `id-${n}`),
+    const at = Array.findFirst(
+      Array.makeBy(200, (n) => `id-${n}`),
       (id) => {
         const position = assignment('edge', id);
         return (position * 100) / 100 === position && position * 100 <= 100;
@@ -126,12 +124,12 @@ it.layer(NodeServices.layer)('assignment', (it) => {
       const file = yield* readHere('vendor/posthog/hash_sha1_60_v1.json');
       const { vectors } = yield* Schema.decodeEffect(Corpus)(file);
       // Its holdouts have a prefix that is not a flag's key.
-      const ours = Arr.filter(vectors, (vector) =>
-        Str.endsWith('.')(vector.prefix),
+      const ours = Array.filter(vectors, (vector) =>
+        String.endsWith('.')(vector.prefix),
       );
       assert.strictEqual(ours.length, vectors.length - 1);
       for (const vector of ours) {
-        const key = Str.slice(0, -1)(vector.prefix);
+        const key = String.slice(0, -1)(vector.prefix);
         assert.strictEqual(
           assignment(key, vector.identifier, vector.salt),
           vector.hash01,

@@ -5,7 +5,7 @@ import {
   SuppressMissingProviderConfig,
 } from 'alchemy/Auth/Profile';
 import {
-  Array as Arr,
+  Array,
   Cause,
   Effect,
   Exit,
@@ -14,8 +14,8 @@ import {
   Option,
   Path,
   Predicate,
-  Record as Rec,
-  String as Str,
+  Record,
+  String,
 } from 'effect';
 import { SecureRandom } from 'effect/crypto';
 
@@ -78,7 +78,7 @@ describe('Actions secrets are declared in code', () => {
           ),
         { concurrency: 'unbounded' },
       );
-      const workflows = Rec.fromEntries(read);
+      const workflows = Record.fromEntries(read);
       assert.deepStrictEqual(undeclaredSecrets(workflows, ACTIONS_SECRETS), {});
     }).pipe(Effect.provide(BunServices.layer)),
   );
@@ -86,7 +86,7 @@ describe('Actions secrets are declared in code', () => {
   it('names an undeclared secret, in either expression form', () => {
     // A workflow expression, `${{ ... }}`.
     const expression = (inner: string) => `\${{ ${inner} }}`;
-    const workflow = Arr.join(
+    const workflow = Array.join(
       [
         'env:',
         `  A: ${expression('secrets.RELEASE_TOKEN')}`,
@@ -113,7 +113,7 @@ describe("this repo's Infisical guard", () => {
       const root = yield* repoRoot;
       const file = path.join(root, 'infra', 'infisical-guard.ts');
       const below = (text: string, header: number) =>
-        Arr.join(Arr.drop(Str.split(text, '\n'), header), '\n');
+        Array.join(Array.drop(String.split(text, '\n'), header), '\n');
       const generated = yield* formatContent(file, guardSource);
       const copy = yield* fs.readFileString(file);
       assert.strictEqual(below(copy, 2), below(generated, 1));
@@ -135,7 +135,7 @@ describe("this repo's Infisical guard", () => {
       ];
       yield* Effect.acquireRelease(
         Effect.sync(() => {
-          const saved = Arr.map(
+          const saved = Array.map(
             names,
             (name) => [name, process.env[name]] as const,
           );
@@ -161,7 +161,7 @@ describe("this repo's Infisical guard", () => {
       if (Exit.isSuccess(exit)) return;
       const error = Cause.squash(exit.cause);
       assert.isTrue(Predicate.isTagged(error, 'InfisicalHostMismatch'));
-      assert.include(String(error), 'INFISICAL_DOMAIN');
+      assert.include(globalThis.String(error), 'INFISICAL_DOMAIN');
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );
 });

@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect, Exit } from 'effect';
+import { Array, Effect, Exit } from 'effect';
 import { TestClock } from 'effect/testing';
 
 import { liveTracer } from '../src/live-tracer.ts';
@@ -14,7 +14,7 @@ const record = Effect.fnUntraced(function* <A, E>(
     applySpanEvent(spans, event);
   });
   yield* program.pipe(Effect.withTracer(tracer), Effect.exit);
-  return Arr.fromIterable(spans.values());
+  return Array.fromIterable(spans.values());
 });
 
 describe('live tracer', () => {
@@ -30,7 +30,7 @@ describe('live tracer', () => {
       );
       const [root, child] = spans;
       assert.deepStrictEqual(
-        Arr.map(spans, (span) => [span.name, span.status]),
+        Array.map(spans, (span) => [span.name, span.status]),
         [
           ['root', 'ok'],
           ['child', 'ok'],
@@ -84,7 +84,7 @@ describe('live tracer', () => {
         span.attribute('late', true);
         span.end(1_000_000n, Exit.die(new Error('late')));
       }).pipe(Effect.withTracer(tracer));
-      const [only] = Arr.fromIterable(spans.values());
+      const [only] = Array.fromIterable(spans.values());
       assert.strictEqual(only?.status, 'ok');
       assert.strictEqual(only?.endTime, 0);
       assert.notProperty(only?.attributes ?? {}, 'late');

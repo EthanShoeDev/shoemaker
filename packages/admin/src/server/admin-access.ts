@@ -1,5 +1,5 @@
 import {
-  Array as Arr,
+  Array,
   Cause,
   Context,
   DateTime,
@@ -105,7 +105,7 @@ const make = Effect.fnUntraced(function* (options: {
     }
     // Startup refuses both, unless an API was mounted around it.
     if (
-      Arr.isReadonlyArrayNonEmpty(rules.undefinedIn(permissions)) ||
+      Array.isReadonlyArrayNonEmpty(rules.undefinedIn(permissions)) ||
       rules.isPublic(permissions) ||
       !rules.can(caller.roles, permissions)
     ) {
@@ -193,7 +193,7 @@ const make = Effect.fnUntraced(function* (options: {
       const logUncertain = Effect.fnUntraced(function* (cause: Cause.Cause<E>) {
         const known =
           !(yield* Ref.get(acted)) &&
-          Arr.every(
+          Array.every(
             cause.reasons,
             (reason) => Cause.isFailReason(reason) && !uncertain(reason.error),
           );

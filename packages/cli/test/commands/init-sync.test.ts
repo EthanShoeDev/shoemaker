@@ -1,12 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import {
-  Array as Arr,
-  Effect,
-  FileSystem,
-  Path,
-  Record as Rec,
-  String as Str,
-} from 'effect';
+import { Array, Effect, FileSystem, Path, Record, String } from 'effect';
 
 import { deployChoices, remoteRepository } from '../../src/commands/init.ts';
 import { loadConfig } from '../../src/config/load.ts';
@@ -34,8 +27,8 @@ const fakeGenerate = (config: ShoemakerConfig) => ({
       'AGENTS.md',
       `# Agents\n\n${region(
         'rules',
-        `apps: ${Arr.join(
-          Arr.map(config.apps, (a) => a.name),
+        `apps: ${Array.join(
+          Array.map(config.apps, (a) => a.name),
           ',',
         )}`,
         '<!--',
@@ -100,7 +93,7 @@ describe('init + sync', () => {
         const repo = yield* makeRepo(dir);
         const lock = yield* readLock(repo);
         assert.deepStrictEqual(
-          Arr.sort(Rec.keys(lock?.files ?? {}), Str.Order),
+          Array.sort(Record.keys(lock?.files ?? {}), String.Order),
           [
             'AGENTS.md',
             'README.md',
@@ -112,8 +105,8 @@ describe('init + sync', () => {
 
         const sync: Array<string> = [];
         yield* run(['sync', '--dry-run', '--cwd', dir], sync);
-        assert.include(Arr.join(sync, '\n'), '4 unchanged, 1 skip');
-        assert.notInclude(Arr.join(sync, '\n'), 'create');
+        assert.include(Array.join(sync, '\n'), '4 unchanged, 1 skip');
+        assert.notInclude(Array.join(sync, '\n'), 'create');
       }),
     ),
   );
@@ -146,7 +139,7 @@ describe('init + sync', () => {
           providers: ['github'],
           profile: 'personal',
         });
-        assert.include(Arr.join(out, '\n'), '  bun install');
+        assert.include(Array.join(out, '\n'), '  bun install');
 
         // A repo that deploys nothing may load Infisical over local state.
         const secretsOnly = yield* scratch();
@@ -348,7 +341,7 @@ describe('init + sync', () => {
             run(['sync', '--allow-dirty', '--cwd', dir], out),
           );
           assert.strictEqual(error._tag, 'CommandFailed');
-          assert.match(Arr.join(out, '\n'), /conflict\s+src\/index\.ts/u);
+          assert.match(Array.join(out, '\n'), /conflict\s+src\/index\.ts/u);
           // The conflict is left alone.
           const conflictSource = yield* fs.readFileString(target);
           assert.strictEqual(
@@ -410,7 +403,7 @@ describe('init + sync', () => {
             run(['sync', '--allow-dirty', '--cwd', dir], out),
           );
           assert.strictEqual(error._tag, 'CommandFailed');
-          const printed = Arr.join(out, '\n');
+          const printed = Array.join(out, '\n');
           assert.include(printed, 'secrets');
           assert.include(printed, "'infisical' | 'none'");
           assert.include(printed, 'migration steps');

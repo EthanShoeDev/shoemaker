@@ -1,9 +1,6 @@
 import * as Domain from '@alchemy.run/domain';
-import * as Effect from 'effect/Effect';
-import * as HttpRouter from 'effect/http/HttpRouter';
-import * as Layer from 'effect/Layer';
-import * as Redacted from 'effect/Redacted';
-import * as Schema from 'effect/Schema';
+import { Effect, Layer, Redacted, Schema } from 'effect';
+import { HttpRouter } from 'effect/http';
 
 import { Board, BoardHandlers } from '../domain/src/board.model.ts';
 import type { Session } from '../domain/src/session.middleware.ts';

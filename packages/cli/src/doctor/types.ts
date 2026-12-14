@@ -1,5 +1,4 @@
-import type { Effect } from 'effect';
-import type { PlatformError } from 'effect/PlatformError';
+import type { Effect, PlatformError } from 'effect';
 import type { ChildProcessSpawner } from 'effect/process';
 
 import type { Repo } from '../engine/repo.ts';
@@ -23,7 +22,7 @@ export interface DoctorCheck {
     repo: Repo,
   ) => Effect.Effect<
     ReadonlyArray<Finding>,
-    PlatformError,
+    PlatformError.PlatformError,
     ChildProcessSpawner.ChildProcessSpawner
   >;
 }

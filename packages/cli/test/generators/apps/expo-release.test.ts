@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Record as Rec } from 'effect';
+import { Array, Record } from 'effect';
 
 import type { ShoemakerConfig } from '../../../src/config/schema.ts';
 import { record } from '../files.ts';
@@ -58,7 +58,7 @@ describe('expo androidRelease', () => {
 
   it('declares the signing env vars and gitignores android/', () => {
     assert.includeMembers(
-      Arr.map(aggregate.env, (v) => v.key),
+      Array.map(aggregate.env, (v) => v.key),
       [
         'MOBILE_ANDROID_KEYSTORE_BASE64',
         'MOBILE_ANDROID_KEYSTORE_PASSWORD',
@@ -143,7 +143,7 @@ describe('android dev shell', () => {
       'aapt2FromMavenOverride=${root}/build-tools/37.0.0/aapt2',
     );
     const lock = json('flake.lock');
-    assert.deepStrictEqual(Rec.keys(record(lock.nodes)), [
+    assert.deepStrictEqual(Record.keys(record(lock.nodes)), [
       'android-nixpkgs',
       'devshell',
       'flake-utils',
@@ -157,7 +157,7 @@ describe('android dev shell', () => {
     const { text, json, byPath } = render(sampleConfig());
     assert.notInclude(text('flake.nix'), 'android');
     assert.isFalse(byPath.has('nix/android.nix'));
-    assert.deepStrictEqual(Rec.keys(record(json('flake.lock').nodes)), [
+    assert.deepStrictEqual(Record.keys(record(json('flake.lock').nodes)), [
       'nixpkgs',
       'root',
     ]);
@@ -204,7 +204,7 @@ describe('effect-ui-native androidRelease and toolchain', () => {
     assert.include(workflow, 'android-native:');
     assert.include(workflow, 'bun run --cwd apps/native build:apk');
     assert.includeMembers(
-      Arr.map(aggregate.env, (v) => v.key),
+      Array.map(aggregate.env, (v) => v.key),
       [
         'NATIVE_ANDROID_KEYSTORE_BASE64',
         'NATIVE_ANDROID_KEYSTORE_PASSWORD',
@@ -222,7 +222,7 @@ describe('effect-ui-native androidRelease and toolchain', () => {
       'expo.vscode-expo-tools',
     );
     const tasks = record(record(json('apps/native/turbo.jsonc')).tasks);
-    assert.includeMembers(Rec.keys(tasks), ['ios', 'android']);
+    assert.includeMembers(Record.keys(tasks), ['ios', 'android']);
   });
 
   it.effect('emits TypeScript that parses', () => assertSourcesParse(files));

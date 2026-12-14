@@ -1,10 +1,4 @@
-import {
-  Array as Arr,
-  Order,
-  Record as Rec,
-  Schema,
-  String as Str,
-} from 'effect';
+import { Array, Order, Record, Schema, String } from 'effect';
 
 import type { ShoemakerConfig } from '../config/schema.ts';
 import { generators, renderers } from '../generators/index.ts';
@@ -44,31 +38,33 @@ export const deepMerge = (
   base: Schema.JsonObject,
   patch: Schema.JsonObject,
 ): Schema.JsonObject =>
-  Rec.union(base, patch, (existing, value) =>
+  Record.union(base, patch, (existing, value) =>
     isJsonObject(existing) && isJsonObject(value)
       ? deepMerge(existing, value)
       : value,
   );
 
 const aggregate = (contributions: ReadonlyArray<Contribution>): Aggregate => ({
-  tasks: Arr.flatMap(contributions, (c) => c.tasks ?? []),
+  tasks: Array.flatMap(contributions, (c) => c.tasks ?? []),
   env: [
     ...new Map(
-      Arr.map(
-        Arr.flatMap(contributions, (c) => c.env ?? []),
+      Array.map(
+        Array.flatMap(contributions, (c) => c.env ?? []),
         (v) => [v.key, v] as const,
       ),
     ).values(),
   ],
-  catalog: Arr.sort(
-    Arr.dedupe(Arr.flatMap(contributions, (c) => c.catalog ?? [])),
-    Str.Order,
+  catalog: Array.sort(
+    Array.dedupe(Array.flatMap(contributions, (c) => c.catalog ?? [])),
+    String.Order,
   ),
-  nixPackages: Arr.dedupe(
-    Arr.flatMap(contributions, (c) => c.nixPackages ?? []),
+  nixPackages: Array.dedupe(
+    Array.flatMap(contributions, (c) => c.nixPackages ?? []),
   ),
-  gitignore: Arr.dedupe(Arr.flatMap(contributions, (c) => c.gitignore ?? [])),
-  ignore: Arr.dedupe(Arr.flatMap(contributions, (c) => c.ignore ?? [])),
+  gitignore: Array.dedupe(
+    Array.flatMap(contributions, (c) => c.gitignore ?? []),
+  ),
+  ignore: Array.dedupe(Array.flatMap(contributions, (c) => c.ignore ?? [])),
 });
 
 const mergeFiles = (
@@ -91,7 +87,7 @@ const mergeFiles = (
       throw new Error(`Two generators emitted ${file.path}`);
     }
   }
-  return Arr.sort(
+  return Array.sort(
     byPath.values(),
     Order.mapInput(Order.String, (file: GeneratedFile) => file.path),
   );
@@ -106,16 +102,16 @@ export const generate = (
   readonly aggregate: Aggregate;
 } => {
   const ctx = makeContext(config, options);
-  const contributions = Arr.map(generators, (g) => g(ctx));
+  const contributions = Array.map(generators, (g) => g(ctx));
   const agg = aggregate([
     ...contributions,
-    { catalog: Arr.filter(options.installed ?? [], isFamilyPackage) },
+    { catalog: Array.filter(options.installed ?? [], isFamilyPackage) },
   ]);
-  const files = Arr.map(
-    Arr.filter(
+  const files = Array.map(
+    Array.filter(
       mergeFiles([
-        ...Arr.flatMap(contributions, (c) => c.files ?? []),
-        ...Arr.flatMap(renderers, (r) => r(ctx, agg)),
+        ...Array.flatMap(contributions, (c) => c.files ?? []),
+        ...Array.flatMap(renderers, (r) => r(ctx, agg)),
       ]),
       (file) => !config.unmanaged.includes(file.path),
     ),

@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect } from 'effect';
+import { Array, Effect } from 'effect';
 
 import { infraFolder } from '../../src/doctor/infra-folder.ts';
 import { failures, runCheck } from './helpers.ts';
@@ -31,7 +31,7 @@ describe('infra-folder doctor check', () => {
         found[0]?.fix ?? '',
         'git mv stacks/github.ts infra/github.run.ts',
       );
-      assert.isTrue(Arr.every(found, (f) => f.path === 'stacks/'));
+      assert.isTrue(Array.every(found, (f) => f.path === 'stacks/'));
     }),
   );
 
@@ -46,7 +46,7 @@ describe('infra-folder doctor check', () => {
         'infra/stack.ts': 'export const program = Effect.void;\n',
       });
       assert.deepStrictEqual(
-        Arr.map(found, (f) => f.path),
+        Array.map(found, (f) => f.path),
         ['infra/dns/zones.ts', 'infra/github.ts'],
       );
       assert.include(

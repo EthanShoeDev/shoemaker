@@ -1,4 +1,4 @@
-import { Array as Arr, Console, Effect } from 'effect';
+import { Array, Console, Effect } from 'effect';
 import { Command, Flag } from 'effect/cli';
 
 import { loadConfig } from '../config/load.ts';
@@ -33,7 +33,7 @@ export const runSync = Effect.fnUntraced(function* (options: SyncOptions) {
   });
   const verbose = options.verbose === true ? { verbose: true } : {};
   yield* Console.log(renderSummary(plan, s, verbose));
-  const blocked = Arr.filter(plan.files, isBlocked);
+  const blocked = Array.filter(plan.files, isBlocked);
 
   if (options.dryRun || options.check === true) {
     const diffs = renderDiffs(plan, s, verbose);

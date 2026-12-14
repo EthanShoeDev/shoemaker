@@ -1,4 +1,4 @@
-import { Effect, String as Str } from 'effect';
+import { Effect, String } from 'effect';
 
 import { fail, pass } from './shared.ts';
 import type { DoctorCheck, Finding } from './types.ts';
@@ -26,8 +26,8 @@ export const alchemySecrets: DoctorCheck = {
     if (stack === undefined || !infisical) return [];
     const findings: Array<Finding> = [];
     if (
-      !Str.includes('stageSecrets')(stack) &&
-      !Str.includes('Infisical.Secrets(')(stack)
+      !String.includes('stageSecrets')(stack) &&
+      !String.includes('Infisical.Secrets(')(stack)
     ) {
       findings.push(
         fail('alchemy.run.ts loads no secrets from Infisical', {
@@ -37,7 +37,7 @@ export const alchemySecrets: DoctorCheck = {
       );
     }
     const modules = yield* repo.read('infra/infisical.ts');
-    if (modules === undefined || Str.includes(UNSET_PROJECT)(modules)) {
+    if (modules === undefined || String.includes(UNSET_PROJECT)(modules)) {
       findings.push(
         fail('infra.infisicalProject is unset', {
           path: 'shoemaker.config.ts',
@@ -47,8 +47,8 @@ export const alchemySecrets: DoctorCheck = {
     }
     const github = (yield* repo.read('infra/github.run.ts')) ?? '';
     if (
-      Str.includes('INFISICAL_CLIENT_ID')(github) ||
-      Str.includes('INFISICAL_CLIENT_SECRET')(github)
+      String.includes('INFISICAL_CLIENT_ID')(github) ||
+      String.includes('INFISICAL_CLIENT_SECRET')(github)
     ) {
       findings.push(
         fail(

@@ -1,4 +1,4 @@
-import { Array as Arr, Console, Effect } from 'effect';
+import { Array, Console, Effect } from 'effect';
 import { Argument, Command } from 'effect/cli';
 
 import { configExists, loadConfig } from '../config/load.ts';
@@ -16,7 +16,7 @@ const renderFinding = (finding: Finding, s: Style) => {
   if (!finding.ok && finding.fix !== undefined) {
     lines.push(`      ${s.dim('fix:')} ${finding.fix}`);
   }
-  return Arr.join(lines, '\n');
+  return Array.join(lines, '\n');
 };
 
 export const runDoctor = Effect.fnUntraced(function* (directory: string) {
@@ -26,13 +26,13 @@ export const runDoctor = Effect.fnUntraced(function* (directory: string) {
   let failures = 0;
   for (const check of doctorChecks) {
     const findings = yield* check.run(repo);
-    failures += Arr.filter(findings, (f) => !f.ok).length;
+    failures += Array.filter(findings, (f) => !f.ok).length;
     yield* Console.log(s.bold(check.id) + s.dim(` - ${check.description}`));
     yield* Console.log(
       findings.length === 0
         ? `  ${s.dim('nothing to check')}`
-        : Arr.join(
-            Arr.map(findings, (f) => renderFinding(f, s)),
+        : Array.join(
+            Array.map(findings, (f) => renderFinding(f, s)),
             '\n',
           ),
     );
@@ -41,7 +41,7 @@ export const runDoctor = Effect.fnUntraced(function* (directory: string) {
   if (yield* configExists(root)) {
     const config = yield* loadConfig(root);
     const { plan } = yield* planRepo(root, config);
-    const kinds = Arr.map(plan.kindChanges, ({ app, from, to }): Finding => ({
+    const kinds = Array.map(plan.kindChanges, ({ app, from, to }): Finding => ({
       ok: false,
       message: `apps/${app} is ${to} in shoemaker.config.ts but ${from} in shoemaker.lock.jsonc`,
       path: `apps/${app}`,
@@ -54,8 +54,8 @@ export const runDoctor = Effect.fnUntraced(function* (directory: string) {
           s.dim(' - Each app has the kind it was last synced as'),
       );
       yield* Console.log(
-        Arr.join(
-          Arr.map(kinds, (f) => renderFinding(f, s)),
+        Array.join(
+          Array.map(kinds, (f) => renderFinding(f, s)),
           '\n',
         ),
       );

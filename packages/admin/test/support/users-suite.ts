@@ -1,6 +1,6 @@
 import { assert, describe, it } from '@effect/vitest';
 import {
-  Array as Arr,
+  Array,
   Context,
   DateTime,
   Effect,
@@ -74,7 +74,7 @@ export const usersSuite = <E>(
             (response) => json(AdminUserPage, response),
           );
           assert.deepStrictEqual(
-            Arr.map([...first.items, ...second.items], (found) => found.id),
+            Array.map([...first.items, ...second.items], (found) => found.id),
             [customer.id, ada.id],
           );
           assert.strictEqual(first.total, 2);
@@ -89,7 +89,7 @@ export const usersSuite = <E>(
             (response) => json(AdminUserPage, response),
           );
           assert.deepStrictEqual(
-            Arr.map(page.items, (found) => found.id),
+            Array.map(page.items, (found) => found.id),
             [ada.id],
           );
           assert.strictEqual(page.total, 1);
@@ -113,7 +113,7 @@ export const usersSuite = <E>(
         Effect.gen(function* () {
           const { accounts, asAda } = yield* setup;
           yield* Effect.forEach(
-            Arr.range(1, 100),
+            Array.range(1, 100),
             (n) => accounts.create({ email: `many-${n}@example.com` }),
             { concurrency: 1, discard: true },
           );
@@ -127,11 +127,11 @@ export const usersSuite = <E>(
             asAda('/users?limit=100&offset=100'),
             (response) => json(AdminUserPage, response),
           );
-          const ids = Arr.map(
+          const ids = Array.map(
             [...page.items, ...rest.items],
             (found) => found.id,
           );
-          assert.strictEqual(Arr.dedupe(ids).length, 102);
+          assert.strictEqual(Array.dedupe(ids).length, 102);
         }),
       );
 
@@ -295,7 +295,7 @@ export const usersSuite = <E>(
           assert.strictEqual(again.status, 204);
           const recorded = yield* audit;
           assert.sameOrderedMembers(
-            Arr.map(recorded, (entry) => entry.action),
+            Array.map(recorded, (entry) => entry.action),
             ['user.unban', 'user.ban'],
           );
         }),

@@ -13,7 +13,7 @@ import {
 } from '@alchemy.run/pkg/Manifest';
 import { manifestArtifactName, tarballUrl } from '@alchemy.run/pkg/Protocol';
 import {
-  Array as Arr,
+  Array,
   DateTime,
   Effect,
   FileSystem,
@@ -21,9 +21,9 @@ import {
   Order,
   Path,
   Predicate,
-  Record as Rec,
+  Record,
   Schema,
-  String as Str,
+  String,
 } from 'effect';
 import { Digest } from 'effect/crypto';
 import { packTar, type ParsedTarEntryWithData, unpackTar } from 'modern-tar';
@@ -65,7 +65,7 @@ interface RawTarball {
 
 // `@scope/name` -> `scope+name.tgz`, as `pkg pack` names its files.
 const tarballFile = (name: string) =>
-  `${Str.replace('/', '+')(Str.replace(/^@/u, '')(name))}.tgz`;
+  `${String.replace('/', '+')(String.replace(/^@/u, '')(name))}.tgz`;
 
 // Callers provide Digest (Digest.layerWebCrypto).
 const sha256 = (bytes: Uint8Array) =>
@@ -81,7 +81,7 @@ const manifestOf = Effect.fnUntraced(function* (
   entries: ReadonlyArray<ParsedTarEntryWithData>,
 ) {
   const data = Option.flatMap(
-    Arr.findFirst(entries, (entry) => entry.header.name === MANIFEST_ENTRY),
+    Array.findFirst(entries, (entry) => entry.header.name === MANIFEST_ENTRY),
     (entry) => Option.fromNullishOr(entry.data),
   );
   if (Option.isNone(data)) {
@@ -104,7 +104,10 @@ const rewriteDependencies = (
   for (const section of INSTALLED) {
     const deps = manifest[section];
     if (!Predicate.isObject(deps)) continue;
-    rewritten[section] = Rec.map(deps, (spec, name) => links.get(name) ?? spec);
+    rewritten[section] = Record.map(
+      deps,
+      (spec, name) => links.get(name) ?? spec,
+    );
   }
   return rewritten;
 };
@@ -133,7 +136,7 @@ const normalized = (entry: ParsedTarEntryWithData, data: Uint8Array) => ({
 });
 
 const byEntryName = Order.mapInput(
-  Str.Order,
+  String.Order,
   (entry: ParsedTarEntryWithData) => entry.header.name,
 );
 
@@ -145,7 +148,7 @@ const repack = Effect.fnUntraced(function* (
   const entries = yield* unpack(raw);
   const manifest = yield* manifestOf(file, entries);
   const rewritten = yield* renderJson(rewriteDependencies(manifest, links));
-  const files = Arr.map(Arr.sort(entries, byEntryName), (entry) =>
+  const files = Array.map(Array.sort(entries, byEntryName), (entry) =>
     normalized(
       entry,
       entry.header.name === MANIFEST_ENTRY
@@ -166,16 +169,16 @@ const dependencyLevels = Effect.fnUntraced(function* (
   const done = new Set<string>();
   const names = [...graph.keys()];
   while (done.size < graph.size) {
-    const pending = Arr.filter(names, (name) => !done.has(name));
-    const ready = Arr.sort(
-      Arr.filter(pending, (name) =>
-        Arr.every(graph.get(name) ?? [], (dep) => done.has(dep)),
+    const pending = Array.filter(names, (name) => !done.has(name));
+    const ready = Array.sort(
+      Array.filter(pending, (name) =>
+        Array.every(graph.get(name) ?? [], (dep) => done.has(dep)),
       ),
-      Str.Order,
+      String.Order,
     );
-    if (Arr.isArrayEmpty(ready)) {
+    if (Array.isArrayEmpty(ready)) {
       return yield* PreviewPackError.make({
-        message: `Dependency cycle among ${Arr.join(pending, ', ')}`,
+        message: `Dependency cycle among ${Array.join(pending, ', ')}`,
       });
     }
     for (const name of ready) done.add(name);
@@ -192,11 +195,11 @@ const readRaw = Effect.fnUntraced(function* (raw: RawTarball) {
   return {
     ...raw,
     bytes,
-    name: String(manifest.name),
-    version: String(manifest.version),
-    deps: Arr.flatMap(INSTALLED, (section) => {
+    name: globalThis.String(manifest.name),
+    version: globalThis.String(manifest.version),
+    deps: Array.flatMap(INSTALLED, (section) => {
       const deps = manifest[section];
-      return Predicate.isObject(deps) ? Rec.keys(deps) : [];
+      return Predicate.isObject(deps) ? Record.keys(deps) : [];
     }),
   };
 });
@@ -213,14 +216,14 @@ export const repackAll = Effect.fnUntraced(function* (
   const read = yield* Effect.forEach(raws, readRaw, {
     concurrency: 'unbounded',
   });
-  const byName = new Map(Arr.map(read, (pkg) => [pkg.name, pkg] as const));
+  const byName = new Map(Array.map(read, (pkg) => [pkg.name, pkg] as const));
   const graph = new Map(
-    Arr.map(
+    Array.map(
       read,
       (pkg) =>
         [
           pkg.name,
-          Arr.filter(pkg.deps, (dep) => dep !== pkg.name && byName.has(dep)),
+          Array.filter(pkg.deps, (dep) => dep !== pkg.name && byName.has(dep)),
         ] as const,
     ),
   );
@@ -228,8 +231,8 @@ export const repackAll = Effect.fnUntraced(function* (
   const links = new Map<string, string>();
   const described: Array<ManifestPackage> = [];
   for (const level of levels) {
-    const inLevel = Arr.getSomes(
-      Arr.map(level, (name) => Option.fromNullishOr(byName.get(name))),
+    const inLevel = Array.getSomes(
+      Array.map(level, (name) => Option.fromNullishOr(byName.get(name))),
     );
     const packed = yield* Effect.forEach(
       inLevel,
@@ -256,9 +259,9 @@ export const repackAll = Effect.fnUntraced(function* (
       described.push(entry);
     }
   }
-  return Arr.sort(
+  return Array.sort(
     described,
-    Order.mapInput(Str.Order, (entry: ManifestPackage) => entry.name),
+    Order.mapInput(String.Order, (entry: ManifestPackage) => entry.name),
   );
 });
 
@@ -272,7 +275,7 @@ export const previewManifest = Effect.fnUntraced(function* (
   const json = yield* Schema.encodeEffect(ManifestJson)({
     version: 1,
     groups: [GROUP],
-    registry: Str.replace(/\/+$/u, '')(registry),
+    registry: String.replace(/\/+$/u, '')(registry),
     head,
     packages,
   });
@@ -289,11 +292,11 @@ export const rawTarballs = Effect.fnUntraced(function* (
   const path = yield* Path.Path;
   const root = yield* repoRoot;
   const packages = yield* publishablePackages;
-  return Arr.getSomes(
-    Arr.map(packages, (pkg) =>
-      Option.map(Rec.get(files, pkg.name), (url) => ({
+  return Array.getSomes(
+    Array.map(packages, (pkg) =>
+      Option.map(Record.get(files, pkg.name), (url) => ({
         dir: path.relative(root, pkg.cwd),
-        file: Str.replace(/^file:/u, '')(url),
+        file: String.replace(/^file:/u, '')(url),
       })),
     ),
   );
@@ -318,7 +321,7 @@ export const packPreview = Effect.fnUntraced(function* (
   const manifest = yield* previewManifest(
     packages,
     registry,
-    Str.trim(headLine),
+    String.trim(headLine),
   );
   yield* fs.writeFileString(path.join(outDir, MANIFEST_FILE), manifest.text);
   return { packages, artifact: manifest.artifact };

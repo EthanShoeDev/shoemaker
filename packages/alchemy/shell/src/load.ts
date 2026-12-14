@@ -6,7 +6,7 @@ import * as ConfigProvider from 'effect/ConfigProvider';
 import * as Context from 'effect/Context';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
-import { pipe } from 'effect/Function';
+import * as Function from 'effect/Function';
 import * as Layer from 'effect/Layer';
 import * as Match from 'effect/Match';
 import * as Option from 'effect/Option';
@@ -119,7 +119,7 @@ export const defaultDevStage = (
     Option.orElse(() => nonEmpty(shellEnv.USERNAME)),
     Option.getOrElse(() => 'unknown'),
   );
-  const safe = pipe(
+  const safe = Function.pipe(
     user,
     Str.replaceAll(/[^a-z0-9_-]+/gi, '-'),
     Str.replaceAll(/^-+|-+$/g, ''),

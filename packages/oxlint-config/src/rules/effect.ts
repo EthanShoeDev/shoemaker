@@ -51,6 +51,9 @@ export const custom: OxlintRules = {
   // effecttsgo/run-effect-inside-effect stops at a function's name and at the
   // callbacks of Effect's operators; this one goes on from there.
   'detached-run/no-detached-effect-run': 'error',
+  // Effect's exports keep their own names (`Array`, not `Arr`); the native
+  // global is `globalThis.Array`.
+  'effect-imports/no-renamed-effect-import': 'error',
 };
 
 /** anti-slop (vendored jsPlugin), every rule at error minus the rejected ones. */

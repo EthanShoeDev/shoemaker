@@ -135,6 +135,7 @@ export const shoemakerPresetParts = (options: ShoemakerPresetOptions) => {
           `${plugins}/no-unexplained-dynamic-import`,
         ),
         resolvedPlugin('detached-run', `${plugins}/no-detached-effect-run`),
+        resolvedPlugin('effect-imports', `${plugins}/no-renamed-effect-import`),
         resolvedPlugin('indirection', `${plugins}/no-needless-indirection`),
         resolvedPlugin('anti-slop', `${plugins}/vendor/anti-slop`),
         resolvedPlugin(

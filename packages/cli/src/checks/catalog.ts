@@ -1,10 +1,4 @@
-import {
-  Array as Arr,
-  Effect,
-  Order,
-  Record as Rec,
-  String as Str,
-} from 'effect';
+import { Array, Effect, Order, Record, String } from 'effect';
 
 import type { Repo } from '../engine/repo.ts';
 import type { RepoCheck } from './types.ts';
@@ -53,13 +47,13 @@ export const analyzeCatalog = Effect.fnUntraced(function* (repo: Repo) {
   const { catalog } = workspace;
   const manifests = allManifests(workspace);
   const workspaceNames = new Set(
-    Arr.flatMap(workspace.packages, (m) =>
+    Array.flatMap(workspace.packages, (m) =>
       m.pkg.name === undefined ? [] : [m.pkg.name],
     ),
   );
   const internalScopes = new Set(
-    Arr.flatMap([...workspaceNames], (name) =>
-      Arr.fromNullishOr(scopeOf(name)),
+    Array.flatMap([...workspaceNames], (name) =>
+      Array.fromNullishOr(scopeOf(name)),
     ),
   );
 
@@ -72,21 +66,21 @@ export const analyzeCatalog = Effect.fnUntraced(function* (repo: Repo) {
   for (const manifest of manifests) {
     const skip = new Set(manifest.pkg.catalogSkip);
     for (const depType of DEP_TYPES) {
-      for (const [depName, version] of Rec.toEntries(
+      for (const [depName, version] of Record.toEntries(
         manifest.pkg[depType] ?? {},
       )) {
         if (GLOBAL_SKIP.has(depName) || skip.has(depName)) continue;
         const base = { manifest, depType, depName, current: version } as const;
         if (workspaceNames.has(depName)) {
-          if (!Str.startsWith('workspace:')(version)) {
+          if (!String.startsWith('workspace:')(version)) {
             violations.push({ ...base, expected: 'workspace:*' });
           }
-        } else if (Rec.has(catalog, depName)) {
-          if (!Str.startsWith('catalog:')(version)) {
+        } else if (Record.has(catalog, depName)) {
+          if (!String.startsWith('catalog:')(version)) {
             violations.push({ ...base, expected: 'catalog:' });
           }
         } else if (
-          !Str.startsWith('catalog:')(version) &&
+          !String.startsWith('catalog:')(version) &&
           !LOCAL.test(version) &&
           !internalScopes.has(scopeOf(depName) ?? '')
         ) {
@@ -99,8 +93,8 @@ export const analyzeCatalog = Effect.fnUntraced(function* (repo: Repo) {
     }
   }
 
-  const notInCatalog: Array<MissingFromCatalog> = Arr.sort(
-    Arr.map([...missing], ([depName, entry]) => ({ depName, ...entry })),
+  const notInCatalog: Array<MissingFromCatalog> = Array.sort(
+    Array.map([...missing], ([depName, entry]) => ({ depName, ...entry })),
     Order.combine(
       Order.flip(
         Order.mapInput(
@@ -177,7 +171,7 @@ const runCatalog = Effect.fnUntraced(function* (repo: Repo) {
   }
   const { catalog, manifests, violations, notInCatalog } = analysis;
   const lines = [
-    `Found ${Rec.keys(catalog).length} dependencies in catalog`,
+    `Found ${Record.keys(catalog).length} dependencies in catalog`,
     `Checking ${manifests.length} packages (including root)...`,
   ];
   if (violations.length > 0) {
@@ -191,8 +185,8 @@ const runCatalog = Effect.fnUntraced(function* (repo: Repo) {
   if (notInCatalog.length > 0) {
     lines.push('', 'Dependencies not in catalog:', '');
     for (const dep of notInCatalog) {
-      const users = Arr.join(
-        Arr.map(dep.usedIn, (u) => label(u.manifest)),
+      const users = Array.join(
+        Array.map(dep.usedIn, (u) => label(u.manifest)),
         ', ',
       );
       lines.push(
@@ -214,11 +208,11 @@ const runCatalog = Effect.fnUntraced(function* (repo: Repo) {
       `  - Deps not in catalog: ${notInCatalog.length}`,
       '',
       'With --fix:',
-      ...Arr.map(log, (entry) => `  ${entry}`),
+      ...Array.map(log, (entry) => `  ${entry}`),
       '  Then run `bun install` to update the lockfile.',
     );
   }
-  return { ok, report: Arr.join(lines, '\n'), fixes };
+  return { ok, report: Array.join(lines, '\n'), fixes };
 });
 
 export const catalogCheck = {

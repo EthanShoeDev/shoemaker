@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect } from 'effect';
+import { Array, Effect } from 'effect';
 
 import {
   findDirectives,
@@ -72,7 +72,7 @@ describe('lint-ignores check', () => {
   it('tells described directives from bare ones', () => {
     const found = findDirectives(
       'a.ts',
-      Arr.join(
+      Array.join(
         [
           '// oxlint-disable-next-line no-console -- debugging output for the CLI',
           '// eslint-disable-next-line no-console',
@@ -86,7 +86,7 @@ describe('lint-ignores check', () => {
       ),
     );
     assert.deepStrictEqual(
-      Arr.map(found, (d) => [d.line, d.name, d.described]),
+      Array.map(found, (d) => [d.line, d.name, d.described]),
       [
         [1, 'oxlint-disable', true],
         [2, 'eslint-disable', false],

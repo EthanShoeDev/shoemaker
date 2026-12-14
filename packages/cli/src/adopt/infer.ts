@@ -1,13 +1,13 @@
 import {
-  Array as Arr,
+  Array,
   Effect,
   Option,
-  pipe,
-  Record as Rec,
-  String as Str,
+  type PlatformError,
+  Record,
+  String,
   Struct,
+  pipe,
 } from 'effect';
-import type { PlatformError } from 'effect/PlatformError';
 
 import {
   allDeps,
@@ -61,12 +61,12 @@ export const appKindOf = Effect.fnUntraced(function* (
   for (const file of files.slice(0, MAX_SOURCE_FILES)) {
     sources.push((yield* repo.read(file)) ?? '');
   }
-  if (platform && Arr.some(sources, (source) => HTTP_SERVER.test(source)))
+  if (platform && Array.some(sources, (source) => HTTP_SERVER.test(source)))
     return 'effect-api' as const;
   if (
     pkg.bin !== undefined &&
     (hasDep(pkg, '@effect/cli') ||
-      Arr.some(sources, (source) => EFFECT_CLI.test(source)))
+      Array.some(sources, (source) => EFFECT_CLI.test(source)))
   ) {
     return 'effect-cli' as const;
   }
@@ -83,7 +83,7 @@ const servedApiOf = Effect.fnUntraced(function* (
   if (!(yield* repo.exists(`${site.dir}/src/routes/api.$.ts`)))
     return undefined;
   return Option.getOrUndefined(
-    Arr.findFirst(
+    Array.findFirst(
       found,
       ({ app, manifest }) =>
         app.kind === 'effect-api' &&
@@ -102,10 +102,10 @@ const looksLikeLibrary = Effect.fnUntraced(function* (
   repo: Repo,
   manifest: Manifest,
 ) {
-  const base = Arr.lastNonEmpty(Str.split(manifest.dir, '/'));
+  const base = Array.lastNonEmpty(String.split(manifest.dir, '/'));
   if (
-    Str.startsWith('packages/config/')(manifest.dir) ||
-    Str.startsWith('packages/vendor/')(manifest.dir)
+    String.startsWith('packages/config/')(manifest.dir) ||
+    String.startsWith('packages/vendor/')(manifest.dir)
   )
     return false;
   if (NOT_LIBRARY.test(base)) return false;
@@ -117,7 +117,7 @@ const looksLikeLibrary = Effect.fnUntraced(function* (
 const uniqueBy = <A extends { readonly name: string }>(
   items: ReadonlyArray<A>,
 ) => [
-  ...new Map(Arr.map(items, (item) => [item.name, item] as const)).values(),
+  ...new Map(Array.map(items, (item) => [item.name, item] as const)).values(),
 ];
 
 const PROVIDERS: ReadonlyArray<readonly ['cloudflare' | 'aws', RegExp]> = [
@@ -166,7 +166,7 @@ const inferCi = Effect.fnUntraced(function* (
     return { forge: 'gitea' as const, repository: `${owner}/${name}` };
   const workflow = yield* repo.read('.github/workflows/deploy.yml');
   const previews =
-    workflow === undefined || Str.includes('pull_request')(workflow);
+    workflow === undefined || String.includes('pull_request')(workflow);
   return {
     repository: `${owner}/${name}`,
     ...(previews ? {} : { previews: false }),
@@ -194,12 +194,12 @@ const inferInfra = Effect.fnUntraced(function* (repo: Repo) {
     { concurrency: 1 },
   );
   const first = <A>(table: ReadonlyArray<readonly [A, RegExp]>) =>
-    Arr.findFirst(table, ([, pattern]) =>
-      Arr.some(sources, (source) => pattern.test(source)),
+    Array.findFirst(table, ([, pattern]) =>
+      Array.some(sources, (source) => pattern.test(source)),
     ).pipe(Option.map(([value]) => value));
   // Cloudflare hosts every app kind shoemaker scaffolds, so it wins a tie.
   const deploy = Option.getOrElse(first(PROVIDERS), (): DeployTarget => 'none');
-  const github = Arr.some(sources, (source) => GITHUB_PROVIDER.test(source));
+  const github = Array.some(sources, (source) => GITHUB_PROVIDER.test(source));
   const state = Option.getOrElse(
     first(STATE_STORES),
     (): StateStore => 'local',
@@ -242,7 +242,7 @@ const repoName = (repo: Repo, manifest: Manifest | undefined) => {
   const raw = manifest?.pkg.name;
   if (raw === undefined) return kebab(repo.name);
   // `@wisely/monorepo` names the scope, not the project.
-  const bare = Str.replace(/^@[^/]+\//u, '')(raw);
+  const bare = String.replace(/^@[^/]+\//u, '')(raw);
   const scope = /^@([^/]+)\//u.exec(raw)?.[1];
   return kebab(
     scope !== undefined && /^(?:monorepo|root|workspace|repo)$/u.test(bare)
@@ -253,7 +253,7 @@ const repoName = (repo: Repo, manifest: Manifest | undefined) => {
 
 export const inferConfig = (
   repo: Repo,
-): Effect.Effect<ShoemakerConfig, PlatformError> =>
+): Effect.Effect<ShoemakerConfig, PlatformError.PlatformError> =>
   Effect.gen(function* () {
     const workspace = yield* readWorkspace(repo);
     const name = repoName(repo, workspace?.root);
@@ -263,12 +263,14 @@ export const inferConfig = (
     const found: Array<{ readonly app: App; readonly manifest: Manifest }> = [];
     const packages: Array<Package> = [];
     for (const manifest of workspace.packages) {
-      const dirName = kebab(Arr.lastNonEmpty(Str.split(manifest.dir, '/')));
+      const dirName = kebab(
+        Array.lastNonEmpty(String.split(manifest.dir, '/')),
+      );
       // A package under packages/ that ships a binary or a framework app is not
       // a library even if it exports code (HttpApi contracts are libraries).
       const isAppShaped =
         manifest.pkg.bin !== undefined ||
-        Arr.some(
+        Array.some(
           [
             '@tanstack/react-start',
             'expo',
@@ -278,12 +280,12 @@ export const inferConfig = (
           ],
           (dep) => hasDep(manifest.pkg, dep),
         );
-      if (Str.startsWith('apps/')(manifest.dir)) {
+      if (String.startsWith('apps/')(manifest.dir)) {
         const kind = yield* appKindOf(repo, manifest);
         if (kind !== undefined)
           found.push({ app: { name: dirName, kind }, manifest });
       } else if (
-        Str.startsWith('packages/')(manifest.dir) &&
+        String.startsWith('packages/')(manifest.dir) &&
         !isAppShaped &&
         (yield* looksLikeLibrary(repo, manifest))
       ) {
@@ -295,8 +297,8 @@ export const inferConfig = (
     const contracts = new Set(
       pipe(
         found,
-        Arr.filter(({ app }) => app.kind === 'effect-api'),
-        Arr.map(({ app }) => contractName(app)),
+        Array.filter(({ app }) => app.kind === 'effect-api'),
+        Array.map(({ app }) => contractName(app)),
       ),
     );
 
@@ -316,7 +318,7 @@ export const inferConfig = (
       (app) =>
         appOptionsOf(repo, app, {
           cloudflare: infra.kind === 'alchemy' && infra.deploy === 'cloudflare',
-          served: Arr.some(served, (site) => site.api === app.name),
+          served: Array.some(served, (site) => site.api === app.name),
         }),
       { concurrency: 1 },
     );
@@ -332,7 +334,7 @@ export const inferConfig = (
       (file) => Effect.map(repo.read(file), (source) => source ?? ''),
       { concurrency: 1 },
     );
-    const hasInfisicalSecrets = Arr.some(alchemySources, (source) =>
+    const hasInfisicalSecrets = Array.some(alchemySources, (source) =>
       /\bInfisical\.Secrets\b/u.test(source),
     );
     const secrets =
@@ -347,7 +349,7 @@ export const inferConfig = (
       description: workspace.root.pkg.description ?? '',
       apps: uniqueBy(apps),
       packages: uniqueBy(
-        Arr.filter(packages, (pkg) => !contracts.has(pkg.name)),
+        Array.filter(packages, (pkg) => !contracts.has(pkg.name)),
       ),
       taskRunner,
       secrets,
@@ -363,7 +365,7 @@ export const inferConfig = (
       features: {
         changesets:
           (yield* repo.exists('.changeset')) ||
-          Rec.has(allDeps(workspace.root.pkg), '@changesets/cli'),
+          Record.has(allDeps(workspace.root.pkg), '@changesets/cli'),
         agents: yield* repo.exists('AGENTS.md'),
         vscode: yield* repo.exists('.vscode'),
         openspec: yield* repo.exists('openspec/config.yaml'),

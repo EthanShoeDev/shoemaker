@@ -1,11 +1,4 @@
-import {
-  Array as Arr,
-  Effect,
-  FileSystem,
-  Predicate,
-  Record as Rec,
-  Schema,
-} from 'effect';
+import { Array, Effect, FileSystem, Predicate, Record, Schema } from 'effect';
 
 import { renderJson } from '../../packages/cli/src/engine/json.ts';
 
@@ -23,9 +16,10 @@ export const readJsonObject = Effect.fnUntraced(function* (file: string) {
 
 export const stringRecord = (value: unknown): Record<string, string> =>
   Predicate.isObject(value)
-    ? Rec.fromEntries(
-        Arr.filter(Rec.toEntries(value), (entry): entry is [string, string] =>
-          Predicate.isString(entry[1]),
+    ? Record.fromEntries(
+        Array.filter(
+          Record.toEntries(value),
+          (entry): entry is [string, string] => Predicate.isString(entry[1]),
         ),
       )
     : {};

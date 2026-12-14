@@ -1,4 +1,4 @@
-import { Effect, Layer, Record as Rec, Schema } from 'effect';
+import { Effect, Layer, Record, Schema } from 'effect';
 import { Cookies, HttpRouter, HttpServer } from 'effect/http';
 
 import type {
@@ -80,7 +80,7 @@ export const as = (cookie: string, init: RequestInit = {}): RequestInit => ({
   headers: {
     cookie,
     origin: ADMIN_ORIGIN,
-    ...Rec.fromEntries(new Headers(init.headers)),
+    ...Record.fromEntries(new Headers(init.headers)),
   },
 });
 

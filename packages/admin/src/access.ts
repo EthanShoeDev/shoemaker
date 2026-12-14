@@ -4,14 +4,7 @@ import {
   type Role,
 } from 'better-auth/plugins/access';
 import { defaultStatements } from 'better-auth/plugins/admin/access';
-import {
-  Array as Arr,
-  Layer,
-  Predicate,
-  Record as Rec,
-  Schema,
-  String as Str,
-} from 'effect';
+import { Array, Layer, Predicate, Record, Schema, String } from 'effect';
 
 import { type Access, AccessRules } from './core/access-rules.ts';
 import type { Permissions } from './core/annotations.ts';
@@ -54,7 +47,7 @@ type Grants<S extends Permissions> = {
 type Partials = Readonly<Record<string, ReadonlyArray<string> | undefined>>;
 
 const own = (record: Partials | undefined): Permissions =>
-  Rec.filter(record ?? {}, Predicate.isNotUndefined);
+  Record.filter(record ?? {}, Predicate.isNotUndefined);
 
 // A role is stored in a comma-separated list, trimmed as it is read.
 export class InvalidRoleName extends Schema.TaggedError<
@@ -89,14 +82,16 @@ export const defineAccess = <
 
   const sources: ReadonlyArray<Permissions> = [
     defaultStatements,
-    ...Arr.map(options.products ?? [], (product) => product.statements),
+    ...Array.map(options.products ?? [], (product) => product.statements),
     options.statements ?? {},
   ];
-  const merged = Arr.reduce(
+  const merged = Array.reduce(
     sources,
-    Rec.empty<string, ReadonlyArray<string>>(),
+    Record.empty<string, ReadonlyArray<string>>(),
     (all, next) =>
-      Rec.union(all, next, (left, right) => Arr.dedupe([...left, ...right])),
+      Record.union(all, next, (left, right) =>
+        Array.dedupe([...left, ...right]),
+      ),
   );
   // Named, so the published declaration says `AccessControl<...>`: written
   // out as an object type, a consumer's TypeScript can't match it to Better
@@ -106,9 +101,9 @@ export const defineAccess = <
   );
 
   const declared: Readonly<Record<string, Partials>> = options.roles ?? {};
-  const everything = Rec.map(merged, (actions, resource) =>
+  const everything = Record.map(merged, (actions, resource) =>
     resource === 'user'
-      ? Arr.filter(actions, (action) => action !== 'impersonate-admins')
+      ? Array.filter(actions, (action) => action !== 'impersonate-admins')
       : actions,
   );
   const granted: Readonly<Record<string, Partials>> = {
@@ -117,8 +112,12 @@ export const defineAccess = <
     admin: { ...everything, ...own(declared.admin) },
   };
 
-  for (const role of Rec.keys(granted)) {
-    if (role === '' || Str.trim(role) !== role || Str.includes(',')(role)) {
+  for (const role of Record.keys(granted)) {
+    if (
+      role === '' ||
+      String.trim(role) !== role ||
+      String.includes(',')(role)
+    ) {
       throw InvalidRoleName.make({ role });
     }
   }
@@ -127,7 +126,7 @@ export const defineAccess = <
   // that reads `constructor`.
   const index = (permissions: Partials) =>
     new Map(
-      Arr.map(Rec.toEntries(own(permissions)), ([resource, actions]) => [
+      Array.map(Record.toEntries(own(permissions)), ([resource, actions]) => [
         resource,
         new Set(actions),
       ]),
@@ -136,14 +135,14 @@ export const defineAccess = <
     grants: ReadonlyMap<string, ReadonlySet<string>>,
     permissions: Permissions,
   ) => {
-    const needed = Rec.toEntries(own(permissions));
+    const needed = Record.toEntries(own(permissions));
     return (
-      Arr.isReadonlyArrayNonEmpty(needed) &&
-      Arr.every(
+      Array.isReadonlyArrayNonEmpty(needed) &&
+      Array.every(
         needed,
         ([resource, actions]) =>
-          Arr.isReadonlyArrayNonEmpty(actions) &&
-          Arr.every(
+          Array.isReadonlyArrayNonEmpty(actions) &&
+          Array.every(
             actions,
             (action) => grants.get(resource)?.has(action) === true,
           ),
@@ -154,11 +153,14 @@ export const defineAccess = <
   const defined = index(merged);
   const publicGrants = index(options.publicStatements ?? {});
   const roleGrants = new Map(
-    Arr.map(Rec.toEntries(granted), ([name, grants]) => [name, index(grants)]),
+    Array.map(Record.toEntries(granted), ([name, grants]) => [
+      name,
+      index(grants),
+    ]),
   );
-  const adminRoles = Arr.filter(Rec.keys(granted), (name) =>
-    Arr.some(Rec.toEntries(own(granted[name])), ([resource, actions]) =>
-      Arr.some(
+  const adminRoles = Array.filter(Record.keys(granted), (name) =>
+    Array.some(Record.toEntries(own(granted[name])), ([resource, actions]) =>
+      Array.some(
         actions,
         (action) => publicGrants.get(resource)?.has(action) !== true,
       ),
@@ -169,14 +171,14 @@ export const defineAccess = <
   const rules: Access = {
     isRole: (name) => roleGrants.has(name),
     can: (roles, permissions) =>
-      Arr.some(roles, (name) => {
+      Array.some(roles, (name) => {
         const grants = roleGrants.get(name);
         return grants !== undefined && covers(grants, permissions);
       }),
-    isAdmin: (roles) => Arr.some(roles, (name) => adminRoleNames.has(name)),
+    isAdmin: (roles) => Array.some(roles, (name) => adminRoleNames.has(name)),
     undefinedIn: (permissions) =>
-      Arr.flatMap(Rec.toEntries(own(permissions)), ([resource, actions]) =>
-        Arr.flatMap(actions, (action) =>
+      Array.flatMap(Record.toEntries(own(permissions)), ([resource, actions]) =>
+        Array.flatMap(actions, (action) =>
           defined.get(resource)?.has(action) === true
             ? []
             : [`${resource}:${action}`],
@@ -185,7 +187,7 @@ export const defineAccess = <
     isPublic: (permissions) => covers(publicGrants, permissions),
   };
 
-  const roles = Rec.map(granted, (grants) =>
+  const roles = Record.map(granted, (grants) =>
     ac.newRole(own(grants)),
   ) as Readonly<
     Record<RoleName | 'admin' | 'user', Role<Merged & typeof merged>>

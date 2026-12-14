@@ -20,7 +20,7 @@
 //     --repo EthanShoeDev/shoemaker --file release.yml --allow-publish)
 //
 //   bun scripts/release.ts [--dry-run]
-import { Array as Arr, Console, Effect } from 'effect';
+import { Array, Console, Effect } from 'effect';
 import { Command, Flag } from 'effect/cli';
 
 import {
@@ -52,8 +52,8 @@ const release = Command.make(
     });
     if (!dryRun)
       yield* runInherit('bunx', ['changeset', 'git-tag'], { cwd: root });
-    const names = Arr.join(
-      Arr.map(pending, (pkg) => `${pkg.name}@${pkg.version}`),
+    const names = Array.join(
+      Array.map(pending, (pkg) => `${pkg.name}@${pkg.version}`),
       ', ',
     );
     yield* Console.log(`${dryRun ? 'Would publish' : 'Published'}: ${names}`);

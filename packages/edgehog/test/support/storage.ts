@@ -1,4 +1,4 @@
-import { Effect, Layer, Number as Num, Ref } from 'effect';
+import { Effect, Layer, Number, Ref } from 'effect';
 
 import {
   type FlagDefinition,
@@ -15,7 +15,7 @@ export const makeStorage = (initial: FlagDefinitionMap, project = 1) => {
   const outage = Ref.makeUnsafe<'down' | 'hanging' | 'slow' | 'up'>('up');
   const reads = Ref.makeUnsafe(0);
   const load = Effect.fnUntraced(function* (projectId: number) {
-    yield* Ref.update(reads, Num.increment);
+    yield* Ref.update(reads, Number.increment);
     // Never within the call that asked, like any storage.
     yield* Effect.promise(() => Promise.resolve());
     const state = yield* Ref.get(outage);

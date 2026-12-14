@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array as Arr, Effect, Option, Record as Rec, Schema } from 'effect';
+import { Array, Effect, Option, Record, Schema } from 'effect';
 
 import { FlagConfig } from '../../src/index.ts';
 import { boolean } from '../support/definitions.ts';
@@ -61,7 +61,10 @@ describe('a flag’s configuration', () => {
       'too many variants',
       {
         variants: {
-          ...Rec.fromIterableWith(Arr.range(1, 50), (n) => [`v${n}`, true]),
+          ...Record.fromIterableWith(Array.range(1, 50), (n) => [
+            `v${n}`,
+            true,
+          ]),
           on: true,
           off: false,
         },
@@ -73,7 +76,7 @@ describe('a flag’s configuration', () => {
         rules: [
           {
             ...rule,
-            conditions: Arr.makeBy(21, () => ({
+            conditions: Array.makeBy(21, () => ({
               property: 'a',
               operator: 'exists',
             })),
@@ -88,13 +91,13 @@ describe('a flag’s configuration', () => {
           {
             ...rule,
             conditions: [
-              { property: 'a', operator: 'in', values: Arr.range(0, 1000) },
+              { property: 'a', operator: 'in', values: Array.range(0, 1000) },
             ],
           },
         ],
       },
     ],
-    ['too many rules', { rules: Arr.makeBy(51, () => rule) }],
+    ['too many rules', { rules: Array.makeBy(51, () => rule) }],
   ])('is refused with %s', (_name, change) => {
     assert.isFalse(accepts({ ...boolean(), ...change }));
   });

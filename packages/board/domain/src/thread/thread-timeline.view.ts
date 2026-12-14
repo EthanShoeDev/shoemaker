@@ -1,8 +1,5 @@
 import * as Domain from '@alchemy.run/domain';
-import * as Arr from 'effect/Array';
-import * as DateTime from 'effect/DateTime';
-import * as Effect from 'effect/Effect';
-import * as Schema from 'effect/Schema';
+import { Array, DateTime, Effect, Schema } from 'effect';
 
 import { ActorName } from '../actor.ts';
 import { ChannelId } from '../channel/channel.id.ts';
@@ -75,7 +72,7 @@ export class ThreadTimeline extends Domain.View(
         TimelineEntry.make({
           kind: 'labeled',
           author: e.by,
-          text: Arr.join(e.labels, ' '),
+          text: Array.join(e.labels, ' '),
         }),
       TaskClaimed: (e) =>
         TimelineEntry.make({

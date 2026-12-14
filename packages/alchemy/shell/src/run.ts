@@ -2,7 +2,7 @@ import { constants as osConstants } from 'node:os';
 
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
-import { constVoid } from 'effect/Function';
+import * as Function from 'effect/Function';
 import * as Match from 'effect/Match';
 import * as Option from 'effect/Option';
 import * as ChildProcess from 'effect/process/ChildProcess';
@@ -36,7 +36,7 @@ export const signalHandlers = (
   inTerminal: boolean,
   forward: (signal: ForwardedSignal) => void,
 ): ReadonlyArray<readonly [ForwardedSignal, () => void]> => [
-  ['SIGINT', inTerminal ? constVoid : () => forward('SIGINT')],
+  ['SIGINT', inTerminal ? Function.constVoid : () => forward('SIGINT')],
   ['SIGTERM', () => forward('SIGTERM')],
   ['SIGHUP', () => forward('SIGHUP')],
 ];
