@@ -5,9 +5,9 @@ Tasks marked **[bim-as-code]** happen in its own checkout, never in `.external/`
 ## 1. Package
 
 - [ ] 1.1 Prove that Bun resolves a catalog entry `"@maple-dev/effect-orm": "npm:<name>@<version>"` in a workspace and from a packed tarball; verify as a test in the e2e run, and revise design decision 3 if it fails
-- [ ] 1.2 Vendor effect-orm at `7685467` into `packages/effect-orm` in upstream's layout, excluded from oxlint and oxfmt with a reason, with `UPSTREAM.md` and `THIRD_PARTY_NOTICES`; verify upstream's default suite passes under `bun run test` at this repo's Effect pin
+- [ ] 1.2 Settle design.md's open questions (exempt or restyled; which dialects), then copy effect-orm at `7685467` into `packages/effect-orm` accordingly, with `UPSTREAM.md` (commit, differences, and a file map if restyled) and `THIRD_PARTY_NOTICES`; verify `lint:check` passes, upstream's default suite passes under `bun run test` at this repo's Effect pin, and the package exports the same names as upstream's at `7685467`
 - [ ] 1.3 Name, version (`1.3.1-shoemaker.0`), its own changesets line, and the `versions.ts` pin; verify `bunx changeset status` with an effect-orm patch bumps no other package
-- [ ] 1.4 `bun run update:effect-orm`, replaying our differences onto a newer upstream commit; verify against two recorded upstream commits, one that applies cleanly and one that conflicts
+- [ ] 1.4 The update path decision 2 gives for the answer to 1.2: `bun run update:effect-orm` (exempt), verified against two recorded upstream commits, one that applies cleanly and one that conflicts; or numbered port steps in `UPSTREAM.md` (restyled), verified by following them in a scratch copy for an upstream commit that touches the package
 
 ## 2. SQLite keys
 

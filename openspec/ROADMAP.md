@@ -10,7 +10,7 @@ What every change here leans toward, decided 2026-12-13:
 - **Effect-native options beside proven ones.** For data and auth, the mature library stays first-class and the default, and an Effect-native one is offered to try: Drizzle and effect-orm, Better Auth and Yielded Auth. Trying one never retires the other. Drizzle keeps its place on its merits: a native Effect query API, adapters in Better Auth, Yielded and Alchemy, many databases, `drizzle-kit push`, and mature docs. effect-orm is there because table schemas as Effect Schemas are worth trying. Making it a fair trial may mean building in what Drizzle already gives.
 - **A choice, not a migration.** Every library choice (auth, ORM) is an option a project picks. Shoemaker holds each option's versions in step, and its shared code sits behind ports, so the products work over either. Moving an existing project between options is the project's own work, guided by numbered changeset steps, never a migration shipped from here.
 - **The schema in code is the truth.** Databases follow it by a guarded push; no project writes or reviews migration files. Shoemaker's products keep their own migrations, which no project sees.
-- **Build what's missing, near upstream.** When an upstream library lacks something, shoemaker builds it in a package of its own: upstream's code vendored as written, its differences listed, upstream's name kept for imports through a catalog alias. Prerelease and release-candidate pins are fine, held to one release by sync.
+- **Build what's missing, near upstream.** When an upstream library lacks something, shoemaker builds it in a package of its own: upstream's code taken at a commit (whether code that keeps tracking upstream is held to this repo's rules or kept in upstream's style is open: `vendor-effect-orm`), its differences listed, upstream's name kept for imports through a catalog alias. Prerelease and release-candidate pins are fine, held to one release by sync.
 
 ## Open changes
 
@@ -120,7 +120,7 @@ Keys that belong to a user, MCP and a CLI for issues.
 
 - Specs: `agent-board` "The identity check can be replaced" in use; `product-composition` "Products share the host's admin auth" met. `MODIFIED`: "A shared token identifies callers for now" becomes the fallback for hosts without the admin.
 - Needs Agents' keys. The web app signs in through the host's admin session instead of `/api/session`.
-- The board's code is Alchemy's example vendored as written; the new `Session` lives in the package's own `src/`, so the vendored folders stay as upstream has them.
+- The board's code is Alchemy's example, held to this repo's rules; the new `Session` lives in the package's own `src/`, so the folders taken from the example stay close to it for porting upstream changes.
 
 ### Errors from browsers and mobile (was step 7)
 
