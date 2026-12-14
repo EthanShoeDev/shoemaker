@@ -271,7 +271,6 @@ export const inferConfig = (
         Arr.some(
           [
             '@tanstack/react-start',
-            'foldkit',
             'expo',
             '@effect/ui',
             '@effect/ui-devtools',

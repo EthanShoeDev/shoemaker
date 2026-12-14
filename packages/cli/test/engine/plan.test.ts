@@ -398,17 +398,20 @@ describe('plan', () => {
 
 describe('an app changes kind', () => {
   const seed = (path: string, content: string) => file(path, content, 'seed');
-  // What the old kind (foldkit) wrote, as the lock recorded it.
-  const foldkitLock = Effect.gen(function* () {
+  // What the old kind (tanstack-start) wrote, as the lock recorded it.
+  const tanstackStartLock = Effect.gen(function* () {
     const lock = yield* lockOf([
-      [seed('apps/site/styles.txt', 'foldkit styles\n'), 'foldkit styles\n'],
-      [seed('apps/site/readme.txt', 'foldkit readme\n'), 'foldkit readme\n'],
-      [seed('apps/site/deleted.txt', 'foldkit\n'), 'foldkit\n'],
-      [seed('apps/site/main.txt', 'foldkit main\n'), 'foldkit main\n'],
-      [seed('apps/site/edited-main.txt', 'foldkit\n'), 'foldkit\n'],
+      [seed('apps/site/styles.txt', 'tanstack styles\n'), 'tanstack styles\n'],
+      [seed('apps/site/readme.txt', 'tanstack readme\n'), 'tanstack readme\n'],
+      [seed('apps/site/deleted.txt', 'tanstack\n'), 'tanstack\n'],
+      [seed('apps/site/main.txt', 'tanstack main\n'), 'tanstack main\n'],
+      [seed('apps/site/edited-main.txt', 'tanstack\n'), 'tanstack\n'],
       [seed('apps/other/keep.txt', 'other\n'), 'other\n'],
     ]);
-    return { ...lock, apps: { site: 'foldkit', other: 'foldkit' } };
+    return {
+      ...lock,
+      apps: { site: 'tanstack-start', other: 'tanstack-start' },
+    };
   });
   // What the new kind (effect-ui) generates.
   const effectUi = [
@@ -418,22 +421,22 @@ describe('an app changes kind', () => {
     seed('apps/other/keep.txt', 'other v2\n'),
   ];
   const disk = {
-    'apps/site/styles.txt': 'foldkit styles\n',
-    'apps/site/readme.txt': 'foldkit readme, edited\n',
-    'apps/site/main.txt': 'foldkit main\n',
-    'apps/site/edited-main.txt': 'foldkit, edited\n',
+    'apps/site/styles.txt': 'tanstack styles\n',
+    'apps/site/readme.txt': 'tanstack readme, edited\n',
+    'apps/site/main.txt': 'tanstack main\n',
+    'apps/site/edited-main.txt': 'tanstack, edited\n',
     'apps/other/keep.txt': 'other\n',
   };
-  const apps = { site: 'effect-ui', other: 'foldkit' };
+  const apps = { site: 'effect-ui', other: 'tanstack-start' };
 
   it.effect('replaces untouched starter files and keeps edited ones', () =>
     Effect.gen(function* () {
-      const lock = yield* foldkitLock;
+      const lock = yield* tanstackStartLock;
       const plan = yield* makePlan(makeMemoryRepo(disk), effectUi, lock, {
         apps,
       });
       assert.deepStrictEqual(plan.kindChanges, [
-        { app: 'site', from: 'foldkit', to: 'effect-ui' },
+        { app: 'site', from: 'tanstack-start', to: 'effect-ui' },
       ]);
       assert.deepStrictEqual(actions(plan), {
         'apps/site/styles.txt': 'update',
@@ -450,7 +453,7 @@ describe('an app changes kind', () => {
 
   it.effect('--force takes the new kind for edited starter files', () =>
     Effect.gen(function* () {
-      const lock = yield* foldkitLock;
+      const lock = yield* tanstackStartLock;
       const plan = yield* makePlan(makeMemoryRepo(disk), effectUi, lock, {
         apps,
         force: ['apps/site/**'],
@@ -461,14 +464,14 @@ describe('an app changes kind', () => {
 
   it.effect('the lock keeps the old kind until no file is blocked', () =>
     Effect.gen(function* () {
-      const lock = yield* foldkitLock;
+      const lock = yield* tanstackStartLock;
       const blocked = yield* makePlan(makeMemoryRepo(disk), effectUi, lock, {
         apps,
       });
       const pending = yield* nextLock(lock, blocked, '0.0.0');
       assert.deepStrictEqual(pending.apps, {
-        site: 'foldkit',
-        other: 'foldkit',
+        site: 'tanstack-start',
+        other: 'tanstack-start',
       });
       const forced = yield* makePlan(makeMemoryRepo(disk), effectUi, lock, {
         apps,
@@ -484,7 +487,7 @@ describe('an app changes kind', () => {
     'an older lock without kinds sees no change, then records them',
     () =>
       Effect.gen(function* () {
-        const { apps: _, ...old } = yield* foldkitLock;
+        const { apps: _, ...old } = yield* tanstackStartLock;
         const plan = yield* makePlan(makeMemoryRepo(disk), effectUi, old, {
           apps,
         });

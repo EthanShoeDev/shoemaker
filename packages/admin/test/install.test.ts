@@ -9,7 +9,7 @@ const install = (beside: ReadonlyArray<string>) =>
   installed({ manifests: [MANIFEST], beside });
 
 const UNWANTED =
-  /^(?:react|react-dom|foldkit|wrangler|miniflare|workerd|@cloudflare\/.*|@alchemy\.run\/cloudflare|@effect\/sql-d1)$/u;
+  /^(?:react|react-dom|wrangler|miniflare|workerd|@cloudflare\/.*|@alchemy\.run\/cloudflare|@effect\/sql-d1)$/u;
 
 it.layer(NodeServices.layer)('installing the package', (it) => {
   it.effect(

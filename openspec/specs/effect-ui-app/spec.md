@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Defines what shoemaker generates for an Effect UI (`effect/ui`) web app: its config options, rendering modes, starter code and tests, deploys, and how a repo still on the retired `foldkit` kind is told to move to it.
+Defines what shoemaker generates for an Effect UI (`effect/ui`) web app: its config options, rendering modes, starter code and tests, and deploys.
 
 ## Requirements
 
@@ -88,17 +88,6 @@ When the repo deploys to AWS, the infra stack SHALL deploy each `effect-ui` app'
 #### Scenario: AWS SSR app
 - **WHEN** a repo deploying to AWS has an `ssr` `effect-ui` app
 - **THEN** the stack deploys its prerendered pages and assets as a static site, with a comment that on-demand rendering is not wired on AWS
-
-### Requirement: Foldkit is retired
-shoemaker SHALL NOT generate Foldkit apps. `shoemaker init` SHALL NOT offer a Foldkit kind, and `shoemaker adopt` SHALL leave an app that depends on `foldkit` out of the config it writes. A config with an app of kind `foldkit` SHALL fail to load, before any other validation, with an error that names the app, says the kind was removed, and points to `effect-ui` and the migration steps in the changelog.
-
-#### Scenario: Picking a web framework
-- **WHEN** a developer runs `shoemaker init` and reaches the app kinds
-- **THEN** Effect UI is the only web app kind besides TanStack Start, and no Foldkit kind is listed
-
-#### Scenario: A repo still on Foldkit
-- **WHEN** `shoemaker sync` or `shoemaker doctor` loads a config with `{ name: 'site', kind: 'foldkit' }`
-- **THEN** it fails with `RetiredAppKind` naming `apps.site.kind`, `'effect-ui'` and the migration steps, and writes nothing
 
 ### Requirement: Effect UI web apps share the theme
 An `effect-ui` app SHALL count as a UI app for the shared `theme` package. When a repo has more than one UI app, its stylesheet SHALL import the shared web tokens, as a TanStack Start app's does.

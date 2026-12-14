@@ -20,9 +20,7 @@ they're the setup I use for my own repos.
   own package, so any app can call it. A TanStack Start app can serve the API
   at `/api` and deploy it.
 - **Effect UI**: Effect UI (`effect/ui`) is the Effect team's frontend
-  framework, shipped inside `effect` since 4.2. It replaced Foldkit, which
-  shoemaker no longer generates: a repo with a `foldkit` app ports it to
-  `effect-ui` by the steps in the CLI's changelog.
+  framework, shipped inside `effect` since 4.2.
   `@effect/ui-native` and `@effect/ui-devtools` release with `effect`, at
   its version. The repo's AGENTS.md sends coding agents to the guide that
   ships with the installed `effect` (`node_modules/effect/AGENTS.md` in each

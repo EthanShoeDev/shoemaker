@@ -26,7 +26,7 @@ const repo = Effect.map(
     },
     'apps/blog/package.json': {
       name: '@listening/blog',
-      dependencies: { foldkit: 'catalog:' },
+      dependencies: { astro: 'catalog:' },
     },
     'apps/mobile/package.json': {
       name: '@listening/mobile',
@@ -112,7 +112,7 @@ describe('inferConfig', () => {
           Arr.map(config.apps, (app) => `${app.name}:${app.kind}`),
           Order.String,
         ),
-        // The Foldkit blog is no kind shoemaker generates, so it is left out.
+        // The Astro blog is no kind shoemaker generates, so it is left out.
         [
           'api:effect-api',
           'docs:effect-ui',

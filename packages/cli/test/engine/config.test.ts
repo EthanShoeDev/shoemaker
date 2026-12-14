@@ -230,20 +230,27 @@ describe('shoemaker.config.ts', () => {
       }).pipe(Effect.provide(BunServices.layer)),
   );
 
-  it.effect('fails with RetiredAppKind on a Foldkit app before decoding', () =>
+  it.effect('fails a Foldkit app as an unknown kind', () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const dir = yield* fs.makeTempDirectoryScoped();
       yield* fs.writeFileString(
         path.join(dir, CONFIG_PATH),
-        "export default { name: 'old', apps: [{ name: 'site', kind: 'foldkit' }] };\n",
+        Str.replace(
+          "kind: 'effect-ui'",
+          "kind: 'foldkit'",
+        )(
+          renderConfigFile({
+            ...defaultConfig('old'),
+            apps: [{ name: 'site', kind: 'effect-ui' }],
+          }),
+        ),
       );
       const error = yield* Effect.flip(loadConfig(dir));
-      assert.strictEqual(error._tag, 'RetiredAppKind');
-      assert.include(error.message, 'apps.site.kind');
-      assert.include(error.message, "'effect-ui'");
-      assert.include(error.message, 'migration steps');
+      assert.strictEqual(error._tag, 'ConfigError');
+      assert.include(error.message, '["apps"][0]["kind"]');
+      assert.include(error.message, '"effect-ui"');
     }).pipe(Effect.provide(BunServices.layer)),
   );
 
