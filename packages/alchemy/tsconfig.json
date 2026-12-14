@@ -5,6 +5,7 @@
     "infisical/**/*.ts",
     "secrets/**/*.ts",
     "shell/**/*.ts",
+    "ssh/**/*.ts",
     "stack-secrets/**/*.ts",
     "test/**/*",
     "*.ts"

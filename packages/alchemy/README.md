@@ -1,14 +1,15 @@
 # shoemaker-alchemy
 
 Alchemy resources that projects built with shoemaker need and Alchemy doesn't
-ship yet. Each one is written as upstream would write it, in the layout, style
-and idioms of the `@alchemy.run/*` package it belongs in, and each is deleted
-once upstream ships it.
+ship yet. Each one is written as upstream would write it, in the layout and
+idioms of the `@alchemy.run/*` package it belongs in, and each is deleted once
+upstream ships it.
 
 | Import | Stands in for | Resources | Upstream issue |
 |---|---|---|---|
 | `shoemaker-alchemy/infisical` | `@alchemy.run/infisical` | `Project`, `Folder`, and `InfisicalStore` (where `alchemy-shell set` writes; shoemaker's own) | [#2206](https://github.com/alchemy-run/alchemy/issues/2206) |
 | `shoemaker-alchemy/gitea` | nothing upstream | `Secret`, `Secrets`, `Variable`, `Variables` (a repository's Actions secrets and variables) | [#1425](https://github.com/alchemy-run/alchemy/pull/1425) (Forgejo) |
+| `shoemaker-alchemy/ssh` | `alchemy/Ssh` | `Provision` (a host converged to a recipe over SSH), `connect`, `Steps` | [#1862](https://github.com/alchemy-run/alchemy/pull/1862) |
 | `shoemaker-alchemy/shell` (`alchemy-shell` bin) | `alchemy shell` | `alchemy-shell` CLI, `loadStackSecrets` | shoemaker's own |
 | `shoemaker-alchemy/secrets` | nothing upstream | `Secret` definitions, `SecretCheck` | shoemaker's own |
 | `shoemaker-alchemy/stack-secrets` | a stateless stage loader | `StackSecrets.layer`, `loader`, `at` | shoemaker's own |
@@ -144,6 +145,115 @@ until the stack's value changes, or until `alchemy deploy --force`.
 
 **Names.** Gitea stores names in upper case, and refuses `CI` and names that
 start with `GITEA_` or `GITHUB_`.
+
+## SSH
+
+Converges a host reachable over SSH to a recipe, as Ansible does, in the
+deploy graph: `alchemy/Ssh` from
+[#1862](https://github.com/alchemy-run/alchemy/pull/1862), with the
+additions below. It runs the system `ssh` and `scp`.
+
+A recipe runs against a real host only as an `Ssh.Provision` row in a stack,
+so it deploys, drift-checks and runs in CI with everything else. There is no
+standalone runner and a repo should not write one:
+
+| To | Run |
+| --- | --- |
+| apply one host | `alchemy deploy --include <Row>`, with `--force` to re-run an unchanged recipe |
+| see what would change on the hosts | `alchemy drift` (a dry run of every recipe) |
+| see which recipes will re-run | `alchemy plan` |
+
+**Layout.** The module that declares the host also declares its
+`Ssh.Provision`, and passes the recipe its vars from resource outputs and
+values defined once there. The recipe sits in a directory of its own with the
+files it uploads, since its directory is what's hashed. No config, vars or
+CLI modules beside it: the recipe's `vars` schema is the contract.
+
+```
+infra/
+  web.ts            # the Server, its Firewall and its Ssh.Provision
+  web/
+    recipe.ts       # Ssh.make(...) and nothing else
+    nginx.conf      # read by the recipe, hashed with it
+```
+
+```ts
+// infra/web/recipe.ts
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import * as Ssh from 'shoemaker-alchemy/ssh';
+
+export const Web = Ssh.make({
+  main: import.meta.url,
+  name: 'web',
+  vars: Schema.Struct({ domain: Schema.String, httpsPort: Schema.Int }),
+  handlers: {
+    reloadNginx: Ssh.Steps.service({ name: 'nginx', state: 'reloaded' }),
+  },
+  run: (vars) =>
+    Effect.gen(function* () {
+      yield* Ssh.Steps.package({ packages: ['nginx'] });
+      yield* Ssh.Steps.file({
+        path: '/etc/nginx/conf.d/site.conf',
+        content: `server { listen ${vars.httpsPort} ssl; server_name ${vars.domain}; }\n`,
+        sudo: true,
+        notify: ['reloadNginx'],
+      });
+    }),
+});
+```
+
+```ts
+// infra/web.ts, composed by the stack, with Ssh.providers() in its providers
+const httpsPort = 443;
+
+export const web = Effect.gen(function* () {
+  const firewall = yield* Hetzner.Firewall('WebFirewall', {
+    rules: [
+      { direction: 'in', protocol: 'tcp', port: '22', sourceIps: ['0.0.0.0/0', '::/0'] },
+      { direction: 'in', protocol: 'tcp', port: String(httpsPort), sourceIps: ['0.0.0.0/0', '::/0'] },
+    ],
+  });
+  const server = yield* Hetzner.Server('Web', {
+    serverType: 'cpx12',
+    image: 'ubuntu-24.04',
+    firewalls: [firewall],
+  });
+  return yield* Ssh.Provision('ProvisionWeb', {
+    host: server.ipv4.as<string>(),
+    user: 'root',
+    privateKey: server.privateKey,
+    recipe: Web,
+    vars: { domain: 'example.com', httpsPort },
+  });
+});
+```
+
+- **Steps:** `package` (apt or dnf, from the host's facts), `apt`, `dnf`,
+  `file`, `directory`, `managedBlock`, `service`, `exec`, `git`,
+  `authorizedKey`, `ufw`, `firewalld`, `stamp`, `waitFor` and `compose`. Each
+  has a read-only `check` and an `apply`; a custom step passes its own to
+  `Ssh.execute`.
+- **Keys.** A Hetzner `Server` makes its own (`server.privateKey`). For any
+  other host, an `Alchemy.KeyPair` (registered by `Ssh.providers()`) is
+  passed as it is: `privateKey: keys.privateKey`, and its public key becomes
+  an `authorized_keys` line with
+  `keys.publicKey.pipe(Output.mapEffect(Ssh.openSshPublicKey))`, for a recipe
+  var or another provider's SSH key.
+- **When it runs.** A deploy runs the recipe only when its vars or a file in
+  the recipe module's directory changed; `memo: false` runs it every deploy.
+  Code it imports from elsewhere goes in `memo.include`.
+- **Testing a recipe.** `Ssh.Testing.host(respond)` answers commands from a
+  script and records them; `host.run(recipe, { vars, mode })` runs a recipe
+  against it as the provider would, and returns its summary.
+- **`sudoPassword`**, on `Ssh.Provision` and `Ssh.connect`, for a host whose
+  sudo always asks for the login password (Synology DSM). Without it, `sudo`
+  steps run `sudo -n` and fail at once where sudo would ask.
+- **`password`**, on `Ssh.connect`, logs in with a password instead of a key.
+  `Ssh.connect` is for a custom resource that talks to a host itself.
+- **`Ssh.Steps.compose({ dir, envFiles, services, wait, oneShot })`** runs
+  `docker compose up -d` only when Compose would start or recreate a
+  container. Services in `oneShot` are expected to exit.
 
 ## Defining secrets
 
@@ -409,9 +519,12 @@ loaded.
 - One folder per upstream package, named for its directory under Alchemy's
   `packages/` (`infisical/` is `packages/infisical/`), with `src/` as upstream
   lays it out. A file can go into an upstream pull request as it is.
-- Upstream's style, outside this repo's oxlint, oxfmt and jscpd. The tests in
-  `test/` follow the repo's rules, and run against a fake of the service's API,
-  never the real one.
+- This repo's oxlint, oxfmt and jscpd, like everything else here; a pull
+  request upstream is reformatted to upstream's settings when it is opened.
+  `ssh/` and `test/` meet them. The other folders are still exempt from an
+  older choice to keep upstream's style, and come under the rules as they are
+  next changed. Tests run against a fake of the service's API, never the real
+  one.
 - Nothing of any one project: no slugs, hosts or accounts. What a project
   wants is a prop its stack sets.
 - Each folder's `UPSTREAM.md` links the upstream issue, names the Alchemy

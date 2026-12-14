@@ -154,6 +154,18 @@ Sentry and Relay (FSL-1.1-Apache-2.0) and Maple (FSL-1.1-ALv2): no code, tests, 
 
 It is for local-first state: each device writes its own journal and syncs. Its payloads are binary, so SQL cannot query them, on Postgres each write locks out other writers, vendor SDKs don't speak its protocol, and its SQL journal uses transactions, which D1 lacks. Our service is called `EventStore` so the two are not confused.
 
+### 13. Not Basin, for errors
+
+Cloudflare Basin (Pipelines, Catalog and SQL over Iceberg tables in R2; ROADMAP.md, "Found: Cloudflare Basin") is the Iceberg the roadmap plans for analytics. It does not fit errors:
+
+- Its SQL is read-only and an Iceberg table has no conditional write, so issues, fingerprints, resolving and the outbox need a database that has them (decisions 1, 2, 7).
+- A sink commits once per roll interval, at least 60 seconds and 300 by default, so an occurrence would reach its issue page that much later.
+- Nothing documented drops a resent event by its id (decision 3). With no `DELETE`, retention and erasing a person need an engine that writes Iceberg.
+- It runs only on Cloudflare, and error tracking runs on any target.
+- It would save little: D1 writes are 3.10 of the 17.03 worst case, and the collector and requests, which cost the most, stay.
+
+Events keep the one event shape and trace ids, so they can be copied to Basin later if analytics lands there.
+
 ## Risks / Trade-offs
 
 - [The collector or D1 is too slow for a crash loop] → A bounded benchmark on a scratch deploy (tasks 1.4 and 1.5) comes before anything is built on it, since local D1 and PGlite have no network. Past the limit an occurrence costs no write, so the load on storage is the limit and not the loop.
