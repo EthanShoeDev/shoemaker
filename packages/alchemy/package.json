@@ -19,6 +19,8 @@
     "secrets/UPSTREAM.md",
     "shell/src",
     "shell/UPSTREAM.md",
+    "ssh/src",
+    "ssh/UPSTREAM.md",
     "stack-secrets/src",
     "stack-secrets/UPSTREAM.md",
     "dist",
@@ -32,6 +34,7 @@
     "./infisical": "./infisical/src/index.ts",
     "./secrets": "./secrets/src/index.ts",
     "./shell": "./shell/src/index.ts",
+    "./ssh": "./ssh/src/index.ts",
     "./stack-secrets": "./stack-secrets/src/index.ts",
     "./package.json": "./package.json"
   },
@@ -60,6 +63,10 @@
         "types": "./dist/shell.d.mts",
         "default": "./dist/shell.mjs"
       },
+      "./ssh": {
+        "types": "./dist/ssh.d.mts",
+        "default": "./dist/ssh.mjs"
+      },
       "./stack-secrets": {
         "types": "./dist/stack-secrets.d.mts",
         "default": "./dist/stack-secrets.mjs"
@@ -75,6 +82,7 @@
     "@alchemy.run/infisical": "catalog:",
     "@distilled.cloud/forgejo": "catalog:",
     "@distilled.cloud/infisical": "catalog:",
+    "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
     "@types/node": "catalog:",
     "alchemy": "catalog:",

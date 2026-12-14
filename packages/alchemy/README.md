@@ -9,6 +9,7 @@ once upstream ships it.
 |---|---|---|---|
 | `shoemaker-alchemy/infisical` | `@alchemy.run/infisical` | `Project`, `Folder`, and `InfisicalStore` (where `alchemy-shell set` writes; shoemaker's own) | [#2206](https://github.com/alchemy-run/alchemy/issues/2206) |
 | `shoemaker-alchemy/gitea` | nothing upstream | `Secret`, `Secrets`, `Variable`, `Variables` (a repository's Actions secrets and variables) | [#1425](https://github.com/alchemy-run/alchemy/pull/1425) (Forgejo) |
+| `shoemaker-alchemy/ssh` | `alchemy/Ssh` | `Provision` (a host converged to a recipe over SSH), `connect`, `Steps` | [#1862](https://github.com/alchemy-run/alchemy/pull/1862) |
 | `shoemaker-alchemy/shell` (`alchemy-shell` bin) | `alchemy shell` | `alchemy-shell` CLI, `loadStackSecrets` | shoemaker's own |
 | `shoemaker-alchemy/secrets` | nothing upstream | `Secret` definitions, `SecretCheck` | shoemaker's own |
 | `shoemaker-alchemy/stack-secrets` | a stateless stage loader | `StackSecrets.layer`, `loader`, `at` | shoemaker's own |
@@ -144,6 +145,66 @@ until the stack's value changes, or until `alchemy deploy --force`.
 
 **Names.** Gitea stores names in upper case, and refuses `CI` and names that
 start with `GITEA_` or `GITHUB_`.
+
+## SSH
+
+Converges a host reachable over SSH to a recipe, as Ansible does, in the
+deploy graph: `alchemy/Ssh` from
+[#1862](https://github.com/alchemy-run/alchemy/pull/1862), with the
+additions below. It runs the system `ssh` and `scp`.
+
+```ts
+// infra/web.ts
+import * as Effect from 'effect/Effect';
+import * as Schema from 'effect/Schema';
+import * as Ssh from 'shoemaker-alchemy/ssh';
+
+export const Web = Ssh.make({
+  main: import.meta.url,
+  name: 'web',
+  vars: Schema.Struct({ domain: Schema.String }),
+  handlers: {
+    reloadNginx: Ssh.Steps.service({ name: 'nginx', state: 'reloaded' }),
+  },
+  run: (vars) =>
+    Effect.gen(function* () {
+      yield* Ssh.Steps.package({ packages: ['nginx'] });
+      yield* Ssh.Steps.file({
+        path: '/etc/nginx/conf.d/site.conf',
+        content: `server { server_name ${vars.domain}; }\n`,
+        sudo: true,
+        notify: ['reloadNginx'],
+      });
+    }),
+});
+```
+
+```ts
+// infra/web.run.ts, with Ssh.providers() in the stack's providers
+yield* Ssh.Provision('Web', {
+  host: '203.0.113.5',
+  user: 'root',
+  privateKey: yield* Config.Redacted('WEB_SSH_KEY'),
+  recipe: Web,
+  vars: { domain: 'example.com' },
+});
+```
+
+- **Steps:** `package` (apt or dnf, from the host's facts), `apt`, `dnf`,
+  `file`, `directory`, `managedBlock`, `service`, `exec`, `git`,
+  `authorizedKey`, `ufw`, `stamp`, `waitFor` and `compose`. Each has a
+  read-only `check` and an `apply`; a custom step passes its own to
+  `Ssh.execute`.
+- **When it runs.** A deploy runs the recipe only when its vars or a file in
+  the recipe module's directory changed. `alchemy drift` runs it as a dry run
+  and lists the steps that would change.
+- **`sudoPassword`**, on `Ssh.Provision` and `Ssh.connect`, for a host whose
+  sudo always asks for the login password (Synology DSM). Without it, `sudo`
+  steps run `sudo -n` and fail at once where sudo would ask.
+- **`password`**, on `Ssh.connect`, logs in with a password instead of a key.
+- **`Ssh.Steps.compose({ dir, envFiles, services, wait, oneShot })`** runs
+  `docker compose up -d` only when Compose would start or recreate a
+  container. Services in `oneShot` are expected to exit.
 
 ## Defining secrets
 
