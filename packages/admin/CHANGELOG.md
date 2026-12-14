@@ -1,5 +1,18 @@
 # shoemaker-admin
 
+## 0.1.6
+
+### Patch Changes
+
+- [`8ddd4a8`](https://github.com/EthanShoeDev/shoemaker/commit/8ddd4a8f0e247f56b03092c586b6a44aa974c123) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - The admin's layers are module-level exports, so bundlers can tree-shake them:
+  `AdminAccess.layer(options)` is now `adminAccessLayer(options)` (from
+  `shoemaker-admin/server`), and `AtomicWrites.layer` is now `AtomicWritesLive`
+  (from `shoemaker-admin/sql`).
+  
+  Existing repos: rewrite each `AdminAccess.layer(` to `adminAccessLayer(` and
+  each `AtomicWrites.layer` to `AtomicWritesLive`, importing the new names from
+  the same entry points.
+
 ## 0.1.5
 
 No changes in this release.

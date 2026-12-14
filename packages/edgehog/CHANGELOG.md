@@ -1,5 +1,12 @@
 # shoemaker-edgehog
 
+## 0.1.6
+
+### Patch Changes
+
+- Updated dependencies [[`8ddd4a8`](https://github.com/EthanShoeDev/shoemaker/commit/8ddd4a8f0e247f56b03092c586b6a44aa974c123)]:
+  - shoemaker-admin@0.1.6
+
 ## 0.1.5
 
 ### Patch Changes
