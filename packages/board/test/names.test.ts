@@ -3,9 +3,9 @@ import { describe, expect, it } from '@effect/vitest';
 import * as Effect from 'effect/Effect';
 import * as FileSystem from 'effect/FileSystem';
 
-import { Board } from '../domain/src/Board.model.ts';
-import { Thread } from '../domain/src/Thread/Thread.aggregate.ts';
-import { BoardWorker } from '../server/src/BoardWorker.ts';
+import { Board } from '../domain/src/board.model.ts';
+import { Thread } from '../domain/src/thread/thread.aggregate.ts';
+import { BoardWorker } from '../server/src/board-worker.ts';
 
 const source = Effect.fnUntraced(function* (file: string) {
   const fs = yield* FileSystem.FileSystem;
@@ -27,8 +27,8 @@ describe('the names a deployed board is stored under', () => {
       expect(board).toContain("Cloudflare.Worker('BoardApp'");
       expect(board).toContain("boardToken = Alchemy.Random('BoardToken')");
       // The Worker reads the token the stack declares, by the same id.
-      const session = yield* source('server/src/Session.ts');
-      expect(session).toContain('Alchemy.Random("BoardToken")');
+      const session = yield* source('server/src/session.ts');
+      expect(session).toContain("Alchemy.Random('BoardToken')");
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 });

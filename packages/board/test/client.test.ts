@@ -7,11 +7,11 @@ import * as Layer from 'effect/Layer';
 import * as Redacted from 'effect/Redacted';
 import * as Str from 'effect/String';
 
-import { BoardApi } from '../domain/src/BoardApi.api.ts';
-import { ChannelId } from '../domain/src/Channel/Channel.id.ts';
-import { LIMITS } from '../domain/src/Limits.ts';
-import { ThreadId } from '../domain/src/Thread/Thread.id.ts';
-import { BoardWorker } from '../server/src/BoardWorker.ts';
+import { BoardApi } from '../domain/src/board-api.api.ts';
+import { ChannelId } from '../domain/src/channel/channel.id.ts';
+import { LIMITS } from '../domain/src/limits.ts';
+import { ThreadId } from '../domain/src/thread/thread.id.ts';
+import { BoardWorker } from '../server/src/board-worker.ts';
 import * as BoardClient from '../src/client.ts';
 import {
   servedWith,

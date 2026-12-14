@@ -4,9 +4,11 @@ The board's model, server, command line and web app (domain/, server/, cli/
 and web/) are Alchemy's cloudflare-domain-board example, at commit
 02e682fcffc3ff54ae1b9c12b9c1d1e562a1dc1f of
 https://github.com/alchemy-run/alchemy (examples/cloudflare-domain-board,
-pull request 3506), kept in its own layout. Changes: imports between the
-example's packages are relative, actor names are checked on each request,
-domain/src/Limits.ts is added and the Thread aggregate and its commands
+pull request 3506), restyled to this repo's lint and formatting rules (file
+names, formatting and idioms; the model and its names are unchanged). Other
+changes: imports between the example's packages are relative, actor names are
+checked on each request,
+domain/src/limits.ts is added and the Thread aggregate and its commands
 enforce it, the story test no longer calls Domain.verify, and the web app is
 ported from Foldkit to Effect UI. README.md lists
 each change.

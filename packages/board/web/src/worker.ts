@@ -1,5 +1,7 @@
+import * as Str from 'effect/String';
+
 interface Fetcher {
-  fetch(request: Request): Promise<Response>;
+  readonly fetch: (request: Request) => Promise<Response>;
 }
 
 /**
@@ -8,8 +10,13 @@ interface Fetcher {
  * first-party and reach every call and every live read's WebSocket.
  */
 export default {
-  fetch(request: Request, env: { readonly ASSETS: Fetcher; readonly BOARD: Fetcher }) {
+  fetch(
+    request: Request,
+    env: { readonly ASSETS: Fetcher; readonly BOARD: Fetcher },
+  ) {
     const { pathname } = new URL(request.url);
-    return pathname.startsWith("/api") ? env.BOARD.fetch(request) : env.ASSETS.fetch(request);
+    return Str.startsWith(pathname, '/api')
+      ? env.BOARD.fetch(request)
+      : env.ASSETS.fetch(request);
   },
 };

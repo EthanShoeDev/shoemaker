@@ -6,7 +6,7 @@ a time holds a task under a lease. People use a web app; agents use MCP and a
 CLI over the same operations. A board with no requests runs nothing.
 
 It is Alchemy's [board example](https://github.com/alchemy-run/alchemy/pull/3506),
-vendored as written ([below](#vendored-from-alchemy)), plus limits, a resource
+ported to this repo's rules ([below](#taken-from-alchemy)), plus limits, a resource
 a host yields, and a skill.
 
 The board runs on `@alchemy.run/domain`. A host keeps `alchemy` and every
@@ -257,28 +257,35 @@ duration, and storage. An idle board runs nothing: the only alarms are pending
 lease expiries and follow-ups. Nothing in the board caps requests, so set a
 usage notification on the Cloudflare account.
 
-## Vendored from Alchemy
+## Taken from Alchemy
 
 `domain/`, `server/`, `cli/` and `web/` are Alchemy's example at
 [`02e682f`](https://github.com/alchemy-run/alchemy/tree/02e682fcffc3ff54ae1b9c12b9c1d1e562a1dc1f/examples/cloudflare-domain-board),
-in its own layout and style, outside this repo's lint and formatting. To take
-an upstream change, diff its example against these folders and copy it over.
+held to this repo's lint and formatting like the rest of the package. Its
+model, commands, events and their names are the example's, so a deployed
+board's stored events still load. To take an upstream change, diff its
+example at the new commit against `02e682f` and port that diff by hand.
 What differs:
 
+- Style: kebab-case file and folder names (`thread/thread.aggregate.ts` for
+  `Thread/Thread.aggregate.ts`), oxfmt's formatting, Schema classes built with
+  `.make`, tags checked with `Predicate.isTagged` or `Match`, and `effect/Array`,
+  `String` and `Record` in place of native methods.
+
 - Imports of `@board/domain/*` and `@board/cli/*` are relative paths.
-- `server/src/Session.ts` refuses a name that isn't 1 to 64 letters, digits,
+- `server/src/session.ts` refuses a name that isn't 1 to 64 letters, digits,
   spaces, `.`, `_` or `-`, starting and ending with a letter or digit, and
-  exports `SignIn`. `web/src/Board.ts` says so on a failed sign-in, and the
+  exports `SignIn`. `web/src/board.ts` says so on a failed sign-in, and the
   server's and web app's tests cover those names. These came with
   bim-as-code's copy, which this is taken from.
-- `domain/src/Limits.ts` is new. `Thread.aggregate.ts` checks it and counts a
+- `domain/src/limits.ts` is new. `thread.aggregate.ts` checks it and counts a
   thread's entries and waiting follow-ups, and the commands it limits list
   `LimitReached` among their rejections.
-- `server/src/BoardWorker.ts` declares `BoardWorker` as a tag, with its
+- `server/src/board-worker.ts` declares `BoardWorker` as a tag, with its
   implementation as the default export (`BoardWorker.make(...)`), so another
   Worker can bind the board without running it. The example's one class
   holds both, and binding it from another Worker runs the board there.
-- `domain/test/Board.story.test.ts` no longer calls `Domain.verify`, which
+- `domain/test/board.story.test.ts` no longer calls `Domain.verify`, which
   Alchemy's `main` removed, and the example's solver test is left out.
 - `web/` runs on Effect UI through `@alchemy.run/domain/EffectUI`, ported
   from the example's Foldkit app in the shape of Alchemy's

@@ -486,7 +486,7 @@ generates their wiring yet.
 |---|---|
 | [`shoemaker-admin`](packages/admin/README.md) | The core of an admin panel, without UI: access checks, the audit log, and what admins do to users, over Effect and Better Auth. |
 | [`shoemaker-edgehog`](packages/edgehog/README.md) | Feature flags through OpenFeature, defined in the admin and evaluated in process. Error tracking is being built. |
-| [`shoemaker-board`](packages/board/README.md) | A board in a Cloudflare project where people and agents claim and hand on work, over a web app, MCP and a CLI. Alchemy's board example, vendored. |
+| [`shoemaker-board`](packages/board/README.md) | A board in a Cloudflare project where people and agents claim and hand on work, over a web app, MCP and a CLI. Alchemy's board example, held to this repo's rules. |
 
 ## Alchemy resources
 

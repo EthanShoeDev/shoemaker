@@ -3,50 +3,50 @@ import { describe, it } from '@effect/vitest';
 import * as Arr from 'effect/Array';
 import * as Str from 'effect/String';
 
-import { ActorName } from '../domain/src/Actor.ts';
-import { Board, BoardHandlers } from '../domain/src/Board.model.ts';
-import { ChannelId } from '../domain/src/Channel/Channel.id.ts';
-import { CurrentActor } from '../domain/src/CurrentActor.context.ts';
-import { LIMITS, LimitReached, type Limit } from '../domain/src/Limits.ts';
+import { ActorName } from '../domain/src/actor.ts';
+import { Board, BoardHandlers } from '../domain/src/board.model.ts';
+import { ChannelId } from '../domain/src/channel/channel.id.ts';
+import { CurrentActor } from '../domain/src/current-actor.context.ts';
+import { LIMITS, LimitReached, type Limit } from '../domain/src/limits.ts';
 import {
   ClaimTask,
   TaskClaimed,
-} from '../domain/src/Task/ClaimTask.command.ts';
+} from '../domain/src/task/claim-task.command.ts';
 import {
   CompleteTask,
   TaskCompleted,
-} from '../domain/src/Task/CompleteTask.command.ts';
+} from '../domain/src/task/complete-task.command.ts';
 import {
   CreateTask,
   TaskCreated,
-} from '../domain/src/Task/CreateTask.command.ts';
+} from '../domain/src/task/create-task.command.ts';
 import {
   ReleaseTask,
   TaskReleased,
-} from '../domain/src/Task/ReleaseTask.command.ts';
+} from '../domain/src/task/release-task.command.ts';
 import {
   LeaseRenewed,
   RenewLease,
-} from '../domain/src/Task/RenewLease.command.ts';
+} from '../domain/src/task/renew-lease.command.ts';
 import {
   LabelThread,
   ThreadLabeled,
-} from '../domain/src/Thread/LabelThread.command.ts';
+} from '../domain/src/thread/label-thread.command.ts';
 import {
   MessagePosted,
   PostMessage,
-} from '../domain/src/Thread/PostMessage.command.ts';
+} from '../domain/src/thread/post-message.command.ts';
 import {
   FollowUpScheduled,
   ScheduleFollowUp,
-} from '../domain/src/Thread/ScheduleFollowUp.command.ts';
+} from '../domain/src/thread/schedule-follow-up.command.ts';
 import {
   StartThread,
   ThreadStarted,
-} from '../domain/src/Thread/StartThread.command.ts';
-import { Thread } from '../domain/src/Thread/Thread.aggregate.ts';
-import { ThreadId } from '../domain/src/Thread/Thread.id.ts';
-import { ThreadSummary } from '../domain/src/Thread/ThreadSummary.view.ts';
+} from '../domain/src/thread/start-thread.command.ts';
+import { ThreadSummary } from '../domain/src/thread/thread-summary.view.ts';
+import { Thread } from '../domain/src/thread/thread.aggregate.ts';
+import { ThreadId } from '../domain/src/thread/thread.id.ts';
 
 const story = Story.make(Board, { layer: BoardHandlers });
 

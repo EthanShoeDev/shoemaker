@@ -41,7 +41,7 @@ const SHIPPED = [
   'package/dist/client.d.mts',
   'package/src/alchemy.ts',
   'package/src/client.ts',
-  'package/server/src/BoardWorker.ts',
+  'package/server/src/board-worker.ts',
   'package/web/src/worker.ts',
   'package/skills/board/SKILL.md',
 ];

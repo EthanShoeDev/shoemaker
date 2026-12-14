@@ -4,12 +4,12 @@ import * as Cloudflare from '@alchemy.run/cloudflare';
 import * as Alchemy from 'alchemy';
 import * as Effect from 'effect/Effect';
 
-import BoardWorkerLive, { BoardWorker } from '../server/src/BoardWorker.ts';
+import BoardWorkerLive, { BoardWorker } from '../server/src/board-worker.ts';
 
 export {
   default as BoardWorkerLive,
   BoardWorker,
-} from '../server/src/BoardWorker.ts';
+} from '../server/src/board-worker.ts';
 
 /**
  * The app's Worker, and the app it serves, built into `dist/web` when the

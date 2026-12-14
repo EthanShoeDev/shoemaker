@@ -1,9 +1,10 @@
-import { toCli } from "@alchemy.run/domain/Cli";
-import { BoardApi, exposed } from "../../domain/src/BoardApi.api.ts";
-import { sessionHeaders } from "../../domain/src/Session.middleware.ts";
-import * as Config from "effect/Config";
-import * as Effect from "effect/Effect";
-import * as Redacted from "effect/Redacted";
+import { toCli } from '@alchemy.run/domain/Cli';
+import * as Config from 'effect/Config';
+import * as Effect from 'effect/Effect';
+import * as Redacted from 'effect/Redacted';
+
+import { BoardApi, exposed } from '../../domain/src/board-api.api.ts';
+import { sessionHeaders } from '../../domain/src/session.middleware.ts';
 
 /**
  * The `board` command line: one subcommand per call the board exposes, run
@@ -17,11 +18,11 @@ import * as Redacted from "effect/Redacted";
  * ```
  */
 export const board = toCli(BoardApi, {
-  name: "board",
+  name: 'board',
   expose: exposed,
   headers: Effect.gen(function* () {
-    const token = yield* Config.Redacted("BOARD_TOKEN");
-    const actor = yield* Config.String("BOARD_ACTOR");
+    const token = yield* Config.Redacted('BOARD_TOKEN');
+    const actor = yield* Config.String('BOARD_ACTOR');
     return sessionHeaders(Redacted.value(token), actor);
   }),
 });

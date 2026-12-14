@@ -10,12 +10,6 @@ export default defineConfig(
       // The vendored anti-slop plugin (packages/oxlint-plugins/src/vendor/anti-slop/UPSTREAM.md)
       // is linted upstream; its own rules flag the patterns it is written with.
       'packages/oxlint-plugins/src/vendor/**',
-      // Don't add exemptions like the one below for new code: everything is
-      // to meet these rules, and this is to go once board is brought under them.
-      // Alchemy's board example, vendored as written so upstream changes copy
-      // over (packages/board/README.md). The package's own src/ and test/ are
-      // held to these rules.
-      'packages/board/{domain,server,cli,web}/**',
     ],
     overrides: [
       {
@@ -76,7 +70,7 @@ export default defineConfig(
       {
         // Alchemy Domain's `Story.then` is a story step, not a Promise: the
         // promise rules read `Story.then(ref, event)` as a promise chain.
-        files: ['packages/board/test/**/*.story.test.ts'],
+        files: ['packages/board/**/*.story.test.ts'],
         rules: {
           'promise/prefer-catch': 'off',
           'promise/valid-params': 'off',

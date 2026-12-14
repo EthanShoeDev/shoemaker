@@ -5,10 +5,10 @@ import * as Layer from 'effect/Layer';
 import * as Redacted from 'effect/Redacted';
 import * as Schema from 'effect/Schema';
 
-import { Board, BoardHandlers } from '../domain/src/Board.model.ts';
-import type { Session } from '../domain/src/Session.middleware.ts';
-import { BoardRoutes } from '../server/src/BoardRoutes.ts';
-import { BoardToken, SessionLive } from '../server/src/Session.ts';
+import { Board, BoardHandlers } from '../domain/src/board.model.ts';
+import type { Session } from '../domain/src/session.middleware.ts';
+import { BoardRoutes } from '../server/src/board-routes.ts';
+import { BoardToken, SessionLive } from '../server/src/session.ts';
 import { mcpClient } from '../server/test/harness.ts';
 
 /** The token of the stage the tests run against. */

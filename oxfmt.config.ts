@@ -8,10 +8,6 @@ export default defineConfig(
       '.external/**',
       // OpenSpec's own layout.
       'openspec/**',
-      // Don't add exemptions like the one below for new code: everything is
-      // to meet these rules, and this is to go once board is brought under them.
-      // Alchemy's board example, vendored as written (packages/board/README.md).
-      'packages/board/{domain,server,cli,web}/**',
     ],
   }),
 );

@@ -7,13 +7,13 @@ import * as Option from 'effect/Option';
 import * as Schema from 'effect/Schema';
 import * as Str from 'effect/String';
 
-import { ActorName } from '../domain/src/Actor.ts';
-import { CurrentActor } from '../domain/src/CurrentActor.context.ts';
+import { ActorName } from '../domain/src/actor.ts';
+import { CurrentActor } from '../domain/src/current-actor.context.ts';
 import {
   ACTOR_HEADER,
   Session,
   Unauthorized,
-} from '../domain/src/Session.middleware.ts';
+} from '../domain/src/session.middleware.ts';
 import { runCli } from '../server/test/harness.ts';
 import {
   mcpOver,

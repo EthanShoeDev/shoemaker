@@ -10,17 +10,17 @@ import * as Layer from 'effect/Layer';
 import * as Redacted from 'effect/Redacted';
 import * as RpcMiddleware from 'effect/rpc/RpcMiddleware';
 
-import { BoardApi } from '../domain/src/BoardApi.api.ts';
-import { Session, sessionHeaders } from '../domain/src/Session.middleware.ts';
-import { BoardWorker } from '../server/src/BoardWorker.ts';
-import { BoardToken } from '../server/src/Session.ts';
+import { BoardApi } from '../domain/src/board-api.api.ts';
+import { Session, sessionHeaders } from '../domain/src/session.middleware.ts';
+import { BoardWorker } from '../server/src/board-worker.ts';
+import { BoardToken } from '../server/src/session.ts';
 
 // The token a host Worker signs in with: the stage's (`BoardTokenLive`), or
 // its own `BoardToken` layer.
-export { BoardToken, BoardTokenLive } from '../server/src/Session.ts';
+export { BoardToken, BoardTokenLive } from '../server/src/session.ts';
 // Named in `layerBinding`'s type: a host that imports only `/client` can
 // still emit declarations for a layer built from it.
-export { BoardWorker } from '../server/src/BoardWorker.ts';
+export { BoardWorker } from '../server/src/board-worker.ts';
 
 export interface ClientOptions {
   /**
