@@ -130,49 +130,49 @@ export class SubmitSignIn extends Command.Service<SubmitSignIn>()(
     args: { token: Schema.String, actor: Schema.String },
     success: BoardMessage,
   },
-) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const client = yield* HttpClient.HttpClient;
-      return Effect.fn(function* ({ token, actor }) {
-        const response = yield* client
-          .execute(
-            HttpClientRequest.post('/api/session').pipe(
-              HttpClientRequest.bodyJsonUnsafe({ token, actor }),
-            ),
-          )
-          .pipe(Effect.option);
-        if (Option.isSome(response) && response.value.status === 200) {
-          yield* Effect.sync(() => location.reload());
-          return yield* Effect.never;
-        }
-        return BoardMessage.FailedSignIn({
-          reason: Option.isSome(response)
-            ? 'Wrong token, or not a plain name'
-            : 'Board unreachable',
-        });
+) {}
+
+export const SubmitSignInLive = SubmitSignIn.toLayer(
+  Effect.gen(function* () {
+    const client = yield* HttpClient.HttpClient;
+    return Effect.fn(function* ({ token, actor }) {
+      const response = yield* client
+        .execute(
+          HttpClientRequest.post('/api/session').pipe(
+            HttpClientRequest.bodyJsonUnsafe({ token, actor }),
+          ),
+        )
+        .pipe(Effect.option);
+      if (Option.isSome(response) && response.value.status === 200) {
+        yield* Effect.sync(() => location.reload());
+        return yield* Effect.never;
+      }
+      return BoardMessage.FailedSignIn({
+        reason: Option.isSome(response)
+          ? 'Wrong token, or not a plain name'
+          : 'Board unreachable',
       });
-    }),
-  );
-}
+    });
+  }),
+);
 
 /** Sign out: clear the cookies and start over. */
 export class SubmitSignOut extends Command.Service<SubmitSignOut>()(
   'board/SubmitSignOut',
-) {
-  static readonly layer = this.toLayer(
-    Effect.gen(function* () {
-      const client = yield* HttpClient.HttpClient;
-      return Effect.fn(function* () {
-        yield* client
-          .execute(HttpClientRequest.delete('/api/session'))
-          .pipe(Effect.ignore);
-        yield* Effect.sync(() => location.reload());
-        return yield* Effect.never;
-      });
-    }),
-  );
-}
+) {}
+
+export const SubmitSignOutLive = SubmitSignOut.toLayer(
+  Effect.gen(function* () {
+    const client = yield* HttpClient.HttpClient;
+    return Effect.fn(function* () {
+      yield* client
+        .execute(HttpClientRequest.delete('/api/session'))
+        .pipe(Effect.ignore);
+      yield* Effect.sync(() => location.reload());
+      return yield* Effect.never;
+    });
+  }),
+);
 
 /** What an Api command's failure can carry. */
 type Refusal =
@@ -666,6 +666,6 @@ export const BoardNoDeps = BoardDef.make({
 /** The board with its Commands; the entry provides the BoardApi client and HTTP. */
 export const Board = BoardNoDeps.pipe(
   Component.provide(
-    Layer.mergeAll(BoardUI.layer, SubmitSignIn.layer, SubmitSignOut.layer),
+    Layer.mergeAll(BoardUI.layer, SubmitSignInLive, SubmitSignOutLive),
   ),
 );

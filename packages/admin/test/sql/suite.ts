@@ -27,7 +27,7 @@ import {
 } from '../../src/core/audit.ts';
 import { AtomicWrites } from '../../src/product/atomic.ts';
 import { runMigrations } from '../../src/product/migrations.ts';
-import { AdminAccess, AuditLive, mountAt } from '../../src/server.ts';
+import { AuditLive, adminAccessLayer, mountAt } from '../../src/server.ts';
 import { adminMigrations } from '../../src/sql/admin-migrations.ts';
 import { auditLogLayer } from '../../src/sql/audit-log.ts';
 import { promoteAdmins } from '../../src/sql/promote-admins.ts';
@@ -244,7 +244,7 @@ export const databaseSuite = <E, R = never>(
         yield* runMigrations(adminMigrations);
         const services = yield* Effect.context<AuditLog>();
         const users = yield* Layer.build(MemoryUsers);
-        const admin = AdminAccess.layer({ origins: [ADMIN_ORIGIN] }).pipe(
+        const admin = adminAccessLayer({ origins: [ADMIN_ORIGIN] }).pipe(
           Layer.provideMerge(access.layer),
           Layer.provideMerge(Layer.succeedContext(users)),
           Layer.provideMerge(Layer.succeedContext(services)),

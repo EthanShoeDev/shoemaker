@@ -7,7 +7,7 @@ import type {
   UserDirectory,
 } from '../../src/index.ts';
 import {
-  AdminAccess,
+  adminAccessLayer,
   AuditLive,
   linkTo,
   mountAt,
@@ -21,7 +21,7 @@ export const SITE = 'http://localhost:3000';
 export const ADMIN_ORIGIN = 'http://admin.test';
 
 // A host's access check over the test access rules and an in-memory log.
-export const AccessLive = AdminAccess.layer({ origins: [ADMIN_ORIGIN] }).pipe(
+export const AccessLive = adminAccessLayer({ origins: [ADMIN_ORIGIN] }).pipe(
   Layer.provideMerge(access.layer),
   Layer.provideMerge(MemoryAuditLog),
 );

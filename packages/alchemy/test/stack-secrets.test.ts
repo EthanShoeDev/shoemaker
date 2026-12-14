@@ -55,7 +55,6 @@ const withProcessEnv =
             if (value === undefined) {
               Reflect.deleteProperty(process.env, key);
             } else {
-              // oxlint-disable-next-line effecttsgo/process-env-in-effect -- restores what the test set
               process.env[key] = value;
             }
           }

@@ -2,7 +2,7 @@ import { Effect, Layer, Option, Schema } from 'effect';
 import { Headers, HttpRouter, HttpServer } from 'effect/http';
 import { AdminSessions, auditProduct, AuditLog } from 'shoemaker-admin';
 import { defineAccess } from 'shoemaker-admin/access';
-import { AdminAccess, mountAt } from 'shoemaker-admin/server';
+import { adminAccessLayer, mountAt } from 'shoemaker-admin/server';
 import {
   adminMigrations,
   auditLogLayer,
@@ -56,7 +56,7 @@ export const makeHost = Effect.gen(function* () {
   const app = HttpRouter.toWebHandler(
     FlagsLive.pipe(
       mountAt('/admin'),
-      Layer.provide(AdminAccess.layer({ origins: [ORIGIN] })),
+      Layer.provide(adminAccessLayer({ origins: [ORIGIN] })),
       Layer.provide([
         access.layer,
         Sessions,

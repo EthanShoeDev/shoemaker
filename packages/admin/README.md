@@ -101,7 +101,7 @@ const auth = yield* BetterAuth({ /* ... */ plugins: [adminPlugin(access)] });
 import { Layer } from 'effect';
 import { HttpRouter } from 'effect/http';
 import {
-  AdminAccess,
+  adminAccessLayer,
   AuditLive,
   UsersLive,
   adminApi,
@@ -116,7 +116,7 @@ const AdminRoutes = Layer.mergeAll(
   adminApi(AdminApi, { product: 'my-project', handlers: AdminHandlers }),
 ).pipe(
   Layer.provide(
-    AdminAccess.layer({ origins: ['https://admin.example.com'] }),
+    adminAccessLayer({ origins: ['https://admin.example.com'] }),
   ),
   Layer.provide([
     access.layer,

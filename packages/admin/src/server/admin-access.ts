@@ -220,10 +220,10 @@ const make = Effect.fnUntraced(function* (options: {
 export class AdminAccess extends Context.Service<
   AdminAccess,
   Effect.Success<ReturnType<typeof make>>
->()('shoemaker-admin/server/admin-access/AdminAccess') {
-  // `origins` are the admin's own, such as `https://admin.example.com`:
-  // narrower than Better Auth's trusted origins.
-  static readonly layer = (options: {
-    readonly origins: ReadonlyArray<string>;
-  }) => Layer.effect(AdminAccess, make(options));
-}
+>()('shoemaker-admin/server/admin-access/AdminAccess') {}
+
+// `origins` are the admin's own, such as `https://admin.example.com`:
+// narrower than Better Auth's trusted origins.
+export const adminAccessLayer = (options: {
+  readonly origins: ReadonlyArray<string>;
+}) => Layer.effect(AdminAccess, make(options));

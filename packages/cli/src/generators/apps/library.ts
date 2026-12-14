@@ -21,11 +21,11 @@ const indexSource = (ctx: GenContext, pkg: Package) => {
 export class ${service} extends Context.Service<
   ${service},
   { readonly greet: (name: string) => Effect.Effect<string> }
->()('${ctx.pkg(pkg.name)}/${service}') {
-  static readonly layer = Layer.succeed(${service}, {
-    greet: (name) => Effect.succeed(\`Hello, \${name}!\`),
-  });
-}
+>()('${ctx.pkg(pkg.name)}/${service}') {}
+
+export const ${service}Live = Layer.succeed(${service}, {
+  greet: (name) => Effect.succeed(\`Hello, \${name}!\`),
+});
 `;
 };
 
@@ -34,14 +34,14 @@ const testSource = (pkg: Package) => {
   return `import { assert, it } from '@effect/vitest';
 import { Effect } from 'effect';
 
-import { ${service} } from '../src/index.ts';
+import { ${service}, ${service}Live } from '../src/index.ts';
 
 it.effect('greets by name', () =>
   Effect.gen(function* () {
     const greeter = yield* ${service};
     const greeting = yield* greeter.greet('Ada');
     assert.strictEqual(greeting, 'Hello, Ada!');
-  }).pipe(Effect.provide(${service}.layer)),
+  }).pipe(Effect.provide(${service}Live)),
 );
 `;
 };

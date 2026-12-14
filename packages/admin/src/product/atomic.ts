@@ -34,6 +34,6 @@ export class AtomicWrites extends Context.Service<
           );
     return AtomicWrites.of({ run });
   });
-
-  static readonly layer = Layer.effect(AtomicWrites, AtomicWrites.make);
 }
+
+export const AtomicWritesLive = Layer.effect(AtomicWrites, AtomicWrites.make);

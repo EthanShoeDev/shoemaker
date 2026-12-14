@@ -16,7 +16,7 @@ const oxlint = '1.97.0';
 const alchemy = '2.0.0-beta.88';
 const distilled = '1.0.0-rc.23';
 const tanstackRouter = '^1.171.0';
-const expoSdk = '~58.1.2';
+const expoSdk = '~58.1.3';
 // Changesets releases the shoemaker packages as one fixed group, so the CLI's
 // own version is theirs. On 0.x a caret only admits patches, so a literal here
 // fell behind the first minor release.
@@ -91,8 +91,8 @@ export const versions = {
   '@effect/opentelemetry': effect,
   '@effect/atom-react': effect,
   '@effect/sql-pg': effect,
-  // @effect/tsgo 0.76.2 supports oxlint 1.94, 1.96 and 1.97, tsgolint 7.0.2009, TS 7.0.2.
-  '@effect/tsgo': '0.76.2',
+  // @effect/tsgo 0.78.0 supports oxlint 1.96 and 1.97, tsgolint 7.0.2009, TS 7.0.2.
+  '@effect/tsgo': '0.78.0',
   '@effect/language-service': '^0.87.5',
 
   // Lint / format family: oxlint, its plugin API and tsgolint move together.
@@ -100,7 +100,7 @@ export const versions = {
   '@oxlint/plugins': oxlint,
   'oxlint-tsgolint': '7.0.2009',
   oxfmt: '0.82.0',
-  knip: '^6.55.0',
+  knip: '^6.56.0',
   jscpd: '^5.4.3',
   '@tanstack/eslint-plugin-query': '^5.108.7',
   'eslint-plugin-playwright': '^2.12.2',
@@ -110,21 +110,21 @@ export const versions = {
   typescript: '^7.0.2',
   turbo: '^2.11.14',
   nx: '^24.1.1',
-  tsdown: '^0.23.9',
+  tsdown: '^0.23.10',
   vitest: '^5.1.2',
-  '@types/node': '^26.6.11',
+  '@types/node': '^26.6.12',
   'bun-types': '^1.4.5',
-  '@changesets/cli': '^3.1.0',
+  '@changesets/cli': '^3.2.0',
   '@changesets/changelog-github': '^2.0.1',
 
   // Spec-driven changes (openspec/)
   // Exact: generators/openspec/skills.gen.ts is this version's skills.
-  '@fission-ai/openspec': '2.3.0',
+  '@fission-ai/openspec': '2.4.1',
 
   // Project MCP servers and skills for Claude Code, Antigravity CLI and Codex
   // (.rulesync/). Exact: a release can change what its adapters write, which
   // `agents:check` would report as drift.
-  rulesync: '45.0.0',
+  rulesync: '47.0.0',
 
   // Infra: every Alchemy package at one release.
   alchemy,
@@ -172,12 +172,12 @@ export const versions = {
 
   // Expo family: let `expo install --fix` own the exact RN-side versions.
   expo: expoSdk,
-  'expo-router': '~58.0.35',
+  'expo-router': '~58.1.0',
   'expo-status-bar': '~58.0.6',
   'expo-system-ui': '~58.0.7',
   'expo-constants': '~58.0.16',
   'expo-linking': '~58.0.17',
-  'expo-dev-client': '~58.0.22',
+  'expo-dev-client': '~58.0.23',
   'react-native-safe-area-context': '~5.11.1',
   'react-native-screens': '~4.31.0',
   'react-native': '0.88.2',
@@ -229,9 +229,9 @@ export const versionOf = (name: string): string => {
 // `nix fmt` or `nix develop` doesn't write one (an uncommitted file right
 // after init). `bun run update:nix-flake` moves a repo past it.
 export const nixpkgsLock = {
-  rev: '58deea654ec5dd0644f31c840a07c29fa0592528',
-  narHash: 'sha256-lNZLwWf5tYNKjothaoFq/VZYvzaclmLafjgMdUlpJPQ=',
-  lastModified: 1793195608,
+  rev: '5845f98838c97f955775009bea141c8e442b692c',
+  narHash: 'sha256-9VCZAHS3oQT7vzDKhjNkBHUmtvBx/83xRaDsR0+qYyc=',
+  lastModified: 1797024251,
 } as const;
 
 // The Android toolchain nix/android.nix composes for Expo apps, matching what

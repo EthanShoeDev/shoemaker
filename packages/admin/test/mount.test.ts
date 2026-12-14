@@ -29,6 +29,7 @@ import {
 } from '../src/index.ts';
 import {
   AdminAccess,
+  adminAccessLayer,
   AuditLive,
   UsersLive,
   adminApi,
@@ -197,7 +198,7 @@ describe('Permissions combine from the project and its products', () => {
   ) =>
     Layer.build(
       routes.pipe(
-        Layer.provide(AdminAccess.layer({ origins: [ADMIN_ORIGIN] })),
+        Layer.provide(adminAccessLayer({ origins: [ADMIN_ORIGIN] })),
         Layer.provide(rules),
         Layer.provide(MemoryAuditLog),
         Layer.provide(MemoryUsers),
@@ -394,7 +395,7 @@ describe('Two access checks in one build', () => {
           handlers: HttpApiBuilder.group(Own, 'own', (handlers) =>
             handlers.handle('write', () => Effect.void),
           ),
-        }).pipe(Layer.provide(AdminAccess.layer({ origins: [origin] })));
+        }).pipe(Layer.provide(adminAccessLayer({ origins: [origin] })));
       };
       const services = yield* Layer.build(MemoryUsers);
       const accounts = Context.get(services, Accounts);

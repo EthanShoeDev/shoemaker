@@ -26,6 +26,7 @@ import {
 } from '../src/index.ts';
 import {
   AdminAccess,
+  adminAccessLayer,
   type AdminRequest,
   linkTo,
   UsersLive,
@@ -237,7 +238,7 @@ describe('AdminAccess', () => {
   it.effect('refuses to start with an origin that is not one', () =>
     Effect.gen(function* () {
       for (const origin of ['admin.test', 'app://', 'http://admin.test/path']) {
-        const exit = yield* AdminAccess.layer({ origins: [origin] }).pipe(
+        const exit = yield* adminAccessLayer({ origins: [origin] }).pipe(
           Layer.provide(access.layer),
           Layer.provide(MemoryAuditLog),
           Layer.provide(signedInAs(null)),
