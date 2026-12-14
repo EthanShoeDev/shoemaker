@@ -1,6 +1,8 @@
-import type { Input } from "alchemy/Input";
-import * as Effect from "effect/Effect";
-import { Variable } from "./Variable.ts";
+import type { Input } from 'alchemy/Input';
+import * as Effect from 'effect/Effect';
+import * as Rec from 'effect/Record';
+
+import { Variable } from './variable.ts';
 
 export interface VariablesProps {
   /** Repository owner (user or organization). */
@@ -28,6 +30,8 @@ export interface VariablesProps {
  * ```
  */
 export const Variables = ({ owner, repository, variables }: VariablesProps) =>
-  Effect.forEach(Object.entries(variables), ([name, value]) =>
-    Variable(name, { owner, repository, name, value }),
+  Effect.forEach(
+    Rec.toEntries(variables),
+    ([name, value]) => Variable(name, { owner, repository, name, value }),
+    { concurrency: 1 },
   );

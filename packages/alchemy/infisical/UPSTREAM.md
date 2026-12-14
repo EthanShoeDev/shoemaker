@@ -12,7 +12,7 @@ which `packages/cli/src/versions.ts` pins), after
 `packages/infisical/src/ProjectIdentity.ts` and `Secret.ts` there (whose
 `path` doc says "The folder must already exist"), over the
 `@distilled.cloud/infisical` build that commit publishes. `src/` would sit in
-upstream's `packages/infisical/src/` as it is.
+upstream's `packages/infisical/src/`, once brought to upstream's style (below).
 
 ## The issue's questions, as answered here
 
@@ -42,15 +42,33 @@ upstream's `packages/infisical/src/` as it is.
 
 ## Where it differs from what upstream would ship
 
-- `Providers.ts` is its own collection, keyed `shoemaker-alchemy/Infisical`,
+- `providers.ts` is its own collection, keyed `shoemaker-alchemy/Infisical`,
   holding only `Project` and `Folder` and logging in through `@alchemy.run/infisical`'s
   `AuthProvider` and `Credentials`. Upstream would add both to its
   `Infisical` collection; under one key, the two would shadow each other.
-- No `Contributions.ts`: the host's `@alchemy.run/infisical` contributes the
+- No `contributions.ts`: the host's `@alchemy.run/infisical` contributes the
   Infisical login to the alchemy CLI.
 - `slug` is required. Upstream defaults names to a physical name
   (`createPhysicalName`); Infisical's slug rules weren't checked, and a slug
   declared up front is what lets a stack read the project before it exists.
+
+## Porting back to a pull request
+
+`Project` and `Folder` meet this repo's oxlint, oxfmt and jscpd here. A port
+into an upstream pull request undoes these:
+
+1. Rename files to upstream's PascalCase: `project.ts` → `Project.ts`,
+   `folder.ts` → `Folder.ts`, `providers.ts` → `Providers.ts`. Fix the
+   relative imports.
+2. Native methods where this repo asks for `effect/Array` and `effect/String`
+   (`.every`, `.find`, `.endsWith`; `Arr.findFirst` and its `Option` become
+   `.find`).
+3. Drop the `lazy-effect` disables on `ProjectProvider`, `FolderProvider` and
+   `providers()` (the rule is off upstream).
+4. Format with upstream's `.oxfmtrc.json` (double quotes, width 100, sorted
+   imports) and run its `oxlint` with `typeAware`.
+
+`store.ts` (`InfisicalStore`) stays here: it is shoemaker's own.
 
 ## Deleted when
 
@@ -63,7 +81,7 @@ under this provider is read by upstream's.
 
 ## `InfisicalStore` (shoemaker's own)
 
-`Store.ts` is not a resource and has no upstream counterpart: it is where
+`store.ts` is not a resource and has no upstream counterpart: it is where
 `alchemy-shell set` writes a value a person holds. It logs in exactly as
 upstream's `Infisical.Secrets` does (`resolveProviderConfig("Infisical")` with
 `InfisicalAuth` under `CredentialsConfig`), and writes shared secrets with

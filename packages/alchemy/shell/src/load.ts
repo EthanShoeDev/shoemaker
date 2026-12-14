@@ -1,13 +1,21 @@
-import * as Alchemist from "alchemy/Alchemist";
-import { UserFacingError } from "alchemy/UserFacingError";
-import * as ConfigProvider from "effect/ConfigProvider";
-import * as Context from "effect/Context";
-import * as Data from "effect/Data";
-import * as Duration from "effect/Duration";
-import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
-import type { Collection } from "../../secrets/src/Secret.ts";
+import * as Alchemist from 'alchemy/Alchemist';
+import type { SecretsServices } from 'alchemy/Secrets/Provider';
+import { UserFacingError } from 'alchemy/UserFacingError';
+import * as Arr from 'effect/Array';
+import * as ConfigProvider from 'effect/ConfigProvider';
+import * as Context from 'effect/Context';
+import * as Duration from 'effect/Duration';
+import * as Effect from 'effect/Effect';
+import { pipe } from 'effect/Function';
+import * as Layer from 'effect/Layer';
+import * as Match from 'effect/Match';
+import * as Option from 'effect/Option';
+import * as Predicate from 'effect/Predicate';
+import * as Record from 'effect/Record';
+import * as Schema from 'effect/Schema';
+import * as Str from 'effect/String';
+
+import type { Collection } from '../../secrets/src/secret.ts';
 import {
   entryLayer,
   importEntrypoint,
@@ -15,44 +23,60 @@ import {
   resolveEntries,
   secretsServices,
   validateStage,
-} from "../../stack-secrets/src/Load.ts";
+} from '../../stack-secrets/src/load.ts';
 
-export class UnloadedSecretError extends Data.TaggedError("UnloadedSecretError")<{
-  readonly message: string;
-}> {
+export class UnloadedSecretError extends Schema.TaggedError<
+  UnloadedSecretError,
+  { readonly brand: unique symbol }
+>()('UnloadedSecretError', {
+  message: Schema.String,
+}) {
   readonly [UserFacingError] = true;
 }
 
-export class InvalidTimeoutError extends Data.TaggedError("InvalidTimeoutError")<{
-  readonly message: string;
-}> {
+export class InvalidTimeoutError extends Schema.TaggedError<
+  InvalidTimeoutError,
+  { readonly brand: unique symbol }
+>()('InvalidTimeoutError', {
+  message: Schema.String,
+}) {
   readonly [UserFacingError] = true;
 }
 
-export class LoadTimeoutError extends Data.TaggedError("LoadTimeoutError")<{
-  readonly message: string;
-}> {
+export class LoadTimeoutError extends Schema.TaggedError<
+  LoadTimeoutError,
+  { readonly brand: unique symbol }
+>()('LoadTimeoutError', {
+  message: Schema.String,
+}) {
   readonly [UserFacingError] = true;
 }
 
-const SHORT_UNITS: Readonly<Record<string, Duration.Unit>> = { ms: "millis", s: "seconds", m: "minutes" };
+const SHORT_UNITS: Readonly<Record<string, Duration.Unit>> = {
+  ms: 'millis',
+  s: 'seconds',
+  m: 'minutes',
+};
 const SHORT_DURATION = /^(\d+(?:\.\d+)?)(ms|s|m)$/;
 
 /**
  * `--timeout`'s value: `5s`, `500ms` or `2m`, or any Effect duration string
  * (`5 seconds`). It must be positive and finite.
  */
-export const parseTimeout = Effect.fn("alchemyShell.parseTimeout")(function* (value: string) {
-  const trimmed = value.trim();
+export const parseTimeout = Effect.fn('alchemyShell.parseTimeout')(function* (
+  value: string,
+) {
+  const trimmed = Str.trim(value);
   const short = SHORT_DURATION.exec(trimmed);
   const unit = short?.[2] === undefined ? undefined : SHORT_UNITS[short[2]];
-  const input = short === null || unit === undefined ? trimmed : `${short[1]} ${unit}`;
+  const input =
+    short === null || unit === undefined ? trimmed : `${short[1]} ${unit}`;
   const duration = Option.filter(
     Duration.fromInput(input as Duration.Input),
     (d) => Duration.isPositive(d) && Duration.isFinite(d),
   );
   if (Option.isNone(duration)) {
-    return yield* new InvalidTimeoutError({
+    return yield* InvalidTimeoutError.make({
       message: `--timeout must be a positive duration such as 5s, 500ms or 2m, not '${value}'`,
     });
   }
@@ -64,37 +88,43 @@ export const parseTimeout = Effect.fn("alchemyShell.parseTimeout")(function* (va
  * nothing fails here, before the stack loads, so a slow backend can't delay
  * the error.
  */
-export const parseOnly = Effect.fn("alchemyShell.parseOnly")(function* (value: string) {
-  const names = [
-    ...new Set(
-      value
-        .split(",")
-        .map((name) => name.trim())
-        .filter((name) => name.length > 0),
-    ),
-  ];
+export const parseOnly = Effect.fn('alchemyShell.parseOnly')(function* (
+  value: string,
+) {
+  const names = Arr.dedupe(
+    Arr.filter(Arr.map(Str.split(value, ','), Str.trim), Str.isNonEmpty),
+  );
   if (names.length === 0) {
-    return yield* new UnloadedSecretError({
-      message: "--only names no value; list the values to pass, comma-separated",
+    return yield* UnloadedSecretError.make({
+      message:
+        '--only names no value; list the values to pass, comma-separated',
     });
   }
   return names;
 });
 
 /** Snapshot of the current process environment with undefined values stripped. */
-export const readProcessEnv = (): Record<string, string> => {
-  const out: Record<string, string> = {};
-  for (const [key, value] of Object.entries(process.env)) {
-    if (value !== undefined) out[key] = value;
-  }
-  return out;
-};
+export const readProcessEnv = (): Record<string, string> =>
+  Record.filter(process.env, Predicate.isNotUndefined);
+
+/** A shell variable's value, when it is set and not empty. */
+const nonEmpty = (value: string | undefined) =>
+  Option.filter(Option.fromNullishOr(value), Str.isNonEmpty);
 
 /** Alchemy's `dev_$USER` default stage name, sanitized for physical names. */
-export const defaultDevStage = (shellEnv: Readonly<Record<string, string>>): string => {
-  const user = shellEnv.USER || shellEnv.USERNAME || "unknown";
-  const safe = user.replace(/[^a-z0-9_-]+/gi, "-").replace(/^-+|-+$/g, "");
-  return `dev_${safe || "unknown"}`;
+export const defaultDevStage = (
+  shellEnv: Readonly<Record<string, string>>,
+): string => {
+  const user = nonEmpty(shellEnv.USER).pipe(
+    Option.orElse(() => nonEmpty(shellEnv.USERNAME)),
+    Option.getOrElse(() => 'unknown'),
+  );
+  const safe = pipe(
+    user,
+    Str.replaceAll(/[^a-z0-9_-]+/gi, '-'),
+    Str.replaceAll(/^-+|-+$/g, ''),
+  );
+  return `dev_${Str.isNonEmpty(safe) ? safe : 'unknown'}`;
 };
 
 /**
@@ -102,18 +132,21 @@ export const defaultDevStage = (shellEnv: Readonly<Record<string, string>>): str
  * shell environment, then `dev_$USER`. Rejects names that fail Alchemy's
  * stage pattern.
  */
-export const resolveStage = Effect.fn("alchemyShell.resolveStage")(function* (options: {
-  readonly stage?: string | undefined;
-  readonly shellEnv?: Readonly<Record<string, string>> | undefined;
-}) {
-  const shellEnv = options.shellEnv ?? readProcessEnv();
-  if (options.stage !== undefined) return yield* validateStage(options.stage, "--stage");
-  const configured = shellEnv.ALCHEMY_STAGE;
-  if (configured !== undefined && configured !== "") {
-    return yield* validateStage(configured, "$ALCHEMY_STAGE");
-  }
-  return defaultDevStage(shellEnv);
-});
+export const resolveStage = Effect.fn('alchemyShell.resolveStage')(
+  function* (options: {
+    readonly stage?: string | undefined;
+    readonly shellEnv?: Readonly<Record<string, string>> | undefined;
+  }) {
+    const shellEnv = options.shellEnv ?? readProcessEnv();
+    if (options.stage !== undefined)
+      return yield* validateStage(options.stage, '--stage');
+    const configured = shellEnv.ALCHEMY_STAGE;
+    if (configured !== undefined && configured !== '') {
+      return yield* validateStage(configured, '$ALCHEMY_STAGE');
+    }
+    return defaultDevStage(shellEnv);
+  },
+);
 
 /**
  * Walk an env-style `ConfigProvider` trie back into a flat `KEY=VALUE` record,
@@ -123,16 +156,27 @@ export const resolveStage = Effect.fn("alchemyShell.resolveStage")(function* (op
 export const walkEnvProvider = (provider: ConfigProvider.ConfigProvider) => {
   const walk = (
     path: ReadonlyArray<string>,
-  ): Effect.Effect<ReadonlyArray<readonly [string, string]>, ConfigProvider.SourceError> =>
+  ): Effect.Effect<
+    ReadonlyArray<readonly [string, string]>,
+    ConfigProvider.SourceError
+  > =>
     Effect.gen(function* () {
       const node = yield* provider.load(path);
       if (node === undefined) return [];
-      const name = path.join("_");
-      if (node._tag === "Value") return [[name, node.value] as const];
-      if (node._tag !== "Record") return [];
-      const children = yield* Effect.forEach([...node.keys], (key) => walk([...path, key]));
-      const own = node.value === undefined ? [] : [[name, node.value] as const];
-      return [...own, ...children.flat()];
+      const name = Arr.join(path, '_');
+      return yield* Match.valueTags(node, {
+        Value: ({ value }) => Effect.succeed([[name, value] as const]),
+        Array: () => Effect.succeed([]),
+        Record: ({ keys, value }) =>
+          Effect.forEach(keys, (key) => walk([...path, key]), {
+            concurrency: 1,
+          }).pipe(
+            Effect.map((children) => [
+              ...(value === undefined ? [] : [[name, value] as const]),
+              ...Arr.flatten(children),
+            ]),
+          ),
+      });
     });
 
   return walk([]).pipe(
@@ -144,9 +188,9 @@ export const walkEnvProvider = (provider: ConfigProvider.ConfigProvider) => {
       return record;
     }),
     Effect.catch((error) =>
-      Effect.logDebug(`Could not enumerate keys from secrets provider: ${error.message}`).pipe(
-        Effect.as({} as Record<string, string>),
-      ),
+      Effect.logDebug(
+        `Could not enumerate keys from secrets provider: ${error.message}`,
+      ).pipe(Effect.as({} as Record<string, string>)),
     ),
   );
 };
@@ -159,6 +203,16 @@ export interface LoadStackSecretsOptions {
   readonly shellEnv?: Readonly<Record<string, string>> | undefined;
 }
 
+/**
+ * What a store's calls may need: what a `secrets` entry may (Alchemy's
+ * `SecretsServices`). `services` holds the stack's part of it; `runCli`
+ * provides the rest.
+ */
+export type StoreServices = SecretsServices;
+
+/** The services the stack's `secrets` entries built against. */
+export type EntryServices = Layer.Success<ReturnType<typeof secretsServices>>;
+
 export interface LoadedStackSecrets {
   readonly stage: string;
   /** Values loaded from non-shell secret providers only (used for masking). */
@@ -166,7 +220,9 @@ export interface LoadedStackSecrets {
   /** Full merged environment for the child process, including `ALCHEMY_STAGE`. */
   readonly env: Record<string, string>;
   /** The entrypoint's `secretDefinitions` export, when it has one. */
-  readonly definitions?: Collection<unknown> | undefined;
+  readonly definitions?: Collection<StoreServices> | undefined;
+  /** What the `secrets` entries built against; a store's calls run against the same, so it logs in as loading did. */
+  readonly services: Context.Context<EntryServices>;
   /** The profile the load used, for commands that log in again (`set`). */
   readonly profile?: string | undefined;
   /** The stack's name, for building `secretsServices` again. */
@@ -181,87 +237,104 @@ export interface LoadedStackSecrets {
  * the resulting values with the shell environment. Never builds the stack's
  * `providers` or `state` layers.
  */
-export const loadStackSecrets = Effect.fn("alchemyShell.loadStackSecrets")(function* (
-  options: LoadStackSecretsOptions = {},
-) {
-  const shellEnv = options.shellEnv ?? readProcessEnv();
-  const stage = yield* resolveStage({ stage: options.stage, shellEnv });
-  const entrypoint = options.entrypoint ?? Alchemist.DEFAULT_ENTRYPOINT;
-  const profile = options.profile ?? (shellEnv.ALCHEMY_PROFILE || undefined);
+export const loadStackSecrets = Effect.fn('alchemyShell.loadStackSecrets')(
+  function* (options: LoadStackSecretsOptions = {}) {
+    const shellEnv = options.shellEnv ?? readProcessEnv();
+    const stage = yield* resolveStage({ stage: options.stage, shellEnv });
+    const entrypoint = options.entrypoint ?? Alchemist.DEFAULT_ENTRYPOINT;
+    const profile =
+      options.profile ??
+      Option.getOrUndefined(nonEmpty(shellEnv.ALCHEMY_PROFILE));
 
-  const imported = yield* importEntrypoint(entrypoint);
-  const { definitions, stackName } = imported;
-  const entries = yield* resolveEntries(imported, stage);
+    const imported = yield* importEntrypoint(entrypoint);
+    const { stackName } = imported;
+    // A module the stack imports at runtime has no static type: its store is
+    // taken to need no more than a secrets entry may, as `Store` documents.
+    const definitions = imported.definitions as
+      | Collection<StoreServices>
+      | undefined;
+    const entries = yield* resolveEntries(imported, stage);
+    const services = yield* Layer.build(
+      secretsServices(stackName, stage, profile),
+    );
 
-  const loaded: Record<string, string> = {};
-  const env: Record<string, string> = {};
-  let shellIsSource = false;
+    const loaded: Record<string, string> = {};
+    const env: Record<string, string> = {};
+    let shellIsSource = false;
 
-  if (entries === undefined) {
-    Object.assign(env, shellEnv);
-  } else {
-    let sawProcessEnv = false;
+    if (entries === undefined) {
+      Object.assign(env, shellEnv);
+    } else {
+      let sawProcessEnv = false;
 
-    for (const entry of entries) {
-      const base = secretsServices(stackName, stage, profile);
-      const built = yield* Layer.build(Layer.fresh(entryLayer(entry))).pipe(Effect.provide(base));
-      const provider = Context.get(built, ConfigProvider.ConfigProvider);
-      const values = yield* walkEnvProvider(provider);
+      for (const entry of entries) {
+        const built = yield* entryLayer(entry).pipe(
+          Layer.fresh,
+          Layer.build,
+          Effect.provideContext(services),
+        );
+        const provider = Context.get(built, ConfigProvider.ConfigProvider);
+        const values = yield* walkEnvProvider(provider);
 
-      if (isProcessEnvEntry(entry)) {
-        sawProcessEnv = true;
-        // `ProcessEnv({ disabled: true })` resolves to an empty provider; an
-        // enabled `ProcessEnv()` yields the process environment's keys.
-        if (Object.keys(values).length > 0) {
-          Object.assign(env, shellEnv);
-          shellIsSource = true;
+        if (isProcessEnvEntry(entry)) {
+          sawProcessEnv = true;
+          // `ProcessEnv({ disabled: true })` resolves to an empty provider; an
+          // enabled `ProcessEnv()` yields the process environment's keys.
+          if (!Record.isEmptyRecord(values)) {
+            Object.assign(env, shellEnv);
+            shellIsSource = true;
+          }
+        } else {
+          Object.assign(loaded, values);
+          Object.assign(env, values);
         }
-      } else {
-        Object.assign(loaded, values);
-        Object.assign(env, values);
+      }
+
+      if (!sawProcessEnv) {
+        Object.assign(env, shellEnv);
       }
     }
 
-    if (!sawProcessEnv) {
-      Object.assign(env, shellEnv);
+    // A shell value placed after a provider wins, even against an explicit
+    // `--stage prod`, so the names it replaced are always shown.
+    const overridden = Arr.sort(
+      Arr.filter(Record.keys(loaded), (key) => env[key] !== loaded[key]),
+      Str.Order,
+    );
+
+    env.ALCHEMY_STAGE = stage;
+    // Nested alchemy commands use the same profile as the runner.
+    if (profile !== undefined) env.ALCHEMY_PROFILE = profile;
+
+    const loadedNames = Arr.sort(Record.keys(loaded), Str.Order);
+    if (loadedNames.length > 0) {
+      yield* Effect.logDebug(
+        `Loaded secret keys for stage ${stage}: ${Arr.join(loadedNames, ', ')}`,
+      );
+    } else {
+      yield* Effect.logDebug(`Loaded no secret keys for stage ${stage}`);
     }
-  }
-
-  // A shell value placed after a provider wins, even against an explicit
-  // `--stage prod`, so the names it replaced are always shown.
-  const overridden = Object.keys(loaded)
-    .filter((key) => env[key] !== loaded[key])
-    .sort();
-
-  env.ALCHEMY_STAGE = stage;
-  // Nested alchemy commands use the same profile as the runner.
-  if (profile !== undefined) env.ALCHEMY_PROFILE = profile;
-
-  const loadedNames = Object.keys(loaded).sort();
-  if (loadedNames.length > 0) {
-    yield* Effect.logDebug(
-      `Loaded secret keys for stage ${stage}: ${loadedNames.join(", ")}`,
-    );
-  } else {
-    yield* Effect.logDebug(`Loaded no secret keys for stage ${stage}`);
-  }
-  yield* Effect.logInfo(`Loaded ${loadedNames.length} values for stage ${stage}`);
-  if (overridden.length > 0) {
     yield* Effect.logInfo(
-      `The shell environment overrides ${overridden.length} loaded values for stage ${stage}: ${overridden.join(", ")}`,
+      `Loaded ${loadedNames.length} values for stage ${stage}`,
     );
-  }
+    if (overridden.length > 0) {
+      yield* Effect.logInfo(
+        `The shell environment overrides ${overridden.length} loaded values for stage ${stage}: ${Arr.join(overridden, ', ')}`,
+      );
+    }
 
-  return {
-    stage,
-    loaded,
-    env,
-    definitions,
-    profile,
-    shellIsSource,
-    stackName,
-  } satisfies LoadedStackSecrets;
-});
+    return {
+      stage,
+      loaded,
+      env,
+      definitions,
+      services,
+      profile,
+      shellIsSource,
+      stackName,
+    } satisfies LoadedStackSecrets;
+  },
+);
 
 /**
  * Keep only the named loaded values: the child gets the shell environment as
@@ -270,21 +343,24 @@ export const loadStackSecrets = Effect.fn("alchemyShell.loadStackSecrets")(funct
  * `direnv dump` does, takes in just these. A name the stack did not load fails,
  * so a typo can't leave a value silently unset.
  */
-export const selectSecrets = Effect.fn("alchemyShell.selectSecrets")(function* (
+export const selectSecrets = Effect.fn('alchemyShell.selectSecrets')(function* (
   secrets: LoadedStackSecrets,
   requested: ReadonlyArray<string>,
   shellEnv: Readonly<Record<string, string>>,
 ) {
   const names = [...new Set(requested)];
   if (names.length === 0) {
-    return yield* new UnloadedSecretError({
+    return yield* UnloadedSecretError.make({
       message: `--only names no value; list the values stage ${secrets.stage} should pass, comma-separated`,
     });
   }
-  const missing = names.filter((name) => !Object.hasOwn(secrets.loaded, name));
+  const missing = Arr.filter(
+    names,
+    (name) => !Record.has(secrets.loaded, name),
+  );
   if (missing.length > 0) {
-    return yield* new UnloadedSecretError({
-      message: `--only names values stage ${secrets.stage} did not load: ${missing.join(", ")}`,
+    return yield* UnloadedSecretError.make({
+      message: `--only names values stage ${secrets.stage} did not load: ${Arr.join(missing, ', ')}`,
     });
   }
   const loaded: Record<string, string> = {};
@@ -295,12 +371,13 @@ export const selectSecrets = Effect.fn("alchemyShell.selectSecrets")(function* (
     if (value !== undefined) loaded[name] = value;
     if (merged !== undefined) env[name] = merged;
   }
-  yield* Effect.logDebug(`Passing only ${names.join(", ")}`);
+  yield* Effect.logDebug(`Passing only ${Arr.join(names, ', ')}`);
   return {
     stage: secrets.stage,
     loaded,
     env,
     definitions: secrets.definitions,
+    services: secrets.services,
     profile: secrets.profile,
     shellIsSource: secrets.shellIsSource,
     stackName: secrets.stackName,

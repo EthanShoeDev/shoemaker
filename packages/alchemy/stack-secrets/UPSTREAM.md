@@ -13,11 +13,11 @@ has no `shell` or `exec` either: its `secrets` exist to feed a deploy.
 
 ## How it is built
 
-- `Load.ts` holds what `alchemy-shell` shares: stage validation, importing the
+- `load.ts` holds what `alchemy-shell` shares: stage validation, importing the
   entrypoint while keeping its module (for `secretDefinitions` and
   `alchemyProfile`), the pinned profile and the services an entry builds
   against.
-- `StackSecrets.ts` folds the entries' layers as `stackConfigLayer` does:
+- `stack-secrets.ts` folds the entries' layers as `stackConfigLayer` does:
   `Layer.fresh`, each over the configuration assembled before it, with
   `ALCHEMY_PROFILE` pinned at every step. It differs on purpose in two ways:
   `Secrets.ProcessEnv` entries are dropped and no shell entry is appended,

@@ -1,15 +1,19 @@
-export { Providers, providers, type ProviderRequirements } from "./Providers.ts";
+export {
+  Providers,
+  providers,
+  type ProviderRequirements,
+} from './providers.ts';
 export {
   Secret,
   SecretProvider,
   type SecretAttributes,
   type SecretProps,
-} from "./Secret.ts";
-export { Secrets, type SecretsProps } from "./Secrets.ts";
+} from './secret.ts';
+export { Secrets, type SecretsProps } from './secrets.ts';
 export {
   Variable,
   VariableProvider,
   type VariableAttributes,
   type VariableProps,
-} from "./Variable.ts";
-export { Variables, type VariablesProps } from "./Variables.ts";
+} from './variable.ts';
+export { Variables, type VariablesProps } from './variables.ts';

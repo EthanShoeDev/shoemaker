@@ -1,12 +1,13 @@
-import * as infisical from "@distilled.cloud/infisical";
-import { unownedUnlessPrevious } from "alchemy/AdoptPolicy";
-import { isResolved } from "alchemy/Diff";
-import type { Input } from "alchemy/Input";
-import * as Provider from "alchemy/Provider";
-import { Resource } from "alchemy/Resource";
-import * as Effect from "effect/Effect";
-import * as Predicate from "effect/Predicate";
-import type { Providers } from "./Providers.ts";
+import * as infisical from '@distilled.cloud/infisical';
+import { unownedUnlessPrevious } from 'alchemy/AdoptPolicy';
+import { isResolved } from 'alchemy/Diff';
+import type { Input } from 'alchemy/Input';
+import * as Provider from 'alchemy/Provider';
+import { Resource } from 'alchemy/Resource';
+import * as Effect from 'effect/Effect';
+import * as Predicate from 'effect/Predicate';
+
+import type { Providers } from './providers.ts';
 
 /** What the project holds; Infisical scopes every API to one type. */
 export type ProjectType = infisical.CreateProjectRequestType;
@@ -53,7 +54,7 @@ export interface ProjectAttributes {
 }
 
 export type Project = Resource<
-  "Infisical.Project",
+  'Infisical.Project',
   ProjectProps,
   ProjectAttributes,
   never,
@@ -87,8 +88,9 @@ export type Project = Resource<
  *
  * @resource
  */
-export const Project = Resource<Project>("Infisical.Project");
+export const Project = Resource<Project>('Infisical.Project');
 
+// oxlint-disable-next-line effecttsgo/lazy-effect -- Alchemy's provider API: matches every package, and can take options later
 export const ProjectProvider = () =>
   Provider.succeed(Project, {
     list: () => Effect.succeed([]),
@@ -99,32 +101,38 @@ export const ProjectProvider = () =>
       }
       // Nothing records who made a project, so one found at the declared
       // slug is this stack's only when it is the generation being replaced.
-      const live = yield* getProjectBySlug(olds.slug);
-      return live ? unownedUnlessPrevious(attributes(live), previous, "id") : undefined;
+      const live = yield* infisical
+        .getProjectBySlug({ slug: olds.slug })
+        .pipe(Effect.catchTag('NotFound', () => Effect.undefined));
+      return live
+        ? unownedUnlessPrevious(attributes(live), previous, 'id')
+        : undefined;
     }),
     diff: Effect.fn(function* ({ news, output }) {
       if (!output) return undefined;
-      if (!isSameType(news, output)) return { action: "replace" } as const;
-      if (!isResolved<ProjectProps>(news)) return { action: "update" } as const;
+      if (!isSameType(news, output)) return { action: 'replace' } as const;
+      if (!isResolved<ProjectProps>(news)) return { action: 'update' } as const;
       const live = yield* getProject(output.id);
       return live && isCurrent(attributes(live), news)
         ? undefined
-        : ({ action: "update" } as const);
+        : ({ action: 'update' } as const);
     }),
     reconcile: Effect.fn(function* ({ news, output }) {
       const observed = output ? yield* getProject(output.id) : undefined;
       if (!observed) {
-        const { project } = yield* infisical
-          .createProject({
-            projectName: nameOf(news),
-            projectDescription: news.description ?? "",
-            slug: news.slug,
-            type: typeOf(news),
-            shouldCreateDefaultEnvs: news.defaultEnvironments ?? true,
-            hasDeleteProtection: news.deleteProtection ?? false,
-          })
-          // A retried create can fail on the slug the first attempt took.
-          .pipe(infisical.Retry.none);
+        const { project } = yield* (
+          infisical
+            .createProject({
+              projectName: nameOf(news),
+              projectDescription: news.description ?? '',
+              slug: news.slug,
+              type: news.type ?? 'secret-manager',
+              shouldCreateDefaultEnvs: news.defaultEnvironments ?? true,
+              hasDeleteProtection: news.deleteProtection ?? false,
+            })
+            // A retried create can fail on the slug the first attempt took.
+            .pipe(infisical.Retry.none)
+        );
         return attributes(project);
       }
       const live = attributes(observed);
@@ -132,45 +140,39 @@ export const ProjectProvider = () =>
       const { project } = yield* infisical.updateProject({
         projectId: live.id,
         name: nameOf(news),
-        description: news.description ?? "",
+        description: news.description ?? '',
         slug: news.slug,
         hasDeleteProtection: news.deleteProtection ?? false,
       });
       return attributes(project);
     }),
     delete: Effect.fn(function* ({ output }) {
-      yield* infisical
-        .deleteProject({ projectId: output.id })
-        .pipe(Effect.asVoid, Effect.catchTag("NotFound", () => Effect.void));
+      yield* infisical.deleteProject({ projectId: output.id }).pipe(
+        Effect.asVoid,
+        Effect.catchTag('NotFound', () => Effect.void),
+      );
     }),
   });
 
 const nameOf = (props: ProjectProps) => props.name ?? props.slug;
 
-const typeOf = (props: ProjectProps) => props.type ?? "secret-manager";
-
 /** The declared type is resolved and is the project's. */
 const isSameType = (news: Input<ProjectProps>, output: ProjectAttributes) => {
-  const type = Predicate.hasProperty(news, "type") ? news.type : undefined;
-  return isResolved(type) && (type ?? "secret-manager") === output.type;
+  const type = Predicate.hasProperty(news, 'type') ? news.type : undefined;
+  return isResolved(type) && (type ?? 'secret-manager') === output.type;
 };
 
 const isCurrent = (live: ProjectAttributes, props: ProjectProps) =>
   live.slug === props.slug &&
   live.name === nameOf(props) &&
-  live.description === (props.description ?? "") &&
+  live.description === (props.description ?? '') &&
   live.deleteProtection === (props.deleteProtection ?? false);
 
 const getProject = (id: string) =>
   infisical.getProject({ projectId: id }).pipe(
     Effect.map(({ project }) => project),
-    Effect.catchTag("NotFound", () => Effect.undefined),
+    Effect.catchTag('NotFound', () => Effect.undefined),
   );
-
-const getProjectBySlug = (slug: string) =>
-  infisical
-    .getProjectBySlug({ slug })
-    .pipe(Effect.catchTag("NotFound", () => Effect.undefined));
 
 const attributes = (project: {
   readonly id: string;
@@ -184,7 +186,7 @@ const attributes = (project: {
   id: project.id,
   slug: project.slug,
   name: project.name,
-  description: project.description ?? "",
+  description: project.description ?? '',
   type: project.type,
   orgId: project.orgId,
   deleteProtection: project.hasDeleteProtection ?? false,

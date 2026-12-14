@@ -202,7 +202,7 @@ describe('shoemaker-alchemy/secrets', () => {
       const specifiers: Array<string> = [];
       for (const file of files) {
         const text = yield* fs.readFileString(path.join(dir, file));
-        for (const match of Str.matchAll(/from\s+"([^"]+)"/gu)(text)) {
+        for (const match of Str.matchAll(/from\s+['"]([^'"]+)['"]/gu)(text)) {
           if (match[1] !== undefined) specifiers.push(match[1]);
         }
       }

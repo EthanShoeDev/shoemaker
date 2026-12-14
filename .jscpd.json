@@ -10,7 +10,6 @@
     "**/*.gen.*",
     "**/vendor/**",
     "packages/board/{domain,server,cli,web}/**",
-    "packages/alchemy/{gitea,infisical,secrets,shell,stack-secrets}/src/**",
     "**/docs/**",
     "**/mnt/**",
     ".external/**",

@@ -1,6 +1,10 @@
-import type { ForgejoOpContext } from "@distilled.cloud/forgejo";
-import { getRepo, type GetRepoError } from "@distilled.cloud/forgejo/repository";
-import * as Effect from "effect/Effect";
+import type { ForgejoOpContext } from '@distilled.cloud/forgejo';
+import {
+  getRepo,
+  type GetRepoError,
+} from '@distilled.cloud/forgejo/repository';
+import * as Effect from 'effect/Effect';
+import * as Str from 'effect/String';
 
 /** Where an Actions secret or variable is, which is its whole identity. */
 export interface Location {
@@ -16,20 +20,27 @@ export interface Location {
   name: string;
 }
 
-export const locationOf = ({ owner, repository, name }: Location): Location => ({
+export const locationOf = ({
   owner,
   repository,
-  name: name.toUpperCase(),
+  name,
+}: Location): Location => ({
+  owner,
+  repository,
+  name: Str.toUpperCase(name),
 });
 
-const isSame = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const isSame = (a: string, b: string) =>
+  Str.toLowerCase(a) === Str.toLowerCase(b);
 
 /**
  * Gitea ignores case in all three. Taking `foo` and `FOO` for two secrets
  * would replace one with the other: write it, then delete it.
  */
 export const isSameLocation = (a: Location, b: Location) =>
-  isSame(a.owner, b.owner) && isSame(a.repository, b.repository) && isSame(a.name, b.name);
+  isSame(a.owner, b.owner) &&
+  isSame(a.repository, b.repository) &&
+  isSame(a.name, b.name);
 
 /**
  * Whether the repository is still the one at its path. Gitea redirects a
@@ -43,5 +54,5 @@ export const isRepositoryAt = ({
 }: Location): Effect.Effect<boolean, GetRepoError, ForgejoOpContext> =>
   getRepo({ owner, repo: repository }).pipe(
     Effect.map((live) => isSame(live.full_name, `${owner}/${repository}`)),
-    Effect.catchTag("NotFound", () => Effect.succeed(false)),
+    Effect.catchTag('NotFound', () => Effect.succeed(false)),
   );

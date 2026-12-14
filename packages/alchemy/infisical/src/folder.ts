@@ -1,12 +1,16 @@
-import * as infisical from "@distilled.cloud/infisical";
-import { unownedUnlessPrevious } from "alchemy/AdoptPolicy";
-import { isResolved } from "alchemy/Diff";
-import type { Input } from "alchemy/Input";
-import * as Provider from "alchemy/Provider";
-import { Resource } from "alchemy/Resource";
-import * as Effect from "effect/Effect";
-import * as Predicate from "effect/Predicate";
-import type { Providers } from "./Providers.ts";
+import * as infisical from '@distilled.cloud/infisical';
+import { unownedUnlessPrevious } from 'alchemy/AdoptPolicy';
+import { isResolved } from 'alchemy/Diff';
+import type { Input } from 'alchemy/Input';
+import * as Provider from 'alchemy/Provider';
+import { Resource } from 'alchemy/Resource';
+import * as Arr from 'effect/Array';
+import * as Effect from 'effect/Effect';
+import * as Option from 'effect/Option';
+import * as Predicate from 'effect/Predicate';
+import * as Str from 'effect/String';
+
+import type { Providers } from './providers.ts';
 
 export interface FolderProps {
   /** Project UUID. Changing it replaces the folder. */
@@ -45,7 +49,13 @@ export interface FolderAttributes {
   secretPath: string;
 }
 
-export type Folder = Resource<"Infisical.Folder", FolderProps, FolderAttributes, never, Providers>;
+export type Folder = Resource<
+  'Infisical.Folder',
+  FolderProps,
+  FolderAttributes,
+  never,
+  Providers
+>;
 
 /**
  * A folder in an Infisical environment, for secrets and other folders. Pass
@@ -81,8 +91,9 @@ export type Folder = Resource<"Infisical.Folder", FolderProps, FolderAttributes,
  *
  * @resource
  */
-export const Folder = Resource<Folder>("Infisical.Folder");
+export const Folder = Resource<Folder>('Infisical.Folder');
 
+// oxlint-disable-next-line effecttsgo/lazy-effect -- Alchemy's provider API: matches every package, and can take options later
 export const FolderProvider = () =>
   Provider.succeed(Folder, {
     list: () => Effect.succeed([]),
@@ -95,29 +106,33 @@ export const FolderProvider = () =>
       // is this stack's only when it is the generation being replaced.
       const key = keyOf(olds);
       const live = yield* findFolder(key, olds.name);
-      return live ? unownedUnlessPrevious(attributes(key, live), previous, "id") : undefined;
+      return live
+        ? unownedUnlessPrevious(attributes(key, live), previous, 'id')
+        : undefined;
     }),
     diff: Effect.fn(function* ({ news, output }) {
       if (!output) return undefined;
-      if (!isSameKey(news, output)) return { action: "replace" } as const;
-      if (!isResolved<FolderProps>(news)) return { action: "update" } as const;
+      if (!isSameKey(news, output)) return { action: 'replace' } as const;
+      if (!isResolved<FolderProps>(news)) return { action: 'update' } as const;
       const live = yield* getFolder(output.id);
       return live && isCurrent(attributes(output, live), news)
         ? undefined
-        : ({ action: "update" } as const);
+        : ({ action: 'update' } as const);
     }),
     reconcile: Effect.fn(function* ({ news, output }) {
       const key = keyOf(news);
       const observed = output ? yield* getFolder(output.id) : undefined;
       if (!observed) {
-        const { folder } = yield* infisical
-          .createSecretFolder({
-            ...request(key),
-            name: news.name,
-            description: news.description ?? "",
-          })
-          // A retried create can fail on the name the first attempt took.
-          .pipe(infisical.Retry.none);
+        const { folder } = yield* (
+          infisical
+            .createSecretFolder({
+              ...request(key),
+              name: news.name,
+              description: news.description ?? '',
+            })
+            // A retried create can fail on the name the first attempt took.
+            .pipe(infisical.Retry.none)
+        );
         return attributes(key, folder);
       }
       const live = attributes(key, observed);
@@ -126,14 +141,17 @@ export const FolderProvider = () =>
         ...request(key),
         folderId: live.id,
         name: news.name,
-        description: news.description ?? "",
+        description: news.description ?? '',
       });
       return attributes(key, folder);
     }),
     delete: Effect.fn(function* ({ output }) {
       yield* infisical
         .deleteSecretFolder({ ...request(output), folderIdOrName: output.id })
-        .pipe(Effect.asVoid, Effect.catchTag("NotFound", () => Effect.void));
+        .pipe(
+          Effect.asVoid,
+          Effect.catchTag('NotFound', () => Effect.void),
+        );
     }),
   });
 
@@ -143,20 +161,20 @@ interface Key {
   readonly path: string;
 }
 
-const keyFields = ["project", "environment", "path"] as const;
+const keyFields = ['project', 'environment', 'path'] as const;
 
 /** The declared project, environment and path are resolved and are the folder's. */
 const isSameKey = (news: Input<FolderProps>, output: FolderAttributes) =>
-  keyFields.every((field) => {
+  Arr.every(keyFields, (field) => {
     const value = Predicate.hasProperty(news, field) ? news[field] : undefined;
     if (!isResolved(value)) return false;
-    return (field === "path" ? (value ?? "/") : value) === output[field];
+    return (field === 'path' ? (value ?? '/') : value) === output[field];
   });
 
 const keyOf = (props: FolderProps): Key => ({
   project: props.project,
   environment: props.environment,
-  path: props.path ?? "/",
+  path: props.path ?? '/',
 });
 
 const request = (key: Key) => ({
@@ -166,22 +184,23 @@ const request = (key: Key) => ({
 });
 
 const isCurrent = (live: FolderAttributes, props: FolderProps) =>
-  live.name === props.name && live.description === (props.description ?? "");
+  live.name === props.name && live.description === (props.description ?? '');
 
 const getFolder = (id: string) =>
   infisical.getSecretFolderById({ id }).pipe(
     Effect.map(({ folder }) => folder),
-    Effect.catchTag("NotFound", () => Effect.undefined),
+    Effect.catchTag('NotFound', () => Effect.undefined),
   );
 
 const findFolder = (key: Key, name: string) =>
   infisical.listSecretFolders(request(key)).pipe(
-    Effect.map(({ folders }) => folders.find((folder) => folder.name === name)),
-    Effect.catchTag("NotFound", () => Effect.undefined),
+    Effect.map(({ folders }) =>
+      Option.getOrUndefined(
+        Arr.findFirst(folders, (folder) => folder.name === name),
+      ),
+    ),
+    Effect.catchTag('NotFound', () => Effect.undefined),
   );
-
-const secretPathOf = (path: string, name: string) =>
-  `${path.endsWith("/") ? path : `${path}/`}${name}`;
 
 const attributes = (
   key: Key,
@@ -196,6 +215,6 @@ const attributes = (
   environment: key.environment,
   path: key.path,
   name: folder.name,
-  description: folder.description ?? "",
-  secretPath: secretPathOf(key.path, folder.name),
+  description: folder.description ?? '',
+  secretPath: `${Str.endsWith(key.path, '/') ? key.path : `${key.path}/`}${folder.name}`,
 });

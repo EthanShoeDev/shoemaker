@@ -8,13 +8,10 @@ export default defineConfig(
       '.external/**',
       // OpenSpec's own layout.
       'openspec/**',
-      // Don't add exemptions like the two below for new code: everything is
-      // to meet these rules, and these are to shrink until they're gone.
+      // Don't add exemptions like the one below for new code: everything is
+      // to meet these rules, and this is to go once board is brought under them.
       // Alchemy's board example, vendored as written (packages/board/README.md).
       'packages/board/{domain,server,cli,web}/**',
-      // Alchemy resources in upstream's style (packages/alchemy/README.md);
-      // ssh/ follows ours.
-      'packages/alchemy/{gitea,infisical,secrets,shell,stack-secrets}/src/**',
     ],
   }),
 );

@@ -1,10 +1,16 @@
-import { UserFacingError } from "alchemy/UserFacingError";
-import * as Data from "effect/Data";
-import * as Effect from "effect/Effect";
+import { UserFacingError } from 'alchemy/UserFacingError';
+import * as Duration from 'effect/Duration';
+import * as Effect from 'effect/Effect';
+import * as Predicate from 'effect/Predicate';
+import * as Schema from 'effect/Schema';
+import * as Str from 'effect/String';
 
-export class SecretInputError extends Data.TaggedError("SecretInputError")<{
-  readonly message: string;
-}> {
+export class SecretInputError extends Schema.TaggedError<
+  SecretInputError,
+  { readonly brand: unique symbol }
+>()('SecretInputError', {
+  message: Schema.String,
+}) {
   readonly [UserFacingError] = true;
 }
 
@@ -20,44 +26,56 @@ export const readPipedStdin = (
   stdin: NodeJS.ReadableStream = process.stdin,
   firstByteTimeoutMs: number = FIRST_BYTE_TIMEOUT_MS,
 ) =>
-  Effect.callback<string, SecretInputError>((resume) => {
-    const chunks: Array<Buffer> = [];
+  Effect.suspend(() => {
     let started = false;
-    const timer = setTimeout(() => {
-      if (started) return;
-      cleanup();
-      resume(
-        Effect.fail(
-          new SecretInputError({
-            message: "No value arrived on standard input: pipe one in, for example `bun run secrets:set NAME < file`.",
-          }),
+    const read = Effect.callback<string, SecretInputError>((resume) => {
+      const chunks: Array<Buffer> = [];
+      const onData = (chunk: Buffer | string) => {
+        started = true;
+        chunks.push(Predicate.isString(chunk) ? Buffer.from(chunk) : chunk);
+      };
+      const onEnd = () => {
+        cleanup();
+        resume(Effect.succeed(Buffer.concat(chunks).toString('utf-8')));
+      };
+      const onError = (error: Error) => {
+        cleanup();
+        resume(
+          Effect.fail(
+            SecretInputError.make({
+              message: `Could not read standard input: ${error.message}`,
+            }),
+          ),
+        );
+      };
+      const cleanup = () => {
+        stdin.off('data', onData);
+        stdin.off('end', onEnd);
+        stdin.off('error', onError);
+        stdin.pause();
+      };
+      stdin.on('data', onData);
+      stdin.on('end', onEnd);
+      stdin.on('error', onError);
+      stdin.resume();
+      return Effect.sync(cleanup);
+    });
+    // Once a byte has arrived the read may take as long as the pipe does.
+    const idle = Effect.sleep(Duration.millis(firstByteTimeoutMs)).pipe(
+      Effect.andThen(
+        Effect.suspend(() =>
+          started
+            ? Effect.never
+            : Effect.fail(
+                SecretInputError.make({
+                  message:
+                    'No value arrived on standard input: pipe one in, for example `bun run secrets:set NAME < file`.',
+                }),
+              ),
         ),
-      );
-    }, firstByteTimeoutMs);
-    const onData = (chunk: Buffer | string) => {
-      started = true;
-      chunks.push(typeof chunk === "string" ? Buffer.from(chunk) : chunk);
-    };
-    const onEnd = () => {
-      cleanup();
-      resume(Effect.succeed(Buffer.concat(chunks).toString("utf8")));
-    };
-    const onError = (error: Error) => {
-      cleanup();
-      resume(Effect.fail(new SecretInputError({ message: `Could not read standard input: ${error.message}` })));
-    };
-    const cleanup = () => {
-      clearTimeout(timer);
-      stdin.off("data", onData);
-      stdin.off("end", onEnd);
-      stdin.off("error", onError);
-      stdin.pause();
-    };
-    stdin.on("data", onData);
-    stdin.on("end", onEnd);
-    stdin.on("error", onError);
-    stdin.resume();
-    return Effect.sync(cleanup);
+      ),
+    );
+    return Effect.raceFirst(read, idle);
   });
 
 /**
@@ -72,34 +90,39 @@ export const readHiddenLine = (
   },
 ) =>
   Effect.callback<string, SecretInputError>((resume) => {
-    let value = "";
-    const wasRaw = stdin.isRaw === true;
+    let value = '';
+    const wasRaw = stdin.isRaw;
     write(prompt);
     stdin.setRawMode?.(true);
     const finish = (effect: Effect.Effect<string, SecretInputError>) => {
-      stdin.off("data", onData);
+      stdin.off('data', onData);
       stdin.setRawMode?.(wasRaw);
       stdin.pause();
-      write("\n");
+      write('\n');
       resume(effect);
     };
     const onData = (chunk: Buffer | string) => {
-      for (const char of typeof chunk === "string" ? chunk : chunk.toString("utf8")) {
-        if (char === "\r" || char === "\n") return finish(Effect.succeed(value));
-        if (char === "\u0003" || char === "\u0004") {
-          return finish(Effect.fail(new SecretInputError({ message: "Cancelled; nothing was written." })));
+      for (const char of Predicate.isString(chunk)
+        ? chunk
+        : chunk.toString('utf-8')) {
+        if (char === '\r' || char === '\n')
+          return finish(Effect.succeed(value));
+        if (char === '\u0003' || char === '\u0004') {
+          return SecretInputError.make({
+            message: 'Cancelled; nothing was written.',
+          }).pipe(Effect.fail, finish);
         }
-        if (char === "\u007f" || char === "\b") {
-          value = value.slice(0, -1);
+        if (char === '\u007F' || char === '\b') {
+          value = Str.slice(0, -1)(value);
           continue;
         }
         value += char;
       }
     };
-    stdin.on("data", onData);
+    stdin.on('data', onData);
     stdin.resume();
     return Effect.sync(() => {
-      stdin.off("data", onData);
+      stdin.off('data', onData);
       stdin.setRawMode?.(wasRaw);
     });
   });

@@ -8,7 +8,8 @@ variables, for one repository, under Gitea's name.
 
 Written against Alchemy `2.0.0-beta.88`, after `@alchemy.run/github`'s
 `Secret`, `Secrets`, `Variable` and `Variables`, and against Gitea `v28.4.0`'s
-API and source. `src/` would be an upstream `packages/gitea/src/` as it is.
+API and source. `src/` would be an upstream `packages/gitea/src/`, once
+brought to upstream's style (below).
 
 ## The SDK is Forgejo's
 
@@ -42,6 +43,31 @@ Check both again before using another operation of the SDK.
   variables; nothing needs them yet.
 - **No `baseUrl` prop.** The instance is part of the login. After moving to
   another instance, `alchemy deploy --force` writes everything there.
+
+## Porting back to a pull request
+
+Here the folder meets this repo's oxlint, oxfmt and jscpd. Upstream's rules
+are fewer and its style differs, so a port into an upstream pull request
+undoes these:
+
+1. Rename files to upstream's PascalCase: `auth-provider.ts` →
+   `AuthProvider.ts`, `contributions.ts` → `Contributions.ts`,
+   `credentials.ts` → `Credentials.ts`, `location.ts` → `Location.ts`,
+   `providers.ts` → `Providers.ts`, `secret.ts` → `Secret.ts`, `secrets.ts` →
+   `Secrets.ts`, `variable.ts` → `Variable.ts`, `variables.ts` →
+   `Variables.ts`. Fix the relative imports.
+2. Native methods where this repo asks for `effect/Array`, `effect/String`
+   and `effect/Record` (`.some`, `.toUpperCase`, `Object.entries`).
+3. `SecretAttributes` back to `export interface SecretAttributes extends
+   Location {}`, as `@alchemy.run/github` writes it.
+4. `Redacted.Redacted<string>` where this repo drops the default type
+   argument.
+5. The `{ concurrency: 1 }` options and the generator-free `diff`s
+   (`Effect.sync`) can stay; upstream writes both forms.
+6. Drop the four `lazy-effect` disables (the rule is off upstream) and the
+   `// dynamic-import --` comment in `contributions.ts`.
+7. Format with upstream's `.oxfmtrc.json` (double quotes, width 100, sorted
+   imports) and run its `oxlint` with `typeAware`.
 
 ## Deleted when
 

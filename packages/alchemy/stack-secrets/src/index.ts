@@ -1,1 +1,1 @@
-export * as StackSecrets from "./StackSecrets.ts";
+export * as StackSecrets from './stack-secrets.ts';

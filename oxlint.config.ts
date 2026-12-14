@@ -10,16 +10,12 @@ export default defineConfig(
       // The vendored anti-slop plugin (packages/oxlint-plugins/src/vendor/anti-slop/UPSTREAM.md)
       // is linted upstream; its own rules flag the patterns it is written with.
       'packages/oxlint-plugins/src/vendor/**',
-      // Don't add exemptions like the two below for new code: everything is
-      // to meet these rules, and these are to shrink until they're gone.
+      // Don't add exemptions like the one below for new code: everything is
+      // to meet these rules, and this is to go once board is brought under them.
       // Alchemy's board example, vendored as written so upstream changes copy
       // over (packages/board/README.md). The package's own src/ and test/ are
       // held to these rules.
       'packages/board/{domain,server,cli,web}/**',
-      // Alchemy resources written in upstream's style, so each can be offered
-      // upstream as it is (packages/alchemy/README.md). ssh/ and the package's
-      // test/ are held to these rules.
-      'packages/alchemy/{gitea,infisical,secrets,shell,stack-secrets}/src/**',
     ],
     overrides: [
       {

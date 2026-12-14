@@ -1,9 +1,15 @@
-import { constants as osConstants } from "node:os";
-import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
-import * as ChildProcess from "effect/process/ChildProcess";
-import * as Stream from "effect/Stream";
-import { maskableValues, maskByteStream } from "./mask.ts";
+import { constants as osConstants } from 'node:os';
+
+import * as Effect from 'effect/Effect';
+import * as Fiber from 'effect/Fiber';
+import { constVoid } from 'effect/Function';
+import * as Match from 'effect/Match';
+import * as Option from 'effect/Option';
+import * as ChildProcess from 'effect/process/ChildProcess';
+import * as Record from 'effect/Record';
+import * as Stream from 'effect/Stream';
+
+import { maskableValues, maskByteStream } from './mask.ts';
 
 export interface RunCommandOptions {
   readonly command: readonly [string, ...ReadonlyArray<string>];
@@ -18,7 +24,7 @@ export interface RunCommandOptions {
   readonly forwardSignals?: boolean | undefined;
 }
 
-export type ForwardedSignal = "SIGINT" | "SIGTERM" | "SIGHUP";
+export type ForwardedSignal = 'SIGINT' | 'SIGTERM' | 'SIGHUP';
 
 /**
  * The listener for each signal the runner handles. In a terminal, SIGINT gets
@@ -30,15 +36,10 @@ export const signalHandlers = (
   inTerminal: boolean,
   forward: (signal: ForwardedSignal) => void,
 ): ReadonlyArray<readonly [ForwardedSignal, () => void]> => [
-  ["SIGINT", inTerminal ? () => {} : () => forward("SIGINT")],
-  ["SIGTERM", () => forward("SIGTERM")],
-  ["SIGHUP", () => forward("SIGHUP")],
+  ['SIGINT', inTerminal ? constVoid : () => forward('SIGINT')],
+  ['SIGTERM', () => forward('SIGTERM')],
+  ['SIGHUP', () => forward('SIGHUP')],
 ];
-
-const signalExitCode = (signal: string): number => {
-  const num = osConstants.signals[signal as keyof typeof osConstants.signals];
-  return typeof num === "number" ? 128 + num : 1;
-};
 
 /**
  * Start a command with `ChildProcessSpawner`, inheriting TTY streams
@@ -52,68 +53,96 @@ const signalExitCode = (signal: string): number => {
  * exits), not forwarded, or the child would get it twice. SIGTERM and SIGHUP
  * are sent to this process alone, so they are always forwarded.
  */
-export const runWithSecrets = Effect.fn("alchemyShell.runWithSecrets")(function* (
-  options: RunCommandOptions,
-) {
-  const [executable, ...args] = options.command;
-  const secretsToMask = maskableValues(options.loaded);
-  const stdoutIsTty = options.stdoutIsTty ?? Boolean(process.stdout.isTTY);
-  const stderrIsTty = options.stderrIsTty ?? Boolean(process.stderr.isTTY);
-  const maskStdout = !stdoutIsTty && secretsToMask.length > 0;
-  const maskStderr = !stderrIsTty && secretsToMask.length > 0;
-  const writeStdout = options.writeStdout ?? ((chunk: string) => { process.stdout.write(chunk); });
-  const writeStderr = options.writeStderr ?? ((chunk: string) => { process.stderr.write(chunk); });
-  const forwardSignals = options.forwardSignals ?? true;
-  const stdinIsTty = options.stdinIsTty ?? Boolean(process.stdin.isTTY);
-  const inTerminal = stdinIsTty || stdoutIsTty || stderrIsTty;
-
-  return yield* Effect.scoped(
-    Effect.gen(function* () {
-      const child = yield* ChildProcess.make(executable, args, {
-        cwd: options.cwd,
-        env: options.env,
-        extendEnv: false,
-        detached: false,
-        stdin: "inherit",
-        stdout: maskStdout ? "pipe" : "inherit",
-        stderr: maskStderr ? "pipe" : "inherit",
+export const runWithSecrets = Effect.fn('alchemyShell.runWithSecrets')(
+  function* (options: RunCommandOptions) {
+    const [executable, ...args] = options.command;
+    const secretsToMask = maskableValues(options.loaded);
+    const stdoutIsTty = options.stdoutIsTty ?? process.stdout.isTTY;
+    const stderrIsTty = options.stderrIsTty ?? process.stderr.isTTY;
+    const maskStdout = !stdoutIsTty && secretsToMask.length > 0;
+    const maskStderr = !stderrIsTty && secretsToMask.length > 0;
+    const writeStdout =
+      options.writeStdout ??
+      ((chunk: string) => {
+        process.stdout.write(chunk);
       });
+    const writeStderr =
+      options.writeStderr ??
+      ((chunk: string) => {
+        process.stderr.write(chunk);
+      });
+    const forwardSignals = options.forwardSignals ?? true;
+    const stdinIsTty = options.stdinIsTty ?? process.stdin.isTTY;
+    const inTerminal = stdinIsTty || stdoutIsTty || stderrIsTty;
 
-      if (forwardSignals) {
-        const handlers = signalHandlers(inTerminal, (killSignal) => {
-          void Effect.runPromise(child.kill({ killSignal }).pipe(Effect.ignore));
+    return yield* Effect.scoped(
+      Effect.gen(function* () {
+        const services = yield* Effect.context();
+        const child = yield* ChildProcess.make(executable, args, {
+          cwd: options.cwd,
+          env: options.env,
+          extendEnv: false,
+          detached: false,
+          stdin: 'inherit',
+          stdout: maskStdout ? 'pipe' : 'inherit',
+          stderr: maskStderr ? 'pipe' : 'inherit',
         });
-        yield* Effect.acquireRelease(
-          Effect.sync(() => {
-            for (const [signal, handler] of handlers) process.on(signal, handler);
-          }),
-          () =>
+
+        if (forwardSignals) {
+          const handlers = signalHandlers(inTerminal, (killSignal) => {
+            Effect.runForkWith(services)(
+              child.kill({ killSignal }).pipe(Effect.ignore),
+            );
+          });
+          yield* Effect.acquireRelease(
             Effect.sync(() => {
-              for (const [signal, handler] of handlers) process.off(signal, handler);
+              for (const [signal, handler] of handlers)
+                process.on(signal, handler);
             }),
-        );
-      }
+            () =>
+              Effect.sync(() => {
+                for (const [signal, handler] of handlers)
+                  process.off(signal, handler);
+              }),
+          );
+        }
 
-      const stdoutFiber = maskStdout
-        ? yield* maskByteStream(child.stdout, secretsToMask).pipe(
-            Stream.runForEach((chunk) => Effect.sync(() => writeStdout(chunk))),
-            Effect.forkScoped,
-          )
-        : undefined;
+        const stdoutFiber = maskStdout
+          ? yield* maskByteStream(child.stdout, secretsToMask).pipe(
+              Stream.runForEach((chunk) =>
+                Effect.sync(() => writeStdout(chunk)),
+              ),
+              Effect.forkScoped,
+            )
+          : undefined;
 
-      const stderrFiber = maskStderr
-        ? yield* maskByteStream(child.stderr, secretsToMask).pipe(
-            Stream.runForEach((chunk) => Effect.sync(() => writeStderr(chunk))),
-            Effect.forkScoped,
-          )
-        : undefined;
+        const stderrFiber = maskStderr
+          ? yield* maskByteStream(child.stderr, secretsToMask).pipe(
+              Stream.runForEach((chunk) =>
+                Effect.sync(() => writeStderr(chunk)),
+              ),
+              Effect.forkScoped,
+            )
+          : undefined;
 
-      const status = yield* child.exitStatus;
+        const status = yield* child.exitStatus;
 
-      if (stdoutFiber !== undefined) yield* Fiber.join(stdoutFiber);
-      if (stderrFiber !== undefined) yield* Fiber.join(stderrFiber);
+        if (stdoutFiber !== undefined) yield* Fiber.join(stdoutFiber);
+        if (stderrFiber !== undefined) yield* Fiber.join(stderrFiber);
 
-      return status._tag === "Exited" ? Number(status.code) : signalExitCode(status.signal);
-    }),
-  );
-});
+        return Match.valueTags(status, {
+          Exited: ({ code }) => Number(code),
+          // 128 + the signal's number, as a shell reports it.
+          Signaled: ({ signal }) =>
+            Option.match(
+              Record.get(
+                osConstants.signals as Readonly<Record<string, number>>,
+                signal,
+              ),
+              { onNone: () => 1, onSome: (num) => 128 + num },
+            ),
+        });
+      }),
+    );
+  },
+);

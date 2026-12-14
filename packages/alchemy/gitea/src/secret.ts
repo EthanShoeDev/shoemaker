@@ -2,24 +2,38 @@ import {
   deleteRepoSecret,
   repoListActionsSecrets,
   updateRepoSecret,
-} from "@distilled.cloud/forgejo/repository";
-import { Unowned } from "alchemy/AdoptPolicy";
-import { isResolved } from "alchemy/Diff";
-import * as Provider from "alchemy/Provider";
-import { Resource } from "alchemy/Resource";
-import * as Effect from "effect/Effect";
-import type * as Redacted from "effect/Redacted";
-import { isRepositoryAt, isSameLocation, type Location, locationOf } from "./Location.ts";
-import type { Providers } from "./Providers.ts";
+} from '@distilled.cloud/forgejo/repository';
+import { Unowned } from 'alchemy/AdoptPolicy';
+import { isResolved } from 'alchemy/Diff';
+import * as Provider from 'alchemy/Provider';
+import { Resource } from 'alchemy/Resource';
+import * as Arr from 'effect/Array';
+import * as Effect from 'effect/Effect';
+import type * as Redacted from 'effect/Redacted';
+import * as Str from 'effect/String';
+
+import {
+  isRepositoryAt,
+  isSameLocation,
+  type Location,
+  locationOf,
+} from './location.ts';
+import type { Providers } from './providers.ts';
 
 export interface SecretProps extends Location {
   /** Secret value. Updates in place. */
-  value: Redacted.Redacted<string>;
+  value: Redacted.Redacted;
 }
 
-export interface SecretAttributes extends Location {}
+export type SecretAttributes = Location;
 
-export type Secret = Resource<"Gitea.Secret", SecretProps, SecretAttributes, never, Providers>;
+export type Secret = Resource<
+  'Gitea.Secret',
+  SecretProps,
+  SecretAttributes,
+  never,
+  Providers
+>;
 
 /**
  * A Gitea Actions secret of a repository. Gitea takes the value as it is over
@@ -44,8 +58,9 @@ export type Secret = Resource<"Gitea.Secret", SecretProps, SecretAttributes, nev
  *
  * @resource
  */
-export const Secret = Resource<Secret>("Gitea.Secret");
+export const Secret = Resource<Secret>('Gitea.Secret');
 
+// oxlint-disable-next-line effecttsgo/lazy-effect -- Alchemy's provider API: matches every package, and can take options later
 export const SecretProvider = () =>
   Provider.succeed(Secret, {
     list: () => Effect.succeed([]),
@@ -54,10 +69,12 @@ export const SecretProvider = () =>
       const attributes = locationOf(olds);
       return output ? attributes : Unowned(attributes);
     }),
-    diff: Effect.fn(function* ({ news, olds }) {
-      if (!isResolved<SecretProps>(news)) return undefined;
-      return isSameLocation(news, olds) ? undefined : ({ action: "replace" } as const);
-    }),
+    diff: ({ news, olds }) =>
+      Effect.sync(() =>
+        !isResolved<SecretProps>(news) || isSameLocation(news, olds)
+          ? undefined
+          : ({ action: 'replace' } as const),
+      ),
     reconcile: Effect.fn(function* ({ news, olds }) {
       yield* updateRepoSecret({
         owner: news.owner,
@@ -67,7 +84,8 @@ export const SecretProvider = () =>
       });
       // A move is normally a replacement. One whose new location was unknown
       // while planning arrives here instead.
-      if (olds !== undefined && !isSameLocation(news, olds)) yield* deleteSecret(olds);
+      if (olds !== undefined && !isSameLocation(news, olds))
+        yield* deleteSecret(olds);
       return locationOf(news);
     }),
     delete: Effect.fn(function* ({ olds }) {
@@ -75,14 +93,21 @@ export const SecretProvider = () =>
     }),
   });
 
-const secretExists = Effect.fn(function* ({ owner, repository, name }: Location) {
+const secretExists = Effect.fn(function* ({
+  owner,
+  repository,
+  name,
+}: Location) {
   // Gitea caps the page size, so only an empty page says there are no more.
   for (let page = 1; ; page++) {
-    const secrets = yield* repoListActionsSecrets({ owner, repo: repository, page }).pipe(
-      Effect.catchTag("NotFound", () => Effect.succeed([])),
-    );
+    const secrets = yield* repoListActionsSecrets({
+      owner,
+      repo: repository,
+      page,
+    }).pipe(Effect.catchTag('NotFound', () => Effect.succeed([])));
     if (secrets.length === 0) return false;
-    if (secrets.some((secret) => secret.name === name.toUpperCase())) return true;
+    if (Arr.some(secrets, (secret) => secret.name === Str.toUpperCase(name)))
+      return true;
   }
 });
 
@@ -92,5 +117,5 @@ const deleteSecret = Effect.fn(function* (location: Location) {
     owner: location.owner,
     repo: location.repository,
     secretname: location.name,
-  }).pipe(Effect.catchTag("NotFound", () => Effect.void));
+  }).pipe(Effect.catchTag('NotFound', () => Effect.void));
 });

@@ -1,7 +1,19 @@
-import * as Stream from "effect/Stream";
+import * as Arr from 'effect/Array';
+import * as Option from 'effect/Option';
+import * as Order from 'effect/Order';
+import * as Record from 'effect/Record';
+import * as Stream from 'effect/Stream';
+import * as Str from 'effect/String';
 
 export const MIN_MASK_LENGTH = 8;
-export const REDACTED = "<redacted>";
+export const REDACTED = '<redacted>';
+
+const longestFirst = (values: Iterable<string>) =>
+  Arr.sortWith(
+    new Set(values),
+    (value) => value.length,
+    Order.flip(Order.Number),
+  );
 
 /**
  * Distinct loaded secret values eligible for masking (>= 8 chars), ordered
@@ -9,13 +21,13 @@ export const REDACTED = "<redacted>";
  */
 export const maskableValues = (
   loaded: Readonly<Record<string, string>>,
-): ReadonlyArray<string> => {
-  const unique = new Set<string>();
-  for (const value of Object.values(loaded)) {
-    if (value.length >= MIN_MASK_LENGTH) unique.add(value);
-  }
-  return [...unique].sort((a, b) => b.length - a.length);
-};
+): ReadonlyArray<string> =>
+  longestFirst(
+    Arr.filter(
+      Record.values(loaded),
+      (value) => value.length >= MIN_MASK_LENGTH,
+    ),
+  );
 
 export interface StreamMasker {
   readonly push: (chunk: string) => string;
@@ -27,46 +39,55 @@ export interface StreamMasker {
  * characters between chunks so values split across arbitrary writes are still
  * replaced with `<redacted>`.
  */
-export const makeStreamMasker = (values: ReadonlyArray<string>): StreamMasker => {
-  if (values.length === 0) {
+export const makeStreamMasker = (
+  values: ReadonlyArray<string>,
+): StreamMasker => {
+  const ordered = longestFirst(values);
+  if (!Arr.isReadonlyArrayNonEmpty(ordered)) {
     return {
       push: (chunk) => chunk,
-      flush: () => "",
+      flush: () => '',
     };
   }
-  const ordered = [...new Set(values)].sort((a, b) => b.length - a.length);
-  const maxLen = ordered[0]!.length;
-  let buffer = "";
+  const maxLen = Arr.headNonEmpty(ordered).length;
+  let buffer = '';
 
   const drain = (final: boolean): string => {
-    let out = "";
+    const text = buffer;
+    let out = '';
+    // Where the run of text no secret matched began, copied out in one slice.
+    let plain = 0;
     let i = 0;
-    while (i < buffer.length) {
-      if (!final && buffer.length - i < maxLen) {
-        const tail = buffer.slice(i);
+    while (i < text.length) {
+      if (!final && text.length - i < maxLen) {
+        const tail = Str.slice(i)(text);
         // Hold back only when the remaining tail could still complete a longer
         // secret in the next chunk, so ordinary lines (e.g. "ready\n") flush
         // immediately without waiting for `maxLen` bytes.
-        if (ordered.some((secret) => secret.length > tail.length && secret.startsWith(tail))) {
+        if (
+          Arr.some(
+            ordered,
+            (secret) =>
+              secret.length > tail.length && Str.startsWith(tail)(secret),
+          )
+        ) {
           break;
         }
       }
-      let matched: string | undefined;
-      for (const secret of ordered) {
-        if (buffer.startsWith(secret, i)) {
-          matched = secret;
-          break;
-        }
-      }
-      if (matched !== undefined) {
-        out += REDACTED;
-        i += matched.length;
+      const at = i;
+      const matched = Arr.findFirst(ordered, (secret) =>
+        Str.startsWith(secret, at)(text),
+      );
+      if (Option.isSome(matched)) {
+        out += `${Str.slice(plain, i)(text)}${REDACTED}`;
+        i += matched.value.length;
+        plain = i;
       } else {
-        out += buffer[i]!;
         i += 1;
       }
     }
-    buffer = final ? "" : buffer.slice(i);
+    out += Str.slice(plain, i)(text);
+    buffer = final ? '' : Str.slice(i)(text);
     return out;
   };
 

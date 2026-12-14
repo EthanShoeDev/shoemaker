@@ -30,7 +30,7 @@
   "sideEffects": false,
   "exports": {
     "./gitea": "./gitea/src/index.ts",
-    "./gitea/Contributions": "./gitea/src/Contributions.ts",
+    "./gitea/Contributions": "./gitea/src/contributions.ts",
     "./infisical": "./infisical/src/index.ts",
     "./secrets": "./secrets/src/index.ts",
     "./shell": "./shell/src/index.ts",

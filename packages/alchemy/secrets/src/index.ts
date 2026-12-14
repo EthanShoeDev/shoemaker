@@ -1,2 +1,2 @@
-export * as Secret from "./Secret.ts";
-export * as SecretCheck from "./Check.ts";
+export * as Secret from './secret.ts';
+export * as SecretCheck from './check.ts';

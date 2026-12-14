@@ -6,7 +6,7 @@ export default defineConfig({
   entry: {
     gitea: 'gitea/src/index.ts',
     // Alchemy's CLI loads it by package.json's `alchemy.contributes`.
-    'gitea-contributions': 'gitea/src/Contributions.ts',
+    'gitea-contributions': 'gitea/src/contributions.ts',
     infisical: 'infisical/src/index.ts',
     secrets: 'secrets/src/index.ts',
     shell: 'shell/src/index.ts',

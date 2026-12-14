@@ -1,10 +1,12 @@
-import type { Input } from "alchemy/Input";
-import * as Output from "alchemy/Output";
-import { isEffectOf } from "alchemy/Util/effect";
-import * as Config from "effect/Config";
-import * as Effect from "effect/Effect";
-import * as Redacted from "effect/Redacted";
-import { Secret } from "./Secret.ts";
+import type { Input } from 'alchemy/Input';
+import * as Output from 'alchemy/Output';
+import { isEffectOf } from 'alchemy/Util/effect';
+import * as Config from 'effect/Config';
+import * as Effect from 'effect/Effect';
+import * as Rec from 'effect/Record';
+import * as Redacted from 'effect/Redacted';
+
+import { Secret } from './secret.ts';
 
 export interface SecretsProps {
   /** Repository owner (user or organization). */
@@ -15,7 +17,7 @@ export interface SecretsProps {
    * Values by secret name. Each becomes one `Gitea.Secret`, with the name as
    * its logical ID too. Plain strings are redacted.
    */
-  secrets: Record<string, Input<string | Redacted.Redacted<string>>>;
+  secrets: Record<string, Input<string | Redacted.Redacted>>;
 }
 
 /**
@@ -35,22 +37,28 @@ export interface SecretsProps {
  * ```
  */
 export const Secrets = ({ owner, repository, secrets }: SecretsProps) =>
-  Effect.forEach(Object.entries(secrets), ([name, value]) =>
-    Secret(name, { owner, repository, name, value: liftValue(value) }),
+  Effect.forEach(
+    Rec.toEntries(secrets),
+    ([name, value]) =>
+      Secret(name, { owner, repository, name, value: liftValue(value) }),
+    { concurrency: 1 },
   );
 
 // From @alchemy.run/github's Secrets: a lazy value is redacted once the engine
 // resolves it, since `Redacted.make(input)` would hide the input from the plan.
 const liftValue = (
-  value: Input<string | Redacted.Redacted<string>>,
-): Input<Redacted.Redacted<string>> =>
+  value: Input<string | Redacted.Redacted>,
+): Input<Redacted.Redacted> =>
   Config.isConfig(value)
     ? Config.map(value, toRedacted)
-    : isEffectOf<string | Redacted.Redacted<string>>(value)
+    : isEffectOf<string | Redacted.Redacted>(value)
       ? Effect.map(value, toRedacted)
       : Output.isOutput(value)
-        ? Output.map(value as Output.Output<string | Redacted.Redacted<string>>, toRedacted)
-        : toRedacted(value as string | Redacted.Redacted<string>);
+        ? Output.map(
+            value as Output.Output<string | Redacted.Redacted>,
+            toRedacted,
+          )
+        : toRedacted(value as string | Redacted.Redacted);
 
-const toRedacted = (value: string | Redacted.Redacted<string>): Redacted.Redacted<string> =>
-  Redacted.isRedacted(value) ? (value as Redacted.Redacted<string>) : Redacted.make(value);
+const toRedacted = (value: string | Redacted.Redacted): Redacted.Redacted =>
+  Redacted.isRedacted(value) ? value : Redacted.make(value);

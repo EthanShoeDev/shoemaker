@@ -1,15 +1,17 @@
-import * as Config from "effect/Config";
-import * as ConfigProvider from "effect/ConfigProvider";
-import * as Data from "effect/Data";
-import type * as Effect from "effect/Effect";
-import * as Predicate from "effect/Predicate";
-import type * as Redacted from "effect/Redacted";
-import * as Schema from "effect/Schema";
+import * as Arr from 'effect/Array';
+import * as Config from 'effect/Config';
+import * as ConfigProvider from 'effect/ConfigProvider';
+import type * as Effect from 'effect/Effect';
+import * as Predicate from 'effect/Predicate';
+import * as Rec from 'effect/Record';
+import type * as Redacted from 'effect/Redacted';
+import * as Schema from 'effect/Schema';
+import * as Str from 'effect/String';
 
-export const TypeId = "~shoemaker-alchemy/Secret";
+export const TypeId = '~shoemaker-alchemy/Secret';
 
 /** Who puts the value in the backend: a person (`alchemy-shell set`) or the stack (`Infisical.Secret`). */
-export type FilledBy = "person" | "stack";
+export type FilledBy = 'person' | 'stack';
 
 /** What a secret is, beside the `Config` that reads it. */
 export interface Definition {
@@ -23,7 +25,9 @@ export interface Definition {
   /** A missing value is not a failure. */
   readonly optional: boolean;
   /** Parse a raw value exactly as code reading the definition would. `undefined` is an absent value. */
-  readonly parse: (raw: string | undefined) => Effect.Effect<unknown, Config.ConfigError>;
+  readonly parse: (
+    raw: string | undefined,
+  ) => Effect.Effect<unknown, Config.ConfigError>;
 }
 
 /** A `Config` that also carries its definition. Yield it to read the value. */
@@ -50,25 +54,26 @@ export interface Options<A> {
   readonly filledBy?: FilledBy;
 }
 
-export const isSecret = (u: unknown): u is Secret<unknown> => Predicate.hasProperty(u, TypeId);
+export const isSecret = (u: unknown): u is Secret<unknown> =>
+  Predicate.hasProperty(u, TypeId);
 
 /** The name a definition reads, for a stack that writes the value under it. */
 export const nameOf = (secret: Secret<unknown>) => secret[TypeId].name;
 
-const providerFor = (name: string, raw: string | undefined) =>
-  ConfigProvider.fromEnv({
-    env: raw === undefined ? {} : { [name]: raw },
-    preserveEmptyStrings: true,
-  });
-
 const make = <A>(
   config: Config.Config<A>,
-  definition: Omit<Definition, "parse">,
+  definition: Omit<Definition, 'parse'>,
 ): Secret<A> =>
   Object.assign(config, {
     [TypeId]: {
       ...definition,
-      parse: (raw: string | undefined) => config.parse(providerFor(definition.name, raw)),
+      parse: (raw: string | undefined) =>
+        config.parse(
+          ConfigProvider.fromEnv({
+            env: raw === undefined ? {} : { [definition.name]: raw },
+            preserveEmptyStrings: true,
+          }),
+        ),
     },
   });
 
@@ -76,7 +81,7 @@ const definitionOf = (name: string, options: Options<unknown>) => ({
   name,
   description: options.description,
   stages: options.stages,
-  filledBy: options.filledBy ?? "person",
+  filledBy: options.filledBy ?? 'person',
   optional: false,
 });
 
@@ -95,22 +100,29 @@ const definitionOf = (name: string, options: Options<unknown>) => ({
 export const redacted = (
   name: string,
   options: Options<string>,
-): Secret<Redacted.Redacted<string>> =>
+): Secret<Redacted.Redacted> =>
   make(
-    Config.schema(Schema.Redacted(options.schema ?? Schema.NonEmptyString), name),
+    Config.schema(
+      Schema.Redacted(options.schema ?? Schema.NonEmptyString),
+      name,
+    ),
     definitionOf(name, options),
   );
 
 /** A value read as plain text: an account name, a URL, a region. */
-export const string: {
-  (name: string, options: Options<string>): Secret<string>;
-  <A>(name: string, options: Options<A> & { readonly schema: Schema.Codec<A, string> }): Secret<A>;
-} = <A>(name: string, options: Options<A>) =>
-  make(
-    // Without a schema, A is string (the first overload).
-    Config.schema(options.schema ?? (Schema.NonEmptyString as unknown as Schema.Codec<A, string>), name),
-    definitionOf(name, options),
-  );
+export function string(name: string, options: Options<string>): Secret<string>;
+export function string<A>(
+  name: string,
+  options: Options<A> & { readonly schema: Schema.Codec<A, string> },
+): Secret<A>;
+export function string<A>(name: string, options: Options<A>) {
+  return options.schema === undefined
+    ? make(
+        Config.schema(Schema.NonEmptyString, name),
+        definitionOf(name, options),
+      )
+    : make(Config.schema(options.schema, name), definitionOf(name, options));
+}
 
 /** The same secret, but a missing value reads as `Option.none()` and `check` doesn't fail on it. */
 export const optional = <A>(secret: Secret<A>) => {
@@ -123,14 +135,15 @@ export const appliesTo = (definition: Definition, stage: string) =>
   definition.stages === undefined || definition.stages.includes(stage);
 
 /** A store refused or failed a request. The message never holds a value. */
-export class StoreError extends Data.TaggedError("StoreError")<{
-  readonly message: string;
-}> {}
+export class StoreError extends Schema.TaggedError<
+  StoreError,
+  { readonly brand: unique symbol }
+>()('StoreError', { message: Schema.String }) {}
 
 /** One value to write. */
 export interface WriteRequest {
   readonly name: string;
-  readonly value: Redacted.Redacted<string>;
+  readonly value: Redacted.Redacted;
   /** The definition's description, kept beside the value. */
   readonly comment: string;
   readonly stage: string;
@@ -141,12 +154,15 @@ export interface Store<R = never> {
   /** Where a stage's values go, for logs: project, environment, folder. */
   readonly target: (stage: string) => Effect.Effect<string, StoreError, R>;
   /** The backend already holds a value under this name for the stage. */
-  readonly exists: (name: string, stage: string) => Effect.Effect<boolean, StoreError, R>;
+  readonly exists: (
+    name: string,
+    stage: string,
+  ) => Effect.Effect<boolean, StoreError, R>;
   /** Create or replace the value. */
   readonly write: (request: WriteRequest) => Effect.Effect<void, StoreError, R>;
 }
 
-export const CollectionTypeId = "~shoemaker-alchemy/SecretCollection";
+export const CollectionTypeId = '~shoemaker-alchemy/SecretCollection';
 
 /** Two different definitions use one name. */
 export interface Duplicate {
@@ -182,13 +198,16 @@ export const all = <R = never>(
   modules: ReadonlyArray<Readonly<Record<string, unknown>>>,
   options: { readonly store?: Store<R> } = {},
 ): Collection<R> => {
-  const byName = new Map<string, Array<{ readonly key: string; readonly definition: Definition }>>();
+  const byName = new Map<
+    string,
+    Array<{ readonly key: string; readonly definition: Definition }>
+  >();
   for (const module of modules) {
-    for (const [key, value] of Object.entries(module)) {
+    for (const [key, value] of Rec.toEntries(module)) {
       if (!isSecret(value)) continue;
       const definition = value[TypeId];
       const seen = byName.get(definition.name) ?? [];
-      if (!seen.some((entry) => entry.definition === definition)) {
+      if (!Arr.some(seen, (entry) => entry.definition === definition)) {
         seen.push({ key, definition });
       }
       byName.set(definition.name, seen);
@@ -199,11 +218,17 @@ export const all = <R = never>(
   for (const [name, entries] of byName) {
     const [first] = entries;
     if (first !== undefined) definitions.push(first.definition);
-    if (entries.length > 1) duplicates.push({ name, exports: entries.map((entry) => entry.key) });
+    if (entries.length > 1)
+      duplicates.push({
+        name,
+        exports: Arr.map(entries, (entry) => entry.key),
+      });
   }
   return {
     [CollectionTypeId]: CollectionTypeId,
-    definitions: definitions.sort((a, b) => a.name.localeCompare(b.name)),
+    definitions: Arr.sort(definitions, (a: Definition, b: Definition) =>
+      Str.localeCompare(a.name, b.name),
+    ),
     duplicates,
     store: options.store,
   };

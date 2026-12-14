@@ -517,14 +517,12 @@ loaded.
 ## How the code is kept
 
 - One folder per upstream package, named for its directory under Alchemy's
-  `packages/` (`infisical/` is `packages/infisical/`), with `src/` as upstream
-  lays it out. A file can go into an upstream pull request as it is.
-- This repo's oxlint, oxfmt and jscpd, like everything else here; a pull
-  request upstream is reformatted to upstream's settings when it is opened.
-  `ssh/` and `test/` meet them. The other folders are still exempt from an
-  older choice to keep upstream's style, and come under the rules as they are
-  next changed. Tests run against a fake of the service's API, never the real
-  one.
+  `packages/` (`infisical/` is `packages/infisical/`), with `src/` holding
+  the modules upstream would, in kebab-case file names.
+- This repo's oxlint, oxfmt and jscpd, like everything else here, with no
+  folder exempt. A pull request upstream is brought to upstream's names, style
+  and settings when it is opened: each folder's `UPSTREAM.md` lists what that
+  undoes. Tests run against a fake of the service's API, never the real one.
 - Nothing of any one project: no slugs, hosts or accounts. What a project
   wants is a prop its stack sets.
 - Each folder's `UPSTREAM.md` links the upstream issue, names the Alchemy

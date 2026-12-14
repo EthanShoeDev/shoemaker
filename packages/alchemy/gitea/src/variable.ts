@@ -3,14 +3,20 @@ import {
   deleteRepoVariable,
   getRepoVariable,
   updateRepoVariable,
-} from "@distilled.cloud/forgejo/repository";
-import { Unowned } from "alchemy/AdoptPolicy";
-import { isResolved } from "alchemy/Diff";
-import * as Provider from "alchemy/Provider";
-import { Resource } from "alchemy/Resource";
-import * as Effect from "effect/Effect";
-import { isRepositoryAt, isSameLocation, type Location, locationOf } from "./Location.ts";
-import type { Providers } from "./Providers.ts";
+} from '@distilled.cloud/forgejo/repository';
+import { Unowned } from 'alchemy/AdoptPolicy';
+import { isResolved } from 'alchemy/Diff';
+import * as Provider from 'alchemy/Provider';
+import { Resource } from 'alchemy/Resource';
+import * as Effect from 'effect/Effect';
+
+import {
+  isRepositoryAt,
+  isSameLocation,
+  type Location,
+  locationOf,
+} from './location.ts';
+import type { Providers } from './providers.ts';
 
 export interface VariableProps extends Location {
   /** Variable value, in plain text. Updates in place. */
@@ -23,7 +29,7 @@ export interface VariableAttributes extends Location {
 }
 
 export type Variable = Resource<
-  "Gitea.Variable",
+  'Gitea.Variable',
   VariableProps,
   VariableAttributes,
   never,
@@ -51,8 +57,9 @@ export type Variable = Resource<
  *
  * @resource
  */
-export const Variable = Resource<Variable>("Gitea.Variable");
+export const Variable = Resource<Variable>('Gitea.Variable');
 
+// oxlint-disable-next-line effecttsgo/lazy-effect -- Alchemy's provider API: matches every package, and can take options later
 export const VariableProvider = () =>
   Provider.succeed(Variable, {
     list: () => Effect.succeed([]),
@@ -62,23 +69,26 @@ export const VariableProvider = () =>
       const attributes = { ...locationOf(olds), value: live.data };
       return output ? attributes : Unowned(attributes);
     }),
-    diff: Effect.fn(function* ({ news, olds }) {
-      if (!isResolved<VariableProps>(news)) return undefined;
-      return isSameLocation(news, olds) ? undefined : ({ action: "replace" } as const);
-    }),
+    diff: ({ news, olds }) =>
+      Effect.sync(() =>
+        !isResolved<VariableProps>(news) || isSameLocation(news, olds)
+          ? undefined
+          : ({ action: 'replace' } as const),
+      ),
     reconcile: Effect.fn(function* ({ news, olds }) {
       const live = yield* getVariable(news);
       if (live === undefined) {
         yield* createRepoVariable({ ...request(news), value: news.value }).pipe(
           // A retried create finds the variable its first attempt made.
-          Effect.catchTag("Conflict", () => updateVariable(news)),
+          Effect.catchTag('Conflict', () => updateVariable(news)),
         );
       } else if (live.data !== news.value) {
         yield* updateVariable(news);
       }
       // A move is normally a replacement. One whose new location was unknown
       // while planning arrives here instead.
-      if (olds !== undefined && !isSameLocation(news, olds)) yield* deleteVariable(olds);
+      if (olds !== undefined && !isSameLocation(news, olds))
+        yield* deleteVariable(olds);
       return { ...locationOf(news), value: news.value };
     }),
     delete: Effect.fn(function* ({ olds }) {
@@ -94,7 +104,7 @@ const request = ({ owner, repository, name }: Location) => ({
 
 const getVariable = (location: Location) =>
   getRepoVariable(request(location)).pipe(
-    Effect.catchTag("NotFound", () => Effect.undefined),
+    Effect.catchTag('NotFound', () => Effect.undefined),
   );
 
 const updateVariable = (props: VariableProps) =>
@@ -103,6 +113,6 @@ const updateVariable = (props: VariableProps) =>
 const deleteVariable = Effect.fn(function* (location: Location) {
   if (!(yield* isRepositoryAt(location))) return;
   yield* deleteRepoVariable(request(location)).pipe(
-    Effect.catchTag("NotFound", () => Effect.void),
+    Effect.catchTag('NotFound', () => Effect.void),
   );
 });
