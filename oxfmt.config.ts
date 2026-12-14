@@ -8,6 +8,8 @@ export default defineConfig(
       '.external/**',
       // OpenSpec's own layout.
       'openspec/**',
+      // distilled's generator output, formatted by distilled's own config.
+      'packages/alchemy/distilled-grafana/src/services/**',
     ],
   }),
 );

@@ -13,7 +13,9 @@
     ]
   },
   "include": [
+    "distilled-grafana/**/*.ts",
     "gitea/**/*.ts",
+    "grafana/**/*.ts",
     "infisical/**/*.ts",
     "secrets/**/*.ts",
     "shell/**/*.ts",

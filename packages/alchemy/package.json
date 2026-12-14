@@ -11,26 +11,32 @@
     "alchemy-shell": "./shell/src/bin.ts"
   },
   "files": [
-    "gitea/src",
+    "distilled-grafana/UPSTREAM.md",
+    "distilled-grafana/src",
     "gitea/UPSTREAM.md",
-    "infisical/src",
+    "gitea/src",
+    "grafana/UPSTREAM.md",
+    "grafana/src",
     "infisical/UPSTREAM.md",
-    "secrets/src",
+    "infisical/src",
     "secrets/UPSTREAM.md",
-    "shell/src",
+    "secrets/src",
     "shell/UPSTREAM.md",
-    "ssh/src",
+    "shell/src",
     "ssh/UPSTREAM.md",
-    "stack-secrets/src",
+    "ssh/src",
     "stack-secrets/UPSTREAM.md",
-    "dist",
-    "README.md"
+    "stack-secrets/src",
+    "README.md",
+    "dist"
   ],
   "type": "module",
   "sideEffects": false,
   "exports": {
+    "./distilled-grafana": "./distilled-grafana/src/index.ts",
     "./gitea": "./gitea/src/index.ts",
     "./gitea/Contributions": "./gitea/src/contributions.ts",
+    "./grafana": "./grafana/src/index.ts",
     "./infisical": "./infisical/src/index.ts",
     "./secrets": "./secrets/src/index.ts",
     "./shell": "./shell/src/index.ts",
@@ -43,6 +49,10 @@
       "alchemy-shell": "./dist/shell-bin.mjs"
     },
     "exports": {
+      "./distilled-grafana": {
+        "types": "./dist/distilled-grafana.d.mts",
+        "default": "./dist/distilled-grafana.mjs"
+      },
       "./gitea": {
         "types": "./dist/gitea.d.mts",
         "default": "./dist/gitea.mjs"
@@ -50,6 +60,10 @@
       "./gitea/Contributions": {
         "types": "./dist/gitea-contributions.d.mts",
         "default": "./dist/gitea-contributions.mjs"
+      },
+      "./grafana": {
+        "types": "./dist/grafana.d.mts",
+        "default": "./dist/grafana.mjs"
       },
       "./infisical": {
         "types": "./dist/infisical.d.mts",
@@ -75,11 +89,13 @@
     }
   },
   "scripts": {
+    "generate:grafana": "bun distilled-grafana/scripts/prepare.ts && bun distilled-grafana/scripts/generate.ts",
     "prepack": "bun ../../scripts/publish-manifest.ts swap",
     "postpack": "bun ../../scripts/publish-manifest.ts restore"
   },
   "devDependencies": {
     "@alchemy.run/infisical": "catalog:",
+    "@distilled.cloud/core": "catalog:",
     "@distilled.cloud/forgejo": "catalog:",
     "@distilled.cloud/infisical": "catalog:",
     "@effect/language-service": "catalog:",
@@ -89,6 +105,7 @@
     "alchemy": "catalog:",
     "bun-types": "catalog:",
     "effect": "catalog:",
+    "rolldown": "catalog:",
     "shoemaker-typescript-config": "workspace:*",
     "tsdown": "catalog:",
     "typescript": "catalog:",
@@ -96,12 +113,16 @@
   },
   "peerDependencies": {
     "@alchemy.run/infisical": "^2.0.0-beta.87",
+    "@distilled.cloud/core": "^1.0.0-rc.23",
     "@distilled.cloud/forgejo": "^1.0.0-rc.21",
     "@distilled.cloud/infisical": "^1.0.0-rc.21",
     "alchemy": "^2.0.0-beta.87",
     "effect": "^4.1.7"
   },
   "peerDependenciesMeta": {
+    "@distilled.cloud/core": {
+      "optional": true
+    },
     "@distilled.cloud/forgejo": {
       "optional": true
     }
@@ -113,6 +134,7 @@
   },
   "catalogSkip": [
     "@alchemy.run/infisical",
+    "@distilled.cloud/core",
     "@distilled.cloud/forgejo",
     "@distilled.cloud/infisical",
     "alchemy",

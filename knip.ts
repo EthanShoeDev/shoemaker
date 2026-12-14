@@ -20,6 +20,9 @@ export default defineKnipConfig({
     'packages/alchemy': {
       // Stack entrypoints the shell tests hand alchemy-shell by path.
       entry: ['test/fixtures/*-stack.ts'],
+      // distilled's code generator imports it from the checkout
+      // `generate:grafana` makes, which knip does not see.
+      ignoreDependencies: ['rolldown'],
     },
     'packages/board': {
       // Loaded by path: the app's Worker (Board's `main` for it), and the web

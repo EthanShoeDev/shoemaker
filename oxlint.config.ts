@@ -10,6 +10,9 @@ export default defineConfig(
       // The vendored anti-slop plugin (packages/oxlint-plugins/src/vendor/anti-slop/UPSTREAM.md)
       // is linted upstream; its own rules flag the patterns it is written with.
       'packages/oxlint-plugins/src/vendor/**',
+      // distilled's generator output, kept exactly as it writes it
+      // (packages/alchemy/distilled-grafana/UPSTREAM.md).
+      'packages/alchemy/distilled-grafana/src/services/**',
     ],
     overrides: [
       {

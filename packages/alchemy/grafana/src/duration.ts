@@ -1,0 +1,41 @@
+import * as Arr from 'effect/Array';
+import * as Option from 'effect/Option';
+import * as Str from 'effect/String';
+
+const UNIT_SECONDS: Readonly<Record<string, number>> = {
+  s: 1,
+  m: 60,
+  h: 3600,
+  d: 86_400,
+};
+
+const seconds = (duration: string) => {
+  const parts = Arr.fromIterable(Str.matchAll(/(\d+)([smhd])/gu)(duration));
+  const consumed = Arr.reduce(parts, 0, (sum, part) => sum + part[0].length);
+  if (parts.length === 0 || consumed !== duration.length) return Option.none();
+  return Option.some(
+    Arr.reduce(
+      parts,
+      0,
+      (sum, [, count, unit]) =>
+        sum + Number(count) * (UNIT_SECONDS[unit ?? 's'] ?? 1),
+    ),
+  );
+};
+
+/**
+ * A duration as Go's `time.Duration` prints it, the form Grafana stores:
+ * `5m` is `5m0s`, `1d` is `24h0m0s`. Anything else is returned as it is.
+ */
+export const goDuration = (duration: string) =>
+  Option.match(seconds(Str.trim(duration)), {
+    onNone: () => duration,
+    onSome: (total) => {
+      const hours = Math.floor(total / 3600);
+      const minutes = Math.floor((total % 3600) / 60);
+      const rest = total % 60;
+      if (hours > 0) return `${hours}h${minutes}m${rest}s`;
+      if (minutes > 0) return `${minutes}m${rest}s`;
+      return `${rest}s`;
+    },
+  });

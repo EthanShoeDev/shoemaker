@@ -502,7 +502,8 @@ generates their wiring yet.
 [`shoemaker-alchemy`](packages/alchemy/README.md) holds Alchemy resources and
 utilities upstream doesn't ship yet, each written as upstream would, to be
 deleted once upstream ships it. Today: `Infisical.Project`, `Infisical.Folder`,
-`Gitea.Secret` and `Gitea.Variable`, and `alchemy-shell`.
+`Gitea.Secret` and `Gitea.Variable`, Grafana folders, dashboards and alerting
+(with the Grafana SDK they call), and `alchemy-shell`.
 
 ## Preview builds
 

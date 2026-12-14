@@ -9,6 +9,8 @@ upstream ships it.
 |---|---|---|---|
 | `shoemaker-alchemy/infisical` | `@alchemy.run/infisical` | `Project`, `Folder`, and `InfisicalStore` (where `alchemy-shell set` writes; shoemaker's own) | [#2206](https://github.com/alchemy-run/alchemy/issues/2206) |
 | `shoemaker-alchemy/gitea` | nothing upstream | `Secret`, `Secrets`, `Variable`, `Variables` (a repository's Actions secrets and variables) | [#1425](https://github.com/alchemy-run/alchemy/pull/1425) (Forgejo) |
+| `shoemaker-alchemy/grafana` | nothing upstream | `Folder`, `Dashboard` (v2), `AlertRule`, `ContactPoint`, `NotificationPolicy` | none |
+| `shoemaker-alchemy/distilled-grafana` | `@distilled.cloud/grafana`'s missing app-platform APIs | the SDK `grafana` calls | [distilled#538](https://github.com/alchemy-run/distilled/pull/538) (closed) |
 | `shoemaker-alchemy/ssh` | `alchemy/Ssh` | `Provision` (a host converged to a recipe over SSH), `connect`, `Steps` | [#1862](https://github.com/alchemy-run/alchemy/pull/1862) |
 | `shoemaker-alchemy/shell` (`alchemy-shell` bin) | `alchemy shell` | `alchemy-shell` CLI, `loadStackSecrets` | shoemaker's own |
 | `shoemaker-alchemy/secrets` | nothing upstream | `Secret` definitions, `SecretCheck` | shoemaker's own |
@@ -145,6 +147,97 @@ until the stack's value changes, or until `alchemy deploy --force`.
 
 **Names.** Gitea stores names in upper case, and refuses `CI` and names that
 start with `GITEA_` or `GITHUB_`.
+
+## Grafana
+
+Folders, dashboards and alerting in a Grafana instance, self-hosted or Grafana
+Cloud:
+
+```sh
+bun add shoemaker-alchemy @distilled.cloud/core
+bunx alchemy profile edit --add Grafana
+```
+
+```ts
+// infra/grafana.run.ts
+import * as Cloudflare from '@alchemy.run/cloudflare';
+import * as Alchemy from 'alchemy';
+import * as Config from 'effect/Config';
+import * as Effect from 'effect/Effect';
+import * as Layer from 'effect/Layer';
+import * as Redacted from 'effect/Redacted';
+import * as Grafana from 'shoemaker-alchemy/grafana';
+
+export default Alchemy.Stack(
+  'my-app-grafana',
+  {
+    providers: Layer.mergeAll(Cloudflare.providers(), Grafana.providers()),
+    state: Cloudflare.state(),
+  },
+  Effect.gen(function* () {
+    const folder = yield* Grafana.Folder('Services', {
+      uid: 'services',
+      title: 'Services',
+    });
+    yield* Grafana.AlertRule('HighErrorRate', {
+      uid: 'high-error-rate',
+      folderUid: folder.uid,
+      spec: {
+        title: 'High error rate',
+        trigger: { interval: '1m' },
+        noDataState: 'NoData',
+        execErrState: 'Error',
+        for: '5m',
+        labels: { severity: 'critical' },
+        expressions: {
+          /* the rule's queries */
+        },
+      },
+    });
+    const webhook = yield* Config.Redacted('SLACK_WEBHOOK_URL');
+    const onCall = yield* Grafana.ContactPoint('OnCall', {
+      uid: 'on-call',
+      title: 'On call',
+      integrations: [
+        {
+          type: 'slack',
+          settings: Redacted.make({ url: Redacted.value(webhook) }),
+        },
+      ],
+    });
+    yield* Grafana.NotificationPolicy('Routing', {
+      spec: {
+        defaults: { receiver: onCall.title, group_by: ['alertname'] },
+        routes: [],
+      },
+    });
+  }),
+);
+```
+
+`Grafana.Dashboard` takes a v2 dashboard spec: panels are `elements`, placed
+by a `layout`.
+
+`@distilled.cloud/core` runs the SDK the resources call. Keep it on the
+version of your other `@distilled.cloud/*` packages. The SDK is also its own
+import, `shoemaker-alchemy/distilled-grafana`, for Effect code that calls
+Grafana outside a stack (`fromEnv` reads the same variables).
+
+**Login.** The profile's Grafana login is the instance's URL and a service
+account token whose role can write what the stack declares (Admin can write
+all of it). On Grafana Cloud it also needs the stack's namespace,
+`stacks-<id>`. `GRAFANA_URL`, `GRAFANA_TOKEN` and `GRAFANA_NAMESPACE` replace
+it when the first two are set.
+
+**Writes.** A deploy writes an object only when the declaration differs from
+what Grafana holds, so fields Grafana fills in, and UI edits to fields the
+declaration leaves out, stay. Each write is locked to the version it read: an
+edit made in between fails the deploy instead of being lost.
+
+**What's already there.** An object the stack didn't make needs `--adopt`
+once. Grafana never returns a contact point's secure settings, so one edited
+in the UI keeps the edit until the stack's value changes. Removing
+`NotificationPolicy` from the stack leaves the org's policy tree as it is.
 
 ## SSH
 
