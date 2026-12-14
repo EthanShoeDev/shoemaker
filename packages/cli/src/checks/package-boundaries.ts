@@ -11,17 +11,17 @@ import {
 
 // Apps are leaves of the package graph. `build`, `lint` and `typecheck` carry
 // `dependsOn: ["^build"]`, so one app-to-app entry in a package.json makes
-// every lint run build that app (listening-astro's browser extension built the
-// whole web app inside `turbo run lint` this way). Express runtime
+// every lint run build that app (a browser extension once built the whole web
+// app inside `turbo run lint` this way). Express runtime
 // relationships with turbo `dependsOn` and `--affected` instead.
 //
 // The one exception is a TanStack Start site that mounts an API app at /api
 // (an `src/routes/api.$.ts` splat route): it imports that API's handlers and
-// deploys them, so the dependency is the point. A separately hosted API
-// (listening-astro's, on k8s) is still a leaf.
+// deploys them, so the dependency is the point. A separately hosted API (one
+// on k8s, say) is still a leaf.
 //
-// listening-astro's rule 2 (browser bundle must not reach the server tier)
-// needs a per-repo list of browser-bundled packages, so it is not ported until
+// A second rule, that a browser bundle must not reach the server tier, needs
+// a per-repo list of browser-bundled packages, so it waits until
 // shoemaker.config.ts can declare one.
 
 const FIELDS = [

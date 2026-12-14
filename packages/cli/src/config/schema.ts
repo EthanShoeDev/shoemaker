@@ -221,7 +221,7 @@ export const hasAgentToolingSync = (config: { readonly features: Features }) =>
 const ShoemakerConfigFields = Schema.Struct({
   // Repo name (kebab-case). Root package.json `name`.
   name: KebabName,
-  // npm scope for workspace packages, without the `@` (e.g. `listening`).
+  // npm scope for workspace packages, without the `@` (e.g. `acme`).
   scope: KebabName,
   description: Schema.String,
   apps: Schema.Array(App),

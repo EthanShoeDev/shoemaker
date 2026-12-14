@@ -18,8 +18,8 @@ import {
 
 // effect v4 publishes `effect` and every `@effect/*` package in lockstep and
 // the packages call each other's internals, so one transitive package resolved
-// to a newer prerelease breaks at runtime (listening-astro lost runner-to-runner
-// RPC for four days to exactly this). The lockfile is the source of truth: the
+// to a newer prerelease breaks at runtime (one app lost runner-to-runner RPC
+// for four days to exactly this). The lockfile is the source of truth: the
 // drift lives in transitive resolutions nobody declares.
 
 // Not on the lockstep release train (matched by prefix: tsgo ships one

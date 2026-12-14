@@ -9,37 +9,37 @@ import { compactJsonFiles } from '../checks/helpers.ts';
 const repo = Effect.map(
   compactJsonFiles({
     'package.json': {
-      name: '@listening/monorepo',
-      description: 'Listen to anything',
+      name: '@acme/monorepo',
+      description: 'Notes on anything',
       workspaces: { packages: ['apps/*', 'packages/*', 'packages/config/*'] },
     },
     'apps/web/package.json': {
-      name: '@listening/web',
+      name: '@acme/web',
       dependencies: { '@tanstack/react-start': 'catalog:' },
     },
     'apps/blog/package.json': {
-      name: '@listening/blog',
+      name: '@acme/blog',
       dependencies: { astro: 'catalog:' },
     },
     'apps/mobile/package.json': {
-      name: '@listening/mobile',
+      name: '@acme/mobile',
       dependencies: { expo: 'catalog:' },
     },
     'apps/api/package.json': {
-      name: '@listening/api',
+      name: '@acme/api',
       dependencies: { effect: 'catalog:', '@effect/platform-bun': 'catalog:' },
     },
     'apps/tool/package.json': {
-      name: '@listening/tool',
+      name: '@acme/tool',
       bin: { tool: './src/bin.ts' },
       dependencies: { effect: 'catalog:' },
     },
     'apps/docs/package.json': {
-      name: '@listening/docs',
+      name: '@acme/docs',
       dependencies: { '@effect/ui': 'catalog:', effect: 'catalog:' },
     },
     'apps/pocket/package.json': {
-      name: '@listening/pocket',
+      name: '@acme/pocket',
       dependencies: {
         '@effect/ui': 'catalog:',
         '@effect/ui-native': 'catalog:',
@@ -47,27 +47,27 @@ const repo = Effect.map(
       },
     },
     'apps/desktop/package.json': {
-      name: '@listening/desktop',
+      name: '@acme/desktop',
       dependencies: { electron: '^1' },
     },
     'packages/domain/package.json': {
-      name: '@listening/domain',
+      name: '@acme/domain',
       exports: { '.': './src/index.ts' },
     },
     'packages/env/package.json': {
-      name: '@listening/env',
+      name: '@acme/env',
       exports: { '.': './src/index.ts' },
     },
     'packages/oxlint-plugins/package.json': {
-      name: '@listening/oxlint-plugins',
+      name: '@acme/oxlint-plugins',
       exports: { '.': './src/index.ts' },
     },
     'packages/config/typescript-config/package.json': {
-      name: '@listening/typescript-config',
+      name: '@acme/typescript-config',
       exports: { '.': './x.json' },
     },
     'packages/no-src/package.json': {
-      name: '@listening/no-src',
+      name: '@acme/no-src',
       exports: { '.': './index.js' },
     },
   }),
@@ -94,12 +94,12 @@ describe('inferConfig', () => {
     Effect.gen(function* () {
       const files = yield* repo;
       const config = yield* inferConfig(
-        makeMemoryRepo(files, '/home/me/listening-astro'),
+        makeMemoryRepo(files, '/home/me/acme-app'),
       );
       yield* Schema.decodeEffect(ShoemakerConfig)(config);
-      assert.strictEqual(config.name, 'listening');
-      assert.strictEqual(config.scope, 'listening');
-      assert.strictEqual(config.description, 'Listen to anything');
+      assert.strictEqual(config.name, 'acme');
+      assert.strictEqual(config.scope, 'acme');
+      assert.strictEqual(config.description, 'Notes on anything');
       assert.deepStrictEqual(
         Array.sort(
           Array.map(config.apps, (app) => `${app.name}:${app.kind}`),

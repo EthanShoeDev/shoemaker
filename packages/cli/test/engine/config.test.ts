@@ -14,18 +14,23 @@ import {
 import { formatContent } from '../../src/engine/format.ts';
 
 const full: ShoemakerConfig = {
-  ...defaultConfig('listening'),
-  scope: 'listen',
-  description: 'Ethan\'s "listening" app \\ with escapes',
+  ...defaultConfig('acme-app'),
+  scope: 'acme',
+  description: 'Ethan\'s "acme" app \\ with escapes',
   apps: [
     { name: 'web', kind: 'tanstack-start', api: 'api' },
     { name: 'api', kind: 'effect-api' },
     {
       name: 'mobile',
       kind: 'expo',
-      androidRelease: { package: 'dev.listen.mobile' },
+      androidRelease: { package: 'com.example.mobile' },
     },
-    { name: 'site', kind: 'effect-ui', rendering: 'spa', domain: 'listen.dev' },
+    {
+      name: 'site',
+      kind: 'effect-ui',
+      rendering: 'spa',
+      domain: 'example.com',
+    },
     { name: 'worker', kind: 'effect-api', runtime: 'bun' },
   ],
   packages: [
@@ -83,7 +88,7 @@ describe('shoemaker.config.ts', () => {
           deploy: 'cloudflare',
           state: 'cloudflare',
           profile: 'work',
-          ci: { repository: 'EthanShoeDev/listening', previews: false },
+          ci: { repository: 'EthanShoeDev/acme-app', previews: false },
         },
       };
       const loaded = yield* roundTrip(deployed);
@@ -138,7 +143,7 @@ describe('shoemaker.config.ts', () => {
             kind: 'alchemy',
             deploy,
             state,
-            ci: { repository: 'EthanShoeDev/listening' },
+            ci: { repository: 'EthanShoeDev/acme-app' },
           },
         }),
       );
@@ -201,7 +206,7 @@ describe('shoemaker.config.ts', () => {
           kind: 'alchemy',
           deploy: 'cloudflare',
           state: 'postgres',
-          ci: { repository: 'EthanShoeDev/listening' },
+          ci: { repository: 'EthanShoeDev/acme-app' },
         },
       };
       const postgresCiLoaded = yield* roundTrip(postgresCi);
@@ -315,9 +320,9 @@ describe('shoemaker.config.ts', () => {
             infisicalProject,
           },
         });
-      yield* withProject('listening');
+      yield* withProject('acme-app');
       yield* withProject('00000000-0000-4000-8000-000000000000');
-      const error = yield* Effect.flip(withProject('Listening App'));
+      const error = yield* Effect.flip(withProject('Acme App'));
       assert.include(error.message, 'infisicalProject');
     }).pipe(Effect.provide(BunServices.layer)),
   );
@@ -331,7 +336,7 @@ describe('shoemaker.config.ts', () => {
             kind: 'alchemy',
             deploy: 'aws',
             state: 'aws',
-            ci: { repository: 'listening' },
+            ci: { repository: 'acme-app' },
           },
         }),
       );
@@ -435,7 +440,7 @@ describe('shoemaker.config.ts', () => {
         {
           name: 'cli',
           kind: 'effect-cli',
-          androidRelease: { package: 'dev.listen.cli' },
+          androidRelease: { package: 'com.example.cli' },
         },
         { name: 'api', kind: 'effect-api' },
       ],
@@ -447,7 +452,7 @@ describe('shoemaker.config.ts', () => {
         {
           name: 'site',
           kind: 'effect-ui',
-          androidRelease: { package: 'dev.listen.site' },
+          androidRelease: { package: 'com.example.site' },
         },
         { name: 'api', kind: 'effect-api' },
       ],
@@ -499,7 +504,7 @@ describe('shoemaker.config.ts', () => {
     [
       'a domain on an Effect UI native app',
       [
-        { name: 'mobile', kind: 'effect-ui-native', domain: 'listen.dev' },
+        { name: 'mobile', kind: 'effect-ui-native', domain: 'example.com' },
         { name: 'api', kind: 'effect-api' },
       ],
       'only an effect-ui app takes a domain',
@@ -507,7 +512,7 @@ describe('shoemaker.config.ts', () => {
     [
       'a domain that is not a bare hostname',
       [
-        { name: 'site', kind: 'effect-ui', domain: 'https://listen.dev' },
+        { name: 'site', kind: 'effect-ui', domain: 'https://example.com' },
         { name: 'api', kind: 'effect-api' },
       ],
       '["domain"]',

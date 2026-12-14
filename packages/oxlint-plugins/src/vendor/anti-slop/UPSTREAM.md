@@ -2,7 +2,7 @@
 
 Source: [dmmulroy/anti-slop](https://github.com/dmmulroy/anti-slop), commit `c44ef22ca116d0ba62a3ff663a0bd13a3f3fa40b` (2026-09-10, package version 0.1.2).
 
-Copied from upstream `src/` → this directory (rules, shared helpers, the `effect/` plugin, the nested `vendor/eslint-stylistic/` copy with its own `LICENSE` and `UPSTREAM.md`, and every `*.test.ts`), plus the root `LICENSE` (MIT). Upstream publishes no npm package and says the plugin is meant to be vendored. This is the same revision (and the same bytes) listening-astro, elden-ring-compass, portfolio and nixos-config vendor; it was taken from portfolio.
+Copied from upstream `src/` → this directory (rules, shared helpers, the `effect/` plugin, the nested `vendor/eslint-stylistic/` copy with its own `LICENSE` and `UPSTREAM.md`, and every `*.test.ts`), plus the root `LICENSE` (MIT). Upstream publishes no npm package and says the plugin is meant to be vendored. This is the same revision (and the same bytes) elden-ring-compass, portfolio and nixos-config vendor; it was taken from portfolio.
 
 ## Local deltas
 
