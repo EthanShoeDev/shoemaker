@@ -28,7 +28,6 @@ Tasks marked **[bim-as-code]** happen in `~/bim-as-code`'s own checkout. Tasks m
 - [x] 4.4 Split `BoardWorker` into a tag and `BoardWorkerLive` (`.make()`), as in bim-as-code's `bf19fee`, and export them and `BoardApp` from `/alchemy`, with `Board` composing them and providing `BoardWorkerLive` itself; verify the names test still pins every id, and a test where another Worker binds the tag without the board's Durable Objects and still starts.
 - [x] 4.5 Add `/client` with `layer` and `layerBinding` for `BoardApi.Client` (design.md decision 8); verify that a client over a binding to the board served in process starts a thread as its actor and reads it back, and that refusals arrive as `LimitReached` and `Unauthorized`.
 - [x] 4.6 Extend the clean-install proof with a stack built from the parts and a host Worker that uses `layerBinding`; update the package README (the parts, a host's own Worker, the vendored change) and add a patch changeset with steps for a host that bound the board; verify the snippets typecheck in the scratch project.
-- [ ] 4.7 **[Ethan]** Point out the trap on Alchemy PR 3506 (binding the example's `BoardWorker` from another Worker runs the board there), and link that comment from the README's list of vendored changes.
 - [x] 4.8 Make every type in the package's declarations nameable by a host (bim-as-code hit TS2883 exporting a `layerBinding` layer): each subpath exports the types its signatures use from shared chunks (`BoardWorker` from `/client`, `Session` from `/server`), and `/` exports `LIMITS`, `Limit` and `LimitReached`; verify in the clean-install proof with a check over the installed declarations and a host module, importing only `/client`, emitted alone.
 
 ## 5. Roadmap
@@ -39,7 +38,7 @@ Tasks marked **[bim-as-code]** happen in `~/bim-as-code`'s own checkout. Tasks m
 
 - [x] 6.1 **[Ethan]** Publish `shoemaker-board` once by hand and trust `release.yml` for it.
 - [x] 6.2 **[bim-as-code]** (its commit `2a5d2f6`) Replace `packages/board-*` with the package: `Board` in `alchemy.run.ts`, the `board` script, `.mcp.json`, `.claude/skills/board`, the README's board section, and its gap filing's binding and client (`apps/site/src/gaps/gaps-live.ts`) to `BoardClient.layerBinding`; verify its typecheck, tests and `shoemaker sync --check`, with no deploy.
-- [ ] 6.3 **[Ethan]** Deploy bim-as-code; confirm Alchemy updates rather than replaces `BoardWorker`, and existing threads and a pending follow-up are still there.
+- [x] 6.3 **[Ethan]** Deploy bim-as-code; confirm Alchemy updates rather than replaces `BoardWorker`, and existing threads and a pending follow-up are still there.
 
 ## Workflow follow-up
 

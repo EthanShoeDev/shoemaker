@@ -28,6 +28,6 @@ Tasks marked **[bim-as-code]** happen in that repo's own checkout, never in `.ex
 ## 4. Adoption
 
 - [x] 4.1 **[bim-as-code]** Adopt the server core: the users and audit products beside its own admin endpoints, first admins from `ADMIN_EMAILS`, and the Better Auth wrapper (its commits `a53b9f1`, `c08e91a`, `dfd7270`)
-- [ ] 4.2 **[Ethan]** Deploy bim-as-code, and confirm the admin, a ban, an impersonation and their audit entries work deployed, with the D1 batch check from design.md's risks
+- [x] 4.2 **[Ethan]** Deploy bim-as-code, and confirm the admin, a ban, an impersonation and their audit entries work deployed, with the D1 batch check from design.md's risks
 
 The conversion project's adoption, after its admin moves to Effect UI, is in `openspec/ROADMAP.md`.
