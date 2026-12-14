@@ -5,6 +5,7 @@ export * from "./Directory.ts";
 export * from "./Dnf.ts";
 export * from "./Exec.ts";
 export * from "./File.ts";
+export * from "./Firewalld.ts";
 export * from "./Git.ts";
 export * from "./ManagedBlock.ts";
 export * from "./Package.ts";

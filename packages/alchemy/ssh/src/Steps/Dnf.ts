@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import { quote } from "../Client.ts";
+import { quote } from "../internal/quote.ts";
 import { applied, converged, diverged, execute, type Step, type StepPolicy } from "../Recipe.ts";
 import { clientExec, runOrFail, succeeded } from "./internal.ts";
 
@@ -75,15 +75,19 @@ export const makeDnfStep = (input: DnfInput): Step<DnfOutput> => {
       return converged({ installed });
     }),
     apply: Effect.gen(function* () {
-      yield* runOrFail(
-        step,
-        state === "absent"
-          ? `dnf -y -q remove ${names}`
-          : state === "latest"
-            ? `dnf -y -q install ${names} && dnf -y -q upgrade ${names}`
-            : `dnf -y -q install ${names}`,
-        { sudo: true },
-      );
+      // `dnf install` also upgrades a package that is already installed, so
+      // `present` names only the missing ones.
+      const installed = yield* query;
+      const missing = packages
+        .filter((pkg) => !(pkg in installed))
+        .map(quote)
+        .join(" ");
+      const commands = {
+        absent: `dnf -y -q remove ${names}`,
+        latest: `dnf -y -q install ${names} && dnf -y -q upgrade ${names}`,
+        present: `dnf -y -q install ${missing}`,
+      };
+      yield* runOrFail(step, commands[state], { sudo: true });
       return applied({ installed: yield* query });
     }),
   };

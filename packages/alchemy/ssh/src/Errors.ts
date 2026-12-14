@@ -1,3 +1,4 @@
+import { UserFacingError } from "alchemy/UserFacingError";
 import * as Data from "effect/Data";
 
 /** The `ssh`/`scp` binary could not be started. */
@@ -23,14 +24,18 @@ export class AuthenticationFailed extends Data.TaggedError("Ssh.AuthenticationFa
   host: string;
   user: string;
   stderr: string;
-}> {}
+}> {
+  readonly [UserFacingError] = true;
+}
 
 /** The host key does not match `known_hosts`. Not retried. */
 export class HostKeyMismatch extends Data.TaggedError("Ssh.HostKeyMismatch")<{
   message: string;
   host: string;
   stderr: string;
-}> {}
+}> {
+  readonly [UserFacingError] = true;
+}
 
 /** `sudo -n` refused to run the command, e.g. it needs a password. */
 export class SudoRefused extends Data.TaggedError("Ssh.SudoRefused")<{
@@ -38,13 +43,17 @@ export class SudoRefused extends Data.TaggedError("Ssh.SudoRefused")<{
   host: string;
   user: string;
   stderr: string;
-}> {}
+}> {
+  readonly [UserFacingError] = true;
+}
 
 /** An `env` key is not a valid shell variable name. */
 export class InvalidEnvName extends Data.TaggedError("Ssh.InvalidEnvName")<{
   message: string;
   names: string[];
-}> {}
+}> {
+  readonly [UserFacingError] = true;
+}
 
 /** The remote command outlived its `timeout`. */
 export class ExecTimeout extends Data.TaggedError("Ssh.ExecTimeout")<{

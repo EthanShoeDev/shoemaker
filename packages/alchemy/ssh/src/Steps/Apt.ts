@@ -1,6 +1,6 @@
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
-import { quote } from "../Client.ts";
+import { quote } from "../internal/quote.ts";
 import { applied, converged, diverged, execute, type Step, type StepPolicy } from "../Recipe.ts";
 import { runOrFail } from "./internal.ts";
 

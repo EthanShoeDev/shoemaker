@@ -1,5 +1,5 @@
 import * as Effect from "effect/Effect";
-import { quote } from "../Client.ts";
+import { quote } from "../internal/quote.ts";
 import {
   applied,
   converged,

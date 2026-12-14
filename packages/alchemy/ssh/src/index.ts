@@ -5,3 +5,4 @@ export * from "./Provision.ts";
 export * from "./Providers.ts";
 export * from "./Recipe.ts";
 export * as Steps from "./Steps/index.ts";
+export * as Testing from "./Testing.ts";

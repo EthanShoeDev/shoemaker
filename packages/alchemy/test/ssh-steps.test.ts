@@ -4,17 +4,20 @@ import { Array as Arr, Effect, Record as Rec, String as Str } from 'effect';
 
 import * as Ssh from '../ssh/src/index.ts';
 import { writeScript } from '../ssh/src/Steps/internal.ts';
-import { fakeClient, inOrder, ok } from './fake-ssh.ts';
+import { fakeClient } from './fake-ssh.ts';
 
 describe('Ssh.Steps.apt', () => {
   it('counts a held package as installed', () => {
     expect(
       Ssh.Steps.parseDpkgQuery(
-        Arr.join([
-          'nginx\thold ok installed\t1.24.0-2ubuntu7',
-          'curl\tinstall ok installed\t8.5.0-2ubuntu10',
-          'vim\tdeinstall ok config-files\t2:9.1.0016-1ubuntu7',
-        ], '\n'),
+        Arr.join(
+          [
+            'nginx\thold ok installed\t1.24.0-2ubuntu7',
+            'curl\tinstall ok installed\t8.5.0-2ubuntu10',
+            'vim\tdeinstall ok config-files\t2:9.1.0016-1ubuntu7',
+          ],
+          '\n',
+        ),
       ),
     ).toEqual({ nginx: '1.24.0-2ubuntu7', curl: '8.5.0-2ubuntu10' });
   });
@@ -43,7 +46,7 @@ describe('Ssh.Steps.apt', () => {
   it.effect('diverges when a pinned version is not the installed one', () =>
     Effect.gen(function* () {
       const fake = fakeClient(() =>
-        ok('nginx\tinstall ok installed\t1.24.0-2ubuntu7\n'),
+        Ssh.Testing.ok('nginx\tinstall ok installed\t1.24.0-2ubuntu7\n'),
       );
       const summary = yield* fake.run(
         () => Ssh.Steps.apt({ packages: ['nginx=1.26.0-1'] }),
@@ -78,8 +81,8 @@ describe('Ssh.Steps.dnf', () => {
   it.effect('diverges on latest when check-update exits 100', () =>
     Effect.gen(function* () {
       const fake = fakeClient(
-        inOrder([
-          ok('nginx\t1.26.3-1.fc42\n'),
+        Ssh.Testing.inOrder([
+          Ssh.Testing.ok('nginx\t1.26.3-1.fc42\n'),
           { code: 100, stdout: 'nginx.x86_64  2:1.28.0-1.fc42  updates\n' },
         ]),
       );
@@ -92,12 +95,169 @@ describe('Ssh.Steps.dnf', () => {
       expect(summary.steps[0]?.diff?.current).toEqual({ outdated: ['nginx'] });
     }),
   );
+
+  it.effect('installs only what is missing, so present never upgrades', () =>
+    Effect.gen(function* () {
+      let installed = 'firewalld\t0.9.3-13.el8\n';
+      const fake = fakeClient((command) => {
+        if (Str.startsWith('dnf -y -q install')(command)) {
+          installed += 'dnf-automatic\t4.7.0-21.el8\n';
+        }
+        return Str.startsWith('rpm -q')(command)
+          ? Ssh.Testing.ok(installed)
+          : Ssh.Testing.ok();
+      });
+      const summary = yield* fake.run(() =>
+        Ssh.Steps.dnf({ packages: ['dnf-automatic', 'firewalld'] }),
+      );
+
+      expect(summary.changed).toBe(1);
+      expect(
+        Arr.filter(fake.issued, (call) => Str.startsWith('dnf ')(call.command)),
+      ).toEqual([
+        { command: 'dnf -y -q install dnf-automatic', options: { sudo: true } },
+      ]);
+    }),
+  );
+});
+
+describe('Ssh.Steps.firewalld', () => {
+  const running = {
+    installed: 'yes',
+    active: 'active',
+    enabled: 'enabled',
+    zone: 'public',
+    services: 'cockpit dhcpv6-client ssh',
+    ports: '1666/tcp',
+    runtimeServices: 'cockpit dhcpv6-client ssh',
+    runtimePorts: '1666/tcp',
+  };
+  const status = (fields: Record<string, string>) =>
+    Ssh.Testing.ok(
+      Arr.join(
+        Arr.map(Rec.toEntries(fields), ([key, value]) => `${key}=${value}`),
+        '\n',
+      ),
+    );
+  const isStatus = Str.startsWith('if ! command -v firewall-cmd');
+  /** The mutating commands an apply sent, in order. */
+  const edits = (issued: ReadonlyArray<Ssh.Testing.Issued>) =>
+    Arr.filter(
+      Arr.map(issued, (call) => call.command),
+      (command) => !isStatus(command),
+    );
+
+  it('parses the status script', () => {
+    expect(
+      Ssh.Steps.parseFirewalldStatus(
+        Arr.join(
+          Arr.map(Rec.toEntries(running), ([key, value]) => `${key}=${value}`),
+          '\n',
+        ),
+      ),
+    ).toEqual({
+      installed: true,
+      active: true,
+      enabled: true,
+      zone: 'public',
+      services: ['cockpit', 'dhcpv6-client', 'ssh'],
+      ports: ['1666/tcp'],
+      inSync: true,
+    });
+  });
+
+  it.effect('is converged when the zone already allows what is declared', () =>
+    Effect.gen(function* () {
+      const fake = fakeClient(() => status(running));
+      const summary = yield* fake.run(
+        () => Ssh.Steps.firewalld({ services: ['ssh'], ports: ['1666/tcp'] }),
+        'check',
+      );
+
+      expect(summary.pending).toEqual([]);
+      expect(fake.issued).toHaveLength(1);
+      expect(fake.issued[0]?.options.sudo).toBe(true);
+    }),
+  );
+
+  it.effect('adds before it removes, then reloads', () =>
+    Effect.gen(function* () {
+      let current = { ...running, ports: '', runtimePorts: '' };
+      const fake = fakeClient((command) => {
+        if (isStatus(command)) return status(current);
+        if (command === 'firewall-cmd --reload') {
+          current = { ...running, services: 'ssh', runtimeServices: 'ssh' };
+        }
+        return Ssh.Testing.ok();
+      });
+      yield* fake.run(() =>
+        Ssh.Steps.firewalld({
+          services: ['ssh'],
+          ports: ['1666/tcp'],
+          exclusive: true,
+        }),
+      );
+
+      expect(edits(fake.issued)).toEqual([
+        'firewall-cmd --permanent --zone=public --add-port=1666/tcp',
+        'firewall-cmd --permanent --zone=public --remove-service=cockpit',
+        'firewall-cmd --permanent --zone=public --remove-service=dhcpv6-client',
+        'firewall-cmd --reload',
+      ]);
+    }),
+  );
+
+  it.effect('reloads when only the runtime rules drifted', () =>
+    Effect.gen(function* () {
+      const fake = fakeClient(() =>
+        status({ ...running, runtimePorts: '1666/tcp 8080/tcp' }),
+      );
+      const summary = yield* fake.run(
+        () => Ssh.Steps.firewalld({ ports: ['1666/tcp'] }),
+        'check',
+      );
+
+      expect(summary.pending).toEqual(['firewalld[default zone]']);
+    }),
+  );
+
+  it.effect('writes offline and starts the daemon last when stopped', () =>
+    Effect.gen(function* () {
+      let current: Record<string, string> = {
+        installed: 'yes',
+        active: 'inactive',
+        enabled: 'disabled',
+        zone: 'public',
+        services: 'dhcpv6-client',
+        ports: '',
+      };
+      const fake = fakeClient((command) => {
+        if (isStatus(command)) return status(current);
+        if (command === 'systemctl enable --now firewalld') {
+          current = {
+            ...running,
+            services: 'dhcpv6-client ssh',
+            runtimeServices: 'dhcpv6-client ssh',
+            ports: '',
+            runtimePorts: '',
+          };
+        }
+        return Ssh.Testing.ok();
+      });
+      yield* fake.run(() => Ssh.Steps.firewalld({ services: ['ssh'] }));
+
+      expect(edits(fake.issued)).toEqual([
+        'firewall-offline-cmd --zone=public --add-service=ssh',
+        'systemctl enable --now firewalld',
+      ]);
+    }),
+  );
 });
 
 describe('Ssh.Steps.exec', () => {
   it.effect('skips the command when `creates` exists', () =>
     Effect.gen(function* () {
-      const fake = fakeClient(() => ok());
+      const fake = fakeClient(() => Ssh.Testing.ok());
       const summary = yield* fake.run(() =>
         Ssh.Steps.exec({
           command: 'make install',
@@ -107,7 +267,7 @@ describe('Ssh.Steps.exec', () => {
 
       expect(summary.changed).toBe(0);
       expect(Arr.map(fake.issued, (call) => call.command)).toEqual([
-        "test -e '/usr/local/bin/app'",
+        'test -e /usr/local/bin/app',
       ]);
     }),
   );
@@ -128,7 +288,7 @@ describe('Ssh.Steps.exec', () => {
 
   it.effect('reports no change when `changed` says so', () =>
     Effect.gen(function* () {
-      const fake = fakeClient(() => ok('already up to date'));
+      const fake = fakeClient(() => Ssh.Testing.ok('already up to date'));
       const summary = yield* fake.run(() =>
         Ssh.Steps.exec({
           command: 'app migrate',
@@ -158,7 +318,7 @@ describe('Ssh.Steps.file', () => {
     Effect.gen(function* () {
       const checksum = yield* sha256('hello\n');
       const fake = fakeClient(() =>
-        ok(`regular file|644 root root\n${checksum}\n`),
+        Ssh.Testing.ok(`regular file|644 root root\n${checksum}\n`),
       );
       const summary = yield* fake.run(
         () =>
@@ -178,7 +338,7 @@ describe('Ssh.Steps.file', () => {
     Effect.gen(function* () {
       const checksum = yield* sha256('hello\n');
       const fake = fakeClient(() =>
-        ok(`regular file|600 root root\n${checksum}\n`),
+        Ssh.Testing.ok(`regular file|600 root root\n${checksum}\n`),
       );
       const summary = yield* fake.run(
         () =>
@@ -218,8 +378,8 @@ describe('Ssh.Steps.file', () => {
   it('keeps the existing mode and owner on an atomic replace', () => {
     const script = writeScript('/etc/app.conf', { atomic: true });
 
-    expect(script).toContain(`chmod --reference='/etc/app.conf' "$t"`);
-    expect(script).toContain(`chown --reference='/etc/app.conf' "$t"`);
+    expect(script).toContain(`chmod --reference=/etc/app.conf "$t"`);
+    expect(script).toContain(`chown --reference=/etc/app.conf "$t"`);
     expect(script).toMatch(/--reference[\s\S]*mv -f/);
   });
 });
@@ -271,7 +431,9 @@ describe('Ssh.Steps.package', () => {
         ['apt', 'apt'],
         ['dnf', 'dnf'],
       ] as const) {
-        const fake = fakeClient(() => ok(), { facts: { pkgManager } });
+        const fake = fakeClient(() => Ssh.Testing.ok(), {
+          facts: { pkgManager },
+        });
         const summary = yield* fake.run(
           () => Ssh.Steps.package({ packages: 'git' }),
           'check',
@@ -283,7 +445,7 @@ describe('Ssh.Steps.package', () => {
 
   it.effect('fails on a host with neither apt nor dnf', () =>
     Effect.gen(function* () {
-      const fake = fakeClient(() => ok(), {
+      const fake = fakeClient(() => Ssh.Testing.ok(), {
         facts: { distroId: 'alpine', pkgManager: undefined },
       });
       const error = yield* Effect.flip(
@@ -298,7 +460,7 @@ describe('Ssh.Steps.package', () => {
 });
 
 const show = (props: Record<string, string>) =>
-  ok(
+  Ssh.Testing.ok(
     Arr.join(
       Arr.map(
         Rec.toEntries({
@@ -350,7 +512,7 @@ describe('Ssh.Steps.service', () => {
         if (command === 'systemctl daemon-reload') reloaded = true;
         return Str.startsWith('systemctl show')(command)
           ? show({ NeedDaemonReload: reloaded ? 'no' : 'yes' })
-          : ok();
+          : Ssh.Testing.ok();
       });
       const summary = yield* fake.run(() =>
         Ssh.Steps.service({ name: 'nginx', daemonReload: true }),
@@ -364,7 +526,7 @@ describe('Ssh.Steps.service', () => {
   it.effect('restarts on every apply', () =>
     Effect.gen(function* () {
       const fake = fakeClient((command) =>
-        Str.startsWith('systemctl show')(command) ? show({}) : ok(),
+        Str.startsWith('systemctl show')(command) ? show({}) : Ssh.Testing.ok(),
       );
       const summary = yield* fake.run(() =>
         Ssh.Steps.service({ name: 'nginx', state: 'restarted' }),
@@ -372,7 +534,7 @@ describe('Ssh.Steps.service', () => {
 
       expect(summary.changed).toBe(1);
       expect(Arr.map(fake.issued, (call) => call.command)).toContain(
-        "systemctl restart 'nginx'",
+        'systemctl restart nginx',
       );
     }),
   );
@@ -384,13 +546,16 @@ describe('Ssh.Steps.ufw', () => {
   it('parses defaults, enablement and which rules are missing', () => {
     expect(
       Ssh.Steps.parseUfwStatus(
-        Arr.join([
-          'incoming="DROP"',
-          'outgoing="ACCEPT"',
-          'enabled=no',
-          'rule0=present',
-          'rule1=missing',
-        ], '\n'),
+        Arr.join(
+          [
+            'incoming="DROP"',
+            'outgoing="ACCEPT"',
+            'enabled=no',
+            'rule0=present',
+            'rule1=missing',
+          ],
+          '\n',
+        ),
         rules,
       ),
     ).toEqual({
@@ -403,7 +568,7 @@ describe('Ssh.Steps.ufw', () => {
 
   it("checks each rule with ufw's own dry run", () => {
     expect(Ssh.Steps.ufwStatusScript(rules)).toContain(
-      "ufw --dry-run 'allow' 'from' '10.0.0.0/8' 'to' 'any' 'port' '5432' 'proto' 'tcp'",
+      'ufw --dry-run allow from 10.0.0.0/8 to any port 5432 proto tcp',
     );
   });
 
@@ -412,18 +577,21 @@ describe('Ssh.Steps.ufw', () => {
       let enabled = false;
       const fake = fakeClient((command) => {
         if (Str.includes('--dry-run')(command)) {
-          return ok(
-            Arr.join([
-              'incoming="DROP"',
-              'outgoing="ACCEPT"',
-              `enabled=${enabled ? "yes" : "no"}`,
-              'rule0=present',
-              `rule1=${enabled ? "present" : "missing"}`,
-            ], '\n'),
+          return Ssh.Testing.ok(
+            Arr.join(
+              [
+                'incoming="DROP"',
+                'outgoing="ACCEPT"',
+                `enabled=${enabled ? 'yes' : 'no'}`,
+                'rule0=present',
+                `rule1=${enabled ? 'present' : 'missing'}`,
+              ],
+              '\n',
+            ),
           );
         }
         if (command === 'ufw --force enable') enabled = true;
-        return ok();
+        return Ssh.Testing.ok();
       });
       yield* fake.run(() =>
         Ssh.Steps.ufw({ defaults: { incoming: 'deny' }, rules }),
@@ -435,7 +603,7 @@ describe('Ssh.Steps.ufw', () => {
           (command) => !Str.includes('--dry-run')(command),
         ),
       ).toEqual([
-        "ufw 'allow' 'from' '10.0.0.0/8' 'to' 'any' 'port' '5432' 'proto' 'tcp'",
+        'ufw allow from 10.0.0.0/8 to any port 5432 proto tcp',
         'ufw --force enable',
       ]);
     }),
@@ -443,7 +611,7 @@ describe('Ssh.Steps.ufw', () => {
 
   it.effect('reports a host without ufw as diverged', () =>
     Effect.gen(function* () {
-      const fake = fakeClient(() => ok('MISSING\n'));
+      const fake = fakeClient(() => Ssh.Testing.ok('MISSING\n'));
       const summary = yield* fake.run(() => Ssh.Steps.ufw({ rules }), 'check');
 
       expect(summary.steps[0]?.diff?.current).toEqual({ installed: false });
@@ -452,9 +620,14 @@ describe('Ssh.Steps.ufw', () => {
 });
 
 const inventory = (lines: ReadonlyArray<string>) =>
-  ok(`web\nworker\n__containers__\n${Arr.join(lines, "\n")}\n`);
+  Ssh.Testing.ok(`web\nworker\n__containers__\n${Arr.join(lines, '\n')}\n`);
 const dryRun = (lines: ReadonlyArray<string>) =>
-  ok(Arr.join(Arr.map(lines, (line) => ` Container ${line} \n`), ''));
+  Ssh.Testing.ok(
+    Arr.join(
+      Arr.map(lines, (line) => ` Container ${line} \n`),
+      '',
+    ),
+  );
 
 describe('Ssh.Steps.compose', () => {
   it('parses the configured services and their containers', () => {
@@ -474,96 +647,107 @@ describe('Ssh.Steps.compose', () => {
   it.effect(
     'is converged when every service runs and the dry run recreates none',
     () =>
-    Effect.gen(function* () {
-      const fake = fakeClient(
-        inOrder([
-          inventory(['web app-web-1 running', 'worker app-worker-1 running']),
-          dryRun(['app-web-1 Running', 'app-worker-1 Running']),
-        ]),
-      );
-      const summary = yield* fake.run(
-        () => Ssh.Steps.compose({ dir: '/opt/app' }),
-        'check',
-      );
+      Effect.gen(function* () {
+        const fake = fakeClient(
+          Ssh.Testing.inOrder([
+            inventory(['web app-web-1 running', 'worker app-worker-1 running']),
+            dryRun(['app-web-1 Running', 'app-worker-1 Running']),
+          ]),
+        );
+        const summary = yield* fake.run(
+          () => Ssh.Steps.compose({ dir: '/opt/app' }),
+          'check',
+        );
 
-      expect(summary.pending).toEqual([]);
-      expect(fake.issued[1]?.command).toContain('up -d --dry-run');
-      expect(fake.issued[1]?.options.cwd).toBe('/opt/app');
-    }),
+        expect(summary.pending).toEqual([]);
+        expect(fake.issued[1]?.command).toContain('up -d --dry-run');
+        expect(fake.issued[1]?.options.cwd).toBe('/opt/app');
+      }),
   );
 
   it.effect(
     'names the services the dry run would recreate, mapped by container name',
     () =>
-    Effect.gen(function* () {
-      const fake = fakeClient(
-        inOrder([
-          inventory(['web custom-web running', 'worker app-worker-1 running']),
-          dryRun([
-            'custom-web Recreate',
-            'custom-web Recreated',
-            'app-worker-1 Running',
+      Effect.gen(function* () {
+        const fake = fakeClient(
+          Ssh.Testing.inOrder([
+            inventory([
+              'web custom-web running',
+              'worker app-worker-1 running',
+            ]),
+            dryRun([
+              'custom-web Recreate',
+              'custom-web Recreated',
+              'app-worker-1 Running',
+            ]),
+            Ssh.Testing.ok(),
+            inventory([
+              'web custom-web running',
+              'worker app-worker-1 running',
+            ]),
+            inventory([
+              'web custom-web running',
+              'worker app-worker-1 running',
+            ]),
+            dryRun(['custom-web Running', 'app-worker-1 Running']),
           ]),
-          ok(),
-          inventory(['web custom-web running', 'worker app-worker-1 running']),
-          inventory(['web custom-web running', 'worker app-worker-1 running']),
-          dryRun(['custom-web Running', 'app-worker-1 Running']),
-        ]),
-      );
-      const summary = yield* fake.run(() =>
-        Ssh.Steps.compose({
-          dir: '/opt/app',
-          envFiles: ['.env', '.env.custom'],
-          wait: true,
-        }),
-      );
+        );
+        const summary = yield* fake.run(() =>
+          Ssh.Steps.compose({
+            dir: '/opt/app',
+            envFiles: ['.env', '.env.custom'],
+            wait: true,
+          }),
+        );
 
-      expect(summary.changed).toBe(1);
-      expect(summary.steps[0]?.diff?.current).toEqual({ stale: ['web'] });
-      expect(fake.issued[2]?.command).toBe(
-        "docker compose --env-file '.env' --env-file '.env.custom' up -d --wait",
-      );
-    }),
+        expect(summary.changed).toBe(1);
+        expect(summary.steps[0]?.diff?.current).toEqual({ stale: ['web'] });
+        expect(fake.issued[2]?.command).toBe(
+          'docker compose --env-file .env --env-file .env.custom up -d --wait',
+        );
+      }),
   );
 
   it.effect(
     'reports missing and stopped services without a dry run, which would wait on them',
     () =>
-    Effect.gen(function* () {
-      const fake = fakeClient(() => inventory(['worker app-worker-1 exited']));
-      const summary = yield* fake.run(
-        () => Ssh.Steps.compose({ dir: '/opt/app' }),
-        'check',
-      );
+      Effect.gen(function* () {
+        const fake = fakeClient(() =>
+          inventory(['worker app-worker-1 exited']),
+        );
+        const summary = yield* fake.run(
+          () => Ssh.Steps.compose({ dir: '/opt/app' }),
+          'check',
+        );
 
-      expect(summary.pending).toEqual(['compose[/opt/app]']);
-      expect(summary.steps[0]?.diff?.current).toEqual({
-        stale: ['web', 'worker'],
-      });
-      expect(fake.issued).toHaveLength(1);
-    }),
+        expect(summary.pending).toEqual(['compose[/opt/app]']);
+        expect(summary.steps[0]?.diff?.current).toEqual({
+          stale: ['web', 'worker'],
+        });
+        expect(fake.issued).toHaveLength(1);
+      }),
   );
 
   it.effect(
     "ignores a one-shot service's exited container, and the restart planned for it",
     () =>
-    Effect.gen(function* () {
-      const fake = fakeClient(
-        inOrder([
-          inventory(['web app-web-1 running', 'worker app-worker-1 exited']),
-          dryRun([
-            'app-web-1 Running',
-            'app-worker-1 Starting',
-            'app-worker-1 Exited',
+      Effect.gen(function* () {
+        const fake = fakeClient(
+          Ssh.Testing.inOrder([
+            inventory(['web app-web-1 running', 'worker app-worker-1 exited']),
+            dryRun([
+              'app-web-1 Running',
+              'app-worker-1 Starting',
+              'app-worker-1 Exited',
+            ]),
           ]),
-        ]),
-      );
-      const summary = yield* fake.run(
-        () => Ssh.Steps.compose({ dir: '/opt/app', oneShot: ['worker'] }),
-        'check',
-      );
+        );
+        const summary = yield* fake.run(
+          () => Ssh.Steps.compose({ dir: '/opt/app', oneShot: ['worker'] }),
+          'check',
+        );
 
-      expect(summary.pending).toEqual([]);
-    }),
+        expect(summary.pending).toEqual([]);
+      }),
   );
 });

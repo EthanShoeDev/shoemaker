@@ -58,9 +58,7 @@ const sandbox = Effect.fn(function* (
   yield* Effect.addFinalizer(() => docker('rm', '-f', id).pipe(Effect.ignore));
   const mapped = yield* docker('port', id, '22').pipe(Effect.map(Str.trim));
   return Number(
-    Arr.lastNonEmpty(
-      Str.split(Arr.headNonEmpty(Str.split(mapped, '\n')), ':'),
-    ),
+    Arr.lastNonEmpty(Str.split(Arr.headNonEmpty(Str.split(mapped, '\n')), ':')),
   );
 });
 
@@ -104,29 +102,76 @@ describe('Ssh.Provision', () => {
     }).pipe(Effect.provide(providers)),
   );
 
-  it.effect('reads a row whose recipe module was removed as absent', () =>
+  it.effect(
+    'passes by alchemy unsafe nuke: a host has nothing to tear down',
+    () =>
+      Effect.gen(function* () {
+        const provider = yield* Provider.findProvider(Ssh.Provision);
+        expect(provider.nuke).toEqual({ skip: true });
+      }).pipe(Effect.provide(providers)),
+  );
+
+  it.effect('fails the read of a row whose recipe module was removed', () =>
     Effect.gen(function* () {
       const provider = yield* Provider.findProvider(Ssh.Provision);
       if (provider.read === undefined) {
         return yield* Effect.die('Ssh.Provision has no read');
       }
-      const read = yield* provider.read({
+      // Returning nothing would tell drift the host is gone and recreate it;
+      // a failure is reported on this row alone.
+      const error = yield* Effect.flip(
+        provider.read({
+          id: 'Recipe',
+          fqn: 'Recipe',
+          instanceId: 'instance',
+          // Props read back from state carry no recipe: it is code.
+          olds: {
+            host: '127.0.0.1',
+            user: 'alchemy',
+            vars: {},
+          } as Ssh.ProvisionProps,
+          output: {
+            recipe: { name: 'removed', path: 'removed/recipe.ts' },
+            hash: 'hash',
+            pending: [],
+          },
+        }),
+      );
+      expect(error).toBeInstanceOf(Ssh.RecipeNotFound);
+    }).pipe(Effect.provide(providers)),
+  );
+
+  it.effect('re-runs on every deploy with memo: false', () =>
+    Effect.gen(function* () {
+      const provider = yield* Provider.findProvider(Ssh.Provision);
+      // Decided before the recipe is located, so none is needed here.
+      const props = {
+        host: '127.0.0.1',
+        user: 'alchemy',
+        vars: {},
+        memo: false,
+      } as Ssh.ProvisionProps;
+      if (provider.diff === undefined) {
+        return yield* Effect.die('Ssh.Provision has no diff');
+      }
+      const diff = yield* provider.diff({
         id: 'Recipe',
         fqn: 'Recipe',
         instanceId: 'instance',
-        // Props read back from state carry no recipe: it is code.
-        olds: {
-          host: '127.0.0.1',
-          user: 'alchemy',
-          vars: {},
-        } as Ssh.ProvisionProps,
+        olds: props,
+        news: props,
+        oldBindings: [],
+        newBindings: [],
         output: {
-          recipe: { name: 'removed', path: 'removed/recipe.ts' },
-          hash: 'hash',
+          recipe: {
+            name: 'sandbox',
+            path: 'test/fixtures/ssh-recipe/recipe.ts',
+          },
+          hash: undefined,
           pending: [],
         },
       });
-      expect(read).toBeUndefined();
+      expect(diff).toEqual({ action: 'update' });
     }).pipe(Effect.provide(providers)),
   );
 });
@@ -240,9 +285,7 @@ describe.skipIf(!dockerAvailable)('Ssh.Provision, with Docker', () => {
         expect(piped.stdout).toBe('hi\n');
 
         const plain = yield* Ssh.connect(login);
-        const refused = yield* Effect.flip(
-          plain.exec('id -u', { sudo: true }),
-        );
+        const refused = yield* Effect.flip(plain.exec('id -u', { sudo: true }));
         assert.strictEqual(refused._tag, 'Ssh.SudoRefused');
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     { timeout: 300_000 },

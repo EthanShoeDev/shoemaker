@@ -1,6 +1,6 @@
-import * as Effect from "effect/Effect";
 import { sha256 } from "alchemy/Util/sha256";
-import { quote } from "../Client.ts";
+import * as Effect from "effect/Effect";
+import { quote } from "../internal/quote.ts";
 import {
   applied,
   converged,

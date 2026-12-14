@@ -1,15 +1,16 @@
+import { collectRedactedSecrets, redactionMarker, redactText } from "alchemy/Util/Redaction";
 import * as Context from "effect/Context";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as Predicate from "effect/Predicate";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
 import * as Redacted from "effect/Redacted";
 import * as Schedule from "effect/Schedule";
 import type * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
-import { makeCommandRedactor } from "alchemy/Command/Redaction";
 import {
   AuthenticationFailed,
   ConnectionLost,
@@ -22,6 +23,7 @@ import {
   type ExecError,
   type SessionError,
 } from "./Errors.ts";
+import { quote } from "./internal/quote.ts";
 
 /**
  * - `strict` — the host must already be in `known_hosts`.
@@ -125,9 +127,6 @@ const SUDO_MARKER = "__alchemy_ssh_sudo";
 // may add a 17-byte suffix.
 const CONTROL_PATH_LIMIT = 104 - 40 - 17;
 
-/** POSIX single-quote. */
-export const quote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`;
-
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 /**
@@ -137,10 +136,7 @@ const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 export const envPayload = (env: ExecOptions["env"] = {}) =>
   new TextEncoder().encode(
     Object.entries(env)
-      .map(
-        ([name, value]) =>
-          `export ${name}=${quote(typeof value === "string" ? value : Redacted.value(value))}\n`,
-      )
+      .map(([name, value]) => `export ${name}=${quote(value)}\n`)
       .join(""),
   );
 
@@ -216,28 +212,18 @@ export const connect = Effect.fn("Ssh.connect")(function* (options: ConnectOptio
   const scpDest = host.includes(":") ? `${user}@[${host}]` : dest;
   const dir = yield* fs.makeTempDirectoryScoped({ prefix: "alchemy-ssh-" });
 
-  const secrets = new Map(
-    [
-      ...(options.secrets ?? []),
-      ...(options.sudoPassword ? [options.sudoPassword] : []),
-      ...(options.password ? [options.password] : []),
-    ].map((secret) => [Redacted.value(secret), secret]),
+  // Alchemy's own redaction, as `Command.Exec` uses it: every form of every
+  // secret, including ones nested in a redacted object.
+  const secrets = new Set(
+    collectRedactedSecrets([options.secrets, options.sudoPassword, options.password]),
   );
-  let redactor = makeCommandRedactor(Object.fromEntries(secrets));
-  const learn = (values: ReadonlyArray<unknown>) => {
-    let grew = false;
-    for (const value of values) {
-      if (Redacted.isRedacted(value) && typeof Redacted.value(value) === "string") {
-        const plain = Redacted.value(value) as string;
-        if (!secrets.has(plain)) {
-          secrets.set(plain, value as Redacted.Redacted<string>);
-          grew = true;
-        }
-      }
-    }
-    if (grew) redactor = makeCommandRedactor(Object.fromEntries(secrets));
+  let marker = redactionMarker([...secrets], "[REDACTED]");
+  const learn = (values: unknown) => {
+    const known = secrets.size;
+    for (const secret of collectRedactedSecrets(values)) secrets.add(secret);
+    if (secrets.size !== known) marker = redactionMarker([...secrets], "[REDACTED]");
   };
-  const redact = (value: string) => redactor.redact(value);
+  const redact = (value: string) => redactText(value, [...secrets], marker);
 
   const keyArgs: string[] = [];
   if (options.privateKey !== undefined) {
@@ -283,11 +269,11 @@ export const connect = Effect.fn("Ssh.connect")(function* (options: ConnectOptio
   const sshArgs = [...commonArgs, "-p", port];
   const scpArgs = [...commonArgs, "-P", port];
 
-  const run = (bin: "ssh" | "scp", args: string[], stdin?: Uint8Array) =>
+  const run = (bin: "ssh" | "scp", args: string[], stdin: ReadonlyArray<Uint8Array> = []) =>
     spawner
       .spawn(
         ChildProcess.make(bin, args, {
-          stdin: stdin === undefined ? "ignore" : Stream.make(stdin),
+          stdin: stdin.length === 0 ? "ignore" : Stream.fromIterable(stdin),
           stdout: "pipe",
           stderr: "pipe",
           // Without a password: no env given, the child inherits ours as is.
@@ -317,80 +303,80 @@ export const connect = Effect.fn("Ssh.connect")(function* (options: ConnectOptio
         ),
       );
 
-  const exec: ClientShape["exec"] = (command, execOptions = {}) =>
-    Effect.gen(function* () {
-      const invalid = Object.keys(execOptions.env ?? {}).filter((name) => !ENV_NAME.test(name));
-      if (invalid.length > 0) {
-        return yield* new InvalidEnvName({
-          message: `invalid environment variable name: ${invalid.join(", ")}`,
-          names: invalid,
-        });
-      }
-      learn(Object.values(execOptions.env ?? {}));
-      const env = envPayload(execOptions.env);
-      const input =
-        typeof execOptions.stdin === "string"
-          ? new TextEncoder().encode(execOptions.stdin)
-          : execOptions.stdin;
-      const password =
-        execOptions.sudo && options.sudoPassword !== undefined
-          ? new TextEncoder().encode(`${Redacted.value(options.sudoPassword)}\n`)
-          : undefined;
-      const stdin =
-        env.length === 0 && input === undefined && password === undefined
-          ? undefined
-          : new Uint8Array([...(password ?? []), ...env, ...(input ?? [])]);
-      const spawned = run(
-        "ssh",
-        [...sshArgs, dest, "--", remoteScript(command, execOptions, password !== undefined)],
-        stdin,
-      );
-      const raw = yield* execOptions.timeout === undefined
-        ? spawned
-        : spawned.pipe(
-            Effect.timeoutOrElse({
-              duration: execOptions.timeout,
-              orElse: () =>
-                Effect.fail(
-                  new ExecTimeout({
-                    message: `remote command did not finish within ${Duration.format(Duration.fromInputUnsafe(execOptions.timeout!))}`,
-                    host,
-                    command: redact(command),
-                    timeout: Duration.format(Duration.fromInputUnsafe(execOptions.timeout!)),
-                  }),
-                ),
-            }),
-          );
-      const reported = parseSentinel(raw.stdout);
-      if (reported === undefined) {
-        return yield* sessionFailure({
-          host,
-          user,
-          code: raw.code,
-          stderr: redact(raw.stderr),
-        });
-      }
-      if (!execOptions.sudo) {
-        return { ...reported, stderr: raw.stderr };
-      }
-      if (!reported.stdout.startsWith(`${SUDO_MARKER}\n`)) {
-        return yield* new SudoRefused({
-          message: `sudo -n refused to run as root: ${redact(raw.stderr.trim()) || "no output"}`,
-          host,
-          user,
-          stderr: redact(raw.stderr),
-        });
-      }
-      return {
-        code: reported.code,
-        stdout: reported.stdout.slice(SUDO_MARKER.length + 1),
-        stderr: raw.stderr,
-      };
-    }).pipe(
-      Effect.withSpan("Ssh.exec", {
-        attributes: { host, command: redact(command) },
-      }),
+  const exec: ClientShape["exec"] = Effect.fn("Ssh.exec")(function* (
+    command: string,
+    execOptions: ExecOptions = {},
+  ) {
+    yield* Effect.annotateCurrentSpan({ host, command: redact(command) });
+    const invalid = Object.keys(execOptions.env ?? {}).filter((name) => !ENV_NAME.test(name));
+    if (invalid.length > 0) {
+      return yield* new InvalidEnvName({
+        message: `invalid environment variable name: ${invalid.join(", ")}`,
+        names: invalid,
+      });
+    }
+    learn(execOptions.env);
+    const env = envPayload(execOptions.env);
+    const input =
+      typeof execOptions.stdin === "string"
+        ? new TextEncoder().encode(execOptions.stdin)
+        : execOptions.stdin;
+    const password =
+      execOptions.sudo && options.sudoPassword !== undefined
+        ? new TextEncoder().encode(`${Redacted.value(options.sudoPassword)}\n`)
+        : undefined;
+    // sudo reads the password's line first, then the script reads the env
+    // payload by length, then the command gets the rest.
+    const stdin = [password, env, input].filter(
+      (chunk): chunk is Uint8Array => chunk !== undefined && chunk.length > 0,
     );
+    const spawned = run(
+      "ssh",
+      [...sshArgs, dest, "--", remoteScript(command, execOptions, password !== undefined)],
+      stdin,
+    );
+    const raw = yield* execOptions.timeout === undefined
+      ? spawned
+      : spawned.pipe(
+          Effect.timeoutOrElse({
+            duration: execOptions.timeout,
+            orElse: () =>
+              Effect.fail(
+                new ExecTimeout({
+                  message: `remote command did not finish within ${Duration.format(Duration.fromInputUnsafe(execOptions.timeout!))}`,
+                  host,
+                  command: redact(command),
+                  timeout: Duration.format(Duration.fromInputUnsafe(execOptions.timeout!)),
+                }),
+              ),
+          }),
+        );
+    const reported = parseSentinel(raw.stdout);
+    if (reported === undefined) {
+      return yield* sessionFailure({
+        host,
+        user,
+        code: raw.code,
+        stderr: redact(raw.stderr),
+      });
+    }
+    if (!execOptions.sudo) {
+      return { ...reported, stderr: raw.stderr };
+    }
+    if (!reported.stdout.startsWith(`${SUDO_MARKER}\n`)) {
+      return yield* new SudoRefused({
+        message: `sudo -n refused to run as root: ${redact(raw.stderr.trim()) || "no output"}`,
+        host,
+        user,
+        stderr: redact(raw.stderr),
+      });
+    }
+    return {
+      code: reported.code,
+      stdout: reported.stdout.slice(SUDO_MARKER.length + 1),
+      stderr: raw.stderr,
+    };
+  });
 
   const transferFailed = (input: { local: string; remote: string; code: number; stderr: string }) =>
     new TransferError({
@@ -400,42 +386,37 @@ export const connect = Effect.fn("Ssh.connect")(function* (options: ConnectOptio
       stderr: redact(input.stderr),
     });
 
-  const upload: ClientShape["upload"] = (local, remote) =>
-    Effect.gen(function* () {
-      let localPath = typeof local === "string" ? local : undefined;
-      if (localPath === undefined) {
-        const staged = path.join(dir, `upload-${yield* Effect.sync(() => crypto.randomUUID())}`);
-        yield* Effect.acquireRelease(fs.writeFile(staged, local as Uint8Array), () =>
-          fs.remove(staged, { force: true }).pipe(Effect.ignore),
-        ).pipe(
-          Effect.mapError((error) =>
-            transferFailed({
-              local: staged,
-              remote,
-              code: -1,
-              stderr: error.message,
-            }),
-          ),
-        );
-        localPath = staged;
+  const upload: ClientShape["upload"] = Effect.fn("Ssh.upload")(function* (
+    local: string | Uint8Array,
+    remote: string,
+  ) {
+    yield* Effect.annotateCurrentSpan({ host, remote });
+    const localPath =
+      typeof local === "string"
+        ? local
+        : yield* fs.makeTempFileScoped({ directory: dir, prefix: "upload-" }).pipe(
+            Effect.tap((staged) => fs.writeFile(staged, local)),
+            Effect.mapError((error) =>
+              transferFailed({ local: dir, remote, code: -1, stderr: error.message }),
+            ),
+          );
+    const parent = remote.slice(0, remote.lastIndexOf("/"));
+    if (parent !== "") {
+      const made = yield* exec(`mkdir -p ${quote(parent)}`);
+      if (made.code !== 0) {
+        return yield* transferFailed({
+          local: localPath,
+          remote,
+          code: made.code,
+          stderr: made.stderr,
+        });
       }
-      const parent = remote.slice(0, remote.lastIndexOf("/"));
-      if (parent !== "") {
-        const made = yield* exec(`mkdir -p ${quote(parent)}`);
-        if (made.code !== 0) {
-          return yield* transferFailed({
-            local: localPath,
-            remote,
-            code: made.code,
-            stderr: made.stderr,
-          });
-        }
-      }
-      const result = yield* run("scp", [...scpArgs, localPath, `${scpDest}:${remote}`]);
-      if (result.code !== 0) {
-        return yield* transferFailed({ local: localPath, remote, ...result });
-      }
-    }).pipe(Effect.scoped, Effect.withSpan("Ssh.upload", { attributes: { host, remote } }));
+    }
+    const result = yield* run("scp", [...scpArgs, localPath, `${scpDest}:${remote}`]);
+    if (result.code !== 0) {
+      return yield* transferFailed({ local: localPath, remote, ...result });
+    }
+  }, Effect.scoped);
 
   const ping: ClientShape["ping"] = run("ssh", [...sshArgs, dest, "--", "true"]).pipe(
     Effect.flatMap((result) =>
@@ -481,20 +462,21 @@ export type ConnectServices =
  * some time after its API reports it running. Authentication and host-key
  * failures are not retried.
  */
-export const waitForSsh = (
+export const waitForSsh = Effect.fn("Ssh.waitForSsh")(function* (
   client: Pick<ClientShape, "host" | "ping">,
   options: {
     timeout: Duration.Input;
     /** @default "5 seconds" */
     interval?: Duration.Input | undefined;
   },
-) =>
-  client.ping.pipe(
+) {
+  yield* Effect.annotateCurrentSpan({ host: client.host });
+  return yield* client.ping.pipe(
     Effect.retry({
-      while: (error) => error._tag === "Ssh.ConnectionLost",
+      while: Predicate.isTagged("Ssh.ConnectionLost"),
       schedule: Schedule.spaced(options.interval ?? "5 seconds").pipe(
         Schedule.upTo({ duration: options.timeout }),
       ),
     }),
-    Effect.withSpan("Ssh.waitForSsh", { attributes: { host: client.host } }),
   );
+});

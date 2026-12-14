@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
-import { quote, type ExecOptions, type ExecResult } from "../Client.ts";
+import type { ExecOptions, ExecResult } from "../Client.ts";
+import { quote } from "../internal/quote.ts";
 import {
   applied,
   converged,

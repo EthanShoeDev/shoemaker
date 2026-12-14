@@ -2,13 +2,15 @@ import { assert, describe, expect, it } from '@effect/vitest';
 import {
   Array as Arr,
   Effect,
+  Fiber,
   Predicate,
   Schema,
   String as Str,
 } from 'effect';
+import * as TestClock from 'effect/testing/TestClock';
 
 import * as Ssh from '../ssh/src/index.ts';
-import { fakeClient, lost, ok } from './fake-ssh.ts';
+import { fakeClient } from './fake-ssh.ts';
 
 const Json = Schema.fromJsonString(Schema.Unknown);
 /** A step over an in-memory flag: diverged until `apply` sets it. */
@@ -49,7 +51,7 @@ describe('Ssh.run', () => {
       const a = flag('a', { notify: ['restart'] });
       const b = flag('b', { state: { set: true } });
       const restarted: string[] = [];
-      const fake = fakeClient(() => ok());
+      const fake = fakeClient(() => Ssh.Testing.ok());
       const summary = yield* fake.run(
         () =>
           Effect.gen(function* () {
@@ -75,7 +77,7 @@ describe('Ssh.run', () => {
   it.effect('runs each notified handler once, in declaration order', () =>
     Effect.gen(function* () {
       const order: string[] = [];
-      const fake = fakeClient(() => ok());
+      const fake = fakeClient(() => Ssh.Testing.ok());
       const summary = yield* fake.run(
         () =>
           Effect.gen(function* () {
@@ -99,7 +101,7 @@ describe('Ssh.run', () => {
 
   it.effect('fails a step whose apply does not converge', () =>
     Effect.gen(function* () {
-      const fake = fakeClient(() => ok());
+      const fake = fakeClient(() => Ssh.Testing.ok());
       const error = yield* Effect.flip(
         fake.run(() => Ssh.execute(flag('a', { sticks: false }).step)),
       );
@@ -109,23 +111,28 @@ describe('Ssh.run', () => {
     }),
   );
 
-  it.live('retries a lost session during check, never during apply', () =>
+  it.effect('retries a lost session during check, never during apply', () =>
     Effect.gen(function* () {
       let drops = 1;
       const retried = flag('check', {
         check: Effect.suspend(() =>
-          drops-- > 0 ? Effect.fail(lost()) : Effect.void,
+          drops-- > 0 ? Effect.fail(Ssh.Testing.lost()) : Effect.void,
         ),
       });
-      const fake = fakeClient(() => ok());
-      yield* fake.run(() => Ssh.execute(retried.step));
+      const fake = fakeClient(() => Ssh.Testing.ok());
+      // The retry backs off on the clock; move the test clock past it.
+      const fiber = yield* Effect.forkChild(
+        fake.run(() => Ssh.execute(retried.step)),
+      );
+      yield* TestClock.adjust('1 minute');
+      yield* Fiber.join(fiber);
       expect(retried.calls.check).toBe(3);
 
       const applyLost: Ssh.Step<void> = {
         kind: 'flag',
         name: 'apply',
         check: Effect.succeed(Ssh.diverged({}, { set: true })),
-        apply: Effect.fail(lost()),
+        apply: Effect.fail(Ssh.Testing.lost()),
       };
       const error = yield* Effect.flip(fake.run(() => Ssh.execute(applyLost)));
       expect(error._tag).toBe('Ssh.ConnectionLost');
@@ -135,7 +142,7 @@ describe('Ssh.run', () => {
   it.effect('redacts step names and diffs', () =>
     Effect.gen(function* () {
       const secret = 'hunter2-sentinel';
-      const fake = fakeClient(() => ok(), {
+      const fake = fakeClient(() => Ssh.Testing.ok(), {
         redact: (value) => Str.replaceAll(secret, '[REDACTED]')(value),
       });
       const leaky: Ssh.Step<void> = {
@@ -154,7 +161,7 @@ describe('Ssh.run', () => {
 
   it.effect('fails on a handler the recipe does not declare', () =>
     Effect.gen(function* () {
-      const fake = fakeClient(() => ok());
+      const fake = fakeClient(() => Ssh.Testing.ok());
       const error = yield* Effect.flip(
         fake.run(() => Ssh.execute(flag('a', { notify: ['missing'] }).step)),
       );
@@ -168,15 +175,11 @@ describe('Ssh.run', () => {
       const recipe = Ssh.make({
         main: import.meta.url,
         name: 'typed',
-        vars: Schema.Struct({ port: Schema.Finite }),
+        vars: Schema.Struct({ port: Schema.Int }),
         run: () => Effect.void,
       });
       const error = yield* Effect.flip(
-        Ssh.run(recipe, {
-          client: fakeClient(() => ok()).client,
-          mode: 'apply',
-          vars: { port: '80' },
-        }),
+        Ssh.Testing.host().run(recipe, { vars: { port: 80.5 } }),
       );
 
       expect(error._tag).toBe('Ssh.VarsInvalid');
@@ -185,7 +188,9 @@ describe('Ssh.run', () => {
 
   it.effect('probes facts once per run', () =>
     Effect.gen(function* () {
-      const fake = fakeClient(() => ok(), { facts: { pkgManager: 'dnf' } });
+      const fake = fakeClient(() => Ssh.Testing.ok(), {
+        facts: { pkgManager: 'dnf' },
+      });
       const managers: Array<string | undefined> = [];
       yield* fake.run(() =>
         Effect.gen(function* () {

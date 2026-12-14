@@ -2,15 +2,18 @@ import { Array as Arr, Effect, Redacted, Schema } from 'effect';
 
 import * as Ssh from '../../../ssh/src/index.ts';
 
-const repo = Arr.join([
-  'set -e',
-  'git init -q --bare /srv/repo.git',
-  'work=$(mktemp -d)',
-  'git -C "$work" init -q',
-  'git -C "$work" -c user.name=alchemy -c user.email=alchemy@example.com commit -q --allow-empty -m init',
-  'git -C "$work" tag v1',
-  'git -C "$work" push -q /srv/repo.git v1',
-], '\n');
+const repo = Arr.join(
+  [
+    'set -e',
+    'git init -q --bare /srv/repo.git',
+    'work=$(mktemp -d)',
+    'git -C "$work" init -q',
+    'git -C "$work" -c user.name=alchemy -c user.email=alchemy@example.com commit -q --allow-empty -m init',
+    'git -C "$work" tag v1',
+    'git -C "$work" push -q /srv/repo.git v1',
+  ],
+  '\n',
+);
 
 export const Sandbox = Ssh.make({
   main: import.meta.url,

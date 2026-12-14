@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
-import { Client, quote, type ExecOptions, type ExecResult } from "../Client.ts";
+import { Client, type ExecOptions, type ExecResult } from "../Client.ts";
+import { quote } from "../internal/quote.ts";
 import { StepFailed, type StepError } from "../Recipe.ts";
 
 export type StepExec = (
@@ -36,15 +37,14 @@ export const succeeded = (
       );
 
 /** Run a command and fail the step unless it exits 0. */
-export const runOrFail = (
+export const runOrFail = Effect.fn(function* (
   step: { kind: string; name: string },
   command: string,
   options?: ExecOptions,
-) =>
-  Effect.gen(function* () {
-    const run = yield* clientExec;
-    return yield* succeeded(step, command, yield* run(command, options));
-  });
+) {
+  const run = yield* clientExec;
+  return yield* succeeded(step, command, yield* run(command, options));
+});
 
 /** `"0644"`, `"644"` and `0o644` as one number. */
 export const parseMode = (mode: string | number) =>

@@ -153,8 +153,32 @@ deploy graph: `alchemy/Ssh` from
 [#1862](https://github.com/alchemy-run/alchemy/pull/1862), with the
 additions below. It runs the system `ssh` and `scp`.
 
+A recipe runs against a real host only as an `Ssh.Provision` row in a stack,
+so it deploys, drift-checks and runs in CI with everything else. There is no
+standalone runner and a repo should not write one:
+
+| To | Run |
+| --- | --- |
+| apply one host | `alchemy deploy --include <Row>`, with `--force` to re-run an unchanged recipe |
+| see what would change on the hosts | `alchemy drift` (a dry run of every recipe) |
+| see which recipes will re-run | `alchemy plan` |
+
+**Layout.** The module that declares the host also declares its
+`Ssh.Provision`, and passes the recipe its vars from resource outputs and
+values defined once there. The recipe sits in a directory of its own with the
+files it uploads, since its directory is what's hashed. No config, vars or
+CLI modules beside it: the recipe's `vars` schema is the contract.
+
+```
+infra/
+  web.ts            # the Server, its Firewall and its Ssh.Provision
+  web/
+    recipe.ts       # Ssh.make(...) and nothing else
+    nginx.conf      # read by the recipe, hashed with it
+```
+
 ```ts
-// infra/web.ts
+// infra/web/recipe.ts
 import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as Ssh from 'shoemaker-alchemy/ssh';
@@ -162,7 +186,7 @@ import * as Ssh from 'shoemaker-alchemy/ssh';
 export const Web = Ssh.make({
   main: import.meta.url,
   name: 'web',
-  vars: Schema.Struct({ domain: Schema.String }),
+  vars: Schema.Struct({ domain: Schema.String, httpsPort: Schema.Int }),
   handlers: {
     reloadNginx: Ssh.Steps.service({ name: 'nginx', state: 'reloaded' }),
   },
@@ -171,7 +195,7 @@ export const Web = Ssh.make({
       yield* Ssh.Steps.package({ packages: ['nginx'] });
       yield* Ssh.Steps.file({
         path: '/etc/nginx/conf.d/site.conf',
-        content: `server { server_name ${vars.domain}; }\n`,
+        content: `server { listen ${vars.httpsPort} ssl; server_name ${vars.domain}; }\n`,
         sudo: true,
         notify: ['reloadNginx'],
       });
@@ -180,28 +204,47 @@ export const Web = Ssh.make({
 ```
 
 ```ts
-// infra/web.run.ts, with Ssh.providers() in the stack's providers
-yield* Ssh.Provision('Web', {
-  host: '203.0.113.5',
-  user: 'root',
-  privateKey: yield* Config.Redacted('WEB_SSH_KEY'),
-  recipe: Web,
-  vars: { domain: 'example.com' },
+// infra/web.ts, composed by the stack, with Ssh.providers() in its providers
+const httpsPort = 443;
+
+export const web = Effect.gen(function* () {
+  const firewall = yield* Hetzner.Firewall('WebFirewall', {
+    rules: [
+      { direction: 'in', protocol: 'tcp', port: '22', sourceIps: ['0.0.0.0/0', '::/0'] },
+      { direction: 'in', protocol: 'tcp', port: String(httpsPort), sourceIps: ['0.0.0.0/0', '::/0'] },
+    ],
+  });
+  const server = yield* Hetzner.Server('Web', {
+    serverType: 'cpx12',
+    image: 'ubuntu-24.04',
+    firewalls: [firewall],
+  });
+  return yield* Ssh.Provision('ProvisionWeb', {
+    host: server.ipv4.as<string>(),
+    user: 'root',
+    privateKey: server.privateKey,
+    recipe: Web,
+    vars: { domain: 'example.com', httpsPort },
+  });
 });
 ```
 
 - **Steps:** `package` (apt or dnf, from the host's facts), `apt`, `dnf`,
   `file`, `directory`, `managedBlock`, `service`, `exec`, `git`,
-  `authorizedKey`, `ufw`, `stamp`, `waitFor` and `compose`. Each has a
-  read-only `check` and an `apply`; a custom step passes its own to
+  `authorizedKey`, `ufw`, `firewalld`, `stamp`, `waitFor` and `compose`. Each
+  has a read-only `check` and an `apply`; a custom step passes its own to
   `Ssh.execute`.
 - **When it runs.** A deploy runs the recipe only when its vars or a file in
-  the recipe module's directory changed. `alchemy drift` runs it as a dry run
-  and lists the steps that would change.
+  the recipe module's directory changed; `memo: false` runs it every deploy.
+  Code it imports from elsewhere goes in `memo.include`.
+- **Testing a recipe.** `Ssh.Testing.host(respond)` answers commands from a
+  script and records them; `host.run(recipe, { vars, mode })` runs a recipe
+  against it as the provider would, and returns its summary.
 - **`sudoPassword`**, on `Ssh.Provision` and `Ssh.connect`, for a host whose
   sudo always asks for the login password (Synology DSM). Without it, `sudo`
   steps run `sudo -n` and fail at once where sudo would ask.
 - **`password`**, on `Ssh.connect`, logs in with a password instead of a key.
+  `Ssh.connect` is for a custom resource that talks to a host itself.
 - **`Ssh.Steps.compose({ dir, envFiles, services, wait, oneShot })`** runs
   `docker compose up -d` only when Compose would start or recreate a
   container. Services in `oneShot` are expected to exit.

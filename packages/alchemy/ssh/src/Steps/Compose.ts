@@ -1,5 +1,6 @@
 import * as Effect from "effect/Effect";
-import { quote, type ExecResult } from "../Client.ts";
+import type { ExecResult } from "../Client.ts";
+import { quote } from "../internal/quote.ts";
 import { applied, converged, diverged, execute, type Step, type StepPolicy } from "../Recipe.ts";
 import { clientExec, succeeded } from "./internal.ts";
 
