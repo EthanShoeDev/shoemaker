@@ -1,5 +1,11 @@
 # shoemaker-board
 
+## 0.1.5
+
+### Patch Changes
+
+- [`154053f`](https://github.com/EthanShoeDev/shoemaker/commit/154053f138d97750c9604a6bd767aa9e4def916c) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - The board's model, server, CLI and web app (Alchemy's example) now meet the repo's oxlint, oxfmt and jscpd rules, with no folder exempt. Its files and folders are kebab-case (`domain/src/thread/thread.aggregate.ts`). The subpath exports, the `Board` resource, its logical ids, and the board's commands, events and stored data are unchanged, so a deployed board updates in place.
+
 ## 0.1.4
 
 ### Patch Changes
