@@ -29,6 +29,9 @@ export const effect: OxlintRules = {
   'effecttsgo/process-env': 'off',
   // Effect code reads environment variables through Config rather than process.env.
   'effecttsgo/process-env-in-effect': 'error',
+  // Since @effect/tsgo 0.78.0 (tsgo #1185) it reports stale errors as
+  // "Missing 'unknown'" at random; the type check still reports real misses.
+  'effecttsgo/missing-layer-context': 'off',
 };
 
 /** The custom rules from shoemaker-oxlint-plugins that apply everywhere. */
