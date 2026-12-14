@@ -1,5 +1,39 @@
 # shoemaker-oxlint-config
 
+## 0.2.18
+
+### Patch Changes
+
+- [`d47da6b`](https://github.com/EthanShoeDev/shoemaker/commit/d47da6bda428629367917c51dbf02574328de748) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Turn off `effecttsgo/missing-layer-context`. Since `@effect/tsgo` 0.78.0 it
+  sometimes reports a false "Missing 'unknown' in the expected Layer context",
+  depending on which checker lints the file. The rule only rewords TypeScript
+  errors, so a real missing layer requirement still fails the type check.
+
+- [`8ddd4a8`](https://github.com/EthanShoeDev/shoemaker/commit/8ddd4a8f0e247f56b03092c586b6a44aa974c123) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - `@effect/tsgo` 0.78.0 brings a new rule, `effecttsgo/no-static-layer-on-service`,
+  that reports a layer kept as a static member of a service class
+  (`static readonly layer = ...`): bundlers cannot tree-shake it, so it ships
+  wherever the service is imported. It is an error, like the rest of its preset.
+  The same release stops reporting assignments to `process.env` under
+  `effecttsgo/process-env-in-effect`. A new library package's starter service
+  now exports its layer as `<Service>Live`.
+  
+  Existing repos, in order:
+  
+  1. Bump the shoemaker packages to this release, run `bun install`, then
+     `bun run shoemaker:sync`.
+  2. For each layer `bun run lint:check` reports, move it out of the class to a
+     module-level export next to it: `static readonly layer = Layer.x(Foo, ...)`
+     becomes `export const FooLive = Layer.x(Foo, ...)` after the class, and
+     `static readonly layer = this.toLayer(...)` becomes
+     `export const FooLive = Foo.toLayer(...)`. A layer that takes options
+     becomes a function, `export const fooLayer = (options) => ...`. Rewrite
+     every `Foo.layer` to the new name and import it where it is used.
+  3. Delete each `oxlint-disable` comment for `effecttsgo/process-env-in-effect`
+     that is now reported as an unused directive. Where a comment names other
+     rules too, remove only this one.
+- Updated dependencies []:
+  - shoemaker-oxlint-plugins@0.2.18
+
 ## 0.2.17
 
 ### Patch Changes
