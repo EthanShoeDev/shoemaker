@@ -1,9 +1,9 @@
 # shoemaker-alchemy
 
 Alchemy resources that projects built with shoemaker need and Alchemy doesn't
-ship yet. Each one is written as upstream would write it, in the layout, style
-and idioms of the `@alchemy.run/*` package it belongs in, and each is deleted
-once upstream ships it.
+ship yet. Each one is written as upstream would write it, in the layout and
+idioms of the `@alchemy.run/*` package it belongs in, and each is deleted once
+upstream ships it.
 
 | Import | Stands in for | Resources | Upstream issue |
 |---|---|---|---|
@@ -234,6 +234,12 @@ export const web = Effect.gen(function* () {
   `authorizedKey`, `ufw`, `firewalld`, `stamp`, `waitFor` and `compose`. Each
   has a read-only `check` and an `apply`; a custom step passes its own to
   `Ssh.execute`.
+- **Keys.** A Hetzner `Server` makes its own (`server.privateKey`). For any
+  other host, an `Alchemy.KeyPair` (registered by `Ssh.providers()`) is
+  passed as it is: `privateKey: keys.privateKey`, and its public key becomes
+  an `authorized_keys` line with
+  `keys.publicKey.pipe(Output.mapEffect(Ssh.openSshPublicKey))`, for a recipe
+  var or another provider's SSH key.
 - **When it runs.** A deploy runs the recipe only when its vars or a file in
   the recipe module's directory changed; `memo: false` runs it every deploy.
   Code it imports from elsewhere goes in `memo.include`.
@@ -513,9 +519,12 @@ loaded.
 - One folder per upstream package, named for its directory under Alchemy's
   `packages/` (`infisical/` is `packages/infisical/`), with `src/` as upstream
   lays it out. A file can go into an upstream pull request as it is.
-- Upstream's style, outside this repo's oxlint, oxfmt and jscpd. The tests in
-  `test/` follow the repo's rules, and run against a fake of the service's API,
-  never the real one.
+- This repo's oxlint, oxfmt and jscpd, like everything else here; a pull
+  request upstream is reformatted to upstream's settings when it is opened.
+  `ssh/` and `test/` meet them. The other folders are still exempt from an
+  older choice to keep upstream's style, and come under the rules as they are
+  next changed. Tests run against a fake of the service's API, never the real
+  one.
 - Nothing of any one project: no slugs, hosts or accounts. What a project
   wants is a prop its stack sets.
 - Each folder's `UPSTREAM.md` links the upstream issue, names the Alchemy

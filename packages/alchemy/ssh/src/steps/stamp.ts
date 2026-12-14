@@ -1,12 +1,21 @@
-import * as Effect from "effect/Effect";
-import type { ExecOptions, ExecResult } from "../Client.ts";
-import { quote } from "../internal/quote.ts";
-import { applied, converged, diverged, execute, type Step, type StepPolicy } from "../Recipe.ts";
-import { parentOf, runOrFail } from "./internal.ts";
+import * as Effect from 'effect/Effect';
+import * as Str from 'effect/String';
+
+import type { ExecOptions, ExecResult } from '../client.ts';
+import { quote } from '../internal/quote.ts';
+import {
+  applied,
+  converged,
+  diverged,
+  execute,
+  type Step,
+  type StepPolicy,
+} from '../recipe.ts';
+import { parentOf, runOrFail } from './internal.ts';
 
 export interface StampInput extends Pick<
   ExecOptions,
-  "sudo" | "cwd" | "env" | "timeout" | "shell"
+  'sudo' | 'cwd' | 'env' | 'timeout' | 'shell'
 > {
   name: string;
   /** Where the last applied value is recorded on the host. */
@@ -24,8 +33,8 @@ export interface StampOutput {
 }
 
 export const makeStampStep = (input: StampInput): Step<StampOutput> => {
-  const step = { kind: "stamp", name: input.name };
-  const value = input.value.trim();
+  const step = { kind: 'stamp', name: input.name };
+  const value = Str.trim(input.value);
   const path = quote(input.path);
 
   return {
@@ -33,10 +42,14 @@ export const makeStampStep = (input: StampInput): Step<StampOutput> => {
     notify: input.notify,
     policy: input.policy,
     check: Effect.gen(function* () {
-      const { stdout } = yield* runOrFail(step, `if [ -e ${path} ]; then cat -- ${path}; fi`, {
-        sudo: input.sudo,
-      });
-      const recorded = stdout.trim();
+      const { stdout } = yield* runOrFail(
+        step,
+        `if [ -e ${path} ]; then cat -- ${path}; fi`,
+        {
+          sudo: input.sudo,
+        },
+      );
+      const recorded = Str.trim(stdout);
       return recorded === value
         ? converged({ value, result: undefined })
         : diverged({ stamp: recorded }, { stamp: value });

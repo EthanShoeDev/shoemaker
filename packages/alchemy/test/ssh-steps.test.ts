@@ -3,7 +3,7 @@ import { sha256 } from 'alchemy/Util/sha256';
 import { Array as Arr, Effect, Record as Rec, String as Str } from 'effect';
 
 import * as Ssh from '../ssh/src/index.ts';
-import { writeScript } from '../ssh/src/Steps/internal.ts';
+import { writeScript } from '../ssh/src/steps/internal.ts';
 import { fakeClient } from './fake-ssh.ts';
 
 describe('Ssh.Steps.apt', () => {

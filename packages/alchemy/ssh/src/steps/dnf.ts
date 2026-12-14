@@ -1,13 +1,25 @@
-import * as Effect from "effect/Effect";
-import { quote } from "../internal/quote.ts";
-import { applied, converged, diverged, execute, type Step, type StepPolicy } from "../Recipe.ts";
-import { clientExec, runOrFail, succeeded } from "./internal.ts";
+import * as Arr from 'effect/Array';
+import * as Effect from 'effect/Effect';
+import * as Option from 'effect/Option';
+import * as Predicate from 'effect/Predicate';
+import * as Str from 'effect/String';
+
+import { quote } from '../internal/quote.ts';
+import {
+  applied,
+  converged,
+  diverged,
+  execute,
+  type Step,
+  type StepPolicy,
+} from '../recipe.ts';
+import { clientExec, runOrFail, succeeded } from './internal.ts';
 
 export interface DnfInput {
   /** Exact package names; versions, groups and paths are not supported. */
   packages: string | ReadonlyArray<string>;
   /** @default "present" */
-  state?: "present" | "absent" | "latest" | undefined;
+  state?: 'present' | 'absent' | 'latest' | undefined;
   notify?: ReadonlyArray<string> | undefined;
   policy?: StepPolicy | undefined;
 }
@@ -20,29 +32,45 @@ export interface DnfOutput {
 /** `rpm -q --qf '%{NAME}\t%{VERSION}-%{RELEASE}\n'` into installed versions. */
 export const parseRpmQuery = (stdout: string) => {
   const installed: Record<string, string> = {};
-  for (const line of stdout.split("\n")) {
-    const [pkg, version] = line.split("\t");
-    if (pkg && version) installed[pkg] = version;
+  for (const line of Str.split(stdout, '\n')) {
+    const [pkg, version] = Str.split(line, '\t');
+    if (pkg !== '' && version !== undefined && version !== '') {
+      installed[pkg] = version;
+    }
   }
   return installed;
 };
 
 /** Package names in `dnf check-update` output, without their `.arch`. */
 export const parseCheckUpdate = (stdout: string) =>
-  stdout
-    .split("\n")
-    .map((line) => line.trim().split(/\s+/))
-    .filter((columns) => columns.length === 3)
-    .map(([nameArch = ""]) => nameArch.slice(0, nameArch.lastIndexOf(".")));
+  Arr.map(
+    Arr.filter(
+      Arr.map(Str.split(stdout, '\n'), (line) =>
+        Str.split(Str.trim(line), /\s+/),
+      ),
+      (columns) => columns.length === 3,
+    ),
+    ([nameArch]) =>
+      Str.slice(
+        nameArch,
+        0,
+        Option.getOrElse(Str.lastIndexOf(nameArch, '.'), () => -1),
+      ),
+  );
 
 export const makeDnfStep = (input: DnfInput): Step<DnfOutput> => {
-  const packages = typeof input.packages === "string" ? [input.packages] : [...input.packages];
-  const step = { kind: "dnf", name: packages.join(" ") };
-  const state = input.state ?? "present";
-  const names = packages.map(quote).join(" ");
+  const packages = Predicate.isString(input.packages)
+    ? [input.packages]
+    : [...input.packages];
+  const step = { kind: 'dnf', name: Arr.join(packages, ' ') };
+  const state = input.state ?? 'present';
+  const names = Arr.join(Arr.map(packages, quote), ' ');
 
   const query = Effect.map(
-    runOrFail(step, `rpm -q --qf '%{NAME}\\t%{VERSION}-%{RELEASE}\\n' ${names} 2>/dev/null; true`),
+    runOrFail(
+      step,
+      `rpm -q --qf '%{NAME}\\t%{VERSION}-%{RELEASE}\\n' ${names} 2>/dev/null; true`,
+    ),
     (result) => parseRpmQuery(result.stdout),
   );
 
@@ -52,23 +80,26 @@ export const makeDnfStep = (input: DnfInput): Step<DnfOutput> => {
     policy: input.policy,
     check: Effect.gen(function* () {
       const installed = yield* query;
-      if (state === "absent") {
-        const present = packages.filter((pkg) => pkg in installed);
+      if (state === 'absent') {
+        const present = Arr.filter(packages, (pkg) => pkg in installed);
         return present.length === 0
           ? converged({ installed })
           : diverged({ present }, { absent: present });
       }
-      const missing = packages.filter((pkg) => !(pkg in installed));
+      const missing = Arr.filter(packages, (pkg) => !(pkg in installed));
       if (missing.length > 0) {
         return diverged({ missing }, { installed: packages });
       }
-      if (state === "latest") {
+      if (state === 'latest') {
         const run = yield* clientExec;
         const command = `dnf -q check-update ${names}`;
         const result = yield* run(command);
         // Exit 100 means updates are available; anything else non-zero failed.
         if (result.code === 100) {
-          return diverged({ outdated: parseCheckUpdate(result.stdout) }, { latest: packages });
+          return diverged(
+            { outdated: parseCheckUpdate(result.stdout) },
+            { latest: packages },
+          );
         }
         yield* succeeded(step, command, result);
       }
@@ -78,10 +109,13 @@ export const makeDnfStep = (input: DnfInput): Step<DnfOutput> => {
       // `dnf install` also upgrades a package that is already installed, so
       // `present` names only the missing ones.
       const installed = yield* query;
-      const missing = packages
-        .filter((pkg) => !(pkg in installed))
-        .map(quote)
-        .join(" ");
+      const missing = Arr.join(
+        Arr.map(
+          Arr.filter(packages, (pkg) => !(pkg in installed)),
+          quote,
+        ),
+        ' ',
+      );
       const commands = {
         absent: `dnf -y -q remove ${names}`,
         latest: `dnf -y -q install ${names} && dnf -y -q upgrade ${names}`,

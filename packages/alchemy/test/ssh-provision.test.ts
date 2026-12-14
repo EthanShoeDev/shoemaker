@@ -5,6 +5,8 @@ import { AuthProviders } from 'alchemy/Auth/AuthProvider';
 import * as Deploy from 'alchemy/Deploy';
 import * as Drift from 'alchemy/Drift';
 import { layerNonInteractive } from 'alchemy/Interaction';
+import { KeyPair } from 'alchemy/KeyPair';
+import * as Output from 'alchemy/Output';
 import * as Provider from 'alchemy/Provider';
 import { make as makeStack } from 'alchemy/Stack';
 import { inMemoryState } from 'alchemy/State';
@@ -75,7 +77,11 @@ const stack = Effect.gen(function* () {
   const stage = 'test';
   return {
     deploy: <A>(
-      program: Effect.Effect<A, never, Provider.Provider<Ssh.Provision>>,
+      program: Effect.Effect<
+        A,
+        never,
+        Provider.Provider<Ssh.Provision> | Provider.Provider<KeyPair>
+      >,
     ) =>
       Deploy.deploy({
         stage,
@@ -138,7 +144,13 @@ describe('Ssh.Provision', () => {
         }),
       );
       expect(error).toBeInstanceOf(Ssh.RecipeNotFound);
-    }).pipe(Effect.provide(providers)),
+    }).pipe(
+      Effect.provide(providers),
+      // The module loads, but no longer exports the recipe.
+      Effect.provideService(Ssh.RecipeLoader, {
+        import: () => Promise.resolve({}),
+      }),
+    ),
   );
 
   it.effect('re-runs on every deploy with memo: false', () =>
@@ -182,23 +194,35 @@ describe.skipIf(!dockerAvailable)('Ssh.Provision, with Docker', () => {
       `converges a ${distro} host, detects drift, and re-runs on changed vars`,
       () =>
         Effect.gen(function* () {
-          const key = yield* Ssh.generateKeyPair('shoemaker-alchemy-test');
           const token = Redacted.make('token-sentinel');
-          const port = yield* sandbox(distro, key.publicKey);
           const { deploy, drift } = yield* stack;
+          // The key as a stack makes one: Alchemy.KeyPair's PEMs, passed as
+          // they are, with the public one made an authorized_keys line.
+          const key = yield* deploy(KeyPair('Key'));
+          const authorized = yield* Ssh.openSshPublicKey(key.publicKey);
+          const port = yield* sandbox(distro, authorized);
 
           const provision = (greeting: string) =>
             deploy(
-              Ssh.Provision('Recipe', {
-                host: '127.0.0.1',
-                port,
-                user: 'alchemy',
-                privateKey: Redacted.make(key.privateKey),
-                // A fresh container has a fresh host key; keep the developer's
-                // known_hosts out of it.
-                hostKeyPolicy: 'off',
-                recipe: Sandbox,
-                vars: { greeting, token, publicKey: key.publicKey },
+              Effect.gen(function* () {
+                const pair = yield* KeyPair('Key');
+                return yield* Ssh.Provision('Recipe', {
+                  host: '127.0.0.1',
+                  port,
+                  user: 'alchemy',
+                  privateKey: pair.privateKey,
+                  // A fresh container has a fresh host key; keep the
+                  // developer's known_hosts out of it.
+                  hostKeyPolicy: 'off',
+                  recipe: Sandbox,
+                  vars: {
+                    greeting,
+                    token,
+                    publicKey: pair.publicKey.pipe(
+                      Output.mapEffect(Ssh.openSshPublicKey),
+                    ),
+                  },
+                });
               }),
             );
 
@@ -209,7 +233,7 @@ describe.skipIf(!dockerAvailable)('Ssh.Provision, with Docker', () => {
                 host: '127.0.0.1',
                 port,
                 user: 'alchemy',
-                privateKey: Redacted.make(key.privateKey),
+                privateKey: key.privateKey,
                 hostKeyPolicy: 'off',
               });
               return (yield* client.exec(command, { sudo: true })).stdout;
@@ -264,8 +288,8 @@ describe.skipIf(!dockerAvailable)('Ssh.Provision, with Docker', () => {
     'logs in with a password, and runs sudo for a user whose sudo always asks',
     () =>
       Effect.gen(function* () {
-        const key = yield* Ssh.generateKeyPair('shoemaker-alchemy-test');
-        const port = yield* sandbox('ubuntu', key.publicKey);
+        // Password login only: no key is authorized.
+        const port = yield* sandbox('ubuntu', '');
         const password = Redacted.make(PASSWORD);
         const login = {
           host: '127.0.0.1',

@@ -1,7 +1,12 @@
-import * as Effect from "effect/Effect";
-import * as Ref from "effect/Ref";
-import * as Schema from "effect/Schema";
-import { Client, type ClientShape } from "../Client.ts";
+import * as Arr from 'effect/Array';
+import * as Effect from 'effect/Effect';
+import * as Predicate from 'effect/Predicate';
+import * as Rec from 'effect/Record';
+import * as Ref from 'effect/Ref';
+import * as Schema from 'effect/Schema';
+import * as Str from 'effect/String';
+
+import { Client, type ClientShape } from '../client.ts';
 import {
   HandlerUnknown,
   RunContext,
@@ -12,7 +17,7 @@ import {
   type RunContextShape,
   type StepReport,
   type VarsSchema,
-} from "../Recipe.ts";
+} from '../recipe.ts';
 
 /*
  * The recipe runner. Not exported from the package: a recipe runs against a
@@ -21,25 +26,29 @@ import {
  * scripted host.
  */
 
-const probeFacts = Effect.fn("Ssh.facts")(function* (client: Pick<ClientShape, "exec">) {
+const probeFacts = Effect.fn('Ssh.facts')(function* (
+  client: Pick<ClientShape, 'exec'>,
+) {
   const { stdout } = yield* client.exec(
-    [
-      ". /etc/os-release 2>/dev/null",
-      'printf "%s\\n%s\\n" "$ID" "$VERSION_ID"',
-      "uname -m",
-      "command -v systemctl >/dev/null 2>&1 && echo systemd || echo -",
-      "if command -v apt-get >/dev/null 2>&1; then echo apt; elif command -v dnf >/dev/null 2>&1 || command -v yum >/dev/null 2>&1; then echo dnf; else echo -; fi",
-    ].join("; "),
+    Arr.join(
+      [
+        '. /etc/os-release 2>/dev/null',
+        'printf "%s\\n%s\\n" "$ID" "$VERSION_ID"',
+        'uname -m',
+        'command -v systemctl >/dev/null 2>&1 && echo systemd || echo -',
+        'if command -v apt-get >/dev/null 2>&1; then echo apt; elif command -v dnf >/dev/null 2>&1 || command -v yum >/dev/null 2>&1; then echo dnf; else echo -; fi',
+      ],
+      '; ',
+    ),
   );
-  const [distroId = "", distroVersion = "", arch = "", init = "", pkg = ""] = stdout
-    .trim()
-    .split("\n");
+  const [distroId, distroVersion = '', arch = '', init = '', pkg = ''] =
+    Str.split(Str.trim(stdout), '\n');
   return {
     distroId,
     distroVersion,
     arch,
-    initSystem: init === "systemd" ? "systemd" : undefined,
-    pkgManager: pkg === "apt" || pkg === "dnf" ? pkg : undefined,
+    initSystem: init === 'systemd' ? 'systemd' : undefined,
+    pkgManager: pkg === 'apt' || pkg === 'dnf' ? pkg : undefined,
   } satisfies Facts;
 });
 
@@ -56,24 +65,29 @@ export interface RunOptions {
  * handlers, and summarise. In `check` mode notified handlers are reported as
  * pending instead of run.
  */
-export const run = Effect.fn("Ssh.recipe")(function* <S extends VarsSchema>(
+export const run = Effect.fn('Ssh.recipe')(function* <S extends VarsSchema>(
   { definition: recipe }: Recipe<S>,
   options: RunOptions,
 ) {
-  yield* Effect.annotateCurrentSpan({ recipe: recipe.name, mode: options.mode });
-  const vars = yield* Schema.decodeUnknownEffect(recipe.vars)(options.vars).pipe(
-    Effect.mapError(
-      (error) =>
-        new VarsInvalid({
-          message: `vars for recipe ${recipe.name} do not match its schema: ${error.message}`,
-          recipe: recipe.name,
-        }),
+  yield* Effect.annotateCurrentSpan({
+    recipe: recipe.name,
+    mode: options.mode,
+  });
+  const vars = yield* Schema.decodeUnknownEffect(recipe.vars)(
+    options.vars,
+  ).pipe(
+    Effect.mapError((error) =>
+      VarsInvalid.make({
+        message: `vars for recipe ${recipe.name} do not match its schema: ${error.message}`,
+        recipe: recipe.name,
+      }),
     ),
   );
   const reports = yield* Ref.make<ReadonlyArray<StepReport>>([]);
   const queued = yield* Ref.make<ReadonlyArray<string>>([]);
-  const handlers =
-    typeof recipe.handlers === "function" ? recipe.handlers(vars) : (recipe.handlers ?? {});
+  const handlers = Predicate.isFunction(recipe.handlers)
+    ? recipe.handlers(vars)
+    : (recipe.handlers ?? {});
   const facts = yield* Effect.cached(probeFacts(options.client));
 
   const report = (entry: StepReport) =>
@@ -83,22 +97,26 @@ export const run = Effect.fn("Ssh.recipe")(function* <S extends VarsSchema>(
 
   const flush = Effect.gen(function* () {
     const names = yield* Ref.getAndSet(queued, []);
-    for (const [name, handler] of Object.entries(handlers)) {
+    for (const [name, handler] of Rec.toEntries(handlers)) {
       if (!names.includes(name)) continue;
-      if (options.mode === "check") {
+      if (options.mode === 'check') {
         yield* report({
-          kind: "handler",
+          kind: 'handler',
           name,
-          status: "wouldChange",
+          status: 'wouldChange',
           durationMs: 0,
         });
       } else {
-        yield* handler.pipe(Effect.withSpan("Ssh.handler", { attributes: { handler: name } }));
+        yield* handler.pipe(
+          Effect.withSpan('Ssh.handler', { attributes: { handler: name } }),
+        );
       }
     }
   });
 
-  const provide = <A, E>(self: Effect.Effect<A, E, Client | RunContext>): Effect.Effect<A, E> =>
+  const provide = <A, E>(
+    self: Effect.Effect<A, E, Client | RunContext>,
+  ): Effect.Effect<A, E> =>
     self.pipe(
       Effect.provideService(Client, options.client),
       Effect.provideService(RunContext, context),
@@ -109,16 +127,21 @@ export const run = Effect.fn("Ssh.recipe")(function* <S extends VarsSchema>(
     facts,
     report,
     notify: (names, step) =>
-      Effect.forEach(names, (name) =>
-        name in handlers
-          ? Ref.update(queued, (all) => (all.includes(name) ? all : [...all, name]))
-          : Effect.fail(
-              new HandlerUnknown({
-                message: `${step} notifies handler "${name}", which recipe ${recipe.name} does not declare`,
-                handler: name,
-                step,
-              }),
-            ),
+      Effect.forEach(
+        names,
+        (name) =>
+          name in handlers
+            ? Ref.update(queued, (all) =>
+                all.includes(name) ? all : [...all, name],
+              )
+            : Effect.fail(
+                HandlerUnknown.make({
+                  message: `${step} notifies handler "${name}", which recipe ${recipe.name} does not declare`,
+                  handler: name,
+                  step,
+                }),
+              ),
+        { concurrency: 1 },
       ).pipe(Effect.asVoid),
     flush: Effect.suspend(() => provide(flush)),
   };
@@ -128,10 +151,11 @@ export const run = Effect.fn("Ssh.recipe")(function* <S extends VarsSchema>(
   const steps = yield* Ref.get(reports);
   return {
     steps,
-    ok: steps.filter((step) => step.status === "ok").length,
-    changed: steps.filter((step) => step.status === "changed").length,
-    pending: steps
-      .filter((step) => step.status === "wouldChange")
-      .map((step) => `${step.kind}[${step.name}]`),
+    ok: Arr.filter(steps, (step) => step.status === 'ok').length,
+    changed: Arr.filter(steps, (step) => step.status === 'changed').length,
+    pending: Arr.map(
+      Arr.filter(steps, (step) => step.status === 'wouldChange'),
+      (step) => `${step.kind}[${step.name}]`,
+    ),
   };
 });

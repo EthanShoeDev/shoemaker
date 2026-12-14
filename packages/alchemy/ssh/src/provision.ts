@@ -1,18 +1,29 @@
-import { hashDirectory, type MemoOptions } from "alchemy/Command/Memo";
-import { havePropsChanged, isResolved } from "alchemy/Diff";
-import * as Provider from "alchemy/Provider";
-import { Resource } from "alchemy/Resource";
-import { UserFacingError } from "alchemy/UserFacingError";
-import { initialCwd } from "alchemy/Util/Node";
-import { collectRedactedSecrets } from "alchemy/Util/Redaction";
-import * as Data from "effect/Data";
-import type * as Duration from "effect/Duration";
-import * as Effect from "effect/Effect";
-import * as Path from "effect/Path";
-import * as Redacted from "effect/Redacted";
-import { connect, waitForSsh, type HostKeyPolicy } from "./Client.ts";
-import { run } from "./internal/run.ts";
-import { isRecipe, type Mode, type Recipe, type StepReport, type VarsSchema } from "./Recipe.ts";
+import { hashDirectory, type MemoOptions } from 'alchemy/Command/Memo';
+import { havePropsChanged, isResolved } from 'alchemy/Diff';
+import * as Provider from 'alchemy/Provider';
+import { Resource } from 'alchemy/Resource';
+import { UserFacingError } from 'alchemy/UserFacingError';
+import { initialCwd } from 'alchemy/Util/Node';
+import { collectRedactedSecrets } from 'alchemy/Util/Redaction';
+import * as Arr from 'effect/Array';
+import * as Context from 'effect/Context';
+import type * as Duration from 'effect/Duration';
+import * as Effect from 'effect/Effect';
+import * as Option from 'effect/Option';
+import * as Path from 'effect/Path';
+import * as Rec from 'effect/Record';
+import * as Redacted from 'effect/Redacted';
+import * as Schema from 'effect/Schema';
+
+import { connect, waitForSsh, type HostKeyPolicy } from './client.ts';
+import { run } from './internal/run.ts';
+import {
+  isRecipe,
+  type Mode,
+  type Recipe,
+  type StepReport,
+  type VarsSchema,
+} from './recipe.ts';
 
 export interface ProvisionProps {
   /** Address of the host, typically another resource's output. */
@@ -22,17 +33,17 @@ export interface ProvisionProps {
   /** @default 22 */
   port?: number | undefined;
   /**
-   * PEM private key. When omitted, `ssh` falls back to the agent and the
-   * default identities.
+   * A private key `ssh` reads, or `Alchemy.KeyPair`'s `privateKey` as it is.
+   * When omitted, `ssh` falls back to the agent and the default identities.
    */
-  privateKey?: Redacted.Redacted<string> | undefined;
+  privateKey?: Redacted.Redacted | undefined;
   /** @default "accept-new" */
   hostKeyPolicy?: HostKeyPolicy | undefined;
   /**
    * Not in #1862: the login password, for hosts whose sudo always asks.
    * @see ConnectOptions.sudoPassword
    */
-  sudoPassword?: Redacted.Redacted<string> | undefined;
+  sudoPassword?: Redacted.Redacted | undefined;
   /** Reuse one `ControlMaster` session across commands. @default false */
   multiplex?: boolean | undefined;
   /** The recipe to converge the host to, made with `Ssh.make`. */
@@ -58,8 +69,8 @@ export interface ProvisionProps {
   readyTimeout?: Duration.Input | undefined;
 }
 
-export interface Provision extends Resource<
-  "Ssh.Provision",
+export type Provision = Resource<
+  'Ssh.Provision',
   ProvisionProps,
   {
     /** The recipe's name and module path, relative to the working directory. */
@@ -69,7 +80,7 @@ export interface Provision extends Resource<
     /** Steps a dry run found diverged, as `kind[name]`. Empty after an apply. */
     pending: string[];
   }
-> {}
+>;
 
 /**
  * Converges a host reachable over SSH to a recipe: an ordered list of
@@ -162,19 +173,37 @@ export interface Provision extends Resource<
  *
  * @resource
  */
-export const Provision = Resource<Provision>("Ssh.Provision");
+export const Provision = Resource<Provision>('Ssh.Provision');
+
+/**
+ * How a recipe is loaded again from the module the last deploy recorded,
+ * since `alchemy drift` runs without the stack program. A test can swap it,
+ * as Alchemy's `StackModuleLoader` is swapped.
+ */
+export interface RecipeLoader {
+  readonly import: (url: string) => Promise<Record<string, unknown>>;
+}
+
+export const RecipeLoader = Context.Reference<RecipeLoader>(
+  'shoemaker-alchemy/ssh/src/provision/RecipeLoader',
+  {
+    // dynamic-import -- the recipe module is only known at run time, from the path the last deploy recorded
+    defaultValue: () => ({ import: (url) => import(url) }),
+  },
+);
 
 /** The recipe could not be loaded again from its module. */
-export class RecipeNotFound extends Data.TaggedError("Ssh.RecipeNotFound")<{
-  message: string;
-  path: string;
-}> {
+export class RecipeNotFound extends Schema.TaggedError<
+  RecipeNotFound,
+  { readonly brand: unique symbol }
+>()('Ssh.RecipeNotFound', {
+  message: Schema.String,
+  path: Schema.String,
+}) {
   readonly [UserFacingError] = true;
 }
 
-const formatReport = (report: StepReport) =>
-  `${report.kind}[${report.name}] ${report.status} (${report.durationMs}ms)`;
-
+// oxlint-disable-next-line effecttsgo/lazy-effect -- Alchemy's provider API: matches every package, and can take options later
 export const ProvisionProvider = () =>
   Provider.effect(
     Provision,
@@ -187,50 +216,60 @@ export const ProvisionProvider = () =>
         return { name: recipe.name, path: path.relative(initialCwd, file) };
       });
 
-      const hashOf = (location: { path: string }, memo: ProvisionProps["memo"]) =>
+      const hashOf = (
+        location: { path: string },
+        memo: ProvisionProps['memo'],
+      ) =>
         memo === false
-          ? Effect.succeed(undefined)
+          ? Effect.undefined
           : hashDirectory({
               cwd: path.dirname(path.resolve(initialCwd, location.path)),
               memo: memo === true || memo === undefined ? {} : memo,
             });
 
-      const load = Effect.fn(function* (location: { name: string; path: string }) {
+      const load = Effect.fn(function* (location: {
+        name: string;
+        path: string;
+      }) {
         const file = path.resolve(initialCwd, location.path);
+        const url = yield* path.toFileUrl(file);
+        const loader = yield* RecipeLoader;
         const module = yield* Effect.tryPromise({
-          try: () => import(file) as Promise<Record<string, unknown>>,
+          try: () => loader.import(url.href),
           catch: (cause) =>
-            new RecipeNotFound({
-              message: `Failed to import the recipe module "${file}": ${cause}`,
+            RecipeNotFound.make({
+              message: `Failed to import the recipe module "${file}": ${String(cause)}`,
               path: file,
             }),
         });
-        const recipe = Object.values(module).find(
-          (value) => isRecipe(value) && value.name === location.name,
+        const recipe = Arr.findFirst(
+          Rec.values(module),
+          (value): value is Recipe<VarsSchema> =>
+            isRecipe(value) && value.name === location.name,
         );
-        if (!isRecipe(recipe)) {
-          return yield* new RecipeNotFound({
+        if (Option.isNone(recipe)) {
+          return yield* RecipeNotFound.make({
             message: `The module "${file}" does not export a recipe named "${location.name}".`,
             path: file,
           });
         }
-        return recipe;
+        return recipe.value;
       });
 
       // Props from state carry no recipe (it is code, not state), so drift
       // loads it again from where the last deploy recorded it.
       const resolveRecipe = (
         recipe: Recipe<VarsSchema> | undefined,
-        output: Provision["Attributes"] | undefined,
+        output: Provision['Attributes'] | undefined,
       ) =>
         isRecipe(recipe)
           ? Effect.succeed(recipe)
           : output
             ? load(output.recipe)
             : Effect.fail(
-                new RecipeNotFound({
-                  message: "No recipe to run: none in props and none recorded.",
-                  path: "",
+                RecipeNotFound.make({
+                  message: 'No recipe to run: none in props and none recorded.',
+                  path: '',
                 }),
               );
 
@@ -248,11 +287,13 @@ export const ProvisionProvider = () =>
           hostKeyPolicy: props.hostKeyPolicy,
           sudoPassword: props.sudoPassword,
           multiplex: props.multiplex,
-          secrets: collectRedactedSecrets(props.vars).map((secret) => Redacted.make(secret)),
+          secrets: Arr.map(collectRedactedSecrets(props.vars), (secret) =>
+            Redacted.make(secret),
+          ),
         });
-        if (mode === "apply") {
+        if (mode === 'apply') {
           yield* waitForSsh(client, {
-            timeout: props.readyTimeout ?? "5 minutes",
+            timeout: props.readyTimeout ?? '5 minutes',
           });
         } else {
           yield* client.ping;
@@ -261,7 +302,12 @@ export const ProvisionProvider = () =>
           client,
           mode,
           vars: props.vars,
-          onReport: note && ((report: StepReport) => note(formatReport(report))),
+          onReport:
+            note &&
+            ((report: StepReport) =>
+              note(
+                `${report.kind}[${report.name}] ${report.status} (${report.durationMs}ms)`,
+              )),
         });
       });
 
@@ -269,14 +315,18 @@ export const ProvisionProvider = () =>
         list: () => Effect.succeed([]),
         diff: Effect.fn(function* ({ olds, news, output }) {
           if (!output || !isResolved(news)) return undefined;
-          if (news.memo === false || output.hash === undefined) return { action: "update" };
-          if (havePropsChanged(olds, news)) return { action: "update" };
+          if (news.memo === false || output.hash === undefined)
+            return { action: 'update' };
+          if (havePropsChanged(olds, news)) return { action: 'update' };
           const location = yield* locate(news.recipe);
-          if (location.name !== output.recipe.name || location.path !== output.recipe.path) {
-            return { action: "update" };
+          if (
+            location.name !== output.recipe.name ||
+            location.path !== output.recipe.path
+          ) {
+            return { action: 'update' };
           }
           const hash = yield* hashOf(location, news.memo);
-          return { action: hash === output.hash ? "noop" : "update" };
+          return { action: hash === output.hash ? 'noop' : 'update' };
         }),
         // A dry run: `pending` lists what an apply would change, which
         // `alchemy drift` compares with the stored `[]` and repairs.
@@ -286,13 +336,15 @@ export const ProvisionProvider = () =>
           // fails this row's check; drift reports it and checks the rest.
           // Returning nothing would read as a deleted host and recreate it.
           const recipe = yield* resolveRecipe(olds.recipe, output);
-          const summary = yield* provision(olds, recipe, "check").pipe(Effect.scoped);
+          const summary = yield* provision(olds, recipe, 'check').pipe(
+            Effect.scoped,
+          );
           return { ...output, pending: [...summary.pending] };
         }),
         reconcile: Effect.fn(function* ({ news, output, session }) {
           const recipe = yield* resolveRecipe(news.recipe, output);
-          const summary = yield* provision(news, recipe, "apply", (line) =>
-            session.note(line, { kind: "output" }),
+          const summary = yield* provision(news, recipe, 'apply', (line) =>
+            session.note(line, { kind: 'output' }),
           ).pipe(Effect.scoped);
           yield* session.note(`${summary.ok} ok, ${summary.changed} changed`);
           const location = yield* locate(recipe);

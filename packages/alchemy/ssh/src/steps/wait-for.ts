@@ -1,8 +1,10 @@
-import * as Data from "effect/Data";
-import * as Duration from "effect/Duration";
-import * as Effect from "effect/Effect";
-import * as Schedule from "effect/Schedule";
-import type { ExecOptions, ExecResult } from "../Client.ts";
+import * as Duration from 'effect/Duration';
+import * as Effect from 'effect/Effect';
+import * as Predicate from 'effect/Predicate';
+import * as Schedule from 'effect/Schedule';
+import * as Schema from 'effect/Schema';
+
+import type { ExecOptions, ExecResult } from '../client.ts';
 import {
   applied,
   converged,
@@ -11,10 +13,13 @@ import {
   StepFailed,
   type Step,
   type StepPolicy,
-} from "../Recipe.ts";
-import { clientExec } from "./internal.ts";
+} from '../recipe.ts';
+import { clientExec } from './internal.ts';
 
-export interface WaitForInput extends Pick<ExecOptions, "sudo" | "cwd" | "env" | "shell"> {
+export interface WaitForInput extends Pick<
+  ExecOptions,
+  'sudo' | 'cwd' | 'env' | 'shell'
+> {
   name: string;
   /** The probe. It runs repeatedly, so it must be safe to repeat. */
   command: string;
@@ -30,14 +35,23 @@ export interface WaitForInput extends Pick<ExecOptions, "sudo" | "cwd" | "env" |
   policy?: StepPolicy | undefined;
 }
 
-class NotYet extends Data.TaggedError("NotYet")<{ result: ExecResult }> {}
+class NotYet extends Schema.TaggedError<
+  NotYet,
+  { readonly brand: unique symbol }
+>()('NotYet', {
+  result: Schema.Struct({
+    code: Schema.Finite,
+    stdout: Schema.String,
+    stderr: Schema.String,
+  }),
+}) {}
 
 export const makeWaitForStep = (input: WaitForInput): Step<ExecResult> => {
-  const step = { kind: "waitFor", name: input.name };
+  const step = { kind: 'waitFor', name: input.name };
   const satisfied = input.until ?? ((result: ExecResult) => result.code === 0);
-  const interval = input.interval ?? "10 seconds";
+  const interval = input.interval ?? '10 seconds';
   const failed = (message: string, result: ExecResult) =>
-    new StepFailed({
+    StepFailed.make({
       message: `waitFor[${input.name}]: ${message}`,
       kind: step.kind,
       step: step.name,
@@ -69,20 +83,24 @@ export const makeWaitForStep = (input: WaitForInput): Step<ExecResult> => {
       const attempt = Effect.gen(function* () {
         const result = yield* probe;
         if (satisfied(result)) return result;
-        if (input.abortWhen?.(result)) {
-          return yield* failed("condition can no longer be met", result);
+        if (input.abortWhen?.(result) === true) {
+          return yield* failed('condition can no longer be met', result);
         }
-        return yield* new NotYet({ result });
+        return yield* NotYet.make({ result });
       });
       const result = yield* attempt.pipe(
         Effect.retry({
-          while: (error) => error._tag === "NotYet" || error._tag === "Ssh.ExecTimeout",
-          schedule: Schedule.spaced(interval).pipe(Schedule.upTo({ duration: input.timeout })),
+          while: (error) =>
+            Predicate.isTagged(error, 'NotYet') ||
+            Predicate.isTagged(error, 'Ssh.ExecTimeout'),
+          schedule: Schedule.spaced(interval).pipe(
+            Schedule.upTo({ duration: input.timeout }),
+          ),
         }),
-        Effect.catchTag("NotYet", (error) =>
+        Effect.catchTag('NotYet', (error) =>
           Effect.fail(
             failed(
-              `condition not met within ${Duration.format(Duration.fromInputUnsafe(input.timeout))}${input.onTimeout === undefined ? "" : `: ${input.onTimeout}`}`,
+              `condition not met within ${Duration.format(Duration.fromInputUnsafe(input.timeout))}${input.onTimeout === undefined ? '' : `: ${input.onTimeout}`}`,
               error.result,
             ),
           ),

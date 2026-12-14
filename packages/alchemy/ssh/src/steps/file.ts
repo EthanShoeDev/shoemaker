@@ -1,6 +1,8 @@
-import { sha256 } from "alchemy/Util/sha256";
-import * as Effect from "effect/Effect";
-import { quote } from "../internal/quote.ts";
+import { sha256 } from 'alchemy/Util/sha256';
+import * as Effect from 'effect/Effect';
+import * as Predicate from 'effect/Predicate';
+
+import { quote } from '../internal/quote.ts';
 import {
   applied,
   converged,
@@ -9,7 +11,7 @@ import {
   StepFailed,
   type Step,
   type StepPolicy,
-} from "../Recipe.ts";
+} from '../recipe.ts';
 import {
   declaredOwnership,
   inspect,
@@ -17,14 +19,14 @@ import {
   runOrFail,
   writeScript,
   type WriteOptions,
-} from "./internal.ts";
+} from './internal.ts';
 
 export interface FileInput extends WriteOptions {
   path: string;
   /** Required unless `state` is `"absent"`. */
   content?: string | Uint8Array | undefined;
   /** @default "present" */
-  state?: "present" | "absent" | undefined;
+  state?: 'present' | 'absent' | undefined;
   sudo?: boolean | undefined;
   notify?: ReadonlyArray<string> | undefined;
   policy?: StepPolicy | undefined;
@@ -37,11 +39,12 @@ export interface FileOutput {
 }
 
 export const makeFileStep = (input: FileInput): Step<FileOutput> => {
-  const step = { kind: "file", name: input.path };
+  const step = { kind: 'file', name: input.path };
   const options = { sudo: input.sudo };
-  const content =
-    typeof input.content === "string" ? new TextEncoder().encode(input.content) : input.content;
-  const absent = { path: input.path, checksum: "" };
+  const content = Predicate.isString(input.content)
+    ? new TextEncoder().encode(input.content)
+    : input.content;
+  const absent = { path: input.path, checksum: '' };
 
   return {
     ...step,
@@ -52,20 +55,20 @@ export const makeFileStep = (input: FileInput): Step<FileOutput> => {
         ...options,
         checksum: true,
       });
-      if (actual !== undefined && actual.type !== "file") {
-        return yield* new StepFailed({
+      if (actual !== undefined && actual.type !== 'file') {
+        return yield* StepFailed.make({
           message: `file[${input.path}]: exists and is not a regular file`,
           ...step,
           step: step.name,
         });
       }
-      if (input.state === "absent") {
+      if (input.state === 'absent') {
         return actual === undefined
           ? converged(absent)
-          : diverged({ state: "present" }, { state: "absent" });
+          : diverged({ state: 'present' }, { state: 'absent' });
       }
       if (content === undefined) {
-        return yield* new StepFailed({
+        return yield* StepFailed.make({
           message: `file[${input.path}]: content is required`,
           ...step,
           step: step.name,
@@ -74,8 +77,8 @@ export const makeFileStep = (input: FileInput): Step<FileOutput> => {
       const checksum = yield* sha256(content);
       if (actual === undefined) {
         return diverged(
-          { state: "absent" },
-          { state: "present", checksum, ...declaredOwnership(input) },
+          { state: 'absent' },
+          { state: 'present', checksum, ...declaredOwnership(input) },
         );
       }
       const ownership = ownershipDiff(input, actual);
@@ -92,15 +95,23 @@ export const makeFileStep = (input: FileInput): Step<FileOutput> => {
       );
     }),
     apply: Effect.gen(function* () {
-      if (input.state === "absent") {
+      if (input.state === 'absent') {
         yield* runOrFail(step, `rm -f ${quote(input.path)}`, options);
         return applied(absent);
+      }
+      if (content === undefined) {
+        return yield* StepFailed.make({
+          message: `file[${input.path}]: content is required`,
+          ...step,
+          step: step.name,
+        });
       }
       yield* runOrFail(step, writeScript(input.path, input), {
         ...options,
         stdin: content,
       });
-      return applied({ path: input.path, checksum: yield* sha256(content!) });
+      const checksum = yield* sha256(content);
+      return applied({ path: input.path, checksum });
     }),
   };
 };

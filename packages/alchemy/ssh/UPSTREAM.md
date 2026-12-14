@@ -74,6 +74,16 @@ Closer to Alchemy and Effect:
 - `AuthenticationFailed`, `HostKeyMismatch`, `SudoRefused`, `InvalidEnvName`,
   `VarsInvalid`, `HandlerUnknown` and `RecipeNotFound` are marked
   `UserFacingError`, so the CLI prints their message alone.
+- Keys come from `Alchemy.KeyPair` instead of the pull request's
+  `Ssh.generateKeyPair`, as DigitalOcean's `SshKey` takes them:
+  `privateKey` accepts its ed25519 PKCS#8 PEM as it is (converted to an
+  OpenSSH key for `ssh -i`), `Ssh.openSshPublicKey` turns its SPKI PEM into an
+  `authorized_keys` line for `Output.mapEffect`, and `Ssh.providers()`
+  registers `KeyPair` as AWS's, Cloudflare's and DigitalOcean's do. The
+  conversion runs on `effect/crypto`'s `KeyFormat`, not `node:crypto`.
+- Drift loads a recipe module again through `Ssh.RecipeLoader`, a
+  `Context.Reference` whose default is a dynamic import, as Alchemy loads a
+  stack through `StackModuleLoader`; a test swaps it for a module in memory.
 - stdin goes to `ssh` as a stream of its parts rather than one copied array,
   and an uploaded byte array is staged with `makeTempFileScoped`.
 
@@ -81,6 +91,45 @@ Earlier drafts of this layer read an unreachable host, invalid vars or a
 removed recipe module as absent. Alchemy reads an absent row as a deleted
 resource, so drift would try to recreate it; the pull request fails `read`
 instead, and drift reports that one row. So does this folder.
+
+## Porting back to the pull request
+
+Here the folder meets this repo's oxlint, oxfmt and jscpd. Upstream's rules
+are fewer and its style differs, so a port back to the pull request undoes
+these, in order:
+
+1. Rename files to upstream's PascalCase, named for the module:
+   `client.ts` → `Client.ts`, `steps/` → `Steps/`,
+   `steps/managed-block.ts` → `Steps/ManagedBlock.ts`,
+   `steps/authorized-key.ts` → `Steps/AuthorizedKey.ts`,
+   `steps/wait-for.ts` → `Steps/WaitFor.ts`, and so on; `internal/` keeps its
+   name. Fix the relative imports to match.
+2. Errors back to `Data.TaggedError('Ssh.X')<{ … }>` built with `new`: drop
+   `Schema.TaggedError`, the `{ readonly brand: unique symbol }` argument and
+   `.make`. `Schema.Finite` fields become `number`. Where code tests an error
+   with `Schema.is(X)`, `instanceof X` is upstream's form.
+3. `Provision` back to `export interface Provision extends Resource<…> {}`.
+4. Service keys back to upstream's names: `'Ssh.Client'`,
+   `'Ssh.RunContext'`, `'Ssh.RecipeLoader'`, in place of the deterministic
+   paths.
+5. Native methods where this repo asks for `effect/Array`, `effect/String`
+   and `effect/Record` (`.split`, `.join`, `.trim`, `.indexOf`,
+   `Object.fromEntries`, `.at(-1)`), and the `Option` plumbing they brought
+   (`Option.getOrElse(Str.lastIndexOf(…), () => -1)` is
+   `.lastIndexOf(…)`). Keep the bash command strings byte-identical:
+   `test/ssh-steps.test.ts` pins them.
+6. `typeof x === 'string'` where this repo has `Predicate.isString`, and
+   truthiness where it has `=== true`, `!== undefined` or `.length > 0`, only
+   where the meaning stays the same.
+7. Drop the two `lazy-effect` disables (the rule is off upstream) and the
+   `// dynamic-import --` comment on `RecipeLoader`'s default.
+8. `Outcome` can stay a `Data.taggedEnum` (this repo's lint asked for it) or
+   go back to a plain `{ _tag }` union, as upstream writes most of its own.
+9. Format with upstream's `.oxfmtrc.json` (double quotes, width 100, sorted
+   imports) and run its `oxlint` with `typeAware`.
+
+The behavior is the same either way; the tests in `test/ssh-*.test.ts` port
+with the paths changed.
 
 ## Deleted when
 

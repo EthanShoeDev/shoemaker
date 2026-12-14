@@ -1,7 +1,17 @@
-import * as Effect from "effect/Effect";
-import { quote } from "../internal/quote.ts";
-import { applied, converged, diverged, execute, type Step, type StepPolicy } from "../Recipe.ts";
-import { runOrFail } from "./internal.ts";
+import * as Arr from 'effect/Array';
+import * as Effect from 'effect/Effect';
+import * as Str from 'effect/String';
+
+import { quote } from '../internal/quote.ts';
+import {
+  applied,
+  converged,
+  diverged,
+  execute,
+  type Step,
+  type StepPolicy,
+} from '../recipe.ts';
+import { runOrFail } from './internal.ts';
 
 export interface GitInput {
   repo: string;
@@ -23,7 +33,7 @@ export interface GitOutput {
 }
 
 export const makeGitStep = (input: GitInput): Step<GitOutput> => {
-  const step = { kind: "git", name: input.dest };
+  const step = { kind: 'git', name: input.dest };
   const options = { sudo: input.sudo };
   const dest = quote(input.dest);
   // A remote-tracking branch first, so a branch follows `origin` instead of
@@ -36,8 +46,11 @@ export const makeGitStep = (input: GitInput): Step<GitOutput> => {
       `if [ -d ${dest}/.git ]; then git -C ${dest} rev-parse HEAD; echo "${target}"; git -C ${dest} remote get-url origin; else echo MISSING; fi`,
       options,
     );
-    const [head, resolved = "", origin = ""] = stdout.trim().split("\n");
-    return head === "MISSING" || head === undefined
+    const [head, resolved = '', origin = ''] = Str.split(
+      Str.trim(stdout),
+      '\n',
+    );
+    return head === 'MISSING' || head === undefined
       ? undefined
       : { head, target: resolved || undefined, origin };
   });
@@ -49,7 +62,10 @@ export const makeGitStep = (input: GitInput): Step<GitOutput> => {
     check: Effect.gen(function* () {
       const current = yield* state;
       if (current === undefined) {
-        return diverged({ state: "absent" }, { repo: input.repo, version: input.version });
+        return diverged(
+          { state: 'absent' },
+          { repo: input.repo, version: input.version },
+        );
       }
       if (current.origin !== input.repo) {
         return diverged({ repo: current.origin }, { repo: input.repo });
@@ -62,20 +78,23 @@ export const makeGitStep = (input: GitInput): Step<GitOutput> => {
       const before = yield* state;
       yield* runOrFail(
         step,
-        [
-          "set -e",
-          before === undefined
-            ? `git clone ${quote(input.repo)} ${dest}`
-            : `git -C ${dest} remote set-url origin ${quote(input.repo)}`,
-          `git -C ${dest} fetch --tags --force origin`,
-          // Detached at the resolved commit. A dirty worktree makes this fail
-          // rather than lose local changes.
-          `git -C ${dest} checkout --detach "${target}"`,
-        ].join("\n"),
+        Arr.join(
+          [
+            'set -e',
+            before === undefined
+              ? `git clone ${quote(input.repo)} ${dest}`
+              : `git -C ${dest} remote set-url origin ${quote(input.repo)}`,
+            `git -C ${dest} fetch --tags --force origin`,
+            // Detached at the resolved commit. A dirty worktree makes this fail
+            // rather than lose local changes.
+            `git -C ${dest} checkout --detach "${target}"`,
+          ],
+          '\n',
+        ),
         options,
       );
       const after = yield* state;
-      return applied({ before: before?.head, after: after?.head ?? "" });
+      return applied({ before: before?.head, after: after?.head ?? '' });
     }),
   };
 };

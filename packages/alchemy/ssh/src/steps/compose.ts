@@ -1,8 +1,18 @@
-import * as Effect from "effect/Effect";
-import type { ExecResult } from "../Client.ts";
-import { quote } from "../internal/quote.ts";
-import { applied, converged, diverged, execute, type Step, type StepPolicy } from "../Recipe.ts";
-import { clientExec, succeeded } from "./internal.ts";
+import * as Arr from 'effect/Array';
+import * as Effect from 'effect/Effect';
+import * as Str from 'effect/String';
+
+import type { ExecResult } from '../client.ts';
+import { quote } from '../internal/quote.ts';
+import {
+  applied,
+  converged,
+  diverged,
+  execute,
+  type Step,
+  type StepPolicy,
+} from '../recipe.ts';
+import { clientExec, succeeded } from './internal.ts';
 
 export interface ComposeProject {
   /** The directory holding the compose file(s); `docker compose` runs there. */
@@ -34,14 +44,17 @@ export interface ComposeOutput {
 
 /** `docker compose` with the project's file flags, followed by `args`. */
 export const composeCommand = (project: ComposeProject, args: string) =>
-  [
-    "docker compose",
-    ...(project.files ?? []).map((file) => `-f ${quote(file)}`),
-    ...(project.envFiles ?? []).map((file) => `--env-file ${quote(file)}`),
-    args,
-  ].join(" ");
+  Arr.join(
+    [
+      'docker compose',
+      ...Arr.map(project.files ?? [], (file) => `-f ${quote(file)}`),
+      ...Arr.map(project.envFiles ?? [], (file) => `--env-file ${quote(file)}`),
+      args,
+    ],
+    ' ',
+  );
 
-const SECTION = "__containers__";
+const SECTION = '__containers__';
 
 export interface ComposeInventory {
   configured: ReadonlyArray<string>;
@@ -50,20 +63,21 @@ export interface ComposeInventory {
 
 /** `config --services`, then the section marker, then `ps -a` as `service name state` lines. */
 export const parseComposeInventory = (stdout: string): ComposeInventory => {
-  const [services = "", containers = ""] = stdout.split(`${SECTION}\n`);
+  const [services, containers = ''] = Str.split(stdout, `${SECTION}\n`);
   return {
-    configured: services
-      .split("\n")
-      .map((line) => line.trim())
-      .filter((line) => line !== ""),
-    containers: containers
-      .split("\n")
-      .map((line) => line.trim().split(/\s+/))
-      .flatMap(([service, name, state]) =>
+    configured: Arr.filter(
+      Arr.map(Str.split(services, '\n'), (line) => Str.trim(line)),
+      (line) => line !== '',
+    ),
+    containers: Arr.flatMap(
+      Arr.map(Str.split(containers, '\n'), (line) =>
+        Str.split(Str.trim(line), /\s+/),
+      ),
+      ([service, name, state]) =>
         service !== undefined && name !== undefined && state !== undefined
           ? [{ service, name, state }]
           : [],
-      ),
+    ),
   };
 };
 
@@ -73,28 +87,38 @@ export const parseComposeInventory = (stdout: string): ComposeInventory => {
  */
 export const parseRecreated = (output: string) =>
   new Set(
-    output
-      .split("\n")
-      .map((line) => line.trim().split(/\s+/))
-      .flatMap(([kind, name, action]) =>
-        kind === "Container" && name !== undefined && action === "Recreate" ? [name] : [],
+    Arr.flatMap(
+      Arr.map(Str.split(output, '\n'), (line) =>
+        Str.split(Str.trim(line), /\s+/),
       ),
+      ([kind, name, action]) =>
+        kind === 'Container' && name !== undefined && action === 'Recreate'
+          ? [name]
+          : [],
+    ),
   );
 
 export const makeComposeStep = (input: ComposeInput): Step<ComposeOutput> => {
-  const step = { kind: "compose", name: input.dir };
+  const step = { kind: 'compose', name: input.dir };
   const options = { sudo: input.sudo, cwd: input.dir };
   const oneShot = new Set(input.oneShot);
-  const serviceArgs = (input.services ?? []).map(quote);
+  const serviceArgs = Arr.map(input.services ?? [], quote);
 
   const inventory = Effect.gen(function* () {
     const run = yield* clientExec;
-    const script = [
-      composeCommand(input, "config --services"),
-      `echo ${SECTION}`,
-      composeCommand(input, "ps -a --format '{{.Service}} {{.Name}} {{.State}}'"),
-    ].join(" && ");
-    const result = yield* succeeded(step, script, yield* run(script, options));
+    const script = Arr.join(
+      [
+        composeCommand(input, 'config --services'),
+        `echo ${SECTION}`,
+        composeCommand(
+          input,
+          "ps -a --format '{{.Service}} {{.Name}} {{.State}}'",
+        ),
+      ],
+      ' && ',
+    );
+    const executed = yield* run(script, options);
+    const result = yield* succeeded(step, script, executed);
     return parseComposeInventory(result.stdout);
   });
 
@@ -102,9 +126,13 @@ export const makeComposeStep = (input: ComposeInput): Step<ComposeOutput> => {
     const run = yield* clientExec;
     const script = `${composeCommand(
       input,
-      ["--progress plain up -d --dry-run --no-deps", ...serviceArgs].join(" "),
+      Arr.join(
+        ['--progress plain up -d --dry-run --no-deps', ...serviceArgs],
+        ' ',
+      ),
     )} 2>&1`;
-    const result = yield* succeeded(step, script, yield* run(script, options));
+    const executed = yield* run(script, options);
+    const result = yield* succeeded(step, script, executed);
     return parseRecreated(result.stdout);
   });
 
@@ -116,22 +144,28 @@ export const makeComposeStep = (input: ComposeInput): Step<ComposeOutput> => {
     const wanted =
       input.services === undefined
         ? current.configured
-        : input.services.filter((service) => current.configured.includes(service));
-    const down = wanted.filter(
+        : Arr.filter(input.services, (service) =>
+            current.configured.includes(service),
+          );
+    const down = Arr.filter(
+      wanted,
       (service) =>
-        !current.containers.some(
+        !Arr.some(
+          current.containers,
           (container) =>
             container.service === service &&
-            (oneShot.has(service) || container.state === "running"),
+            (oneShot.has(service) || container.state === 'running'),
         ),
     );
     if (down.length > 0) return { current, stale: down };
     const stale = yield* recreated;
     return {
       current,
-      stale: wanted.filter((service) =>
-        current.containers.some(
-          (container) => container.service === service && stale.has(container.name),
+      stale: Arr.filter(wanted, (service) =>
+        Arr.some(
+          current.containers,
+          (container) =>
+            container.service === service && stale.has(container.name),
         ),
       ),
     };
@@ -151,14 +185,20 @@ export const makeComposeStep = (input: ComposeInput): Step<ComposeOutput> => {
       const run = yield* clientExec;
       const command = composeCommand(
         input,
-        [
-          "up -d",
-          ...(input.wait === true ? ["--wait"] : []),
-          ...(input.waitTimeout === undefined ? [] : [`--wait-timeout ${input.waitTimeout}`]),
-          ...serviceArgs,
-        ].join(" "),
+        Arr.join(
+          [
+            'up -d',
+            ...(input.wait === true ? ['--wait'] : []),
+            ...(input.waitTimeout === undefined
+              ? []
+              : [`--wait-timeout ${input.waitTimeout}`]),
+            ...serviceArgs,
+          ],
+          ' ',
+        ),
       );
-      const result = yield* succeeded(step, command, yield* run(command, options));
+      const executed = yield* run(command, options);
+      const result = yield* succeeded(step, command, executed);
       const after = yield* inventory;
       return applied({ services: after.configured, result });
     }),

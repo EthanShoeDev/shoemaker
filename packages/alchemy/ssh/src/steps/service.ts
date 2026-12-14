@@ -1,14 +1,26 @@
-import * as Effect from "effect/Effect";
-import { quote } from "../internal/quote.ts";
-import { applied, converged, diverged, execute, type Step, type StepPolicy } from "../Recipe.ts";
-import { runOrFail } from "./internal.ts";
+import * as Arr from 'effect/Array';
+import * as Effect from 'effect/Effect';
+import * as Option from 'effect/Option';
+import * as Rec from 'effect/Record';
+import * as Str from 'effect/String';
+
+import { quote } from '../internal/quote.ts';
+import {
+  applied,
+  converged,
+  diverged,
+  execute,
+  type Step,
+  type StepPolicy,
+} from '../recipe.ts';
+import { runOrFail } from './internal.ts';
 
 export interface ServiceInput {
   /** The systemd unit, e.g. `nginx` or `nginx.service`. */
   name: string;
   enabled?: boolean | undefined;
   /** `restarted` and `reloaded` always act; use them from a handler. */
-  state?: "started" | "stopped" | "restarted" | "reloaded" | undefined;
+  state?: 'started' | 'stopped' | 'restarted' | 'reloaded' | undefined;
   /** Run `systemctl daemon-reload` when a unit file changed on disk. */
   daemonReload?: boolean | undefined;
   notify?: ReadonlyArray<string> | undefined;
@@ -22,21 +34,25 @@ export interface ServiceOutput {
 
 // Only these can be flipped with `systemctl enable`/`disable`; any other
 // state (`static`, `indirect`, `generated`, …) is left as it is.
-const TOGGLEABLE = new Set(["enabled", "disabled"]);
+const TOGGLEABLE = new Set(['enabled', 'disabled']);
 
-const isActive = (state: string) => state === "active" || state === "activating";
+const isActive = (state: string) =>
+  state === 'active' || state === 'activating';
 
 /** `systemctl show -p …` output (`Key=value` lines) as a record. */
 export const parseSystemctlShow = (stdout: string): Record<string, string> =>
-  Object.fromEntries(
-    stdout
-      .split("\n")
-      .filter((line) => line.includes("="))
-      .map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]),
+  Rec.fromEntries(
+    Arr.map(
+      Arr.filter(Str.split(stdout, '\n'), (line) => Str.includes('=')(line)),
+      (line) => {
+        const eq = Option.getOrElse(Str.indexOf('=')(line), () => -1);
+        return [Str.slice(0, eq)(line), Str.slice(eq + 1)(line)] as const;
+      },
+    ),
   );
 
 export const makeServiceStep = (input: ServiceInput): Step<ServiceOutput> => {
-  const step = { kind: "service", name: input.name };
+  const step = { kind: 'service', name: input.name };
   const root = { sudo: true };
   const unit = quote(input.name);
 
@@ -48,10 +64,10 @@ export const makeServiceStep = (input: ServiceInput): Step<ServiceOutput> => {
     (result) => {
       const props = parseSystemctlShow(result.stdout);
       return {
-        loadState: props.LoadState ?? "",
-        activeState: props.ActiveState ?? "",
-        unitFileState: props.UnitFileState ?? "",
-        needDaemonReload: props.NeedDaemonReload === "yes",
+        loadState: props.LoadState ?? '',
+        activeState: props.ActiveState ?? '',
+        unitFileState: props.UnitFileState ?? '',
+        needDaemonReload: props.NeedDaemonReload === 'yes',
       };
     },
   );
@@ -61,22 +77,22 @@ export const makeServiceStep = (input: ServiceInput): Step<ServiceOutput> => {
     enable:
       input.enabled !== undefined &&
       TOGGLEABLE.has(current.unitFileState) &&
-      (current.unitFileState === "enabled") !== input.enabled,
-    start: input.state === "started" && !isActive(current.activeState),
-    stop: input.state === "stopped" && isActive(current.activeState),
-    restart: input.state === "restarted",
-    reload: input.state === "reloaded",
+      (current.unitFileState === 'enabled') !== input.enabled,
+    start: input.state === 'started' && !isActive(current.activeState),
+    stop: input.state === 'stopped' && isActive(current.activeState),
+    restart: input.state === 'restarted',
+    reload: input.state === 'reloaded',
   });
 
   return {
     ...step,
     notify: input.notify,
     policy: input.policy,
-    verify: input.state !== "restarted" && input.state !== "reloaded",
+    verify: input.state !== 'restarted' && input.state !== 'reloaded',
     check: Effect.gen(function* () {
       const current = yield* show;
       const todo = plan(current);
-      if (!Object.values(todo).some(Boolean)) {
+      if (!Arr.some(Rec.values(todo), (flag) => flag)) {
         return converged({
           activeState: current.activeState,
           unitFileState: current.unitFileState,
@@ -96,10 +112,15 @@ export const makeServiceStep = (input: ServiceInput): Step<ServiceOutput> => {
       );
     }),
     apply: Effect.gen(function* () {
-      const todo = plan(yield* show);
+      const current = yield* show;
+      const todo = plan(current);
       const commands = [
-        ...(todo.daemonReload ? ["systemctl daemon-reload"] : []),
-        ...(todo.enable ? [`systemctl ${input.enabled ? "enable" : "disable"} ${unit}`] : []),
+        ...(todo.daemonReload ? ['systemctl daemon-reload'] : []),
+        ...(todo.enable
+          ? [
+              `systemctl ${input.enabled === true ? 'enable' : 'disable'} ${unit}`,
+            ]
+          : []),
         ...(todo.start ? [`systemctl start ${unit}`] : []),
         ...(todo.stop ? [`systemctl stop ${unit}`] : []),
         ...(todo.restart ? [`systemctl restart ${unit}`] : []),

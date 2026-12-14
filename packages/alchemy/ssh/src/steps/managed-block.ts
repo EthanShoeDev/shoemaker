@@ -1,6 +1,9 @@
-import { sha256 } from "alchemy/Util/sha256";
-import * as Effect from "effect/Effect";
-import { quote } from "../internal/quote.ts";
+import { sha256 } from 'alchemy/Util/sha256';
+import * as Arr from 'effect/Array';
+import * as Effect from 'effect/Effect';
+import * as Str from 'effect/String';
+
+import { quote } from '../internal/quote.ts';
 import {
   applied,
   converged,
@@ -9,8 +12,8 @@ import {
   StepFailed,
   type Step,
   type StepPolicy,
-} from "../Recipe.ts";
-import { clientExec, runOrFail, succeeded, writeScript } from "./internal.ts";
+} from '../recipe.ts';
+import { clientExec, runOrFail, succeeded, writeScript } from './internal.ts';
 
 export interface ManagedBlockInput {
   path: string;
@@ -35,8 +38,8 @@ export interface ManagedBlockOutput {
 
 export const markersFor = (input: ManagedBlockInput) =>
   input.markers ?? {
-    begin: `${input.commentPrefix} BEGIN ALCHEMY MANAGED BLOCK ${input.name ?? "alchemy"}`,
-    end: `${input.commentPrefix} END ALCHEMY MANAGED BLOCK ${input.name ?? "alchemy"}`,
+    begin: `${input.commentPrefix} BEGIN ALCHEMY MANAGED BLOCK ${input.name ?? 'alchemy'}`,
+    end: `${input.commentPrefix} END ALCHEMY MANAGED BLOCK ${input.name ?? 'alchemy'}`,
   };
 
 /**
@@ -49,22 +52,34 @@ export const rebuild = (
   block: string,
   markers: { begin: string; end: string },
 ) => {
-  const lines = current === "" ? [] : current.replace(/\n$/, "").split("\n");
+  const lines =
+    current === ''
+      ? Arr.empty<string>()
+      : Str.split(Str.replace(/\n$/, '')(current), '\n');
   const begin = lines.indexOf(markers.begin);
-  const end = begin === -1 ? lines.indexOf(markers.end) : lines.indexOf(markers.end, begin);
+  const end =
+    begin === -1
+      ? lines.indexOf(markers.end)
+      : lines.indexOf(markers.end, begin);
   if ((begin === -1) !== (end === -1)) return undefined;
-  const body = [markers.begin, ...block.replace(/\n$/, "").split("\n"), markers.end];
+  const body = [
+    markers.begin,
+    ...Str.split(Str.replace(/\n$/, '')(block), '\n'),
+    markers.end,
+  ];
   const rebuilt =
     begin === -1
       ? [...lines, ...body]
       : [...lines.slice(0, begin), ...body, ...lines.slice(end + 1)];
-  return `${rebuilt.join("\n")}\n`;
+  return `${Arr.join(rebuilt, '\n')}\n`;
 };
 
-export const makeManagedBlockStep = (input: ManagedBlockInput): Step<ManagedBlockOutput> => {
+export const makeManagedBlockStep = (
+  input: ManagedBlockInput,
+): Step<ManagedBlockOutput> => {
   const step = {
-    kind: "managedBlock",
-    name: `${input.path}#${input.name ?? "alchemy"}`,
+    kind: 'managedBlock',
+    name: `${input.path}#${input.name ?? 'alchemy'}`,
   };
   const options = { sudo: input.sudo };
   const markers = markersFor(input);
@@ -72,18 +87,24 @@ export const makeManagedBlockStep = (input: ManagedBlockInput): Step<ManagedBloc
 
   const wanted = Effect.gen(function* () {
     const run = yield* clientExec;
-    const read = yield* run(`if [ -e ${path} ]; then cat -- ${path}; else exit 66; fi`, options);
-    if (read.code === 66 && !input.create) {
-      return yield* new StepFailed({
+    const read = yield* run(
+      `if [ -e ${path} ]; then cat -- ${path}; else exit 66; fi`,
+      options,
+    );
+    if (read.code === 66 && input.create !== true) {
+      return yield* StepFailed.make({
         message: `managedBlock[${step.name}]: ${input.path} does not exist`,
         kind: step.kind,
         step: step.name,
       });
     }
-    const { stdout } = read.code === 66 ? read : yield* succeeded(step, `cat ${input.path}`, read);
+    const { stdout } =
+      read.code === 66
+        ? read
+        : yield* succeeded(step, `cat ${input.path}`, read);
     const rebuilt = rebuild(stdout, input.block, markers);
     if (rebuilt === undefined) {
-      return yield* new StepFailed({
+      return yield* StepFailed.make({
         message: `managedBlock[${step.name}]: ${input.path} has one marker without the other`,
         kind: step.kind,
         step: step.name,
@@ -120,4 +141,5 @@ export const makeManagedBlockStep = (input: ManagedBlockInput): Step<ManagedBloc
  * is; a new one is appended. The file is rewritten in place, keeping its
  * inode, mode and owner.
  */
-export const managedBlock = (input: ManagedBlockInput) => execute(makeManagedBlockStep(input));
+export const managedBlock = (input: ManagedBlockInput) =>
+  execute(makeManagedBlockStep(input));

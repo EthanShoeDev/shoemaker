@@ -1,5 +1,10 @@
-import * as Effect from "effect/Effect";
-import { quote } from "../internal/quote.ts";
+import * as Arr from 'effect/Array';
+import * as Effect from 'effect/Effect';
+import * as Option from 'effect/Option';
+import * as Rec from 'effect/Record';
+import * as Str from 'effect/String';
+
+import { quote } from '../internal/quote.ts';
 import {
   applied,
   converged,
@@ -8,10 +13,10 @@ import {
   StepFailed,
   type Step,
   type StepPolicy,
-} from "../Recipe.ts";
-import { runOrFail } from "./internal.ts";
+} from '../recipe.ts';
+import { runOrFail } from './internal.ts';
 
-export type UfwPolicy = "allow" | "deny" | "reject";
+export type UfwPolicy = 'allow' | 'deny' | 'reject';
 
 export interface UfwInput {
   defaults?: { incoming?: UfwPolicy; outgoing?: UfwPolicy };
@@ -36,72 +41,85 @@ export interface UfwStatus {
 }
 
 const POLICIES: Record<string, UfwPolicy> = {
-  ACCEPT: "allow",
-  DROP: "deny",
-  REJECT: "reject",
+  ACCEPT: 'allow',
+  DROP: 'deny',
+  REJECT: 'reject',
 };
 
-const ruleArgs = (rule: string) => rule.trim().split(/\s+/).map(quote).join(" ");
+const ruleArgs = (rule: string) =>
+  Arr.join(Arr.map(Str.split(Str.trim(rule), /\s+/), quote), ' ');
 
 /**
  * Print the defaults, enablement and whether `ufw` already has each rule,
  * from its config files and `--dry-run`, so the firewall need not be active.
  */
 export const ufwStatusScript = (rules: ReadonlyArray<string>) =>
-  [
-    "command -v ufw >/dev/null 2>&1 || { echo MISSING; exit 0; }",
-    ". /etc/default/ufw",
-    'echo "incoming=$DEFAULT_INPUT_POLICY"',
-    'echo "outgoing=$DEFAULT_OUTPUT_POLICY"',
-    ". /etc/ufw/ufw.conf",
-    'echo "enabled=$ENABLED"',
-    ...rules.map((rule, index) =>
-      [
-        `out=$(ufw --dry-run ${ruleArgs(rule)} 2>&1) || { echo "$out" >&2; exit 1; }`,
-        `case "$out" in *"Rules updated"*) echo "rule${index}=missing" ;; *) echo "rule${index}=present" ;; esac`,
-      ].join("\n"),
-    ),
-  ].join("\n");
+  Arr.join(
+    [
+      'command -v ufw >/dev/null 2>&1 || { echo MISSING; exit 0; }',
+      '. /etc/default/ufw',
+      'echo "incoming=$DEFAULT_INPUT_POLICY"',
+      'echo "outgoing=$DEFAULT_OUTPUT_POLICY"',
+      '. /etc/ufw/ufw.conf',
+      'echo "enabled=$ENABLED"',
+      ...Arr.map(rules, (rule, index) =>
+        Arr.join(
+          [
+            `out=$(ufw --dry-run ${ruleArgs(rule)} 2>&1) || { echo "$out" >&2; exit 1; }`,
+            `case "$out" in *"Rules updated"*) echo "rule${index}=missing" ;; *) echo "rule${index}=present" ;; esac`,
+          ],
+          '\n',
+        ),
+      ),
+    ],
+    '\n',
+  );
 
 export const parseUfwStatus = (
   stdout: string,
   rules: ReadonlyArray<string>,
 ): UfwStatus | undefined => {
-  if (stdout.trim() === "MISSING") return undefined;
-  const values = Object.fromEntries(
-    stdout
-      .trim()
-      .split("\n")
-      .map((line) => [line.slice(0, line.indexOf("=")), line.slice(line.indexOf("=") + 1)]),
+  if (Str.trim(stdout) === 'MISSING') return undefined;
+  const values: Record<string, string | undefined> = Rec.fromEntries(
+    Arr.map(Str.split(Str.trim(stdout), '\n'), (line) => {
+      const eq = Option.getOrElse(Str.indexOf('=')(line), () => -1);
+      return [Str.slice(0, eq)(line), Str.slice(eq + 1)(line)] as const;
+    }),
   );
   return {
-    enabled: values.enabled === "yes",
-    incoming: POLICIES[values.incoming?.replaceAll('"', "") ?? ""],
-    outgoing: POLICIES[values.outgoing?.replaceAll('"', "") ?? ""],
-    missing: rules.filter((_, index) => values[`rule${index}`] === "missing"),
+    enabled: values.enabled === 'yes',
+    incoming: POLICIES[Str.replaceAll('"', '')(values.incoming ?? '')],
+    outgoing: POLICIES[Str.replaceAll('"', '')(values.outgoing ?? '')],
+    missing: Arr.filter(
+      rules,
+      (_, index) => values[`rule${index}`] === 'missing',
+    ),
   };
 };
 
 export const makeUfwStep = (input: UfwInput): Step<UfwStatus> => {
-  const step = { kind: "ufw", name: "firewall" };
+  const step = { kind: 'ufw', name: 'firewall' };
   const root = { sudo: true };
   const rules = input.rules ?? [];
   const enabled = input.enabled !== false;
 
-  const status = Effect.map(runOrFail(step, ufwStatusScript(rules), root), (result) =>
-    parseUfwStatus(result.stdout, rules),
+  const status = Effect.map(
+    runOrFail(step, ufwStatusScript(rules), root),
+    (result) => parseUfwStatus(result.stdout, rules),
   );
 
   const plan = (current: UfwStatus) => [
-    ...(input.defaults?.incoming !== undefined && current.incoming !== input.defaults.incoming
+    ...(input.defaults?.incoming !== undefined &&
+    current.incoming !== input.defaults.incoming
       ? [`ufw default ${input.defaults.incoming} incoming`]
       : []),
-    ...(input.defaults?.outgoing !== undefined && current.outgoing !== input.defaults.outgoing
+    ...(input.defaults?.outgoing !== undefined &&
+    current.outgoing !== input.defaults.outgoing
       ? [`ufw default ${input.defaults.outgoing} outgoing`]
       : []),
-    ...current.missing.map((rule) => `ufw ${ruleArgs(rule)}`),
-    ...(enabled && !current.enabled ? ["ufw --force enable"] : []),
-    ...(!enabled && current.enabled ? ["ufw --force disable"] : []),
+    ...Arr.map(current.missing, (rule) => `ufw ${ruleArgs(rule)}`),
+    ...(enabled && !current.enabled ? ['ufw --force enable'] : []),
+    ...(!enabled && current.enabled ? ['ufw --force disable'] : []),
   ];
 
   return {
@@ -127,8 +145,8 @@ export const makeUfwStep = (input: UfwInput): Step<UfwStatus> => {
     apply: Effect.gen(function* () {
       const current = yield* status;
       if (current === undefined) {
-        return yield* new StepFailed({
-          message: "ufw[firewall]: ufw is not installed",
+        return yield* StepFailed.make({
+          message: 'ufw[firewall]: ufw is not installed',
           kind: step.kind,
           step: step.name,
         });

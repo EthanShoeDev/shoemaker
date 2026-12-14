@@ -1,6 +1,8 @@
-import * as Effect from "effect/Effect";
-import type { ExecOptions, ExecResult } from "../Client.ts";
-import { quote } from "../internal/quote.ts";
+import * as Effect from 'effect/Effect';
+import * as Str from 'effect/String';
+
+import type { ExecOptions, ExecResult } from '../client.ts';
+import { quote } from '../internal/quote.ts';
 import {
   applied,
   converged,
@@ -9,8 +11,8 @@ import {
   skipped,
   type Step,
   type StepPolicy,
-} from "../Recipe.ts";
-import { clientExec, succeeded } from "./internal.ts";
+} from '../recipe.ts';
+import { clientExec, succeeded } from './internal.ts';
 
 export interface ExecInput extends ExecOptions {
   command: string;
@@ -39,7 +41,9 @@ const NAME_LIMIT = 60;
 
 // `ls -d` exits 0 when at least one match exists.
 const exists = (path: string) =>
-  /[*?[]/.test(path) ? `ls -d -- ${path} >/dev/null 2>&1` : `test -e ${quote(path)}`;
+  /[*?[]/.test(path)
+    ? `ls -d -- ${path} >/dev/null 2>&1`
+    : `test -e ${quote(path)}`;
 
 /** Each guard as a shell test that exits 0 when the command should be skipped. */
 const skipConditions = (input: ExecInput) => [
@@ -49,13 +53,15 @@ const skipConditions = (input: ExecInput) => [
   ...(input.removes === undefined ? [] : [`! ${exists(input.removes)}`]),
 ];
 
-export const makeExecStep = (input: ExecInput): Step<ExecResult | undefined> => {
+export const makeExecStep = (
+  input: ExecInput,
+): Step<ExecResult | undefined> => {
   const name =
     input.name ??
     (input.command.length > NAME_LIMIT
-      ? `${input.command.slice(0, NAME_LIMIT - 1)}…`
+      ? `${Str.slice(input.command, 0, NAME_LIMIT - 1)}…`
       : input.command);
-  const step = { kind: "exec", name };
+  const step = { kind: 'exec', name };
   const options: ExecOptions = {
     sudo: input.sudo,
     cwd: input.cwd,
