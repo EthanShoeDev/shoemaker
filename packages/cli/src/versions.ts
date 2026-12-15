@@ -14,7 +14,7 @@ const oxlint = '1.97.0';
 // @distilled.cloud SDKs at one version of theirs. Exact pins: a beta moves
 // APIs between releases.
 const alchemy = '2.0.0-beta.88';
-const distilled = '1.0.0-rc.23';
+const distilled = '1.0.0-rc.24';
 const tanstackRouter = '^1.171.0';
 const expoSdk = '~58.1.3';
 // Changesets releases the shoemaker packages as one fixed group, so the CLI's
@@ -99,11 +99,11 @@ export const versions = {
   oxlint,
   '@oxlint/plugins': oxlint,
   'oxlint-tsgolint': '7.0.2009',
-  oxfmt: '0.82.0',
+  oxfmt: '0.83.0',
   knip: '^6.56.0',
   jscpd: '^5.4.3',
   '@tanstack/eslint-plugin-query': '^5.108.7',
-  'eslint-plugin-playwright': '^2.12.2',
+  'eslint-plugin-playwright': '^2.12.3',
   'eslint-plugin-testing-library': '^7.16.3',
 
   // Toolchain
@@ -124,7 +124,7 @@ export const versions = {
   // Project MCP servers and skills for Claude Code, Antigravity CLI and Codex
   // (.rulesync/). Exact: a release can change what its adapters write, which
   // `agents:check` would report as drift.
-  rulesync: '47.0.0',
+  rulesync: '49.0.0',
 
   // Infra: every Alchemy package at one release.
   alchemy,
@@ -141,9 +141,9 @@ export const versions = {
   // React / web
   react: '^19.3.1',
   'react-dom': '^19.3.1',
-  '@types/react': '^19.3.3',
+  '@types/react': '^19.3.4',
   '@types/react-dom': '^19.3.0',
-  vite: '^8.4.2',
+  vite: '^8.4.3',
   '@vitejs/plugin-react': '^6.3.1',
   '@rolldown/plugin-babel': '^0.3.2',
   'babel-plugin-react-compiler': '^1.0.0',
@@ -167,7 +167,7 @@ export const versions = {
   '@effect/ui-native': effect,
   // @effect/ui-native's Node tests (NativeVitest) strip React Native's Flow
   // and JSX with these.
-  'flow-remove-types': '^2.346.0',
+  'flow-remove-types': '^2.347.0',
   sucrase: '^3.35.1',
 
   // Expo family: let `expo install --fix` own the exact RN-side versions.
