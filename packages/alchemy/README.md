@@ -9,7 +9,7 @@ upstream ships it.
 |---|---|---|---|
 | `shoemaker-alchemy/infisical` | `@alchemy.run/infisical` | `Project`, `Folder`, and `InfisicalStore` (where `alchemy-shell set` writes; shoemaker's own) | [#2206](https://github.com/alchemy-run/alchemy/issues/2206) |
 | `shoemaker-alchemy/gitea` | nothing upstream | `Secret`, `Secrets`, `Variable`, `Variables` (a repository's Actions secrets and variables) | [#1425](https://github.com/alchemy-run/alchemy/pull/1425) (Forgejo) |
-| `shoemaker-alchemy/grafana` | nothing upstream | `Folder`, `Dashboard` (v2), `AlertRule`, `ContactPoint`, `NotificationPolicy` | none |
+| `shoemaker-alchemy/grafana` | nothing upstream | `Folder`, `Dashboard` (v2), `AlertRule`, `ContactPoint`, `NotificationPolicy`, `DataSource` | none |
 | `shoemaker-alchemy/distilled-grafana` | `@distilled.cloud/grafana`'s missing app-platform APIs | the SDK `grafana` calls | [distilled#538](https://github.com/alchemy-run/distilled/pull/538) (closed) |
 | `shoemaker-alchemy/ssh` | `alchemy/Ssh` | `Provision` (a host converged to a recipe over SSH), `connect`, `Steps` | [#1862](https://github.com/alchemy-run/alchemy/pull/1862) |
 | `shoemaker-alchemy/shell` (`alchemy-shell` bin) | `alchemy shell` | `alchemy-shell` CLI, `loadStackSecrets` | shoemaker's own |
@@ -150,8 +150,8 @@ start with `GITEA_` or `GITHUB_`.
 
 ## Grafana
 
-Folders, dashboards and alerting in a Grafana instance, self-hosted or Grafana
-Cloud:
+Folders, dashboards, alerting and data sources in a Grafana instance,
+self-hosted or Grafana Cloud:
 
 ```sh
 bun add shoemaker-alchemy @distilled.cloud/core
@@ -211,12 +211,36 @@ export default Alchemy.Stack(
         routes: [],
       },
     });
+    const password = yield* Config.Redacted('MIMIR_PASSWORD');
+    yield* Grafana.DataSource('Mimir', {
+      uid: 'mimir',
+      type: 'prometheus',
+      spec: {
+        title: 'Mimir',
+        url: 'http://mimir:9009/prometheus',
+        access: 'proxy',
+        basicAuth: true,
+        basicAuthUser: 'grafana',
+      },
+      secure: Redacted.make({ basicAuthPassword: Redacted.value(password) }),
+    });
   }),
 );
 ```
 
 `Grafana.Dashboard` takes a v2 dashboard spec: panels are `elements`, placed
 by a `layout`.
+
+**Data sources.** Grafana has two APIs for them. The newer one, which Grafana
+13.4 serves only with the `datasource.useNewCRUDAPIs` feature toggle
+(`GF_FEATURE_TOGGLES_datasource.useNewCRUDAPIs=true`), can mark a data source
+`readOnly`, so the UI can't change it behind the stack. There `readOnly`
+defaults to `true`. The classic API works on every Grafana, Grafana Cloud
+included, but can't set it. `Grafana.providers()` uses the newer API where
+Grafana serves it and the classic one elsewhere;
+`Grafana.providers({ dataSources: 'app-platform' })` or `'classic'` forces
+one. A secret changed in Grafana isn't noticed (Grafana never returns one), but
+a changed declaration is written.
 
 `@distilled.cloud/core` runs the SDK the resources call. Keep it on the
 version of your other `@distilled.cloud/*` packages. The SDK is also its own

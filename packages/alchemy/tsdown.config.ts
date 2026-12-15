@@ -9,6 +9,7 @@ export default defineConfig({
     // Alchemy's CLI loads it by package.json's `alchemy.contributes`.
     'gitea-contributions': 'gitea/src/contributions.ts',
     grafana: 'grafana/src/index.ts',
+    'grafana-contributions': 'grafana/src/contributions.ts',
     infisical: 'infisical/src/index.ts',
     secrets: 'secrets/src/index.ts',
     shell: 'shell/src/index.ts',

@@ -9,13 +9,15 @@ import * as Predicate from 'effect/Predicate';
 import * as Schema from 'effect/Schema';
 import * as Str from 'effect/String';
 
-import { CODEGEN_DIR, DISTILLED_DIR, ROOT, SPECS, SPECS_DIR } from './paths.ts';
+import { CODEGEN_DIR, DISTILLED_DIR, ROOT, SPECS, specFile } from './paths.ts';
 import {
+  anyPluginDataSource,
   dropMethods,
   keepPaths,
   pipeline,
   statusErrors,
   structUnions,
+  under,
   underNamespace,
 } from './preprocess.ts';
 
@@ -97,7 +99,7 @@ const [openApiCli, generatorCli, format] = await Effect.runPromise(
 
 const spec = (name: keyof typeof SPECS, serviceName: string) => ({
   name,
-  specPath: `${SPECS_DIR}/${SPECS[name]}`,
+  specPath: specFile(SPECS[name]),
   options: { namespace: `com.grafana.apis.${name}`, serviceName },
 });
 
@@ -149,6 +151,28 @@ const convert = () =>
           underNamespace('notifications.alerting.grafana.app', 'v1beta1'),
         ),
       },
+      {
+        ...spec('dataSources', 'GrafanaDataSources'),
+        preprocess: pipeline(
+          keepPaths(/^\/datasources(\/\{name\})?$/u),
+          statusErrors(['datasources']),
+          dropMethods({ '/datasources': ['delete'] }),
+          anyPluginDataSource,
+          underNamespace('{group}', 'v0alpha1'),
+        ),
+      },
+      // The classic data source calls: `Grafana.DataSource` on a Grafana
+      // without the data source API, and its create everywhere, since
+      // Grafana 13.4's data source API fails a create by a service account
+      // (it parses the caller's id, `service-account:<n>`, as a number).
+      {
+        ...spec('classic', 'GrafanaClassic'),
+        preprocess: pipeline(
+          keepPaths(/^\/datasources(\/uid\/\{uid\})?$/u),
+          dropMethods({ '/datasources': ['get'] }),
+          under('/api'),
+        ),
+      },
     ],
     options: {
       namespace: 'com.grafana.apis',
@@ -193,7 +217,7 @@ const grafanaSpec = {
     protocol: 'GrafanaProtocol',
     retry: 'Retry.Retry',
   },
-  sourceNote: `Grafana's app-platform API documents`,
+  sourceNote: `Grafana's API documents`,
   postProcess: (code: string) =>
     Str.includes('Redacted.Redacted<')(code)
       ? Str.replace(

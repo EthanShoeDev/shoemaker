@@ -28,6 +28,16 @@ export class UnknownGrafanaError extends Schema.TaggedError<UnknownGrafanaError>
   UnknownErrorFields,
 ) {}
 
+/**
+ * Grafana 13.4's data source API refused a create by a service account: it
+ * parses the caller's id (`service-account:<n>`) as a number. The classic
+ * `addDataSource` takes the same token.
+ */
+export class ServiceAccountCreateRejected extends Schema.TaggedError<ServiceAccountCreateRejected>()(
+  'ServiceAccountCreateRejected',
+  { message: Schema.String },
+) {}
+
 /** A 2xx body that didn't decode. */
 export class GrafanaParseError extends Schema.TaggedError<GrafanaParseError>()(
   'GrafanaParseError',

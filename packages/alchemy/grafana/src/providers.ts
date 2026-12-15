@@ -12,6 +12,11 @@ import { GrafanaAuth } from './auth-provider.ts';
 import { ContactPoint, ContactPointProvider } from './contact-point.ts';
 import * as Credentials from './credentials.ts';
 import { Dashboard, DashboardProvider } from './dashboard.ts';
+import {
+  type DataSourceApi,
+  DataSource,
+  DataSourceProvider,
+} from './data-source.ts';
 import { Folder, FolderProvider } from './folder.ts';
 import {
   NotificationPolicy,
@@ -24,19 +29,27 @@ export class Providers extends Provider.ProviderCollection<Providers>()(
 
 export type ProviderRequirements = Layer.Services<ReturnType<typeof providers>>;
 
+export interface ProvidersOptions {
+  /**
+   * Which of Grafana's APIs `Grafana.DataSource` writes through (see
+   * `DataSourceApi`). `auto` when absent.
+   */
+  dataSources?: DataSourceApi | undefined;
+}
+
 /**
  * Grafana resource providers, logging in with `GRAFANA_URL` and
  * `GRAFANA_TOKEN` (and `GRAFANA_NAMESPACE`, when it isn't `default`) or the
  * alchemy profile's Grafana login (`alchemy profile edit --add Grafana`).
  */
-// oxlint-disable-next-line effecttsgo/lazy-effect -- Alchemy's providers() API: matches every package, and can take options later
-export const providers = () =>
+export const providers = (options: ProvidersOptions = {}) =>
   Layer.effect(
     Providers,
     Provider.collection([
       AlertRule,
       ContactPoint,
       Dashboard,
+      DataSource,
       Folder,
       NotificationPolicy,
     ]),
@@ -46,6 +59,7 @@ export const providers = () =>
         AlertRuleProvider(),
         ContactPointProvider(),
         DashboardProvider(),
+        DataSourceProvider({ api: options.dataSources }),
         FolderProvider(),
         NotificationPolicyProvider(),
       ),

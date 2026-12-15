@@ -37,6 +37,7 @@
     "./gitea": "./gitea/src/index.ts",
     "./gitea/Contributions": "./gitea/src/contributions.ts",
     "./grafana": "./grafana/src/index.ts",
+    "./grafana/Contributions": "./grafana/src/contributions.ts",
     "./infisical": "./infisical/src/index.ts",
     "./secrets": "./secrets/src/index.ts",
     "./shell": "./shell/src/index.ts",
@@ -64,6 +65,10 @@
       "./grafana": {
         "types": "./dist/grafana.d.mts",
         "default": "./dist/grafana.mjs"
+      },
+      "./grafana/Contributions": {
+        "types": "./dist/grafana-contributions.d.mts",
+        "default": "./dist/grafana-contributions.mjs"
       },
       "./infisical": {
         "types": "./dist/infisical.d.mts",
@@ -129,7 +134,8 @@
   },
   "alchemy": {
     "contributes": [
-      "shoemaker-alchemy/gitea/Contributions"
+      "shoemaker-alchemy/gitea/Contributions",
+      "shoemaker-alchemy/grafana/Contributions"
     ]
   },
   "catalogSkip": [

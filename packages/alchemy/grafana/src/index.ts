@@ -20,6 +20,16 @@ export {
   DashboardProvider,
 } from './dashboard.ts';
 export {
+  DataSource,
+  type DataSourceApi,
+  type DataSourceAttributes,
+  dataSourceGroup,
+  type DataSourceProps,
+  DataSourceProvider,
+  type DataSourceProviderOptions,
+  ReadOnlyNeedsDataSourceApi,
+} from './data-source.ts';
+export {
   Folder,
   type FolderAttributes,
   type FolderProps,
@@ -36,4 +46,5 @@ export {
   Providers,
   providers,
   type ProviderRequirements,
+  type ProvidersOptions,
 } from './providers.ts';

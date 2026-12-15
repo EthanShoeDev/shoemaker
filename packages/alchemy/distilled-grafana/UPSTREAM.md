@@ -18,6 +18,8 @@ OpenAPI documents:
 | `folder`                | `folder.grafana.app/v1`                    |
 | `alertingRules`         | `rules.alerting.grafana.app/v1beta1`       |
 | `alertingNotifications` | `notifications.alerting.grafana.app/v1beta1` |
+| `dataSources`           | `{group}/v0alpha1`, any plugin's `<type>.datasource.grafana.app` |
+| `classic`               | `/api/datasources`, from Grafana's classic OpenAPI document |
 
 `src/services/` is generated. The rest of `src/` (credentials, errors,
 protocol, retry, traits) is written by hand, after the files distilled keeps
@@ -31,7 +33,7 @@ bun run generate:grafana
 ```
 
 `scripts/prepare.ts` checks out distilled at `DISTILLED_COMMIT` into
-`.cache/` and downloads the four documents at `GRAFANA_REF` (both in
+`.cache/` and downloads the six documents at `GRAFANA_REF` (both in
 `scripts/paths.ts`). It refuses to go on unless that checkout's
 `@distilled.cloud/core` is the installed one. distilled stopped publishing its
 generator after `rc.17`, so it runs from source. `scripts/generate.ts` then
@@ -53,11 +55,26 @@ run `bun run test`. Move `GRAFANA_REF` the same way.
 - **Typed `NotFound` and `Conflict`.** The documents list only `200`/`201`.
   Grafana answers a missing object with a `404` and an existing name with a
   `409`, each a Kubernetes `Status`, so those responses are declared.
+- **One data source module for every plugin.** Each plugin's group has the
+  same `DataSource` shape, so one document (the test data source's) is
+  generated with the group as a path parameter, its `apiVersion` as a plain
+  string and its `spec` as the `UnstructuredSpec` every plugin's is.
 - **Unions.** Grafana's generator writes a union such as
   `GridLayoutKindOrAutoGridLayoutKind` as an object with one optional
   property per case, but the wire carries the case itself
   (`{ kind: "GridLayout", spec }`). These become the `oneOf` they are, or no
   real dashboard would typecheck.
+
+## Errors by message
+
+The data source API passes its store's errors through as a bare `500`.
+`src/protocol.ts`'s `classifyError` types the ones a deploy meets by their
+message: `data source not found` as `NotFound`, `trying to update old
+version of datasource` as `Conflict`, and Grafana 13.4's failed create by a
+service account as `ServiceAccountCreateRejected` (see `grafana/`'s
+UPSTREAM.md). Without that, distilled would retry the `500` until the deploy
+timed out. `test/grafana.test.ts` pins each message, so a Grafana that words
+one differently fails the test, not a deploy.
 
 ## Generated code is not held to this repo's rules
 

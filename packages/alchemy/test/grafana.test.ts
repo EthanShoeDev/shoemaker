@@ -8,6 +8,7 @@ import { layerNonInteractive } from 'alchemy/Interaction';
 import * as Secrets from 'alchemy/Secrets';
 import { make as makeStack } from 'alchemy/Stack';
 import { inMemoryState } from 'alchemy/State';
+import * as Arr from 'effect/Array';
 import * as Config from 'effect/Config';
 import * as ConfigProvider from 'effect/ConfigProvider';
 import * as Effect from 'effect/Effect';
@@ -16,8 +17,10 @@ import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import * as HttpClient from 'effect/http/HttpClient';
 import * as HttpClientRequest from 'effect/http/HttpClientRequest';
 import * as Layer from 'effect/Layer';
+import * as Option from 'effect/Option';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import * as ChildProcessSpawner from 'effect/process/ChildProcessSpawner';
+import * as Rec from 'effect/Record';
 import * as Redacted from 'effect/Redacted';
 import * as Schedule from 'effect/Schedule';
 import * as Schema from 'effect/Schema';
@@ -50,14 +53,25 @@ const dockerAvailable = await Effect.runPromise(
 const TokenResponse = Schema.Struct({ key: Schema.String });
 const AccountResponse = Schema.Struct({ id: Schema.Finite });
 
-/** A Grafana container, removed with the scope; its URL and an Admin token. */
-const grafana = Effect.gen(function* () {
+/** Grafana's own login, for what a service account token can't do. */
+const asAdmin = Effect.map(HttpClient.HttpClient, (client) =>
+  client.pipe(
+    HttpClient.mapRequest(HttpClientRequest.basicAuth('admin', ADMIN_PASSWORD)),
+  ),
+);
+
+/**
+ * A Grafana container, removed with the scope; its URL and an Admin token.
+ * `options` are more `docker run` options, such as feature toggles.
+ */
+const grafanaWith = Effect.fn(function* (options: ReadonlyArray<string>) {
   const id = yield* docker(
     'run',
     '-d',
     '--rm',
     '-e',
     `GF_SECURITY_ADMIN_PASSWORD=${ADMIN_PASSWORD}`,
+    ...options,
     '-p',
     '127.0.0.1::3000',
     IMAGE,
@@ -66,10 +80,7 @@ const grafana = Effect.gen(function* () {
   const mapped = yield* docker('port', id, '3000').pipe(Effect.map(Str.trim));
   const url = `http://${Str.split(mapped, '\n')[0] ?? ''}`;
 
-  const admin = (yield* HttpClient.HttpClient).pipe(
-    HttpClient.mapRequest(HttpClientRequest.basicAuth('admin', ADMIN_PASSWORD)),
-    HttpClient.filterStatusOk,
-  );
+  const admin = (yield* asAdmin).pipe(HttpClient.filterStatusOk);
   yield* admin
     .get(`${url}/api/health`)
     .pipe(Effect.retry({ schedule: Schedule.spaced('1 second'), times: 120 }));
@@ -91,8 +102,14 @@ const grafana = Effect.gen(function* () {
   return { url, token: token.key };
 });
 
+const grafana = grafanaWith([]);
+
 /** Deploys of one stack to `url`, sharing one state. */
-const deployer = Effect.fn(function* (url: string, token: string) {
+const deployer = Effect.fn(function* (
+  url: string,
+  token: string,
+  options: Grafana.ProvidersOptions = {},
+) {
   const services = yield* Layer.build(
     Layer.mergeAll(
       inMemoryState(),
@@ -107,7 +124,7 @@ const deployer = Effect.fn(function* (url: string, token: string) {
       stage: 'prod',
       stack: makeStack({
         name: 'test',
-        providers: Grafana.providers(),
+        providers: Grafana.providers(options),
         state: Layer.succeedContext(services),
         // Only these: a GRAFANA_URL in the shell is a real instance.
         secrets: [
@@ -393,6 +410,341 @@ describe.skipIf(!dockerAvailable)('Grafana, with Docker', () => {
         assert.include(String(refused), '--adopt');
 
         yield* deploy(declared.pipe(adopt(true)));
+      }).pipe(
+        Effect.scoped,
+        Effect.provide([NodeServices.layer, FetchHttpClient.layer]),
+      ),
+    { timeout: 300_000 },
+  );
+});
+
+// Grafana 13.4 serves `<plugin>.datasource.grafana.app` only with this toggle.
+const DATA_SOURCE_API = [
+  '-e',
+  'GF_FEATURE_TOGGLES_datasource.useNewCRUDAPIs=true',
+];
+
+const PROMETHEUS_IMAGE = 'python:3.13-alpine';
+
+// Answers every request as Prometheus would a query, printing the decoded
+// basic-auth credentials it carried, one line each.
+const PROMETHEUS_SCRIPT = `
+import base64, http.server
+class Handler(http.server.BaseHTTPRequestHandler):
+    def reply(self):
+        auth = self.headers.get("Authorization", "")
+        print(base64.b64decode(auth[6:]).decode() if auth.startswith("Basic ") else "-", flush=True)
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
+        body = b'{"status":"success","data":{"resultType":"scalar","result":[0,"2"]}}'
+        self.send_response(200)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+    do_GET = do_POST = reply
+    def log_message(self, *args):
+        pass
+http.server.ThreadingHTTPServer(("", 9090), Handler).serve_forever()
+`;
+
+/**
+ * A Docker network for Grafana and a stand-in Prometheus on it, at
+ * `http://prometheus:9090`, both removed with the scope. Nothing listens on
+ * the host. `credentials` is what Grafana's requests to it carried.
+ */
+const prometheus = Effect.gen(function* () {
+  const network = yield* docker(
+    'network',
+    'create',
+    `grafana-test-${crypto.randomUUID()}`,
+  ).pipe(Effect.map(Str.trim));
+  yield* Effect.addFinalizer(() =>
+    docker('network', 'rm', network).pipe(Effect.ignore),
+  );
+  const id = yield* docker(
+    'run',
+    '-d',
+    '--rm',
+    '--network',
+    network,
+    '--network-alias',
+    'prometheus',
+    PROMETHEUS_IMAGE,
+    'python',
+    '-c',
+    PROMETHEUS_SCRIPT,
+  ).pipe(Effect.map(Str.trim));
+  yield* Effect.addFinalizer(() => docker('rm', '-f', id).pipe(Effect.ignore));
+  const credentials = docker('logs', id).pipe(
+    Effect.map((logs) =>
+      Arr.filter(Str.split(Str.trim(logs), '\n'), Str.isNonEmpty),
+    ),
+  );
+  return {
+    url: 'http://prometheus:9090',
+    network: ['--network', network],
+    credentials,
+  };
+});
+
+describe.skipIf(!dockerAvailable)('Grafana data sources, with Docker', () => {
+  it.live(
+    'creates, adopts without rewriting, rotates and removes a secret, locks the UI out, and deletes',
+    () =>
+      Effect.gen(function* () {
+        const backend = yield* prometheus;
+        const { url, token } = yield* grafanaWith([
+          ...DATA_SOURCE_API,
+          ...backend.network,
+        ]);
+        const admin = yield* asAdmin;
+        const api = Layer.mergeAll(
+          FetchHttpClient.layer,
+          GrafanaApi.fromApiKey({
+            apiKey: Redacted.make(token),
+            apiBaseUrl: url,
+          }),
+        );
+        const where = {
+          group: Grafana.dataSourceGroup('prometheus'),
+          namespace: NS,
+          name: 'mimir',
+        };
+        const live = GrafanaApi.Services.dataSources
+          .getDataSource(where)
+          .pipe(Effect.provide(api));
+        // Grafana's health check queries the data source with its secrets.
+        // It reads the data source through a 5-second cache, so a change
+        // shows within a few checks.
+        const sends = (expected: string) =>
+          Effect.gen(function* () {
+            yield* admin.get(`${url}/api/datasources/uid/mimir/health`);
+            const sent = yield* backend.credentials;
+            return Arr.last(sent).pipe(Option.getOrUndefined);
+          }).pipe(
+            Effect.repeat({
+              schedule: Schedule.spaced('1 second'),
+              until: (sent) => sent === expected,
+              times: 10,
+            }),
+          );
+        const declare = (password: string | undefined) =>
+          Grafana.DataSource('Mimir', {
+            uid: 'mimir',
+            type: 'prometheus',
+            spec: {
+              title: 'Mimir',
+              url: backend.url,
+              access: 'proxy',
+              basicAuth: true,
+              basicAuthUser: 'grafana',
+              jsonData: { httpMethod: 'POST' },
+            },
+            ...(password === undefined
+              ? {}
+              : { secure: Redacted.make({ basicAuthPassword: password }) }),
+          });
+        const deploy = yield* deployer(url, token);
+
+        yield* deploy(declare('one'));
+        const created = yield* live;
+        expect(created.spec.readOnly).toBe(true);
+        expect(Rec.keys(created.secure ?? {})).toEqual(['basicAuthPassword']);
+        const first = yield* sends('grafana:one');
+        expect(first).toBe('grafana:one');
+
+        // A stack with no state of its own adopts it without a write.
+        const adopter = yield* deployer(url, token);
+        yield* adopter(declare('one').pipe(adopt(true)));
+        const adopted = yield* live;
+        expect(adopted.metadata.resourceVersion).toBe(
+          created.metadata.resourceVersion,
+        );
+
+        // A rotated password reaches Grafana, though it never returns one.
+        yield* deploy(declare('two'));
+        const rotated = yield* live;
+        expect(rotated.metadata.resourceVersion).not.toBe(
+          created.metadata.resourceVersion,
+        );
+        const second = yield* sends('grafana:two');
+        expect(second).toBe('grafana:two');
+
+        // `readOnly` keeps the UI, which writes through the classic API, out.
+        const edit = yield* admin.execute(
+          HttpClientRequest.put(`${url}/api/datasources/uid/mimir`).pipe(
+            HttpClientRequest.bodyJsonUnsafe({
+              name: 'Mimir',
+              type: 'prometheus',
+              url: 'http://changed.test',
+              access: 'proxy',
+            }),
+          ),
+        );
+        expect(edit.status).toBe(403);
+
+        yield* deploy(declare(undefined));
+        const removed = yield* live;
+        expect(removed.secure ?? {}).toEqual({});
+
+        yield* deploy(Effect.succeed({}));
+        const gone = yield* live.pipe(Effect.flip);
+        expect(gone._tag).toBe('NotFound');
+      }).pipe(
+        Effect.scoped,
+        Effect.provide([NodeServices.layer, FetchHttpClient.layer]),
+      ),
+    { timeout: 300_000 },
+  );
+
+  it.live(
+    'on a Grafana without the data source API, writes through the classic one',
+    () =>
+      Effect.gen(function* () {
+        const backend = yield* prometheus;
+        const { url, token } = yield* grafanaWith(backend.network);
+        const admin = yield* asAdmin;
+        const live = GrafanaApi.Services.classic
+          .getDataSourceByUID({ uid: 'loki' })
+          .pipe(
+            Effect.provide([
+              FetchHttpClient.layer,
+              GrafanaApi.fromApiKey({
+                apiKey: Redacted.make(token),
+                apiBaseUrl: url,
+              }),
+            ]),
+          );
+        const sends = (expected: string) =>
+          Effect.gen(function* () {
+            yield* admin.get(`${url}/api/datasources/uid/loki/health`);
+            const sent = yield* backend.credentials;
+            return Arr.last(sent).pipe(Option.getOrUndefined);
+          }).pipe(
+            Effect.repeat({
+              schedule: Schedule.spaced('1 second'),
+              until: (sent) => sent === expected,
+              times: 10,
+            }),
+          );
+        const declare = (password: string | undefined, readOnly?: boolean) =>
+          Grafana.DataSource('Loki', {
+            uid: 'loki',
+            type: 'prometheus',
+            spec: {
+              title: 'Loki',
+              url: backend.url,
+              access: 'proxy',
+              basicAuth: true,
+              basicAuthUser: 'grafana',
+              jsonData: { httpMethod: 'POST' },
+              ...(readOnly === undefined ? {} : { readOnly }),
+            },
+            ...(password === undefined
+              ? {}
+              : { secure: Redacted.make({ basicAuthPassword: password }) }),
+          });
+        // `auto`, the default, picks the classic API where the flag is off.
+        const deploy = yield* deployer(url, token);
+
+        yield* deploy(declare('one'));
+        const created = yield* live;
+        expect(created.readOnly).toBe(false);
+        expect(created.secureJsonFields).toEqual({ basicAuthPassword: true });
+        const first = yield* sends('grafana:one');
+        expect(first).toBe('grafana:one');
+
+        const adopter = yield* deployer(url, token, { dataSources: 'classic' });
+        yield* adopter(declare('one').pipe(adopt(true)));
+        const adopted = yield* live;
+        expect(adopted.version).toBe(created.version);
+
+        yield* deploy(declare('two'));
+        const rotated = yield* live;
+        expect(rotated.version).not.toBe(created.version);
+        const second = yield* sends('grafana:two');
+        expect(second).toBe('grafana:two');
+
+        const refused = yield* deploy(declare('two', true)).pipe(Effect.flip);
+        expect(String(refused)).toContain('readOnly');
+        const unchanged = yield* live;
+        expect(unchanged.version).toBe(rotated.version);
+
+        yield* deploy(declare(undefined));
+        const cleared = yield* live;
+        expect(cleared.secureJsonFields ?? {}).toEqual({});
+
+        yield* deploy(Effect.succeed({}));
+        const gone = yield* live.pipe(Effect.flip);
+        expect(gone._tag).toBe('NotFound');
+      }).pipe(
+        Effect.scoped,
+        Effect.provide([NodeServices.layer, FetchHttpClient.layer]),
+      ),
+    { timeout: 300_000 },
+  );
+
+  // The API answers these with a bare 500; the SDK types them by message.
+  // A service account's token, which is what the provider logs in with.
+  it.live(
+    'types the failures a service account meets',
+    () =>
+      Effect.gen(function* () {
+        const { url, token } = yield* grafanaWith(DATA_SOURCE_API);
+        const group = Grafana.dataSourceGroup('prometheus');
+        const where = { group, namespace: NS };
+        const object = {
+          ...where,
+          apiVersion: `${group}/v0alpha1`,
+          kind: 'DataSource',
+          spec: { title: 'Prometheus', jsonData: {} },
+        };
+        const errors = yield* Effect.gen(function* () {
+          const missing = yield* GrafanaApi.Services.dataSources
+            .getDataSource({ ...where, name: 'prometheus' })
+            .pipe(Effect.flip);
+          // Grafana 13.4's bug: when this stops failing, the classic create in
+          // `Grafana.DataSource` can go.
+          const refused = yield* GrafanaApi.Services.dataSources
+            .createDataSource({ ...object, metadata: { name: 'prometheus' } })
+            .pipe(Effect.flip);
+          yield* GrafanaApi.Services.classic.addDataSource({
+            uid: 'prometheus',
+            name: 'Prometheus',
+            type: 'prometheus',
+            access: 'proxy',
+          });
+          const made = yield* GrafanaApi.Services.dataSources.getDataSource({
+            ...where,
+            name: 'prometheus',
+          });
+          yield* GrafanaApi.Services.dataSources.replaceDataSource({
+            ...object,
+            name: 'prometheus',
+            metadata: made.metadata,
+            spec: { title: 'Prometheus', url: 'http://p.test', jsonData: {} },
+          });
+          const stale = yield* GrafanaApi.Services.dataSources
+            .replaceDataSource({
+              ...object,
+              name: 'prometheus',
+              metadata: made.metadata,
+            })
+            .pipe(Effect.flip);
+          return [missing._tag, refused._tag, stale._tag];
+        }).pipe(
+          Effect.provide(
+            GrafanaApi.fromApiKey({
+              apiKey: Redacted.make(token),
+              apiBaseUrl: url,
+            }),
+          ),
+        );
+        expect(errors).toEqual([
+          'NotFound',
+          'ServiceAccountCreateRejected',
+          'Conflict',
+        ]);
       }).pipe(
         Effect.scoped,
         Effect.provide([NodeServices.layer, FetchHttpClient.layer]),

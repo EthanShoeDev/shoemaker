@@ -21,6 +21,7 @@ import {
   GRAFANA_REF,
   SPECS,
   SPECS_DIR,
+  specFile,
 } from './paths.ts';
 
 class CommandFailed extends Schema.TaggedError<
@@ -115,7 +116,6 @@ const checkoutDistilled = Effect.gen(function* () {
 // serves only the legacy `/api` document, so these come from the repository.
 const fetchSpecs = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
   const client = (yield* HttpClient.HttpClient).pipe(HttpClient.filterStatusOk);
   yield* fs.makeDirectory(SPECS_DIR, { recursive: true });
   yield* Effect.forEach(
@@ -123,13 +123,11 @@ const fetchSpecs = Effect.gen(function* () {
     (file) =>
       client
         .get(
-          `https://raw.githubusercontent.com/grafana/grafana/${GRAFANA_REF}/packages/grafana-openapi/src/apis/${file}`,
+          `https://raw.githubusercontent.com/grafana/grafana/${GRAFANA_REF}/${file}`,
         )
         .pipe(
           Effect.flatMap((response) => response.text),
-          Effect.flatMap((text) =>
-            fs.writeFileString(path.join(SPECS_DIR, file), text),
-          ),
+          Effect.flatMap((text) => fs.writeFileString(specFile(file), text)),
           Effect.tap(() => Effect.log(`fetched ${file} at ${GRAFANA_REF}`)),
         ),
     { concurrency: 4 },

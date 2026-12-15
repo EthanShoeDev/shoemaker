@@ -128,15 +128,24 @@ export const keepPaths =
  * server, so every path moves under `/apis/<group>/<version>/namespaces/{namespace}`
  * with the namespace as an ordinary path parameter.
  */
+const pathParameter = (name: string) => ({
+  name,
+  in: 'path',
+  required: true,
+  schema: { type: 'string' },
+});
+
+/**
+ * Prefixes every path with `/apis/<group>/<version>/namespaces/{namespace}`.
+ * A `group` of `{group}` makes the group a parameter too.
+ */
 export const underNamespace =
   (group: string, version: string): Step =>
   (spec) => {
-    const namespace = {
-      name: 'namespace',
-      in: 'path',
-      required: true,
-      schema: { type: 'string' },
-    };
+    const added = [
+      ...(group === '{group}' ? [pathParameter('group')] : []),
+      pathParameter('namespace'),
+    ];
     spec.paths = Rec.fromEntries(
       Arr.map(Rec.toEntries(spec.paths), ([path, item]) => {
         const parameters = Predicate.hasProperty(item, 'parameters')
@@ -148,11 +157,50 @@ export const underNamespace =
             ...(Predicate.isObject(item) ? item : {}),
             parameters: [
               ...(Arr.isArray(parameters) ? parameters : []),
-              namespace,
+              ...added,
             ],
           },
         ] as const;
       }),
+    );
+  };
+
+/**
+ * Makes the testdata plugin's `DataSource` any plugin's: its `spec` becomes
+ * the `UnstructuredSpec` every plugin's is (title, url, auth and free-form
+ * `jsonData`), and its `apiVersion` any group's, not only testdata's.
+ */
+export const anyPluginDataSource: Step = (spec) => {
+  const schemas = spec.components?.schemas;
+  const dataSource = schemas?.DataSource;
+  if (
+    schemas?.UnstructuredSpec === undefined ||
+    !Predicate.hasProperty(dataSource, 'properties') ||
+    !Predicate.isObject(dataSource.properties)
+  ) {
+    throw SpecChanged.make({
+      message: 'DataSource or UnstructuredSpec is not in the document',
+    });
+  }
+  schemas.DataSource = {
+    ...dataSource,
+    properties: {
+      ...dataSource.properties,
+      apiVersion: { type: 'string' },
+      spec: { $ref: `${REF}UnstructuredSpec` },
+    },
+  };
+};
+
+/** Prefixes every path, as `/api` for the classic API's `servers` entry. */
+export const under =
+  (prefix: string): Step =>
+  (spec) => {
+    spec.paths = Rec.fromEntries(
+      Arr.map(
+        Rec.toEntries(spec.paths),
+        ([path, item]) => [`${prefix}${path}`, item] as const,
+      ),
     );
   };
 
