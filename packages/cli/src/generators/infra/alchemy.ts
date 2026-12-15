@@ -3,6 +3,7 @@ import { Array, String } from 'effect';
 import {
   type AlchemyProvider,
   type App,
+  hasInfraScripts,
   renderingOf,
   type ShoemakerConfig,
   type StateStore,
@@ -10,7 +11,6 @@ import {
 import type { Contribution, GenContext } from '../../engine/types.ts';
 import { pascalCase } from '../apps/common.ts';
 import { apiRuntimes, contractName } from '../apps/mount.ts';
-import type { EnvVar } from '../secrets/model.ts';
 import { catalogDeps, jsonMerge, seed, shellRunner } from '../shared.ts';
 import type { TaskDef } from '../task-runner/model.ts';
 import { readsInfisical } from './infisical.ts';
@@ -439,20 +439,6 @@ export const ROOT_SECRETS_SOURCE = `// Values a person holds that scripts, build
 export {};
 `;
 
-// Credentials come from alchemy profiles, so no provider credential vars.
-// The profile itself is no env var here: alchemy reads ALCHEMY_PROFILE only
-// from the shell, never a .env file, while the stack declares `secrets`, so
-// `infra.profile` puts it on the scripts and in .envrc instead.
-// https://alchemy.run/environments/stages/
-// https://alchemy.run/environments/profiles/
-const env: ReadonlyArray<EnvVar> = [
-  {
-    key: 'ALCHEMY_STAGE',
-    description:
-      'Alchemy stage for the plain `alchemy` CLI (the infra:* scripts pass --stage)',
-  },
-];
-
 // The scripts call alchemy directly: the Stack loads its own secrets
 // (infra/infisical.ts), so no secrets manager wraps it.
 // \`infra:dev\` runs the Stack locally (AWS needs Docker):
@@ -480,10 +466,14 @@ export const workstationCommand = (
     : alchemyCommand(args, stage);
 
 const infraScripts = (config: ShoemakerConfig) => ({
-  'infra:dev': workstationCommand(config, 'dev', DEV_STAGE),
-  'infra:plan': workstationCommand(config, 'plan', PROD_STAGE),
-  'infra:deploy': workstationCommand(config, 'deploy --yes', PROD_STAGE),
-  'infra:destroy': workstationCommand(config, 'destroy', PROD_STAGE),
+  ...(hasInfraScripts(config)
+    ? {
+        'infra:dev': workstationCommand(config, 'dev', DEV_STAGE),
+        'infra:plan': workstationCommand(config, 'plan', PROD_STAGE),
+        'infra:deploy': workstationCommand(config, 'deploy --yes', PROD_STAGE),
+        'infra:destroy': workstationCommand(config, 'destroy', PROD_STAGE),
+      }
+    : {}),
   ...(readsInfisical(config)
     ? {
         shell: shellRunner(config),
@@ -552,7 +542,20 @@ export const alchemyInfra = (ctx: GenContext): Contribution => {
       }),
     ],
     tasks: rootTasks(config),
-    env,
+    // Credentials come from alchemy profiles, so no provider credential vars.
+    // The profile itself is no env var here: alchemy reads ALCHEMY_PROFILE only
+    // from the shell, never a .env file, while the stack declares `secrets`, so
+    // `infra.profile` puts it on the scripts and in .envrc instead.
+    // https://alchemy.run/environments/stages/
+    // https://alchemy.run/environments/profiles/
+    env: [
+      {
+        key: 'ALCHEMY_STAGE',
+        description: hasInfraScripts(config)
+          ? 'Alchemy stage for the plain `alchemy` CLI (the infra:* scripts pass --stage)'
+          : 'Alchemy stage for the plain `alchemy` CLI',
+      },
+    ],
     catalog: devDependencies,
     gitignore: ['.alchemy/'],
   };

@@ -3,6 +3,7 @@ import { Argument, Command } from 'effect/cli';
 
 import { configExists, loadConfig } from '../config/load.ts';
 import { doctorChecks } from '../doctor/index.ts';
+import { ownCheckFindings } from '../doctor/own-checks.ts';
 import type { Finding } from '../doctor/types.ts';
 import { makeRepo } from '../engine/repo-live.ts';
 import { renderSummary, type Style } from '../engine/report.ts';
@@ -40,6 +41,20 @@ export const runDoctor = Effect.fnUntraced(function* (directory: string) {
 
   if (yield* configExists(root)) {
     const config = yield* loadConfig(root);
+    const own = yield* ownCheckFindings(repo, config);
+    if (own.length > 0) {
+      failures += Array.filter(own, (f) => !f.ok).length;
+      yield* Console.log(
+        s.bold('own-checks') +
+          s.dim(' - Every check in shoemaker.config.ts is a root script'),
+      );
+      yield* Console.log(
+        Array.join(
+          Array.map(own, (f) => renderFinding(f, s)),
+          '\n',
+        ),
+      );
+    }
     const { plan } = yield* planRepo(root, config);
     const kinds = Array.map(plan.kindChanges, ({ app, from, to }): Finding => ({
       ok: false,

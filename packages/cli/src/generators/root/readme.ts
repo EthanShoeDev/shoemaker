@@ -93,7 +93,7 @@ ${config.description === '' ? 'TODO: describe the project.' : config.description
 - Effect v4, TypeScript 7 (\`tsc --noEmit\`)
 - ${config.taskRunner} for the task graph
 - oxlint (type-aware) + oxfmt, jscpd, knip
-- vitest with \`@effect/vitest\`
+${config.testRunner === 'bun' ? '- `bun test`' : '- vitest with `@effect/vitest`'}
 ${secretsLine(config)}- Nix dev shell (\`direnv allow\` or \`nix develop\`)
 ${
   config.apps.length === 0

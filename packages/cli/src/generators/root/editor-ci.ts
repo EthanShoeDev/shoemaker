@@ -49,7 +49,7 @@ const extensions = (config: ShoemakerConfig) => [
   'mkhl.direnv',
   'jnoortheen.nix-ide',
   'effectful-tech.effect-vscode',
-  'vitest.explorer',
+  ...(config.testRunner === 'bun' ? [] : ['vitest.explorer']),
   'oven.bun-vscode',
   ...(tailwindStylesheet(config) === undefined
     ? []

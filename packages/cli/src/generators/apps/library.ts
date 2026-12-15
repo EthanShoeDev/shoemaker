@@ -1,7 +1,8 @@
-import type { Package } from '../../config/schema.ts';
+import type { Package, ShoemakerConfig } from '../../config/schema.ts';
 import type { Contribution, GenContext } from '../../engine/types.ts';
 import { packageTsconfig, seed, workspacePackageJson } from '../shared.ts';
 import {
+  bunTestDevDependencies,
   catalogOf,
   effectTestDevDependencies,
   forPackages,
@@ -11,7 +12,6 @@ import {
 } from './common.ts';
 
 const dependencies = ['effect'];
-const devDependencies = [...effectTestDevDependencies];
 
 const indexSource = (ctx: GenContext, pkg: Package) => {
   const service = `${pascalCase(pkg.name)}Greeter`;
@@ -29,7 +29,24 @@ export const ${service}Live = Layer.succeed(${service}, {
 `;
 };
 
-const testSource = (pkg: Package) => {
+const bunTestSource = (pkg: Package) => {
+  const service = `${pascalCase(pkg.name)}Greeter`;
+  return `import { expect, test } from 'bun:test';
+import { Effect } from 'effect';
+
+import { ${service}, ${service}Live } from '../src/index.ts';
+
+test('greets by name', () =>
+  Effect.gen(function* () {
+    const greeter = yield* ${service};
+    const greeting = yield* greeter.greet('Ada');
+    expect(greeting).toBe('Hello, Ada!');
+  }).pipe(Effect.provide(${service}Live), Effect.runPromise));
+`;
+};
+
+const testSource = (config: ShoemakerConfig, pkg: Package) => {
+  if (config.testRunner === 'bun') return bunTestSource(pkg);
   const service = `${pascalCase(pkg.name)}Greeter`;
   return `import { assert, it } from '@effect/vitest';
 import { Effect } from 'effect';
@@ -48,6 +65,10 @@ it.effect('greets by name', () =>
 
 export const library = (ctx: GenContext, pkg: Package): Contribution => {
   const dir = packageDir(pkg);
+  const devDependencies =
+    ctx.config.testRunner === 'bun'
+      ? bunTestDevDependencies
+      : effectTestDevDependencies;
   return {
     files: [
       workspacePackageJson(ctx, {
@@ -58,9 +79,9 @@ export const library = (ctx: GenContext, pkg: Package): Contribution => {
         devDependencies,
       }),
       packageTsconfig(dir),
-      vitestConfig(dir),
+      ...(ctx.config.testRunner === 'bun' ? [] : [vitestConfig(dir)]),
       seed(`${dir}/src/index.ts`, indexSource(ctx, pkg)),
-      seed(`${dir}/test/index.test.ts`, testSource(pkg)),
+      seed(`${dir}/test/index.test.ts`, testSource(ctx.config, pkg)),
       seed(
         `${dir}/README.md`,
         `# ${ctx.pkg(pkg.name)}\n\nShared library for ${ctx.config.name}.\n`,

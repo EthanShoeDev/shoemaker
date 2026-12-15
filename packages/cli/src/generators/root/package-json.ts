@@ -33,9 +33,8 @@ export const rootDevDependencies = (config: ShoemakerConfig) => [
   'oxlint-tsgolint',
   config.taskRunner,
   'typescript',
-  'vitest',
-  // vitest's required peer; listed so its version comes from the catalog.
-  'vite',
+  // vite is vitest's required peer; listed so its version comes from the catalog.
+  ...(config.testRunner === 'bun' ? [] : ['vitest', 'vite']),
   ...(config.features.changesets
     ? ['@changesets/changelog-github', '@changesets/cli']
     : []),
@@ -46,7 +45,12 @@ export const rootDevDependencies = (config: ShoemakerConfig) => [
 // Every repo pins these even when only packages use them (effect,
 // @effect/vitest), so the catalog is the one place versions live.
 export const rootTooling: Generator = (ctx) => ({
-  catalog: [...rootDevDependencies(ctx.config), 'effect', '@effect/vitest'],
+  catalog: [
+    ...rootDevDependencies(ctx.config),
+    'effect',
+    ...(ctx.config.testRunner === 'bun' ? [] : ['@effect/vitest']),
+  ],
+  ignore: ctx.config.ignore ?? [],
 });
 
 // The root lints every file outside the workspace packages, which lint
@@ -62,7 +66,8 @@ const ROOT_LINT_SCOPE = Array.join(
 const scripts = (config: ShoemakerConfig) => ({
   prepare: 'effect-tsgo patch --oxlint',
   typecheck: 'tsc --noEmit',
-  test: 'vitest run',
+  // Bun runs the packages' tests; the root has none of its own.
+  test: config.testRunner === 'bun' ? 'bun test packages' : 'vitest run',
   clean: config.taskRunner === 'nx' ? 'rm -rf .nx' : 'rm -rf .turbo',
   'oxlint:check': `oxlint -c oxlint.config.ts ${ROOT_LINT_SCOPE}`,
   'oxlint:fix': `oxlint -c oxlint.config.ts --fix ${ROOT_LINT_SCOPE}`,

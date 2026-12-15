@@ -17,6 +17,20 @@ The root `infra:deploy`, `infra:plan` and `infra:destroy` scripts SHALL target s
 - **WHEN** a developer runs `bun run infra:dev`
 - **THEN** alchemy runs stage `dev`, not `dev_<user>`
 
+### Requirement: A repo may name its own stages
+With `infra.scripts: false`, sync SHALL write none of the root `infra:dev`, `infra:plan`, `infra:deploy` and `infra:destroy` scripts, and the generated AGENTS.md SHALL state its rules about running Alchemy in terms of Alchemy itself, not those scripts. Unset or `true` keeps the scripts.
+
+#### Scenario: Stages named after hosts
+- **WHEN** a repo with `infra.scripts: false` syncs
+- **THEN** its root `package.json` has no `infra:*` script, and AGENTS.md says never to wrap Alchemy in the secrets runner rather than the `infra:*` scripts
+
+### Requirement: Agents run Alchemy only as the config allows
+By default the generated AGENTS.md SHALL tell agents never to run Alchemy's dev, plan, deploy or destroy without the user's permission, since a plan creates a remote state store. With `infra.agentsMayRun: true` it SHALL let them run dev, plan and deploy when a task needs them, and SHALL still require the user's permission for a destroy. The profile rule SHALL hold either way.
+
+#### Scenario: A repo that lets agents deploy
+- **WHEN** a repo with `infra.agentsMayRun: true` syncs
+- **THEN** AGENTS.md lets agents run plan and deploy without asking, and still forbids a destroy without permission
+
 ### Requirement: Deploy does not ask twice
 `infra:deploy` SHALL deploy without an interactive confirmation. `infra:destroy` SHALL keep alchemy's confirmation.
 

@@ -190,6 +190,12 @@ describe('tooling doctor checks', () => {
       const vitestScript = yield* rootOnly({ scripts: { test: 'vitest run' } });
       const vitestScriptFailures = yield* failures(bunTest, vitestScript);
       assert.lengthOf(vitestScriptFailures, 0);
+      const onBun = yield* failures(bunTest, {
+        ...bunScript,
+        'shoemaker.config.ts':
+          "export default defineConfig({ testRunner: 'bun' });\n",
+      });
+      assert.lengthOf(onBun, 0);
     }),
   );
 

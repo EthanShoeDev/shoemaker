@@ -1,4 +1,6 @@
-import { Array, Option, Schema } from 'effect';
+import { Array, Option, Record, Schema } from 'effect';
+
+import { isDependency, isFamilyPackage } from '../versions.ts';
 
 // The wizard answers persisted in a repo's `shoemaker.config.ts`. Everything
 // that is "set in stone" (oxlint, oxfmt, jscpd, knip, nix, bun, Effect) is not
@@ -35,6 +37,26 @@ export type PackageKind = typeof PackageKind.Type;
 
 export const TaskRunner = Schema.Literals(['turbo', 'nx']);
 export type TaskRunner = typeof TaskRunner.Type;
+
+// What runs the workspaces' tests. `bun` is Bun's built-in runner (`bun
+// test`), for a repo whose packages are all libraries; the app kinds'
+// starter tests are written for vitest. Absent means vitest.
+export const TestRunner = Schema.Literals(['vitest', 'bun']);
+export type TestRunner = typeof TestRunner.Type;
+
+// A root check the repo owns: package.json scripts it writes itself, which
+// sync adds to the root lint aggregates without owning them. `fix` replaces
+// `check` in `lint`; `inputs` key the task's cache, and with none it is
+// never cached, since a check that reads the whole tree has no smaller key.
+const ScriptName = Schema.String.check(
+  Schema.isPattern(/^[a-z0-9]+(?::[a-z0-9-]+)*$/u),
+);
+export const RootCheck = Schema.Struct({
+  check: ScriptName,
+  fix: Schema.optionalKey(ScriptName),
+  inputs: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+});
+export type RootCheck = typeof RootCheck.Type;
 
 export const SecretsManager = Schema.Literals(['infisical', 'none']);
 export type SecretsManager = typeof SecretsManager.Type;
@@ -193,10 +215,22 @@ export const Infra = Schema.Union([
     providers: AlchemyProvider.pipe(Schema.Array, Schema.optionalKey),
     infisicalProject: Schema.optionalKey(InfisicalProject),
     profile: Schema.optionalKey(AlchemyProfile),
+    // false: the repo runs Alchemy through its own commands, with stages it
+    // names itself, so sync writes no infra:dev/plan/deploy/destroy scripts
+    // for the fixed dev and prod stages.
+    scripts: Schema.optionalKey(Schema.Boolean),
+    // true: agents may run Alchemy's dev, plan and deploy without asking
+    // first. A destroy still needs the user's permission, and the profile
+    // rule still holds.
+    agentsMayRun: Schema.optionalKey(Schema.Boolean),
     ci: Schema.optionalKey(InfraCi),
   }),
 ]);
 export type Infra = typeof Infra.Type;
+
+// Whether sync writes the root infra:* scripts.
+export const hasInfraScripts = (config: { readonly infra: Infra }) =>
+  config.infra.kind === 'alchemy' && config.infra.scripts !== false;
 
 export const Features = Schema.Struct({
   changesets: Schema.Boolean,
@@ -227,10 +261,20 @@ const ShoemakerConfigFields = Schema.Struct({
   apps: Schema.Array(App),
   packages: Schema.Array(Package),
   taskRunner: TaskRunner,
+  testRunner: Schema.optionalKey(TestRunner),
   secrets: SecretsManager,
   infra: Infra,
   ci: Ci,
   features: Features,
+  // Globs the repo's linters, formatters and duplicate check skip (oxlint,
+  // oxfmt, knip, jscpd), beside the ones shoemaker adds.
+  ignore: Schema.String.pipe(Schema.Array, Schema.optionalKey),
+  // Root checks the repo owns, run by `lint:check` and `lint` beside shoemaker's.
+  checks: RootCheck.pipe(Schema.Array, Schema.optionalKey),
+  // Versions the repo pins in place of shoemaker's, by package name: a
+  // preview build's URL until its release, say. SHOEMAKER_VERSION_OVERRIDES
+  // still wins.
+  versions: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   // Extra nixpkgs attribute names added to the default dev shell.
   nixPackages: Schema.Array(Schema.String),
   // Repo-relative paths shoemaker must never write, even if a generator emits them.
@@ -394,6 +438,41 @@ export const stateAllowsInfisical = (infra: Infra) =>
   (infra.state !== 'local' ||
     (infra.deploy === 'none' && infra.ci === undefined));
 
+// The app kinds' starter tests and configs are vitest's, and a frontend
+// package comes with an effect-api app.
+// oxlint-disable-next-line indirection/no-needless-indirection -- one of the parallel checks ShoemakerConfig lists by name
+const testRunnerProblem = (config: typeof ShoemakerConfigFields.Type) =>
+  config.testRunner === 'bun' && config.apps.length > 0
+    ? `testRunner: 'bun' supports library packages only; ${config.apps[0]?.name} is an app`
+    : undefined;
+
+// A pin for a package shoemaker never emits is a typo, and `latest` would
+// make the generated output depend on the day it ran.
+const versionsProblem = (config: typeof ShoemakerConfigFields.Type) =>
+  Option.getOrUndefined(
+    Array.findFirst(Record.toEntries(config.versions ?? {}), ([name, spec]) => {
+      if (!isDependency(name) && !isFamilyPackage(name))
+        return Option.some(`versions.${name}: shoemaker pins no such package`);
+      if (spec === '' || spec === 'latest' || spec === '*')
+        return Option.some(
+          `versions.${name}: pin an exact version, range or URL, not '${spec}'`,
+        );
+      return Option.none();
+    }),
+  );
+
+// Each check is one task; a second entry would define it twice.
+const checksProblem = (config: typeof ShoemakerConfigFields.Type) => {
+  const names = Array.flatMap(config.checks ?? [], (check) =>
+    check.fix === undefined ? [check.check] : [check.check, check.fix],
+  );
+  const twice = Array.findFirst(names, (name, i) => names.indexOf(name) !== i);
+  return Option.match(twice, {
+    onNone: () => undefined,
+    onSome: (name) => `checks: ${name} is named twice`,
+  });
+};
+
 const secretsProblem = (config: typeof ShoemakerConfigFields.Type) => {
   if (config.secrets !== 'infisical') return undefined;
   if (config.infra.kind !== 'alchemy')
@@ -414,6 +493,9 @@ export const ShoemakerConfig = ShoemakerConfigFields.check(
       themeProblem(config) ??
       infraCiProblem(config) ??
       secretsProblem(config) ??
+      testRunnerProblem(config) ??
+      versionsProblem(config) ??
+      checksProblem(config) ??
       true,
   ),
 );

@@ -76,6 +76,20 @@ they're the setup I use for my own repos.
   in its tsconfig, as `shoemaker-alchemy` does: there each module loads on
   its own and the barrel's ~45 ms start-up cost is skipped. `doctor` checks
   that a tsconfig setting its own `plugins` keeps one of the two.
+  `ignore: ['docs/**']` keeps paths of the repo's own out of oxlint, oxfmt,
+  knip and jscpd at once. `bun run nix:fmt:check` formats every tracked
+  `.nix` file with the flake's formatter, not only `flake.nix`.
+- **Checks of your own**: `checks` lists root scripts the repo writes itself
+  (`{ check: 'nix:deadnix:check', fix: 'nix:deadnix:fix', inputs: ['**/*.nix'] }`),
+  and sync runs them in `lint:check` and `lint` beside its own. `fix`
+  replaces `check` in `lint`; `inputs` key the cache, and a check without
+  them is never cached. The scripts stay yours: `doctor` fails on a check
+  whose script the root `package.json` lacks, which turbo would otherwise
+  skip without a word.
+- **Tests**: vitest with `@effect/vitest`. A repo whose packages are all
+  libraries can set `testRunner: 'bun'` instead: `bun test` in each package
+  (passing with no tests), `bun:test` starter tests, and no vitest at all.
+  AGENTS.md and `doctor`'s `no-bun-test` follow the choice.
 - **Task runner**: turbo or nx
 - **Secrets**: `secrets: 'infisical' | 'none'`. With `infisical` (which
   requires `infra.kind: 'alchemy'`), the Alchemy stack's `secrets` list
@@ -154,7 +168,11 @@ they're the setup I use for my own repos.
   `infra:dev` targets `dev`, instead of alchemy's per-user `live_$USER` and
   `dev_$USER`. `infra:deploy` doesn't ask to confirm (you ran it, so you meant
   it); `infra:destroy` still does. Any other stage is
-  `bun run alchemy deploy --stage <name>`. An Effect UI `domain` is bound
+  `bun run alchemy deploy --stage <name>`. A repo whose stages are its own
+  (one per host, say) sets `infra.scripts: false`, and sync writes no
+  `infra:*` scripts. AGENTS.md tells agents to ask before running Alchemy at
+  all; `infra.agentsMayRun: true` lets them run its dev, plan and deploy when
+  a task needs them, though never a destroy. An Effect UI `domain` is bound
   as-is only on `prod`; every other stage gets `<stage>.<domain>`
   (`pr-42.example.com`), so a preview never takes production's hostname.
 - **Alchemy profile.** `infra.profile` names the alchemy profile the repo
@@ -535,9 +553,13 @@ Then pin them all in the root `package.json`'s `overrides`, and `bun install`:
   publication depend on each other's builds (`shoemaker-edgehog`'s peer on
   `shoemaker-admin`, the CLI on `shoemaker-oxfmt-config`), so mixing commits
   installs two copies.
-- **Use `overrides`, not the catalog.** `sync` leaves root `overrides` alone,
-  but owns the catalog's `shoemaker-*` ranges: a preview URL there is drift
-  that `sync --check` reports. Delete the overrides to go back to npm.
+- **Use `versions` or `overrides`, not the catalog by hand.** `sync` owns
+  the catalog's `shoemaker-*` ranges, so a preview URL written there is drift
+  that `sync --check` reports. `versions` in `shoemaker.config.ts`
+  (`{ 'shoemaker-alchemy': '<url>' }`) makes sync write it into the catalog
+  itself; `sync` leaves root `overrides` alone. Delete either to go back to
+  npm. `versions` takes any package shoemaker pins, so it also holds a
+  dependency back or ahead of shoemaker's version.
 - **Builds expire.** A pull request's builds last while it is open and a week
   after it closes. A build of `main` lasts a week after a newer push, and the
   newest build of `main` never expires. A fork's pull request gets only

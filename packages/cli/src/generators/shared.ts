@@ -3,7 +3,11 @@ import { Array, pipe, Record, type Schema, String } from 'effect';
 import { isExpoKind, type ShoemakerConfig } from '../config/schema.ts';
 import { type GenContext, GeneratedFile } from '../engine/types.ts';
 import type { Jsonc } from './task-runner/jsonc.ts';
-import { type PackageCommand, packageCommands } from './task-runner/tasks.ts';
+import {
+  type PackageCommand,
+  packageCommands,
+  testCommand,
+} from './task-runner/tasks.ts';
 
 // Helpers shared by every generator area. Keep these small and boring: each
 // generator should read like the file it produces.
@@ -74,7 +78,7 @@ export const packageScripts = (
 ) => ({
   ...(config.taskRunner === 'nx'
     ? pipe(
-        packageCommands,
+        { ...packageCommands, test: testCommand(config) },
         Record.filter((_, name) => !optOut.includes(name)),
         Record.map((argv) => Array.join(argv, ' ')),
       )

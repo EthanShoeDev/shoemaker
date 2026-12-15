@@ -582,6 +582,78 @@ describe('shoemaker.config.ts', () => {
     }).pipe(Effect.provide(BunServices.layer)),
   );
 
+  // A repo adopted from elsewhere: Bun's test runner, checks and ignores of
+  // its own, a preview pin, and Alchemy run through its own commands.
+  const adopted: ShoemakerConfig = {
+    ...defaultConfig('adopted'),
+    packages: [{ name: 'core', kind: 'library' }],
+    testRunner: 'bun',
+    infra: {
+      kind: 'alchemy',
+      deploy: 'none',
+      state: 'local',
+      scripts: false,
+      agentsMayRun: true,
+    },
+    ignore: ['docs/**', 'nix/**'],
+    checks: [
+      {
+        check: 'nix:deadnix:check',
+        fix: 'nix:deadnix:fix',
+        inputs: ['**/*.nix'],
+      },
+      { check: 'node:check' },
+    ],
+    versions: {
+      effect: '4.2.1',
+      'shoemaker-alchemy':
+        'https://shoemaker-pkg.example.com/shoemaker-alchemy/0123456789abcdef',
+    },
+  };
+
+  it.effect('round-trips the options an adopted repo sets', () =>
+    Effect.gen(function* () {
+      const loaded = yield* roundTrip(adopted);
+      assert.deepStrictEqual(loaded, adopted);
+      const text = renderConfigFile(adopted);
+      const formatted = yield* formatContent(CONFIG_PATH, text);
+      assert.strictEqual(formatted, text);
+    }).pipe(Effect.provide(BunServices.layer)),
+  );
+
+  it.effect.each([
+    [
+      "testRunner 'bun' with an app",
+      { apps: [{ name: 'cli', kind: 'effect-cli' }] },
+      "testRunner: 'bun' supports library packages only; cli is an app",
+    ],
+    [
+      'a version for a package shoemaker never pins',
+      { versions: { 'left-pad': '1.0.0' } },
+      'versions.left-pad: shoemaker pins no such package',
+    ],
+    [
+      'a version of latest',
+      { versions: { effect: 'latest' } },
+      "versions.effect: pin an exact version, range or URL, not 'latest'",
+    ],
+    [
+      'a check named twice',
+      {
+        checks: [
+          { check: 'node:check' },
+          { check: 'nix:check', fix: 'node:check' },
+        ],
+      },
+      'checks: node:check is named twice',
+    ],
+  ] as const)('rejects %s', ([, overrides, message]) =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(roundTrip({ ...adopted, ...overrides }));
+      assert.include(error.message, message);
+    }).pipe(Effect.provide(BunServices.layer)),
+  );
+
   it('offers a CI deploy only where the config allows one', () => {
     const postgres = {
       kind: 'alchemy',

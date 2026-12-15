@@ -4,6 +4,7 @@ import {
   EFFECT_UI_KINDS,
   hasAgentToolingSync,
   hasEffectUi,
+  hasInfraScripts,
   type ShoemakerConfig,
 } from '../../config/schema.ts';
 import type { Generator } from '../../engine/types.ts';
@@ -32,6 +33,29 @@ const stackFilesRule = (config: ShoemakerConfig) =>
   Every other file in \`infra/\` is code the stacks share.`
     : '';
 
+// Which commands touch real infrastructure: the generated scripts, or
+// Alchemy itself when the repo runs it through its own commands.
+const infraRule = (config: ShoemakerConfig) => {
+  if (config.infra.kind === 'alchemy' && config.infra.agentsMayRun === true) {
+    return hasInfraScripts(config)
+      ? `Run \`infra:dev\`, \`infra:plan\` and \`infra:deploy\` when the task
+  needs them, without asking first. Never run \`infra:destroy\` without the
+  user's permission.`
+      : `Run Alchemy (\`alchemy dev\`, \`plan\` and \`deploy\`, or a script that
+  runs one) when the task needs it, without asking first. Never run
+  \`alchemy destroy\` without the user's permission.`;
+  }
+  return hasInfraScripts(config)
+    ? `Never run \`infra:dev\`, \`infra:plan\`, \`infra:deploy\` or
+  \`infra:destroy\` without the user's permission: a remote state store is
+  created on first use, even by a plan, and local cloud credentials make that
+  real.`
+    : `Never run Alchemy (\`alchemy dev\`, \`plan\`, \`deploy\` or \`destroy\`,
+  or a script that runs one) without the user's permission: a remote state
+  store is created on first use, even by a plan, and local cloud credentials
+  make that real.`;
+};
+
 const workflow = (config: ShoemakerConfig) => {
   const verifyCommand =
     config.taskRunner === 'nx'
@@ -42,10 +66,7 @@ const workflow = (config: ShoemakerConfig) => {
 - Work in focused, reviewable steps. Do not silently expand the current task
   into a broader refactor.
 - Never use \`git stash\` without the user's permission.
-- Never run \`infra:dev\`, \`infra:plan\`, \`infra:deploy\` or
-  \`infra:destroy\` without the user's permission: a remote state store is
-  created on first use, even by a plan, and local cloud credentials make that
-  real.${profileRule(config)}${stackFilesRule(config)}
+- ${infraRule(config)}${profileRule(config)}${stackFilesRule(config)}
 - Before creating a pull request or declaring a code-changing task complete,
   run lint and typecheck on each affected package:
 
@@ -56,8 +77,11 @@ const workflow = (config: ShoemakerConfig) => {
 - Do not rerun lint and typecheck after every intermediate edit.
 - Use \`lint:check\` for verification. \`lint\` runs fixers and may modify the
   working tree; run it only when intentionally applying fixes.
-- Use \`bun run test\` to invoke Vitest. Do not use \`bun test\`, which runs
-  Bun's built-in test runner instead.
+${
+  config.testRunner === 'bun'
+    ? "- Tests run on Bun's built-in runner: `bun run test` at the root, or\n  `bun test` in a package."
+    : "- Use `bun run test` to invoke Vitest. Do not use `bun test`, which runs\n  Bun's built-in test runner instead."
+}
 
 ## Bun
 
@@ -66,6 +90,14 @@ Bun is the only package manager. Use \`bun install\`, \`bun run <script>\`,
 dependency version lives in the root \`workspaces.catalog\`; packages depend on
 \`catalog:\` (\`bun run catalog:check\` enforces it).`;
 };
+
+// Alchemy loads its own secrets, so nothing that runs it goes in the runner.
+const noWrapRule = (config: ShoemakerConfig) =>
+  hasInfraScripts(config)
+    ? `Never wrap \`infra:*\`
+  scripts in the runner: Alchemy loads \`infra/infisical.ts\` itself.`
+    : `Never wrap Alchemy in
+  the runner: it loads \`infra/infisical.ts\` itself.`;
 
 const secretsRegion = (config: ShoemakerConfig) => {
   if (config.secrets !== 'infisical') return '';
@@ -101,8 +133,7 @@ const secretsRegion = (config: ShoemakerConfig) => {
   pass \`--stage prod\` for production). A \`$VAR\` in that command line is
   expanded by your shell before the runner loads anything, so reference
   loaded values inside \`sh -c '...'\` (\`-- sh -c 'psql "$DATABASE_URL"'\`).
-  Piped output shows loaded values as \`<redacted>\`. Never wrap \`infra:*\`
-  scripts in the runner: Alchemy loads \`infra/infisical.ts\` itself.
+  Piped output shows loaded values as \`<redacted>\`. ${noWrapRule(config)}
 - Who writes a value and who reads it decides how it is named and passed:
   - A value only a person holds (a third-party API key, a database URL) is
     defined with \`Secret\` in the module or layer that uses it (the database
@@ -142,7 +173,7 @@ const secretsRegion = (config: ShoemakerConfig) => {
   return `\n${region('secrets', rule, '<!--')}\n`;
 };
 
-const codeStyle = `## Code style
+const codeStyle = (config: ShoemakerConfig) => `## Code style
 
 - Prefer concise, simple solutions. Propose a simpler approach when one exists.
 - Prefer inferred TypeScript types. Do not add return types or annotations the
@@ -158,7 +189,7 @@ const codeStyle = `## Code style
 
 - Effect v4 everywhere. Write effectful functions with \`Effect.fn\`, model
   failures as tagged errors, and log with \`Effect.log\`, not \`console\`.
-- Tests use \`@effect/vitest\`: \`it.effect\` with \`assert\`.
+${config.testRunner === 'bun' ? '- Tests use `bun:test`: a test returns its Effect run with\n  `Effect.runPromise`, never an `async` function.' : '- Tests use `@effect/vitest`: `it.effect` with `assert`.'}
 - Time comes from \`Clock\` (and \`TestClock\` in tests), never \`Date.now()\`.
 - Read environment variables and secrets through Effect \`Config\`, never raw
   \`process.env\` (\`effecttsgo/process-env-in-effect\` enforces it).`;
@@ -285,7 +316,7 @@ repository. \`CLAUDE.md\` imports it; do not duplicate rules there.
 
 ${region('workflow', workflow(config), '<!--')}
 
-${region('code-style', codeStyle, '<!--')}
+${region('code-style', codeStyle(config), '<!--')}
 
 ${region('tooling', tooling(config), '<!--')}
 ${secretsRegion(config)}${hasOpenspec(config) ? `\n${region('openspec', openspec, '<!--')}\n` : ''}${hasEffectUi(config) ? `\n${region('effect-ui', effectUi(config), '<!--')}\n` : ''}

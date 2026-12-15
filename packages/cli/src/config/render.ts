@@ -1,4 +1,4 @@
-import { Array, String } from 'effect';
+import { Array, Record, String } from 'effect';
 
 import type { ShoemakerConfig } from './schema.ts';
 
@@ -23,10 +23,19 @@ const quote = (value: string) => {
 // One `key: value,` property line (or block) at `indent`.
 type Line = (indent: string) => string;
 
+// A key oxfmt leaves bare, or quotes (a package name like `@effect/vitest`).
+const keyOf = (key: string) =>
+  /^[A-Za-z_$][\w$]*$/u.test(key) ? key : quote(key);
+
+// A string too long for the line moves under its key, as oxfmt breaks it.
 const prop =
   (key: string, value: string): Line =>
-  (indent) =>
-    `${indent}${key}: ${quote(value)},`;
+  (indent) => {
+    const line = `${indent}${keyOf(key)}: ${quote(value)},`;
+    return line.length <= PRINT_WIDTH
+      ? line
+      : `${indent}${keyOf(key)}:\n${indent}  ${quote(value)},`;
+  };
 
 const bool =
   (key: string, value: boolean): Line =>
@@ -103,6 +112,9 @@ const configLines = (config: ShoemakerConfig): ReadonlyArray<Line> => [
     ]),
   ),
   prop('taskRunner', config.taskRunner),
+  ...(config.testRunner === undefined
+    ? []
+    : [prop('testRunner', config.testRunner)]),
   prop('secrets', config.secrets),
   object(
     'infra',
@@ -120,6 +132,12 @@ const configLines = (config: ShoemakerConfig): ReadonlyArray<Line> => [
           ...(config.infra.profile === undefined
             ? []
             : [prop('profile', config.infra.profile)]),
+          ...(config.infra.scripts === undefined
+            ? []
+            : [bool('scripts', config.infra.scripts)]),
+          ...(config.infra.agentsMayRun === undefined
+            ? []
+            : [bool('agentsMayRun', config.infra.agentsMayRun)]),
           ...(config.infra.ci === undefined
             ? []
             : [
@@ -149,6 +167,31 @@ const configLines = (config: ShoemakerConfig): ReadonlyArray<Line> => [
       ? []
       : [bool('agentToolingSync', config.features.agentToolingSync)]),
   ]),
+  ...(config.ignore === undefined ? [] : [strings('ignore', config.ignore)]),
+  ...(config.checks === undefined
+    ? []
+    : [
+        objects(
+          'checks',
+          Array.map(config.checks, (check) => [
+            prop('check', check.check),
+            ...(check.fix === undefined ? [] : [prop('fix', check.fix)]),
+            ...(check.inputs === undefined
+              ? []
+              : [strings('inputs', check.inputs)]),
+          ]),
+        ),
+      ]),
+  ...(config.versions === undefined
+    ? []
+    : [
+        object(
+          'versions',
+          Array.map(Record.toEntries(config.versions), ([name, spec]) =>
+            prop(name, spec),
+          ),
+        ),
+      ]),
   strings('nixPackages', config.nixPackages),
   strings('unmanaged', config.unmanaged),
 ];

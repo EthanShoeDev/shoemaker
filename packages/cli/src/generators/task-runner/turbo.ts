@@ -33,11 +33,9 @@ dependency misses cache for every task in the repo.
 
 // Turbo spawns a `command` directly, without node_modules/.bin on PATH;
 // `bun run` resolves the binary the way a package script would.
-export const turboCommand = (argv: ReadonlyArray<string>) => [
-  'bun',
-  'run',
-  ...argv,
-];
+// `bun` itself needs no resolving.
+export const turboCommand = (argv: ReadonlyArray<string>) =>
+  argv[0] === 'bun' ? argv : ['bun', 'run', ...argv];
 
 const turboTask = (task: TaskDef): Jsonc => {
   // Cached leaf tasks only print logs on a miss; `transit` has no script.

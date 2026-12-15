@@ -28,7 +28,10 @@ export const makeContext = (
 ): GenContext => ({
   config,
   pkg: (name) => `@${config.scope}/${name}`,
-  version: (name) => options.versionOverrides?.[name] ?? versionOf(name),
+  version: (name) =>
+    options.versionOverrides?.[name] ??
+    config.versions?.[name] ??
+    versionOf(name),
 });
 
 const isJsonObject = Schema.is(Schema.JsonObject);

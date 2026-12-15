@@ -1,6 +1,10 @@
 import { Array, pipe } from 'effect';
 
-import { hasAgentToolingSync } from '../../config/schema.ts';
+import {
+  hasAgentToolingSync,
+  type RootCheck,
+  type ShoemakerConfig,
+} from '../../config/schema.ts';
 import type { GenContext, Generator } from '../../engine/types.ts';
 import { workspaces } from '../root/workspaces.ts';
 import type { TaskDef } from './model.ts';
@@ -28,11 +32,33 @@ export const packageCommands = {
   clean: ['rm', '-rf', 'dist', '.turbo'],
   typecheck: ['tsc', '--noEmit'],
   test: ['vitest', 'run'],
-  'oxlint:check': ['oxlint', '-c', '../../oxlint.config.ts', '.'],
-  'oxlint:fix': ['oxlint', '-c', '../../oxlint.config.ts', '--fix', '.'],
+  // A package whose sources the repo exempts (code kept in upstream's style)
+  // has nothing left to lint, which is not an error.
+  'oxlint:check': [
+    'oxlint',
+    '-c',
+    '../../oxlint.config.ts',
+    '--no-error-on-unmatched-pattern',
+    '.',
+  ],
+  'oxlint:fix': [
+    'oxlint',
+    '-c',
+    '../../oxlint.config.ts',
+    '--no-error-on-unmatched-pattern',
+    '--fix',
+    '.',
+  ],
 };
 
 export type PackageCommand = keyof typeof packageCommands;
+
+// `bun test` under testRunner 'bun', which has no per-package config to read.
+// Bun fails a package with no tests, which an adopted library may not have yet.
+export const testCommand = (config: ShoemakerConfig) =>
+  config.testRunner === 'bun'
+    ? ['bun', 'test', '--pass-with-no-tests']
+    : packageCommands.test;
 
 // Overrides that opt one package out of shared commands it has nothing to
 // run them on; its package.json must pass the same names as `optOut`.
@@ -42,7 +68,7 @@ export const optOutTasks = (
 ): ReadonlyArray<TaskDef> =>
   Array.map(names, (name) => ({ name, package: pkg, command: null }));
 
-const packageTasks: ReadonlyArray<TaskDef> = [
+const packageTasks = (ctx: GenContext): ReadonlyArray<TaskDef> => [
   {
     name: 'transit',
     dependsOn: ['^transit'],
@@ -69,7 +95,7 @@ const packageTasks: ReadonlyArray<TaskDef> = [
   },
   {
     name: 'test',
-    command: packageCommands.test,
+    command: testCommand(ctx.config),
     dependsOn: ['^transit'],
   },
   {
@@ -105,6 +131,9 @@ const packageTasks: ReadonlyArray<TaskDef> = [
   },
 ];
 
+const ownChecks = (ctx: GenContext): ReadonlyArray<RootCheck> =>
+  ctx.config.checks ?? [];
+
 // The task itself comes from the agent tooling generator.
 const agentChecks = (ctx: GenContext) =>
   hasAgentToolingSync(ctx.config) ? ['agents:check'] : [];
@@ -121,6 +150,7 @@ const rootChecks = (ctx: GenContext) => [
   'nix:fmt:check',
   'ts-coverage:check',
   ...agentChecks(ctx),
+  ...Array.map(ownChecks(ctx), (c) => c.check),
 ];
 
 // oxlint-disable-next-line indirection/no-needless-indirection -- one of two parallel lists, kept side by side so a check and its fix stay in step
@@ -135,12 +165,24 @@ const rootFixes = (ctx: GenContext) => [
   'nix:fmt:fix',
   'ts-coverage:check',
   ...agentChecks(ctx),
+  ...Array.map(ownChecks(ctx), (c) => c.fix ?? c.check),
 ];
 
 const root = (task: Omit<TaskDef, 'root'>): TaskDef => ({
   ...task,
   root: true,
 });
+
+// The tasks for a check the repo owns. With no `inputs` it reads the whole
+// tree, so it is never cached.
+const ownCheckTasks = (check: RootCheck): ReadonlyArray<TaskDef> => [
+  root(
+    check.inputs === undefined
+      ? { name: check.check, cache: false }
+      : { name: check.check, inputs: check.inputs },
+  ),
+  ...(check.fix === undefined ? [] : [root({ name: check.fix, cache: false })]),
+];
 
 const rootTasks = (ctx: GenContext): ReadonlyArray<TaskDef> => [
   root({
@@ -190,17 +232,19 @@ const rootTasks = (ctx: GenContext): ReadonlyArray<TaskDef> => [
   root({ name: 'catalog:check', inputs: manifests }),
   root({ name: 'catalog:fix', cache: false }),
   root({ name: 'effect-versions:check', inputs: ['bun.lock'] }),
-  root({ name: 'nix:fmt:check', inputs: ['flake.nix', 'flake.lock'] }),
+  // It formats every tracked .nix file, and the flake.lock pins the formatter.
+  root({ name: 'nix:fmt:check', inputs: ['**/*.nix', 'flake.lock'] }),
   root({ name: 'nix:fmt:fix', cache: false }),
   // Which tsconfig includes what: every TypeScript file and every tsconfig.
   root({
     name: 'ts-coverage:check',
     inputs: [...TS_INPUTS, '**/tsconfig.json'],
   }),
+  ...Array.flatMap(ownChecks(ctx), ownCheckTasks),
 ];
 
 export const baseTasks: Generator = (ctx) => ({
-  tasks: [...packageTasks, ...rootTasks(ctx)],
+  tasks: [...packageTasks(ctx), ...rootTasks(ctx)],
   catalog: [ctx.config.taskRunner],
   gitignore:
     ctx.config.taskRunner === 'nx' ? ['.nx/cache', '.nx/workspace-data'] : [],

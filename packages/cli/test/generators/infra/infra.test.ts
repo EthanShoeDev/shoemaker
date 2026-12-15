@@ -1010,7 +1010,7 @@ describe('credentials stack', () => {
     assert.include(infraGenerators, githubStack);
   });
 
-  it('makes knip treat only stacks in infra/ as entry points', () => {
+  it('makes knip treat only stacks in infra/, and scripts/, as entry points', () => {
     const withStack = generate(withCi('cloudflare'));
     const knip = (files: typeof withStack.files) =>
       Array.findFirst(files, (file) => file.path === 'knip.ts').pipe(
@@ -1019,17 +1019,17 @@ describe('credentials stack', () => {
       );
     assert.include(
       knip(withStack.files),
-      "entry: ['*.ts', 'infra/**/*.run.ts']",
+      "entry: ['*.ts', 'scripts/**/*.ts', 'infra/**/*.run.ts']",
     );
     assert.include(
       knip(generate(withInfra('cloudflare', 'cloudflare')).files),
-      "entry: ['*.ts', 'infra/**/*.run.ts'] }",
+      "entry: ['*.ts', 'scripts/**/*.ts', 'infra/**/*.run.ts'] }",
     );
     assert.include(
       knip(
         generate({ ...withCi('cloudflare'), infra: { kind: 'none' } }).files,
       ),
-      "entry: ['*.ts'] }",
+      "entry: ['*.ts', 'scripts/**/*.ts'] }",
     );
   });
 });

@@ -33,6 +33,14 @@ export const effectTestDevDependencies = [
   'bun-types',
 ] as const;
 
+// Under testRunner 'bun' a package tests with `bun:test`, whose types come
+// from bun-types.
+export const bunTestDevDependencies = [
+  '@types/node',
+  'typescript',
+  'bun-types',
+] as const;
+
 // Catalog names for a package: its own deps plus the tsconfig base that
 // `workspacePackageJson` always adds.
 export const catalogOf = (...groups: ReadonlyArray<ReadonlyArray<string>>) =>

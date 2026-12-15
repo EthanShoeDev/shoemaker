@@ -187,8 +187,13 @@ export const scriptNames: DoctorCheck = {
 
 export const bunTest: DoctorCheck = {
   id: 'no-bun-test',
-  description: 'Tests run through vitest (`bun run test`), never `bun test`',
+  description:
+    "Tests run through vitest (`bun run test`), never `bun test`, unless the config sets testRunner: 'bun'",
   run: Effect.fnUntraced(function* (repo) {
+    const config = (yield* repo.read('shoemaker.config.ts')) ?? '';
+    if (/\btestRunner:\s*['"]bun['"]/u.test(config)) {
+      return [pass("testRunner: 'bun'; tests run on bun test")];
+    }
     const manifests = yield* manifestsOf(repo);
     const flagged = Array.filter(scriptsOf(manifests), (s) =>
       /\bbun test\b/u.test(s.command),

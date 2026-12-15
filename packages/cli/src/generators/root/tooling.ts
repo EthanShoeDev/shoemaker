@@ -249,7 +249,8 @@ export const knipConfig: Renderer = (ctx, aggregate) => {
       'workspaces: {',
       // alchemy loads each stack by path (`--config`), which knip can't see.
       // The other files in infra/ are shared code, reported when unused.
-      `  '.': { entry: [${ctx.config.infra.kind === 'none' ? "'*.ts'" : "'*.ts', 'infra/**/*.run.ts'"}] },`,
+      // scripts/ holds files run by path (`bun scripts/x.ts`), from anywhere.
+      `  '.': { entry: ['*.ts', 'scripts/**/*.ts'${ctx.config.infra.kind === 'none' ? '' : ", 'infra/**/*.run.ts'"}] },`,
       ...Array.flatMap(workspaces(ctx), (workspace) =>
         knipWorkspace(workspace, deployTarget(ctx.config)),
       ),
@@ -368,6 +369,7 @@ export const rootTsconfig: Generator = () => ({
 // Every workspace shoemaker generates carries a test dir, so each is a
 // project; the theme package is CSS only.
 export const vitestConfig: Renderer = (ctx) => {
+  if (ctx.config.testRunner === 'bun') return [];
   const projects = pipe(
     workspaces(ctx),
     Array.filter((w) => w.kind !== 'theme'),
