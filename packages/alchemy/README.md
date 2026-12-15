@@ -241,6 +241,9 @@ Grafana serves it and the classic one elsewhere;
 `Grafana.providers({ dataSources: 'app-platform' })` or `'classic'` forces
 one. A secret changed in Grafana isn't noticed (Grafana never returns one), but
 a changed declaration is written.
+`isDefault: true` makes a data source the org's default, the one Explore and
+a new panel start on (Grafana keeps one, so it unsets the last); left out,
+the default stays as Grafana has it.
 
 `@distilled.cloud/core` runs the SDK the resources call. Keep it on the
 version of your other `@distilled.cloud/*` packages. The SDK is also its own

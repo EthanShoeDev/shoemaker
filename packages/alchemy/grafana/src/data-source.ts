@@ -61,6 +61,12 @@ export interface DataSourceProps {
    * nowhere else, not a plan, a log or the state.
    */
   secure?: Redacted.Redacted<Readonly<Record<string, string>>> | undefined;
+  /**
+   * Whether it's the org's default data source, the one Explore and a new
+   * panel start on. Grafana keeps one: making this one the default unsets the
+   * last. Absent, the stack leaves it as Grafana has it.
+   */
+  isDefault?: boolean | undefined;
 }
 
 export interface DataSourceAttributes {
@@ -134,6 +140,7 @@ interface Live {
   readonly type: string;
   readonly spec: Readonly<Record<string, unknown>>;
   readonly secureKeys: ReadonlyArray<string>;
+  readonly isDefault: boolean;
 }
 
 const Json = Schema.fromJsonString(Schema.Unknown);
@@ -213,6 +220,7 @@ const fromClassic = (live: Services.classic.DataSource): Live => ({
   secureKeys: sortedKeys(
     Rec.filter(live.secureJsonFields ?? {}, (set) => set === true),
   ),
+  isDefault: live.isDefault ?? false,
 });
 
 /** The settings in the classic API's terms, which have no `readOnly`. */
@@ -254,6 +262,7 @@ const classic = {
       Effect.andThen(
         Services.classic.addDataSource({
           ...classicSettings(props),
+          isDefault: props.isDefault ?? false,
           secureJsonData: classicSecrets(props, Option.none()),
         }),
       ),
@@ -269,6 +278,8 @@ const classic = {
       });
       const written = yield* Services.classic.updateDataSourceByUID({
         ...classicSettings(props),
+        // A full replace: left out, Grafana would unset it.
+        isDefault: props.isDefault ?? live.isDefault ?? false,
         // The optimistic lock: Grafana refuses an older version with a 409.
         version: live.version,
         ...(secrets
@@ -290,6 +301,13 @@ const classic = {
 
 // --- app-platform: <type>.datasource.grafana.app/v0alpha1 ------------------
 
+/** The label that marks the org's default data source on this API. */
+const DEFAULT_LABEL = 'default';
+
+const labelledDefault = (
+  labels: Services.dataSources.ObjectMetaLabelsMap | undefined,
+) => labels?.[DEFAULT_LABEL] === 'true';
+
 const fromAppPlatform = (
   type: string,
   live: Services.dataSources.DataSource,
@@ -297,7 +315,22 @@ const fromAppPlatform = (
   type,
   spec: live.spec,
   secureKeys: sortedKeys(live.secure),
+  isDefault: labelledDefault(live.metadata.labels),
 });
+
+/**
+ * Grafana's own labels, kept, with the default label as declared, or as
+ * Grafana has it when the declaration doesn't say.
+ */
+const appPlatformLabels = (
+  props: DataSourceProps,
+  live: Services.dataSources.ObjectMetaLabelsMap = {},
+) => {
+  const others = Rec.remove(live, DEFAULT_LABEL);
+  return (props.isDefault ?? labelledDefault(live))
+    ? { ...others, [DEFAULT_LABEL]: 'true' }
+    : others;
+};
 
 const appPlatformSpec = (props: DataSourceProps) => ({
   ...props.spec,
@@ -337,8 +370,12 @@ const replaceAppPlatform = Effect.fn(function* (
     name: props.uid,
     apiVersion: `${group}/${VERSION}`,
     kind: KIND,
+    // A replace drops what it leaves out of the metadata, so it carries
+    // Grafana's labels and annotations.
     metadata: {
       name: props.uid,
+      labels: appPlatformLabels(props, live.metadata.labels),
+      annotations: live.metadata.annotations,
       ...lockedAt(live.metadata.resourceVersion),
     },
     spec: appPlatformSpec(props),
@@ -364,7 +401,7 @@ const createAppPlatform = Effect.fn(function* (props: DataSourceProps) {
       namespace: ns,
       apiVersion: `${group}/${VERSION}`,
       kind: KIND,
-      metadata: { name: props.uid },
+      metadata: { name: props.uid, labels: appPlatformLabels(props) },
       spec: appPlatformSpec(props),
       secure: appPlatformSecrets(props, Option.none()),
     })
@@ -472,7 +509,9 @@ export const DataSourceProvider = (options: DataSourceProviderOptions = {}) => {
         ? appPlatformSpec(news)
         : { ...news.spec, readOnly: news.spec.readOnly ?? false };
       const specChanged =
-        live.type !== news.type || !subsetEqual(declared, live.spec);
+        live.type !== news.type ||
+        !subsetEqual(declared, live.spec) ||
+        (news.isDefault !== undefined && news.isDefault !== live.isDefault);
       const keysChanged =
         Arr.join(live.secureKeys, ',') !==
         Arr.join(sortedKeys(secretsOf(news)), ',');
