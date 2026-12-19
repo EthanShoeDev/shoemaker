@@ -25,6 +25,11 @@ export const readsInfisical = (config: ShoemakerConfig) =>
 export const PROFILE_COMMAND =
   'alchemy profile edit --add Infisical --method universal-auth --set clientId=env:INFISICAL_CLIENT_ID --set clientSecret=env:INFISICAL_CLIENT_SECRET --set apiBaseUrl=env:INFISICAL_DOMAIN';
 
+// The same for a person's own account: the token of their `infisical login`,
+// piped so it stays out of the shell's history.
+const CLI_TOKEN_COMMAND =
+  'infisical user get token --plain --silent | alchemy profile edit --add Infisical --method access-token --set token=- --set apiBaseUrl=env:INFISICAL_DOMAIN';
+
 // Alchemy logs in to Infisical from the environment when INFISICAL_TOKEN or
 // INFISICAL_IDENTITY_ID is set (always in CI), against INFISICAL_API_URL,
 // and otherwise from the profile, against the API URL stored there. Blank,
@@ -131,8 +136,8 @@ const projectSource = (project: string | undefined) =>
     ? `// infra.infisicalProject in shoemaker.config.ts is unset: set it to the
 // project's slug (or a hand-made project's UUID) and run \`shoemaker sync\`.
 export const INFISICAL_PROJECT: string | undefined = undefined;`
-    : `// The project's slug or UUID. Infisical resolves a slug for machine
-// identities, which CI's OIDC login and the profile's universal-auth are.
+    : `// The project's slug or UUID. Whoever logs in must be a member of
+// it, your own account included: creating it adds only the identity that did.
 export const INFISICAL_PROJECT: string | undefined = '${project}';`;
 
 // The Cloudflare credentials infra/github.run.ts mints live in prod's /ci folder,
@@ -205,9 +210,15 @@ import { infisicalGuard${cloudflareCi ? ', shellValue' : ''} } from './infisical
 
 // Where the stacks' \`Config\` values come from: the repo's Infisical project,
 // read by alchemy itself. In CI, GitHub's OIDC token logs in as the identity
-// in INFISICAL_IDENTITY_ID; on a workstation, the alchemy profile, once set
-// up with:
+// in INFISICAL_IDENTITY_ID; elsewhere, the alchemy profile, set up once with a
+// machine identity:
 //   ${PROFILE_COMMAND}
+// or, on a workstation, with your own account's token from the Infisical CLI:
+//   infisical login --domain "$INFISICAL_DOMAIN"
+//   ${CLI_TOKEN_COMMAND}
+// That token expires with the CLI's login, after about 10 days: run both again
+// with --reconfigure in place of --add. shoemaker may vendor a login that asks
+// the CLI itself if that becomes annoying.
 // Values exported in the shell still win.
 ${projectSource(project)}
 

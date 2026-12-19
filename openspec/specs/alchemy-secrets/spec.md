@@ -62,11 +62,15 @@ The root `infra:*` scripts SHALL invoke alchemy directly, with no runner around 
 - **THEN** `infra:dev`, `infra:plan`, `infra:deploy`, `infra:destroy`, `infra:github` and `shell` each pass `--profile work`, and the deploy workflow's commands pass no `--profile`
 
 ### Requirement: Local Infisical login is an alchemy profile
-Locally, alchemy SHALL authenticate to Infisical with a machine identity stored in the developer's alchemy profile, outside the repository. Nothing in the repository SHALL contain the credential or the Infisical address.
+Locally, alchemy SHALL authenticate to Infisical with the login stored in the developer's alchemy profile, outside the repository: a machine identity, or on a workstation the user token of their Infisical CLI login. Nothing in the repository SHALL contain the credential or the Infisical address.
 
 #### Scenario: Profile set up
 - **WHEN** a developer has added Infisical to their alchemy profile with universal auth and the self-hosted URL, and runs `bun run infra:plan`
 - **THEN** alchemy mints a short-lived token from the profile and reads the project's `prod` environment from the self-hosted instance
+
+#### Scenario: Infisical CLI token
+- **WHEN** a developer has added the token of their `infisical login` to the profile with `access-token` and the self-hosted URL, and runs `bun run infra:plan`
+- **THEN** alchemy reads the project's `prod` environment as that developer's account, until the token expires
 
 #### Scenario: No profile
 - **WHEN** a developer without an Infisical profile or `INFISICAL_TOKEN` runs `bun run infra:plan`

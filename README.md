@@ -128,7 +128,7 @@ they're the setup I use for my own repos.
   `alchemy-shell` from [`shoemaker-alchemy`](packages/alchemy/README.md),
   which loads the same stack `secrets` list and masks loaded values in piped
   output. On your machine alchemy logs in through your alchemy profile, set up
-  once:
+  once with a machine identity, whose login renews itself:
 
   ```sh
   alchemy profile edit --add Infisical --method universal-auth \
@@ -137,9 +137,25 @@ they're the setup I use for my own repos.
     --set apiBaseUrl=env:INFISICAL_DOMAIN
   ```
 
+  Or use your own account, with the token of your Infisical CLI login:
+
+  ```sh
+  infisical login --domain "$INFISICAL_DOMAIN"
+  infisical user get token --plain --silent |
+    alchemy profile edit --add Infisical --method access-token \
+      --set token=- --set apiBaseUrl=env:INFISICAL_DOMAIN
+  ```
+
+  The profile keeps a copy of that token, which expires with the CLI's login,
+  after about 10 days. Run both commands again then, with `--reconfigure` in
+  place of `--add`, and always log in first: with an expired login, `user get
+  token` can hang. Your account must be a member of the project. Alchemy can't
+  ask the CLI for a token itself; if repeating this becomes annoying, we may
+  vendor its Infisical login into `shoemaker-alchemy` and add that.
+
   Before any login, every stack checks (`infra/infisical-guard.ts`) that it
   goes to `INFISICAL_DOMAIN`: a profile left without the API URL would send the
-  secret to Infisical's cloud. Values exported in your shell win over
+  credential to Infisical's cloud. Values exported in your shell win over
   Infisical's, and `--log-level debug` lists the keys each source loaded.
   `doctor` (`alchemy-secrets`) fails while `infra.infisicalProject` is unset,
   or on a Stack or credentials stack from an older shoemaker.
