@@ -27,27 +27,27 @@ const nixString = (text: string) =>
 // Prebuilt bun release archives for the version in `packageManager`
 // (package-json.ts). nixpkgs lags bun releases, so the flake swaps the
 // source; bump both together. CI runs in this dev shell, so it follows.
-const BUN_VERSION = '1.4.5';
+const BUN_VERSION = '1.5.0';
 const BUN_SOURCES = [
   [
     'aarch64-darwin',
     'darwin-aarch64',
-    'sha256-tda8LhPK8U5XyJZh6J79Bz/xYWW0G/5DiCYWQQYJzRA=',
+    'sha256-8ZTCyXwYzzseVbW+hrzG8x2PthThltomaYbfRAJ+bmc=',
   ],
   [
     'x86_64-darwin',
     'darwin-x64',
-    'sha256-pJcud4zOS2oZTX0onzJqphV21x2At6U+naLzc5Vm5f0=',
+    'sha256-AvwRv4SuT8D/i2PnRPTiVZmidxCeFE9lsOL0kbyeKdU=',
   ],
   [
     'aarch64-linux',
     'linux-aarch64',
-    'sha256-GGVqO/DqVkH1eWrkITt1JVV5pwoP3tLzN5M3hVaM34Q=',
+    'sha256-JPAjC8twdHz0iSAZeiK6TgV9Z2NjgaOnZLanf3Bi8Vk=',
   ],
   [
     'x86_64-linux',
     'linux-x64',
-    'sha256-lFWbO1KJlaSUUvnyQEzsdPLv19BuCgAKjNIUsCw2Zus=',
+    'sha256-qIJw1DASw90L9B8Zd691OFHDg7F5yImuHbqCLENTO44=',
   ],
 ] as const;
 

@@ -5,11 +5,11 @@
 
   outputs = {nixpkgs, ...}: let
     # nixpkgs still ships bun 1.3.x, so repoint the prebuilt release archives
-    # at 1.4.5 to match `packageManager` and CI. bun ships binaries only, so
+    # at 1.5.0 to match `packageManager` and CI. bun ships binaries only, so
     # this is a src swap and nothing is compiled. Keep the three in lockstep.
     bunOverlay = _final: prev: {
       bun = prev.bun.overrideAttrs (finalAttrs: oldAttrs: {
-        version = "1.4.5";
+        version = "1.5.0";
         __intentionallyOverridingVersion = true;
         passthru =
           oldAttrs.passthru
@@ -17,19 +17,19 @@
             sources = {
               "aarch64-darwin" = prev.fetchurl {
                 url = "https://github.com/oven-sh/bun/releases/download/bun-v${finalAttrs.version}/bun-darwin-aarch64.zip";
-                hash = "sha256-tda8LhPK8U5XyJZh6J79Bz/xYWW0G/5DiCYWQQYJzRA=";
+                hash = "sha256-8ZTCyXwYzzseVbW+hrzG8x2PthThltomaYbfRAJ+bmc=";
               };
               "x86_64-darwin" = prev.fetchurl {
                 url = "https://github.com/oven-sh/bun/releases/download/bun-v${finalAttrs.version}/bun-darwin-x64.zip";
-                hash = "sha256-pJcud4zOS2oZTX0onzJqphV21x2At6U+naLzc5Vm5f0=";
+                hash = "sha256-AvwRv4SuT8D/i2PnRPTiVZmidxCeFE9lsOL0kbyeKdU=";
               };
               "aarch64-linux" = prev.fetchurl {
                 url = "https://github.com/oven-sh/bun/releases/download/bun-v${finalAttrs.version}/bun-linux-aarch64.zip";
-                hash = "sha256-GGVqO/DqVkH1eWrkITt1JVV5pwoP3tLzN5M3hVaM34Q=";
+                hash = "sha256-JPAjC8twdHz0iSAZeiK6TgV9Z2NjgaOnZLanf3Bi8Vk=";
               };
               "x86_64-linux" = prev.fetchurl {
                 url = "https://github.com/oven-sh/bun/releases/download/bun-v${finalAttrs.version}/bun-linux-x64.zip";
-                hash = "sha256-lFWbO1KJlaSUUvnyQEzsdPLv19BuCgAKjNIUsCw2Zus=";
+                hash = "sha256-qIJw1DASw90L9B8Zd691OFHDg7F5yImuHbqCLENTO44=";
               };
             };
           };

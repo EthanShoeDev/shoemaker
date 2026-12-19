@@ -11,7 +11,7 @@ import { catalogDeps, jsonMerge } from '../shared.ts';
 import { agentToolingScripts, RULESYNC_PACKAGE } from './agent-tooling.ts';
 import { WORKSPACE_ROOTS } from './workspaces.ts';
 
-const BUN_VERSION = '1.4.5';
+const BUN_VERSION = '1.5.0';
 export const PACKAGE_MANAGER = `bun@${BUN_VERSION}`;
 
 // What the root itself runs: linters, formatters, checkers and the configs

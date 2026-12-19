@@ -5,8 +5,9 @@
 // - the Effect family moves only when every member exists at the new version;
 // - Expo packages take the ranges the new Expo SDK pins
 //   (bundledNativeModules.json), as `expo install --fix` would;
-// - the Alchemy and @distilled.cloud constants move with their packages, and
-//   the root catalog's pins of those families follow them.
+// - the Alchemy constant moves with its packages and the @distilled.cloud one
+//   to the SDK version that Alchemy release pins, and the root catalog's pins
+//   of those families follow them.
 // Nothing moves backwards, and non-npm specs are left alone.
 //
 //   bun scripts/update-versions.ts [--dry-run] [--changeset]
@@ -52,7 +53,14 @@ const HELD: Readonly<Record<string, string>> = {
   '@babel/core': "Expo's Metro presets need Babel 7 (see versions.ts)",
   oxlint:
     '`effect-tsgo patch --oxlint` refuses an oxlint @effect/tsgo does not list (see versions.ts)',
+  'oxlint-tsgolint': '@effect/tsgo does not list a newer one (see versions.ts)',
+  typescript:
+    '`effect-tsgo patch` refuses a TypeScript @effect/tsgo does not list (see versions.ts)',
 };
+
+// An @alchemy.run package that pins the @distilled.cloud SDKs, and the SDK.
+const DISTILLED_USER = '@alchemy.run/infisical';
+const DISTILLED_SDK = '@distilled.cloud/infisical';
 
 class RegistryError extends Schema.TaggedError<
   RegistryError,
@@ -64,6 +72,9 @@ class RegistryError extends Schema.TaggedError<
 }
 
 const DistTags = Schema.Struct({ latest: Schema.String });
+const PinningManifest = Schema.Struct({
+  dependencies: Schema.Struct({ [DISTILLED_SDK]: Schema.String }),
+});
 const NativeModules = Schema.Record(Schema.String, Schema.String);
 
 const fetchJson = Effect.fnUntraced(function* <S extends Schema.Top>(
@@ -160,8 +171,15 @@ const proposeChanges = Effect.fnUntraced(function* (source: string) {
       held.push(`${constant} ${value}: ${reason}`);
       continue;
     }
-    const version = anchor === undefined ? undefined : latest.get(anchor);
-    if (version === undefined) continue;
+    const newest = anchor === undefined ? undefined : latest.get(anchor);
+    if (newest === undefined) continue;
+    const version =
+      constant === 'distilled'
+        ? (yield* fetchJson(
+            `https://registry.npmjs.org/${DISTILLED_USER}/${latest.get('alchemy') ?? 'latest'}`,
+            PinningManifest,
+          )).dependencies[DISTILLED_SDK]
+        : newest;
     const to = targetSpec(value, version);
     if (to !== undefined && constant === 'effect') {
       const missing = yield* Effect.filter(effectFamily, (name) =>

@@ -161,10 +161,10 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
   it('keeps the root free of internal workspace dependencies', () => {
     const root = json('package.json');
     assert.strictEqual(Record.keys(root)[0], 'name');
-    assert.strictEqual(root.packageManager, 'bun@1.4.5');
+    assert.strictEqual(root.packageManager, 'bun@1.5.0');
     assert.deepStrictEqual(record(root.devEngines).packageManager, {
       name: 'bun',
-      version: '1.4.5',
+      version: '1.5.0',
     });
     const internal = Array.flatMap(dependencyFields, (field) =>
       Array.filter(

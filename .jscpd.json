@@ -22,6 +22,6 @@
   "threshold": 0,
   "minTokens": 50,
   "minLines": 33,
-  "maxLines": 1000,
+  "maxLines": 2000,
   "maxSize": "100kb"
 }
