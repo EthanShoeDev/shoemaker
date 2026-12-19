@@ -1,5 +1,172 @@
 # shoemaker
 
+## 0.2.19
+
+### Patch Changes
+
+- [`5f3d035`](https://github.com/EthanShoeDev/shoemaker/commit/5f3d03596f9e07db11a2ceafda4c9ed802e5e02f) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Options for a repo with tooling of its own, so an adopted repo takes sync's
+  output as it is instead of patching shoemaker:
+  
+  - `testRunner: 'bun'`: a repo of library packages tests on Bun's runner
+    (`bun test --pass-with-no-tests` per package, `bun test packages` at the
+    root), with no vitest, a `bun:test` starter test, and AGENTS.md and
+    `doctor`'s `no-bun-test` to match. A config with an app is rejected.
+  - `checks`: root scripts the repo writes itself, run by `lint:check` (and
+    their `fix` by `lint`), cached by their `inputs` or never cached without
+    them. `doctor` fails on a check whose script the root `package.json` lacks.
+  - `ignore`: globs oxlint, oxfmt, knip and jscpd all skip.
+  - `versions`: a version in place of shoemaker's, by package name (a preview
+    build's URL until its release). `SHOEMAKER_VERSION_OVERRIDES` still wins;
+    an unknown package or `latest` is rejected.
+  - `infra.scripts: false`: no `infra:*` scripts, for a repo whose stages are
+    its own; AGENTS.md names Alchemy itself instead.
+  - `infra.agentsMayRun: true`: AGENTS.md lets agents run Alchemy's dev, plan
+    and deploy without asking. A destroy still needs the user.
+  
+  And for every repo:
+  
+  - `nix:fmt:check` and `nix:fmt:fix` format every tracked `.nix` file, not
+    only `flake.nix`, so a repo with Nix modules may now see unformatted files.
+  - knip treats `scripts/**/*.ts` as entry points (files run by path).
+  - A package whose sources are all ignored passes oxlint instead of failing on
+    no files.
+  
+  To bring an existing repo along:
+  
+  1. **Update.** Bump the `shoemaker` packages, run `bunx shoemaker sync`, then
+     `bun install`.
+  2. **Nix formatting.** If the repo has `.nix` files besides `flake.nix`, run
+     `bun run nix:fmt:fix` and commit what it changes.
+  3. **Drop a local patch.** A repo that patched shoemaker for these options
+     (a `patches/shoemaker@*.patch` listed in `patchedDependencies`) deletes
+     the patch file and its `patchedDependencies` entry, keeps its
+     `shoemaker.config.ts` as it is (the option names are the same), and runs
+     `bun install` and `bunx shoemaker sync --check`, which must report no
+     drift.
+  4. **Check.** Run `bunx turbo run lint:check`, `bun run test` and
+     `bunx shoemaker doctor` until all pass. A failure on `own-checks` names a
+     `checks` entry with no root script: add the script or drop the entry.
+
+- [`9a26a7e`](https://github.com/EthanShoeDev/shoemaker/commit/9a26a7e93272ccccf7ed1daef0f28a8771e7867a) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Import Effect from its barrels under its own names, as Effect's docs do:
+  `import { Array, Effect } from 'effect'` and `import { HttpClient } from 'effect/http'`,
+  never `effect/Effect` or `Array as Arr`.
+  
+  - `shoemaker-typescript-config` sets `barrelImportPackages: ["effect"]` on the
+    language service plugin, which turns on `effecttsgo/prefer-barrel-import`
+    (already at `error`) and makes auto-import write the barrel form.
+  - `shoemaker-oxlint-plugins` adds `effect-imports/no-renamed-effect-import`,
+    on at `error` in `shoemaker-oxlint-config`. It reports a renamed named
+    import from `effect` or `effect/*`. Namespace imports are not checked.
+  - `shoemaker doctor` gains `effect-import-style`: a tsconfig that sets its own
+    `plugins` replaces the shared entry whole, so it must keep the language
+    service with `barrelImportPackages` or `namespaceImportPackages` for
+    `effect`.
+  - Generated code imports from the barrels without aliases.
+  - `shoemaker-alchemy` keeps Alchemy's one-module-at-a-time style
+    (`namespaceImportPackages`), so its modules load without the barrel during
+    Alchemy runs.
+  
+  To bring an existing repo along:
+  
+  1. **Update.** Run `bunx shoemaker sync`, then `bun install`, so the repo has
+     this version of the shoemaker packages.
+  2. **List the work.** Run `bunx turbo run lint:check --continue`. Every
+     `effecttsgo(prefer-barrel-import)` and
+     `effect-imports(no-renamed-effect-import)` report is a line to change.
+  3. **Deep imports.** Rewrite `import * as X from 'effect/X'` as
+     `import { X } from 'effect'`, and `import * as X from 'effect/http/X'` as
+     `import { X } from 'effect/http'` (the same for every subpath), merged into
+     the file's existing import from that barrel. A named import from a module
+     (`import type { PlatformError } from 'effect/PlatformError'`) becomes an
+     import of the module from the barrel, and its uses are qualified
+     (`PlatformError.PlatformError`).
+  4. **Aliases.** Import each export under its own name (`Array as Arr` becomes
+     `Array`) and rename its uses in the file, spreads included
+     (`Arr.map` and `...Arr.map` become `Array.map`). Do the same in template
+     strings that emit code, such as generators.
+  5. **Native globals.** In a file that now imports Effect's `Array`, `String`,
+     `Number`, `Boolean` or `Record`, the bare name is Effect's module. Run
+     `bunx turbo run typecheck`: an error that the module has no call signature
+     (`String(n)`) or no such member (`Array.from`) marks a native use. Write
+     `globalThis.String(n)` or `globalThis.Array.from(...)` there.
+  6. **Packages that keep the deep style.** For a package written in Alchemy's
+     style, set in its tsconfig
+     `"compilerOptions": { "plugins": [{ "name": "@effect/language-service", "diagnostics": false, "namespaceImportPackages": ["effect"] }] }`,
+     and list `@effect/language-service` (`catalog:`) in its devDependencies.
+  7. **Check.** Run `bunx turbo run lint:check`, `bun run test` and
+     `bunx shoemaker doctor` until all pass.
+
+- [`64d28ce`](https://github.com/EthanShoeDev/shoemaker/commit/64d28cea2a3d0febe448018e6284c7738cd24091) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - The setup comment in `infra/infisical.ts` also says how to log alchemy in to
+  Infisical as yourself on a workstation, with the token of your `infisical
+  login`. Machine identities and CI's OIDC login work as before, and a profile
+  that has one needs no change.
+  
+  To use your own account in an existing repo, once per machine and alchemy
+  profile:
+  
+  1. **Join the project.** In Infisical, add your account to the repo's project
+     (`infra.infisicalProject`). A project a stack created has only the identity
+     that created it as a member, and reading it as anyone else fails with a 403.
+  2. **Log in.** With `INFISICAL_DOMAIN` set, the user runs
+     `infisical login --domain "$INFISICAL_DOMAIN"`. Don't skip it: with an
+     expired login, the next command can hang.
+  3. **Store the token.** Add `--profile <name>` when the repo sets
+     `infra.profile`, and use `--add` instead of `--reconfigure` if the profile
+     has no Infisical login yet:
+  
+     ```sh
+     infisical user get token --plain --silent |
+       bunx alchemy profile edit --reconfigure Infisical --method access-token \
+         --set token=- --set apiBaseUrl=env:INFISICAL_DOMAIN
+     ```
+  
+  4. **Check.** `bun run secrets:check` must read every stage.
+  
+  The token expires with the CLI's login, after about 10 days; repeat steps 2 and
+  3 then. If that becomes annoying, shoemaker may vendor Alchemy's Infisical login
+  and have it ask the CLI for the token.
+
+- [`c265de8`](https://github.com/EthanShoeDev/shoemaker/commit/c265de84f72fd03c812a4a90d39ee3adeb18c398) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Generated repos get newer dependency versions:
+  
+  - `expoSdk`: ~58.1.3 → ~58.1.4
+  - `oxfmt`: 0.82.0 → 0.83.0
+  - `knip`: ^6.56.0 → ^6.56.2
+  - `jscpd`: ^5.4.3 → ^5.4.4
+  - `@tanstack/eslint-plugin-query`: ^5.108.7 → ^5.108.9
+  - `eslint-plugin-playwright`: ^2.12.2 → ^2.12.3
+  - `turbo`: ^2.11.14 → ^2.11.17
+  - `tsdown`: ^0.23.10 → ^0.23.11
+  - `bun-types`: ^1.4.5 → ^1.5.0
+  - `rulesync`: 47.0.0 → 51.0.0
+  - `@types/react`: ^19.3.3 → ^19.3.4
+  - `vite`: ^8.4.2 → ^8.4.4
+  - `@tanstack/react-query`: ^5.108.7 → ^5.108.9
+  - `flow-remove-types`: ^2.346.0 → ^2.348.0
+  - `expo-router`: ~58.1.0 → ~58.1.1
+  - `typescript`: ^7.0.2 → 7.0.2, exact
+  - nixpkgs in a new repo's `flake.lock`: 5845f98 → 1e69be9
+  
+  Bun moves from 1.4.5 to 1.5.0: `packageManager`, `devEngines`, the flake's
+  overlay (new archive hashes) and the CI setup action, and `doctor`'s
+  `bun-version` check expects 1.5.0.
+  
+  TypeScript is exact because `bun install` fails on 7.1.2, which `^7.0.2` now
+  resolves to: the `prepare` script's `effect-tsgo patch` refuses a TypeScript
+  that `@effect/tsgo` 0.78.0, its newest release, doesn't support.
+  
+  `shoemaker-spanoptic` moves to `@opentui/core` 0.9.19, and the config packages
+  to the knip, oxfmt and lint plugin versions above.
+  
+  Existing repos, in order:
+  
+  1. If the root catalog has `typescript` at 7.1 or later, set it to `7.0.2`: sync
+     never lowers a version the repo raised itself.
+  2. Run `bun run shoemaker:sync`.
+  3. Re-enter the dev shell, so it has Bun 1.5.0, then run `bun install`.
+  4. Move the tag by hand in a Dockerfile on `oven/bun:1.4.5`; `doctor` reports it.
+- Updated dependencies [[`c265de8`](https://github.com/EthanShoeDev/shoemaker/commit/c265de84f72fd03c812a4a90d39ee3adeb18c398)]:
+  - shoemaker-oxfmt-config@0.2.19
+
 ## 0.2.18
 
 ### Patch Changes
