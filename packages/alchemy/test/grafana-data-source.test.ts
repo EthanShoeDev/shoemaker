@@ -249,6 +249,24 @@ describe('Grafana.DataSource isDefault, through the classic API', () => {
   });
 });
 
+describe('Grafana.DataSource, through the classic API', () => {
+  it.live(
+    'leaves out of the comparison what the classic API cannot write',
+    () => {
+      const fake = makeGrafana();
+      const props = { ...PROPS, spec: { ...PROPS.spec, timeout: 30 } };
+
+      return Effect.gen(function* () {
+        yield* reconcile(props);
+        yield* reconcile(props, props);
+        assert.lengthOf(writes(fake.sent), 1);
+        yield* reconcile(moved(props), props);
+        assert.lengthOf(writes(fake.sent), 2);
+      }).pipe(Effect.provide(fake.layer('classic')));
+    },
+  );
+});
+
 describe('Grafana.DataSource isDefault, through the app-platform API', () => {
   const seed = (fake: ReturnType<typeof makeGrafana>, isDefault: boolean) => {
     const internalId = { 'grafana.app/deprecatedInternalID': '7' };
