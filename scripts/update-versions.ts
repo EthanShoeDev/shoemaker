@@ -11,9 +11,6 @@
 // Nothing moves backwards, and non-npm specs are left alone.
 //
 //   bun scripts/update-versions.ts [--dry-run] [--changeset]
-//
-// The weekly update-versions workflow runs it with --changeset, then lint and
-// the tests (e2e included), and opens a PR.
 import {
   Array,
   Console,

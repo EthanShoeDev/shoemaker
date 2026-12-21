@@ -13,8 +13,8 @@ A generated Effect UI app SHALL import Effect UI from `effect` (`effect/ui`, `ef
 - **WHEN** a repo has an `effect-ui` app and an `effect-ui-native` app
 - **THEN** `effect`, `@effect/ui-native` and `@effect/ui-devtools` resolve to one version, and no `@effect/ui` or `@effect/ui-kit` is installed
 
-#### Scenario: Weekly version update
-- **WHEN** the weekly version update moves `effect`
+#### Scenario: Version update
+- **WHEN** the version updater moves `effect`
 - **THEN** `@effect/ui-native` and `@effect/ui-devtools` move with it, and only once both exist at the new version
 
 ### Requirement: Agents read the guide for the installed version

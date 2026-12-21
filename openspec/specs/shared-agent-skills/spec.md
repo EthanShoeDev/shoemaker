@@ -39,7 +39,7 @@ A file inside a skill folder that the lock records and sync no longer generates 
 - **THEN** sync leaves the file and reports it as no longer generated
 
 ### Requirement: Vendored skills are verified and refreshed
-The update script SHALL refuse a downloaded file whose SHA-256 differs from the one Kit's `skills.json` lists. The weekly update run SHALL refresh the vendored skills and open its PR when they change, even with no version change.
+The update script SHALL refuse a downloaded file whose SHA-256 differs from the one Kit's `skills.json` lists. The version updater SHALL refresh the vendored skills too, even when no version moves.
 
 #### Scenario: A tampered download
 - **WHEN** a downloaded skill file's hash differs from the index

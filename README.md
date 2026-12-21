@@ -610,8 +610,8 @@ into `.pkg/`, to inspect it locally.
 
 `bun run update:agent-skills` vendors the agent skills sync writes: Kit's
 from his site, each file checked against the SHA-256 its index lists, and
-board's from `packages/board/skills`. Run it after editing board's skill. The
-weekly update PR runs it too.
+board's from `packages/board/skills`. Run it after editing board's skill.
+`bun run update:generated-versions` runs it too.
 
 ### This repo's infrastructure
 

@@ -164,7 +164,7 @@ The versions shoemaker emits SHALL pin `alchemy` and every `@alchemy.run/*` pack
 - **WHEN** a workspace package depends on `@alchemy.run/sql`, which no generator installs, and the repo syncs
 - **THEN** the root catalog and `overrides` hold `@alchemy.run/sql` to the same release as `alchemy`
 
-#### Scenario: Weekly update
+#### Scenario: Alchemy publishes a release
 - **WHEN** the version updater runs after Alchemy publishes a release
 - **THEN** every Alchemy pin moves to it, and none stays behind
 

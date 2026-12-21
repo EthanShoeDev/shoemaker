@@ -30,8 +30,7 @@ instead of a codemod.
   `-- reason`.
 - Generated output must be deterministic. Versions come from
   `packages/cli/src/versions.ts` only; never emit `latest`.
-  `bun run update:generated-versions` moves them to npm's latest (a weekly
-  workflow opens that PR).
+  `bun run update:generated-versions` moves them to npm's latest.
 - Every Alchemy package releases at one npm version (`alchemy` in
   `versions.ts`), and the `@distilled.cloud/*` SDKs it pins at one of theirs
   (`distilled`). This repo's root catalog and what generated repos receive

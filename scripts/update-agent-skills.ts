@@ -6,8 +6,7 @@
 //
 //   bun scripts/update-agent-skills.ts
 //
-// `bun run update:generated-versions` runs it too, so the weekly update PR
-// carries Kit's changes.
+// `bun run update:generated-versions` runs it too.
 import { Effect } from 'effect';
 import { Command } from 'effect/cli';
 
