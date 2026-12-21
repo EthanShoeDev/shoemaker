@@ -1,0 +1,9 @@
+# shoemaker
+
+> What shoemaker is, who it serves and where to start reading.
+
+- [shoemaker](/): What shoemaker is, who it serves and where to start reading.
+
+- [Status](/status/): What is being built, what is proposed and what is done, one milestone per line.
+- [Map](/map/): Where things live in the repository, and which folder a change starts in.
+- [Lessons](/lessons/): Mistakes made while building shoemaker, how each was caught, and the rule it added.

@@ -680,6 +680,76 @@ describe('shoemaker.config.ts', () => {
     }).pipe(Effect.provide(BunServices.layer)),
   );
 
+  const cloudflare = {
+    infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'cloudflare' },
+  } as const;
+
+  it.effect.each([
+    ['a local wiki', { wiki: { hosting: 'local' } }],
+    ['a hosted wiki', { ...cloudflare, wiki: { hosting: 'cloudflare' } }],
+    [
+      'a public hosted wiki with a domain',
+      {
+        ...cloudflare,
+        wiki: {
+          hosting: 'cloudflare',
+          visibility: 'public',
+          domain: 'wiki.example.com',
+        },
+      },
+    ],
+    [
+      'a private hosted wiki',
+      { ...cloudflare, wiki: { hosting: 'cloudflare', visibility: 'private' } },
+    ],
+  ] as const)('accepts and renders %s', ([, overrides]) =>
+    Effect.gen(function* () {
+      const config = { ...adopted, ...overrides };
+      const loaded = yield* roundTrip(config);
+
+      assert.deepStrictEqual(loaded.wiki, config.wiki);
+    }).pipe(Effect.provide(BunServices.layer)),
+  );
+
+  it.effect.each([
+    [
+      'a hosted wiki in a repo that deploys nothing',
+      { wiki: { hosting: 'cloudflare' } },
+      "wiki.hosting: 'cloudflare' deploys with the repo's stack",
+    ],
+    [
+      'a hosted wiki in a repo that deploys to AWS',
+      {
+        infra: { kind: 'alchemy', deploy: 'aws', state: 'aws' },
+        wiki: { hosting: 'cloudflare' },
+      },
+      "wiki.hosting: 'cloudflare' deploys with the repo's stack",
+    ],
+    [
+      'visibility on a local wiki',
+      { wiki: { hosting: 'local', visibility: 'public' } },
+      'wiki.visibility: ',
+    ],
+    [
+      'a domain on a local wiki',
+      { wiki: { hosting: 'local', domain: 'wiki.example.com' } },
+      'wiki.domain: ',
+    ],
+    [
+      'a wiki domain that is not a bare hostname',
+      {
+        ...cloudflare,
+        wiki: { hosting: 'cloudflare', domain: 'https://wiki.example.com' },
+      },
+      '["domain"]',
+    ],
+  ] as const)('rejects %s', ([, overrides, message]) =>
+    Effect.gen(function* () {
+      const error = yield* Effect.flip(roundTrip({ ...adopted, ...overrides }));
+      assert.include(error.message, message);
+    }).pipe(Effect.provide(BunServices.layer)),
+  );
+
   it('offers a CI deploy only where the config allows one', () => {
     const postgres = {
       kind: 'alchemy',

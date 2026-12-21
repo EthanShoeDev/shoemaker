@@ -16,6 +16,8 @@ export const presets = {
       providers: ['github'],
     },
     ci: 'none',
+    // Pages checked in lint:check and built by wiki:build; nothing deployed.
+    wiki: { hosting: 'local' },
   },
   // A repo that deploys nothing and only loads its secrets from Infisical,
   // over local state: a game client or a tool repo. It is also the adopted
@@ -52,6 +54,22 @@ export const presets = {
       profile: 'personal',
     },
     ci: 'none',
+  },
+  // A private wiki deployed with the stack beside the board, which the repo
+  // depends on before its first sync (e2e.test.ts), so the seed stack
+  // declares both and the wiki links thread references into the board.
+  wiki: {
+    ...defaultConfig('sample-wiki'),
+    packages: [{ name: 'core', kind: 'library' }],
+    secrets: 'infisical',
+    infra: {
+      kind: 'alchemy',
+      deploy: 'cloudflare',
+      state: 'cloudflare',
+      infisicalProject: 'sample-wiki',
+      profile: 'personal',
+    },
+    wiki: { hosting: 'cloudflare', domain: 'wiki.sample.dev' },
   },
   web: {
     ...defaultConfig('sample-web'),

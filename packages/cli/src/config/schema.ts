@@ -291,6 +291,21 @@ export type Features = typeof Features.Type;
 export const hasAgentToolingSync = (config: { readonly features: Features }) =>
   config.features.agents && config.features.agentToolingSync === true;
 
+// The project wiki (shoemaker-wiki): pages in wiki/, checked and built
+// locally, or also deployed with the repo's Cloudflare stack.
+export const Wiki = Schema.Struct({
+  hosting: Schema.Literals(['local', 'cloudflare']),
+  // A hosted wiki is behind Cloudflare Access unless 'public'.
+  visibility: Schema.optionalKey(Schema.Literals(['private', 'public'])),
+  // Served on prod; every other stage at <stage>.<domain>.
+  domain: Schema.optionalKey(Hostname),
+});
+
+export type Wiki = typeof Wiki.Type;
+
+export const hasWiki = (config: { readonly wiki?: Wiki }) =>
+  config.wiki !== undefined;
+
 const ShoemakerConfigFields = Schema.Struct({
   // Repo name (kebab-case). Root package.json `name`.
   name: KebabName,
@@ -321,6 +336,7 @@ const ShoemakerConfigFields = Schema.Struct({
   nixPackages: Schema.Array(Schema.String),
   // Repo-relative paths shoemaker must never write, even if a generator emits them.
   unmanaged: Schema.Array(Schema.String),
+  wiki: Schema.optionalKey(Wiki),
 });
 
 // Why `app.api` can't name what it does: a missing app, one that is not an
@@ -560,6 +576,29 @@ const secretsProblem = (config: typeof ShoemakerConfigFields.Type) => {
   return undefined;
 };
 
+// Why the wiki can't be hosted as asked: a hosted wiki deploys with the
+// repo's Cloudflare stack, and a local one has nothing to make private or
+// give a domain.
+const wikiProblem = (config: typeof ShoemakerConfigFields.Type) => {
+  const { wiki } = config;
+
+  if (wiki === undefined) return undefined;
+
+  if (wiki.hosting === 'cloudflare')
+    return config.infra.kind === 'alchemy' &&
+      config.infra.deploy === 'cloudflare'
+      ? undefined
+      : "wiki.hosting: 'cloudflare' deploys with the repo's stack, so it needs infra.kind 'alchemy' with deploy 'cloudflare'";
+
+  if (wiki.visibility !== undefined)
+    return "wiki.visibility: only a wiki with hosting 'cloudflare' is served to anyone; a local one is only wiki:dev";
+
+  if (wiki.domain !== undefined)
+    return "wiki.domain: only a wiki with hosting 'cloudflare' is served at a domain";
+
+  return undefined;
+};
+
 export const ShoemakerConfig = ShoemakerConfigFields.check(
   Schema.makeFilter(
     (config) =>
@@ -574,6 +613,7 @@ export const ShoemakerConfig = ShoemakerConfigFields.check(
       testRunnerProblem(config) ??
       versionsProblem(config) ??
       checksProblem(config) ??
+      wikiProblem(config) ??
       true,
   ),
 );

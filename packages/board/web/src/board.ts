@@ -36,6 +36,8 @@ export const BoardProps = Schema.Struct({
   /** Who this browser is signed in as; none shows the sign-in form. */
   actor: Schema.Option(ActorName),
   channel: ChannelId,
+  /** The thread the page's address names, `?thread=<id>`, to open once signed in. */
+  thread: Schema.Option(ThreadId),
   session: Schema.String,
 });
 
@@ -79,6 +81,10 @@ export const Model = Schema.Struct({
   boardState: Schema.Literals(['Loading', 'Live', 'Failed']),
   /** The open thread, and its timeline as read so far. */
   selected: Schema.Option(ThreadId),
+  /** The addressed thread, until its channel is known. */
+  locating: Schema.Option(ThreadId),
+  /** An addressed thread that nobody started. */
+  missing: Schema.Option(ThreadId),
   timeline: Schema.Array(Line),
   timelineCursor: Schema.Option(Schema.Finite),
   isTimelineLive: Schema.Boolean,
@@ -117,6 +123,7 @@ export const BoardMessage = UiSchema.TaggedEnum({
   ReceivedBoard: { threads: Schema.Record(ThreadId, Card) },
   FailedBoard: { reason: Schema.String },
   ReceivedLine: { threadId: ThreadId, line: Line },
+  LocatedThread: { threadId: ThreadId, channel: Schema.Option(ChannelId) },
   CaughtUpTimeline: {},
   FailedTimeline: { reason: Schema.String },
 });
@@ -223,6 +230,8 @@ export const parseLabels = (text: string): Array<string> =>
 const open = (model: Model, threadId: ThreadId): Model =>
   UiStruct.evolve(model, {
     selected: Option.some(threadId),
+    locating: Option.none(),
+    missing: Option.none(),
     timeline: [],
     timelineCursor: Option.none(),
     isTimelineLive: false,
@@ -355,21 +364,46 @@ const actions = BoardDef.fragment((h, threadId: ThreadId, card: Card) => {
 const threadView = BoardDef.fragment((h, model: Model, threadId: ThreadId) => {
   const card = Option.fromNullishOr(model.threads[threadId]);
 
-  return h.aside.class('thread').children(
-    h.div.class('thread-head').children(
-      h.h2(
-        Option.match(card, {
-          onNone: () => threadId,
-          onSome: (c) => c.title,
-        }),
-      ),
-      h.button
-        .attr('type', 'button')
-        .on('click', BoardMessage.ClickedClose())
-        .children('Close'),
+  const head = h.div.class('thread-head').children(
+    h.h2(
+      Option.match(card, {
+        onNone: () => threadId,
+        onSome: (c) => c.title,
+      }),
     ),
+    // The thread's address: what a wiki page links to.
+    h.a
+      .attr('href', `?thread=${encodeURIComponent(threadId)}`)
+      .children('Link'),
+    h.button
+      .attr('type', 'button')
+      .on('click', BoardMessage.ClickedClose())
+      .children('Close'),
+  );
+
+  if (Option.contains(model.missing, threadId))
+    return h.aside
+      .class('thread')
+      .children(
+        head,
+        h.p
+          .class('error')
+          .attr('role', 'alert')
+          .children(`No thread ${threadId} on this board.`),
+      );
+
+  return h.aside.class('thread').children(
+    head,
     ...Option.match(card, {
-      onNone: () => [h.p.class('muted').children('Starting…')],
+      onNone: () => [
+        h.p
+          .class('muted')
+          .children(
+            Option.contains(model.locating, threadId)
+              ? 'Opening…'
+              : 'Starting…',
+          ),
+      ],
       onSome: (card) => [
         h.p
           .class('muted')
@@ -441,6 +475,10 @@ const draftView = BoardDef.fragment((h, model: Model) =>
 const signInView = BoardDef.fragment((h, model: Model) =>
   h.main.class('sign-in').children(
     h.h1('Board'),
+    Option.match(h.props.thread, {
+      onNone: () => null,
+      onSome: (threadId) => h.p.children(`Sign in to open thread ${threadId}.`),
+    }),
     h.form.on('submit', BoardMessage.SubmittedSignIn()).children(
       h.input
         .value(model.signIn.actor)
@@ -476,7 +514,9 @@ export const BoardNoDeps = BoardDef.make({
     channelDraft: $.props.channel,
     threads: {},
     boardState: 'Loading',
-    selected: Option.none(),
+    selected: $.props.thread,
+    locating: $.props.thread,
+    missing: Option.none(),
     timeline: [],
     timelineCursor: Option.none(),
     isTimelineLive: false,
@@ -517,6 +557,8 @@ export const BoardNoDeps = BoardDef.make({
             threads: {},
             boardState: 'Loading',
             selected: Option.none(),
+            locating: Option.none(),
+            missing: Option.none(),
             timeline: [],
             timelineCursor: Option.none(),
             isTimelineLive: false,
@@ -564,6 +606,8 @@ export const BoardNoDeps = BoardDef.make({
     ClickedClose: ($) =>
       $.evolve({
         selected: Option.none(),
+        locating: Option.none(),
+        missing: Option.none(),
         timeline: [],
         timelineCursor: Option.none(),
         isTimelineLive: false,
@@ -611,6 +655,25 @@ export const BoardNoDeps = BoardDef.make({
           })
         : $.model,
     CaughtUpTimeline: ($) => $.evolve({ isTimelineLive: true }),
+    // The addressed thread's channel: show that channel's board around it.
+    LocatedThread: ($, { threadId, channel }) => {
+      if (!Option.contains($.model.locating, threadId)) return $.model;
+
+      return Option.match(channel, {
+        onNone: () =>
+          $.evolve({ locating: Option.none(), missing: Option.some(threadId) }),
+        onSome: (found) =>
+          found === $.model.channel
+            ? $.evolve({ locating: Option.none() })
+            : $.evolve({
+                locating: Option.none(),
+                channel: found,
+                channelDraft: found,
+                threads: {},
+                boardState: 'Loading',
+              }),
+      });
+    },
     FailedTimeline: ($, { reason }) => $.evolve({ error: Option.some(reason) }),
   },
   subscriptions: ({ model, props }) => [
@@ -627,9 +690,23 @@ export const BoardNoDeps = BoardDef.make({
         onFailure: (error) => BoardMessage.FailedBoard({ reason: error._tag }),
         onDefect: () => BoardMessage.FailedBoard({ reason: 'Read defect' }),
       }),
+    // Where the addressed thread lives, or that it doesn't.
+    isSignedIn(props) &&
+      Option.isSome(model.locating) &&
+      BoardUI.ThreadTimeline.watch<BoardMessage>(model.locating.value, {
+        onSnapshot: ({ state }, threadId) =>
+          BoardMessage.LocatedThread({
+            threadId: ThreadId.make(threadId),
+            channel: Option.flatMapNullishOr(state, ({ channel }) => channel),
+          }),
+        onFailure: (error) =>
+          BoardMessage.FailedTimeline({ reason: error._tag }),
+        onDefect: () => BoardMessage.FailedTimeline({ reason: 'Read defect' }),
+      }),
     // The open thread's conversation, from where the Model has read to.
     isSignedIn(props) &&
       Option.isSome(model.selected) &&
+      !Option.contains(model.missing, model.selected.value) &&
       BoardUI.ThreadTimeline.events<BoardMessage>(model.selected.value, {
         after: model.timelineCursor,
         onEntry: ({ event, envelope }) =>

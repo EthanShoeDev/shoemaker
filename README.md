@@ -293,11 +293,36 @@ they're the setup I use for my own repos.
   nothing lands in the home directory, where agents in every other project
   would load it. Leave `openspec` out of `features` (or `--extras`) for a repo
   that doesn't use it.
+- **Wiki**: `wiki` (or `--wiki`) gives the repo a project wiki from
+  [`shoemaker-wiki`](packages/wiki/README.md): Markdown pages in `wiki/` that
+  hold what stays true for months (what the project is, where it stands, its
+  map, plans and lessons). Sync seeds `index.md`, `status.md`, `map.md`,
+  `lessons.md` and the `llms.txt` catalog once, adds `wiki:dev`,
+  `wiki:build`, `wiki:check` and `wiki:catalog`, runs `wiki:check` in
+  `lint:check` and `wiki:catalog` in `lint`, writes the `wiki` agent skill,
+  and gives AGENTS.md a wiki region. `hosting: 'local'` stops there: the site
+  runs under `wiki:dev` and builds with `wiki:build`, and costs nothing.
+  `hosting: 'cloudflare'` (which needs `infra.deploy: 'cloudflare'`) also
+  declares `Wiki` in the seed `alchemy.run.ts`, deployed with the stack:
+
+  ```ts
+  // in shoemaker.config.ts
+  wiki: { hosting: 'cloudflare', visibility: 'private', domain: 'wiki.example.com' },
+  ```
+
+  `visibility` is `private` unless set to `public`: the site sits behind
+  Cloudflare Access, open only to the emails in the `WIKI_ALLOWED_EMAILS`
+  secret, which the stack's `Secret.all` lists. In a public repo `wiki/` is
+  public on GitHub whatever `visibility` says. `domain` is prod's host; other
+  stages get `<stage>.<domain>`. A repo that already depends on
+  `shoemaker-board` when the stack is seeded gets the board beside the wiki,
+  whose thread references then open the board's app.
 - **Agent skills**: with `agents`, sync writes
   [Kit Langton's skills](https://skills.kitlangton.com) (`effect`,
   `api-design`, `first-principles`, `decisions`, `catch-up`, `pr-brief`,
-  `simplify`) into `.agents/skills` and `.claude/skills`, and board's skill
-  in a repo that depends on `shoemaker-board`. `simplify` goes only to
+  `simplify`) into `.agents/skills` and `.claude/skills`, and board's and
+  wiki's skills in a repo that depends on `shoemaker-board` or
+  `shoemaker-wiki`. `simplify` goes only to
   `.agents/skills`, so Claude Code keeps its own `/simplify`. AGENTS.md gets a
   region saying where the repo differs from the `effect` skill (error tags,
   services, dotenv, lint). `skills: { 'catch-up': false, board: true }` in
@@ -534,14 +559,16 @@ Don't want the scaffold? The configs are published on their own:
 
 ## Products
 
-Libraries a project calls, versioned together and apart from the CLI. Nothing
-generates their wiring yet.
+Libraries a project calls. `shoemaker-wiki` releases with the CLI, because
+sync installs and wires it (`wiki` above). The others are versioned together,
+apart from the CLI, and wired by hand.
 
 | Package | What it is |
 |---|---|
 | [`shoemaker-admin`](packages/admin/README.md) | The core of an admin panel, without UI: access checks, the audit log, and what admins do to users, over Effect and Better Auth. |
 | [`shoemaker-edgehog`](packages/edgehog/README.md) | Feature flags through OpenFeature, defined in the admin and evaluated in process. Error tracking is being built. |
 | [`shoemaker-board`](packages/board/README.md) | A board in a Cloudflare project where people and agents claim and hand on work, over a web app, MCP and a CLI. Alchemy's board example, held to this repo's rules. |
+| [`shoemaker-wiki`](packages/wiki/README.md) | A project wiki of Markdown pages in `wiki/`, checked by `wiki check` (links, vocabulary, pages whose sources changed) and rendered as an Effect UI site, local or on Cloudflare. |
 
 ## Alchemy resources
 

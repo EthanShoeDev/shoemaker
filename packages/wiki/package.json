@@ -1,0 +1,92 @@
+{
+  "name": "shoemaker-wiki",
+  "version": "0.2.19",
+  "description": "A project wiki of Markdown pages in the repo's wiki/ folder: checked by `wiki check`, rendered as an Effect UI site, hosted locally or on Cloudflare",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/EthanShoeDev/shoemaker.git",
+    "directory": "packages/wiki"
+  },
+  "bin": {
+    "wiki": "./src/bin.ts"
+  },
+  "files": [
+    "src",
+    "site",
+    "dist",
+    "skills",
+    "README.md"
+  ],
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": "./src/index.ts",
+    "./alchemy": "./src/alchemy.ts",
+    "./package.json": "./package.json"
+  },
+  "publishConfig": {
+    "bin": {
+      "wiki": "./dist/bin.mjs"
+    },
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "./alchemy": {
+        "types": "./dist/alchemy.d.mts",
+        "default": "./dist/alchemy.mjs"
+      },
+      "./package.json": "./package.json"
+    }
+  },
+  "scripts": {
+    "prepack": "bun ../../scripts/publish-manifest.ts swap",
+    "postpack": "bun ../../scripts/publish-manifest.ts restore"
+  },
+  "dependencies": {
+    "shiki": "catalog:",
+    "vite": "catalog:"
+  },
+  "devDependencies": {
+    "@alchemy.run/cloudflare": "catalog:",
+    "@alchemy.run/domain": "catalog:",
+    "@effect/platform-bun": "catalog:",
+    "@effect/platform-node": "catalog:",
+    "@effect/vitest": "catalog:",
+    "@types/node": "catalog:",
+    "alchemy": "catalog:",
+    "bun-types": "catalog:",
+    "effect": "catalog:",
+    "shoemaker-alchemy": "workspace:*",
+    "shoemaker-board": "workspace:*",
+    "shoemaker-typescript-config": "workspace:*",
+    "tsdown": "catalog:",
+    "typescript": "catalog:",
+    "vitest": "catalog:"
+  },
+  "peerDependencies": {
+    "@alchemy.run/cloudflare": "^2.0.0-beta.88",
+    "@effect/platform-bun": "^4.2.1",
+    "alchemy": "^2.0.0-beta.88",
+    "effect": "^4.2.1",
+    "shoemaker-alchemy": "workspace:^"
+  },
+  "peerDependenciesMeta": {
+    "@alchemy.run/cloudflare": {
+      "optional": true
+    },
+    "alchemy": {
+      "optional": true
+    },
+    "shoemaker-alchemy": {
+      "optional": true
+    }
+  },
+  "catalogSkip": [
+    "@alchemy.run/cloudflare",
+    "@effect/platform-bun",
+    "alchemy",
+    "effect"
+  ]
+}

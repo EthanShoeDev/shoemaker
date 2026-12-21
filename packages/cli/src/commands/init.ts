@@ -31,6 +31,7 @@ import {
   type Package,
   type SecretsManager,
   type StateStore,
+  type Wiki,
   ciDeployProblem,
   ShoemakerConfig,
   defaultConfig,
@@ -264,6 +265,57 @@ const parseInfra = (value: string) => {
     ? Effect.succeed<Infra>({ kind: 'alchemy', deploy, state })
     : Effect.fail(invalid('infra', value, INFRA_SYNTAX));
 };
+
+const WIKI_SYNTAX = 'none | local | cloudflare[:private|public]';
+
+// `--wiki local`, `--wiki cloudflare` (private) or `--wiki cloudflare:public`;
+// `none` for no wiki.
+const parseWiki = (value: string) => {
+  const [hosting, visibility = 'private', ...rest] = String.split(value, ':');
+
+  if (value === 'none') return Effect.succeed(Option.none<Wiki>());
+
+  if (value === 'local') return Effect.succeedSome<Wiki>({ hosting: 'local' });
+
+  return hosting === 'cloudflare' &&
+    rest.length === 0 &&
+    (visibility === 'private' || visibility === 'public')
+    ? Effect.succeedSome<Wiki>(
+        visibility === 'public'
+          ? { hosting: 'cloudflare', visibility }
+          : { hosting: 'cloudflare' },
+      )
+    : Effect.fail(invalid('wiki', value, WIKI_SYNTAX));
+};
+
+// What the wizard offers for the wiki: hosting on Cloudflare only where the
+// repo's stack deploys there.
+export const wikiChoices = (infra: Infra) => [
+  { title: 'none', value: Option.none<Wiki>() },
+  {
+    title: 'local',
+    value: Option.some<Wiki>({ hosting: 'local' }),
+    description: 'wiki/ pages, served by wiki:dev and built by wiki:build',
+  },
+  ...(infra.kind === 'alchemy' && infra.deploy === 'cloudflare'
+    ? [
+        {
+          title: 'Cloudflare, private',
+          value: Option.some<Wiki>({ hosting: 'cloudflare' }),
+          description:
+            'deployed with the stack, behind Cloudflare Access (WIKI_ALLOWED_EMAILS)',
+        },
+        {
+          title: 'Cloudflare, public',
+          value: Option.some<Wiki>({
+            hosting: 'cloudflare',
+            visibility: 'public',
+          }),
+          description: 'deployed with the stack, open to anyone',
+        },
+      ]
+    : []),
+];
 
 // `--alchemy-providers github` or `cloudflare,github`; `none` for an empty list.
 const parseProviders = (value: string) => {
@@ -620,6 +672,13 @@ const config = {
     ),
     Flag.withDefault(true),
   ),
+  wiki: Flag.String('wiki').pipe(
+    Flag.withDescription(
+      `Project wiki in wiki/: ${WIKI_SYNTAX} (default: none). cloudflare deploys it with the stack and needs --infra alchemy:cloudflare`,
+    ),
+    Flag.mapEffect(parseWiki),
+    Flag.optional,
+  ),
   extras: Flag.String('extras').pipe(
     Flag.withDescription(
       'Comma list of changesets, agents, vscode, openspec, or none (default: agents,vscode,openspec)',
@@ -756,6 +815,22 @@ const withSecretsAnswer = Effect.fnUntraced(function* (
         { title: 'none', value: 'none' as const },
       ],
     }),
+  ).pipe(Effect.catchTag('QuitError', () => fail('Cancelled')));
+});
+
+// `--wiki` wins; otherwise asked when prompting is on, after infra, which
+// decides whether Cloudflare hosting is offered. Without a prompt, no wiki.
+const withWikiAnswer = Effect.fnUntraced(function* (
+  input: InitInput,
+  infra: Infra,
+) {
+  if (Option.isSome(input.wiki)) return input.wiki.value;
+  const { canPrompt } = yield* TerminalCapabilities.TerminalCapabilities;
+
+  if (!canPrompt) return Option.none<Wiki>();
+
+  return yield* Prompt.run(
+    Prompt.Select({ message: 'Project wiki', choices: wikiChoices(infra) }),
   ).pipe(Effect.catchTag('QuitError', () => fail('Cancelled')));
 });
 
@@ -976,6 +1051,7 @@ export const runInit = Effect.fnUntraced(function* (input: InitInput) {
   const ci = Option.getOrElse(input.ci, () => defaults.ci);
   const secrets = yield* withSecretsAnswer(input, infra);
   const withProject = yield* withInfisicalProject(input, infra, secrets, name);
+  const wiki = yield* withWikiAnswer(input, infra);
 
   const draft = {
     name,
@@ -1002,6 +1078,10 @@ export const runInit = Effect.fnUntraced(function* (input: InitInput) {
       () => defaults.nixPackages,
     ),
     unmanaged: Option.getOrElse(input.unmanaged, () => defaults.unmanaged),
+    ...Option.match(wiki, {
+      onNone: () => ({}),
+      onSome: (value) => ({ wiki: value }),
+    }),
   };
 
   const shoemakerConfig = yield* Schema.decodeEffect(ShoemakerConfig)(

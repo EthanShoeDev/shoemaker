@@ -1,6 +1,6 @@
 import { Array } from 'effect';
 
-import type { ShoemakerConfig } from '../../config/schema.ts';
+import { hasWiki, type ShoemakerConfig } from '../../config/schema.ts';
 import type { Generator } from '../../engine/types.ts';
 import {
   hasApp,
@@ -166,7 +166,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # Affected detection diffs against the base commit.
+          # Affected detection diffs against the base commit.${
+            hasWiki(config)
+              ? `
+          # wiki:check reads the commits since each page's \`verified\`.`
+              : ''
+          }
           fetch-depth: 0
       - uses: ./.github/actions/setup
 ${cacheStep(config, 'lint')}

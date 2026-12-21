@@ -14,6 +14,7 @@ export default defineConfig({
       'packages/oxlint-config',
       'packages/oxlint-plugins',
       'packages/spanoptic',
+      'packages/wiki',
     ],
   },
 });

@@ -355,8 +355,68 @@ const spaced = (statements: ReadonlyArray<string>) =>
     '\n',
   );
 
-const runSource = (config: ShoemakerConfig, state: StateStore) => {
+// A hosted wiki deploys with the Stack (shoemaker-wiki/alchemy). Beside a
+// board the repo already depends on, its thread references link into the
+// board's app.
+interface WikiDeploy {
+  readonly props: ReadonlyArray<string>;
+  readonly isPrivate: boolean;
+  readonly board: boolean;
+}
+
+const BOARD_PACKAGE = 'shoemaker-board';
+
+const wikiDeploy = (ctx: GenContext): WikiDeploy | undefined => {
+  const { wiki } = ctx.config;
+
+  if (wiki?.hosting !== 'cloudflare') return undefined;
+  const board = ctx.installed.includes(BOARD_PACKAGE);
+  const isPrivate = wiki.visibility !== 'public';
+
+  return {
+    props: [
+      'root: import.meta.dirname',
+      ...(isPrivate
+        ? []
+        : [
+            '// Anyone may read it; private wikis sit behind Access.',
+            "visibility: 'public'",
+          ]),
+      ...(wiki.domain === undefined
+        ? []
+        : [
+            `// Prod serves ${wiki.domain}, every other stage <stage>.${wiki.domain}.`,
+            `domain: '${wiki.domain}'`,
+          ]),
+      ...(board ? ['boardAppUrl: board.appUrl'] : []),
+    ],
+    isPrivate,
+    board,
+  };
+};
+
+const wikiStatements = (wiki: WikiDeploy | undefined) =>
+  wiki === undefined
+    ? []
+    : [
+        ...(wiki.board ? ['    const board = yield* Board();'] : []),
+        `    const wiki = yield* Wiki({\n${Array.join(
+          Array.map(wiki.props, (prop) =>
+            String.startsWith('//')(prop)
+              ? `      ${prop}\n`
+              : `      ${prop},\n`,
+          ),
+          '',
+        )}    });`,
+      ];
+
+const runSource = (
+  config: ShoemakerConfig,
+  state: StateStore,
+  wiki: WikiDeploy | undefined,
+) => {
   const list = deployed(config);
+  const board = wiki?.board === true;
   const hasWebsite = Array.some(list, (entry) => entry.kind === 'website');
   const providers = alchemyProviders(config);
   const deployment = ciDeploy(config);
@@ -371,7 +431,7 @@ const runSource = (config: ShoemakerConfig, state: StateStore) => {
   const effectImports = [
     ...(state === 'postgres' && !infisical ? ['Config'] : []),
     'Effect',
-    ...(providers.length === 1 ? [] : ['Layer']),
+    ...(providers.length === 1 && !board ? [] : ['Layer']),
     ...(hasWebsite ? ['Path'] : []),
     ...(domain ? ['String'] : []),
   ];
@@ -383,6 +443,9 @@ const runSource = (config: ShoemakerConfig, state: StateStore) => {
         `import * as ${providerModules[provider].name} from '${providerModules[provider].pkg}';`,
     ),
     ...(state === 'postgres' ? [POSTGRES_STATE_IMPORT] : []),
+    ...(board
+      ? ["import * as DomainCloudflare from '@alchemy.run/domain/Cloudflare';"]
+      : []),
     "import * as Alchemy from 'alchemy';",
     ...(comment ? ["import * as Output from 'alchemy/Output';"] : []),
     `import { ${Array.join(effectImports, ', ')} } from 'effect';`,
@@ -398,6 +461,14 @@ const runSource = (config: ShoemakerConfig, state: StateStore) => {
           "import * as RootSecrets from './secrets.ts';",
         ]
       : []),
+    ...(board ? ["import { Board } from 'shoemaker-board/alchemy';"] : []),
+    ...(wiki === undefined
+      ? []
+      : [
+          infisical && wiki.isPrivate
+            ? "import { Wiki, WikiAllowedEmails } from 'shoemaker-wiki/alchemy';"
+            : "import { Wiki } from 'shoemaker-wiki/alchemy';",
+        ]),
     `import { refuseOtherProfiles } from './${PROFILE_MODULE}';`,
   ];
 
@@ -410,16 +481,21 @@ const runSource = (config: ShoemakerConfig, state: StateStore) => {
         ? `    const ${camelCase(entry.app.name)} = yield* ${pascalCase(entry.app.name)};`
         : `    const ${camelCase(entry.app.name)} = yield* ${entry.statement};`,
     ),
+    ...wikiStatements(wiki),
     ...(comment ? commentStatements(list) : []),
   ];
 
-  const outputs = Array.map(
-    list,
-    ({ app }) => `      ${camelCase(app.name)}: ${camelCase(app.name)}.url,`,
-  );
+  const outputs = [
+    ...Array.map(
+      list,
+      ({ app }) => `      ${camelCase(app.name)}: ${camelCase(app.name)}.url,`,
+    ),
+    ...(board ? ['      boardApp: board.appUrl,'] : []),
+    ...(wiki === undefined ? [] : ['      wiki: wiki.url,']),
+  ];
 
   const program =
-    list.length === 0
+    outputs.length === 0
       ? 'Effect.succeed({})'
       : `Effect.gen(function* () {\n${spaced(statements)}\n\n    return {\n${Array.join(outputs, '\n')}\n    };\n  })`;
 
@@ -439,21 +515,29 @@ Effect.runSync(refuseOtherProfiles);
 export default Alchemy.Stack(
   '${config.name}',
   {
-    providers: ${providersExpression(providers)},
+    providers: ${providersExpression(providers, board ? ['DomainCloudflare.providers()'] : [])},
 ${stateComment(state, infisical)}    state: ${stateExpression(state, infisical)},${infisical ? '\n    secrets: stageSecrets,' : ''}
   },
   ${program},
 );
-${infisical ? DEFINITIONS_EXPORT : ''}`;
+${infisical ? definitionsExport(wiki?.isPrivate === true) : ''}`;
 };
 
-// What \`alchemy-shell check\` proves and \`set\` writes.
-const DEFINITIONS_EXPORT = `
+// What \`alchemy-shell check\` proves and \`set\` writes. A private wiki
+// reads its allow list (WIKI_ALLOWED_EMAILS) from the stage's secrets.
+const definitionsExport = (wikiAllowList: boolean) => `
 // Every secret the repo defines, for \`bun run secrets:check\` and
 // \`bun run secrets:set\`. Add the module of each package that defines one.
-export const secretDefinitions = Secret.all([RootSecrets, ownedSecrets], {
+${
+  wikiAllowList
+    ? `export const secretDefinitions = Secret.all(
+  [RootSecrets, ownedSecrets, { WikiAllowedEmails }],
+  { store: infisicalStore },
+);`
+    : `export const secretDefinitions = Secret.all([RootSecrets, ownedSecrets], {
   store: infisicalStore,
-});
+});`
+}
 
 // The profile shoemaker-alchemy/stack-secrets logs in with when a script
 // reads a stage itself.
@@ -561,6 +645,7 @@ export const alchemyInfra = (ctx: GenContext): Contribution => {
 
   if (config.infra.kind !== 'alchemy') return {};
   const { state } = config.infra;
+  const wiki = wikiDeploy(ctx);
 
   // A static site deploys its own build; every other website needs the
   // framework builders.
@@ -586,11 +671,17 @@ export const alchemyInfra = (ctx: GenContext): Contribution => {
     ...(readsInfisical(config)
       ? ['@alchemy.run/infisical', 'shoemaker-alchemy']
       : []),
+    // shoemaker-wiki/alchemy defines its allow list with shoemaker-alchemy's
+    // secrets, an optional peer.
+    ...(wiki === undefined || readsInfisical(config)
+      ? []
+      : ['shoemaker-alchemy']),
+    ...(wiki?.board === true ? ['@alchemy.run/domain'] : []),
   ];
 
   return {
     files: [
-      seed('alchemy.run.ts', runSource(config, state)),
+      seed('alchemy.run.ts', runSource(config, state, wiki)),
       ...(readsInfisical(config)
         ? [seed('secrets.ts', ROOT_SECRETS_SOURCE)]
         : []),

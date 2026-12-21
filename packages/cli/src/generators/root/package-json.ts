@@ -8,6 +8,7 @@ import type { GenContext, Generator, Renderer } from '../../engine/types.ts';
 import { effectFamily, isAlchemyPackage } from '../../versions.ts';
 import { hasOpenspec, OPENSPEC_PACKAGE } from '../openspec/index.ts';
 import { catalogDeps, jsonMerge } from '../shared.ts';
+import { wikiDevDependencies } from '../wiki/index.ts';
 import { agentToolingScripts, RULESYNC_PACKAGE } from './agent-tooling.ts';
 import { WORKSPACE_ROOTS } from './workspaces.ts';
 
@@ -40,6 +41,7 @@ export const rootDevDependencies = (config: ShoemakerConfig) => [
     : []),
   ...(hasOpenspec(config) ? [OPENSPEC_PACKAGE] : []),
   ...(hasAgentToolingSync(config) ? [RULESYNC_PACKAGE] : []),
+  ...wikiDevDependencies(config),
 ];
 
 // Every repo pins these even when only packages use them (effect,

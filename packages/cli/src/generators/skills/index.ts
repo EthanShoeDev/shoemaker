@@ -2,16 +2,21 @@ import { Array, Record } from 'effect';
 
 import type { GenContext, Generator } from '../../engine/types.ts';
 import { SKILL_PRUNE } from '../openspec/roots.ts';
+import { rootDevDependencies } from '../root/package-json.ts';
 import { owned } from '../shared.ts';
 import { type SkillName, skillCatalog } from './catalog.ts';
 import { agentSkills } from './skills.gen.ts';
 
+// A dependency counts once installed, or once the config adds it (the wiki
+// key adds shoemaker-wiki), so the first sync writes its skill.
 const isOn = (ctx: GenContext, name: SkillName) => {
   const { when } = skillCatalog[name];
 
   return (
     ctx.config.skills?.[name] ??
-    (when === 'always' || ctx.installed.includes(when.dependency))
+    (when === 'always' ||
+      ctx.installed.includes(when.dependency) ||
+      rootDevDependencies(ctx.config).includes(when.dependency))
   );
 };
 

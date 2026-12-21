@@ -5,6 +5,7 @@ import {
   hasAgentToolingSync,
   hasEffectUi,
   hasInfraScripts,
+  hasWiki,
   type ShoemakerConfig,
 } from '../../config/schema.ts';
 import type { Generator } from '../../engine/types.ts';
@@ -317,6 +318,21 @@ const openspec = `## OpenSpec
   \`openspec update\`, and never with \`--scope global\`. Without the dev shell,
   run the CLI as \`bun run openspec\`.`;
 
+// What agents do with the wiki; the `wiki` skill holds the detail.
+const wiki = `## Wiki
+
+- \`wiki/\` holds what stays true for months: what the project is, where it
+  stands (\`wiki/status.md\`), the repository map, plans and lessons. Read
+  \`wiki/llms.txt\` first, then open only the pages the task needs.
+- Before calling a task done, update the pages the change makes wrong, then
+  run \`bun run wiki:catalog\` and \`bun run wiki:check\` (\`wiki check\`).
+- When \`wiki check\` reports a page's sources changed, read
+  \`git diff <verified>..HEAD -- <sources>\`, update the page, and only then
+  run \`bunx wiki verify <page>\`.
+- Propose plans under \`wiki/plans/\`; a person approves them. Record a
+  caught mistake in \`wiki/lessons.md\`, ending with the rule it added. The
+  \`wiki\` skill says how.`;
+
 // Effect UI ships in `effect`, and so does its guide: `effect`'s AGENTS.md
 // links one per topic, matched to the installed version. Bun's isolated
 // linker installs `effect` under each app, so each app's copy is named.
@@ -384,7 +400,7 @@ ${region('workflow', workflow(config), '<!--')}
 ${region('code-style', codeStyle(config), '<!--')}
 
 ${region('tooling', tooling(config, skills), '<!--')}
-${secretsRegion(config)}${hasOpenspec(config) ? `\n${region('openspec', openspec, '<!--')}\n` : ''}${hasEffectUi(config) ? `\n${region('effect-ui', effectUi(config), '<!--')}\n` : ''}${skills.includes('effect') ? `\n${region('effect-skill', effectSkill(config), '<!--')}\n` : ''}
+${secretsRegion(config)}${hasOpenspec(config) ? `\n${region('openspec', openspec, '<!--')}\n` : ''}${hasWiki(config) ? `\n${region('wiki', wiki, '<!--')}\n` : ''}${hasEffectUi(config) ? `\n${region('effect-ui', effectUi(config), '<!--')}\n` : ''}${skills.includes('effect') ? `\n${region('effect-skill', effectSkill(config), '<!--')}\n` : ''}
 ## Project notes
 
 Project-specific rules go here; shoemaker never touches this section.

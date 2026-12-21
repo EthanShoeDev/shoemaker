@@ -1,0 +1,16 @@
+# Fixture project
+
+> A small wiki the tests check and build.
+
+- [Fixture project](/): A small wiki the tests check and build.
+
+- [Setup](/setup/): How to install the fixture and run it.
+
+## Training
+
+- [Training](/training/): How the fixture trains its models.
+- [Scaling](/training/scaling/): How a training run grows from one GPU to many.
+
+## plans
+
+- [Caching plan](/plans/caching/): Cache datasets between runs.

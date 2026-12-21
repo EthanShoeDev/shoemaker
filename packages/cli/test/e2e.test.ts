@@ -1,6 +1,6 @@
 import { BunServices } from '@effect/platform-bun';
 import { assert, beforeAll, describe, it } from '@effect/vitest';
-import { Effect, FileSystem, Path, Record } from 'effect';
+import { Array, Effect, FileSystem, Path, Record } from 'effect';
 
 import {
   readJsonObject,
@@ -60,6 +60,12 @@ previewBuildTests(layout);
 // shoemaker-board installed into a host, from the tarball packed above.
 boardInstallTests(layout);
 
+// Packages a preset's repo depends on before its first sync, as a repo that
+// added them by hand does.
+const PRESET_DEPENDENCIES: Partial<
+  Record<keyof typeof presets, ReadonlyArray<string>>
+> = { wiki: ['shoemaker-board'] };
+
 const checkPreset = Effect.fnUntraced(function* (name: keyof typeof presets) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -75,7 +81,31 @@ const checkPreset = Effect.fnUntraced(function* (name: keyof typeof presets) {
     path.join(dir, 'shoemaker.config.ts'),
     renderConfigFile(config),
   );
-  yield* run('bun', [cli, 'sync', '--allow-dirty'], { cwd: dir, env });
+
+  const dependencies = PRESET_DEPENDENCIES[name] ?? [];
+
+  if (dependencies.length > 0)
+    yield* writeJson(path.join(dir, 'package.json'), {
+      // As `bun add` writes them, from the tarballs packed above.
+      devDependencies: Record.fromEntries(
+        Array.map(dependencies, (dependency) => [
+          dependency,
+          overrides[dependency] ?? '',
+        ]),
+      ),
+    });
+
+  // The manifest written above has no baseline: merge into it.
+  yield* run(
+    'bun',
+    [
+      cli,
+      'sync',
+      '--allow-dirty',
+      ...(dependencies.length > 0 ? ['--force', 'package.json'] : []),
+    ],
+    { cwd: dir, env },
+  );
   yield* pinTarballs(path.join(dir, 'package.json'), overrides);
   yield* run('git', ['init', '-q'], { cwd: dir });
   yield* run('bun', ['install'], { cwd: dir, env });
@@ -122,6 +152,10 @@ const checkPreset = Effect.fnUntraced(function* (name: keyof typeof presets) {
         { cwd: dir, env: { ...env, NX_DAEMON: 'false', NX_NO_CLOUD: 'true' } },
       );
   yield* run('bun', ['run', 'test'], { cwd: dir, env });
+
+  // lint:check ran wiki:check; the site builds into the ignored dist/.
+  if (config.wiki !== undefined)
+    yield* run('bun', ['run', 'wiki:build'], { cwd: dir, env });
 
   // No check above runs Metro, so a Babel the Expo presets refuse (hoisted
   // from a web app) only shows when an Expo app bundles, and an Effect UI

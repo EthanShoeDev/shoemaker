@@ -32,6 +32,17 @@ const config: KnipConfiguration = defineKnipConfig({
       // app's entry and build config (the package's `build` script).
       entry: ['web/src/entry.ts', 'web/src/worker.ts', 'web/vite.config.ts'],
     },
+    'packages/wiki': {
+      // Loaded by path: the fixture host's config, which `wiki check` imports
+      // from the wiki folder it checks, and the site's entries, which
+      // site/index.html and the Vite plugin name.
+      entry: [
+        'test/fixtures/*/wiki/wiki.config.ts',
+        'test/fixtures/stack/alchemy.run.ts',
+        'site/src/entry.client.ts',
+        'site/src/entry.server.ts',
+      ],
+    },
     'packages/cli': {
       ignoreDependencies: [
         // Not imported: pinned so installs of the published package resolve

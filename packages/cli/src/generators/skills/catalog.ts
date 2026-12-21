@@ -3,7 +3,7 @@ import { SKILL_ROOTS } from '../openspec/roots.ts';
 const AGENTS_ONLY = ['.agents/skills'] as const;
 
 // Every skill sync can write. `kit`: Kit Langton's, vendored from his site by
-// scripts/update-agent-skills.ts; `board`: shoemaker-board's own. Kit's
+// scripts/update-agent-skills.ts; `board` and `wiki`: their packages' own. Kit's
 // `swarm` is left out: it needs his Code Mode harness.
 export const skillCatalog = {
   'api-design': { source: 'kit', roots: SKILL_ROOTS, when: 'always' },
@@ -18,6 +18,11 @@ export const skillCatalog = {
     source: 'board',
     roots: SKILL_ROOTS,
     when: { dependency: 'shoemaker-board' },
+  },
+  wiki: {
+    source: 'wiki',
+    roots: SKILL_ROOTS,
+    when: { dependency: 'shoemaker-wiki' },
   },
 } as const;
 

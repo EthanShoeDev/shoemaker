@@ -21,7 +21,9 @@ import { repoRoot } from './packages.ts';
 
 const MODULE = 'packages/cli/src/generators/skills/skills.gen.ts';
 const INDEX = 'https://skills.kitlangton.com/.well-known/skills.json';
-const BOARD_SKILLS = 'packages/board/skills';
+
+// The packages that ship their own skills, each in its `skills` folder.
+const PACKAGE_SKILLS = ['packages/board/skills', 'packages/wiki/skills'];
 
 const IndexFile = Schema.Struct({
   name: Schema.String,
@@ -137,29 +139,37 @@ const fetchKitSkills = Effect.gen(function* () {
   return Array.flatten(entries);
 });
 
-// shoemaker-board's skills, from the package's own folder.
-const readBoardSkills = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const repo = yield* repoRoot;
-  const root = path.join(repo, BOARD_SKILLS);
-  const found = yield* fs.glob('*/**/*', { root });
+// shoemaker-board's and shoemaker-wiki's skills, from each package's own
+// folder.
+const readPackageSkills = Effect.forEach(
+  PACKAGE_SKILLS,
+  Effect.fnUntraced(function* (folder) {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const repo = yield* repoRoot;
+    const root = path.join(repo, folder);
+    const found = yield* fs.glob('*/**/*', { root });
 
-  const files = yield* Effect.filter(found, (file) =>
-    Effect.map(fs.stat(path.join(root, file)), (info) => info.type === 'File'),
-  );
+    const files = yield* Effect.filter(found, (file) =>
+      Effect.map(
+        fs.stat(path.join(root, file)),
+        (info) => info.type === 'File',
+      ),
+    );
 
-  return yield* Effect.forEach(
-    files,
-    (file) =>
-      Effect.map(fs.readFileString(path.join(root, file)), (text) => {
-        const [skill, ...rest] = String.split(file, '/');
+    return yield* Effect.forEach(
+      files,
+      (file) =>
+        Effect.map(fs.readFileString(path.join(root, file)), (text) => {
+          const [skill, ...rest] = String.split(file, '/');
 
-        return { skill, file: Array.join(rest, '/'), text };
-      }),
-    { concurrency: 1 },
-  );
-});
+          return { skill, file: Array.join(rest, '/'), text };
+        }),
+      { concurrency: 1 },
+    );
+  }),
+  { concurrency: 1 },
+).pipe(Effect.map(Array.flatten));
 
 const bySkillAndFile = Order.mapInput(
   Order.String,
@@ -208,8 +218,8 @@ const renderModule = Effect.fnUntraced(function* (vendored: Vendored) {
 
   return `// Written by scripts/update-agent-skills.ts; do not edit.
 // Kit Langton's skills from ${INDEX}, each file
-// checked against the SHA-256 it lists, and shoemaker-board's from
-// ${BOARD_SKILLS}. Skill -> file in its folder -> lines.
+// checked against the SHA-256 it lists, and the packages' own from
+// ${Array.join(PACKAGE_SKILLS, ' and ')}. Skill -> file in its folder -> lines.
 export const agentSkills: Readonly<
   Record<string, Readonly<Record<string, ReadonlyArray<string>>>>
 > = {
@@ -224,14 +234,14 @@ ${Array.join(hashes, '\n')}
 });
 
 // This repo has no shoemaker.config.ts for `sync` to write its skills from,
-// so Kit's go straight into its skill folders. Each folder is replaced, so a
-// file Kit dropped goes too.
+// so Kit's, and the wiki's for its own wiki/, go straight into its skill
+// folders. Each folder is replaced, so a file upstream dropped goes too.
 const writeOwnSkills = Effect.fnUntraced(function* (skills: Skills) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const root = yield* repoRoot;
 
-  const targets = Array.flatMap(kitNames, (name: SkillName) =>
+  const targets = Array.flatMap([...kitNames, 'wiki'], (name: SkillName) =>
     Array.map(skillCatalog[name].roots, (skillRoot) => ({ name, skillRoot })),
   );
 
@@ -261,11 +271,11 @@ export const vendorAgentSkills = Effect.gen(function* () {
   const path = yield* Path.Path;
   const root = yield* repoRoot;
   const kit = yield* fetchKitSkills;
-  const board = yield* readBoardSkills;
+  const packaged = yield* readPackageSkills;
 
   const vendored = {
     skills: Record.map(
-      Array.groupBy([...kit, ...board], (file) => file.skill),
+      Array.groupBy([...kit, ...packaged], (file) => file.skill),
       (group) =>
         sortedRecord(
           Record.fromEntries(
@@ -289,7 +299,7 @@ export const vendorAgentSkills = Effect.gen(function* () {
   yield* writeOwnSkills(vendored.skills);
 
   yield* Console.log(
-    `Agent skills: ${Record.size(vendored.skills)} skills, ${kit.length + board.length} files`,
+    `Agent skills: ${Record.size(vendored.skills)} skills, ${kit.length + packaged.length} files`,
   );
 
   return before !== module;

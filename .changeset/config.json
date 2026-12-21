@@ -15,7 +15,8 @@
       "shoemaker-oxfmt-config",
       "shoemaker-typescript-config",
       "shoemaker-knip-config",
-      "shoemaker-alchemy"
+      "shoemaker-alchemy",
+      "shoemaker-wiki"
     ],
     ["shoemaker-admin", "shoemaker-board", "shoemaker-edgehog"]
   ],

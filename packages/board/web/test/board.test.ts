@@ -1,7 +1,7 @@
 import { expect, it } from '@effect/vitest';
 import { Array, Effect, Option } from 'effect';
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
-import { Story } from 'effect/ui/testing';
+import { Locator, Story } from 'effect/ui/testing';
 
 import { ActorName } from '../../domain/src/actor.ts';
 import type { Card } from '../../domain/src/channel/channel-board.view.ts';
@@ -23,6 +23,7 @@ const t1 = ThreadId.make('t-1');
 const signedIn: BoardProps = {
   actor: Option.some(fixer),
   channel: ChannelId.make('dev'),
+  thread: Option.none(),
   session: 's',
 };
 
@@ -220,6 +221,90 @@ it.effect('a task claimed by this actor offers its lease actions', () =>
         commandId: 'c-1',
         ...receipt('Thread/t-1'),
       });
+  }),
+);
+
+const linked = ThreadId.make('fix-checkout-500');
+
+/** The board opened at a thread's address, as a wiki page links to it. */
+const atThread: BoardProps = { ...signedIn, thread: Option.some(linked) };
+
+it.effect('an address opens its thread on its own channel', () =>
+  Effect.gen(function* () {
+    const s = yield* Story.make(BoardNoDeps, atThread);
+
+    expect(s.model.selected).toEqual(Option.some(linked));
+    // The channel board, where the thread lives, and its timeline.
+    const [, locate, timeline] = s.subscriptions;
+
+    expect(timeline).toBeDefined();
+    s.subscription(
+      locate ?? '',
+      BoardMessage.LocatedThread({
+        threadId: linked,
+        channel: Option.some(ChannelId.make('ops')),
+      }),
+    );
+    expect(s.model).toMatchObject({
+      channel: 'ops',
+      boardState: 'Loading',
+      selected: Option.some(linked),
+      locating: Option.none(),
+      missing: Option.none(),
+    });
+    // Located, it follows the board and the timeline only.
+    expect(s.subscriptions).toHaveLength(2);
+  }),
+);
+
+it.effect('signed out, an address waits for sign-in and opens after it', () =>
+  Effect.gen(function* () {
+    const signedOut = yield* HtmlScene.make(BoardNoDeps, {
+      ...atThread,
+      actor: Option.none(),
+    });
+
+    // Nothing is read before sign-in; signing in reloads this address.
+    expect(signedOut.subscriptions).toEqual([]);
+    signedOut
+      .expect(Locator.text('Sign in to open thread fix-checkout-500.'))
+      .toExist();
+
+    const signedIn = yield* HtmlScene.make(BoardNoDeps, atThread);
+    const [board, locate] = signedIn.subscriptions;
+
+    signedIn
+      .subscription(
+        locate ?? '',
+        BoardMessage.LocatedThread({
+          threadId: linked,
+          channel: Option.some(ChannelId.make('dev')),
+        }),
+      )
+      .subscription(
+        board ?? '',
+        BoardMessage.ReceivedBoard({ threads: { [linked]: ready } }),
+      )
+      .expect(HtmlLocator.role('heading', { name: 'Checkout 500s' }))
+      .toExist()
+      .expect(HtmlLocator.role('link', { name: 'Link' }))
+      .toHaveAttribute('href', '?thread=fix-checkout-500');
+  }),
+);
+
+it.effect('an address naming no thread says so', () =>
+  Effect.gen(function* () {
+    const s = yield* HtmlScene.make(BoardNoDeps, atThread);
+    const [, locate] = s.subscriptions;
+
+    s.subscription(
+      locate ?? '',
+      BoardMessage.LocatedThread({ threadId: linked, channel: Option.none() }),
+    )
+      .expect(HtmlLocator.role('alert'))
+      .toHaveText('No thread fix-checkout-500 on this board.');
+    // Nothing to follow but the channel board.
+    expect(s.subscriptions).toHaveLength(1);
   }),
 );
 

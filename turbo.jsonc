@@ -109,7 +109,8 @@
         "//#catalog:check",
         "//#effect-versions:check",
         "//#actions-secrets:check",
-        "//#nix:fmt:check"
+        "//#nix:fmt:check",
+        "//#wiki:check"
       ]
     },
     "//#lint:root": {
@@ -121,7 +122,8 @@
         "//#knip:fix:danger",
         "//#catalog:fix",
         "//#actions-secrets:check",
-        "//#nix:fmt:fix"
+        "//#nix:fmt:fix",
+        "//#wiki:catalog"
       ]
     },
     "//#typecheck": {
@@ -161,6 +163,13 @@
       "inputs": ["flake.nix", "flake.lock"]
     },
     "//#nix:fmt:fix": {
+      "cache": false
+    },
+    // Reads wiki/, the files its pages' `sources` name and git history.
+    "//#wiki:check": {
+      "cache": false
+    },
+    "//#wiki:catalog": {
       "cache": false
     }
   }

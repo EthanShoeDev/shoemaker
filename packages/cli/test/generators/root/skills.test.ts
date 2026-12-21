@@ -60,6 +60,22 @@ describe('agent skills', () => {
     assert.isTrue(has(withBoard, '.agents/skills/board/SKILL.md'));
   });
 
+  it('writes wiki only where shoemaker-wiki is installed', () => {
+    const without = skillPaths(render(config).files);
+    assert.isFalse(has(without, '.claude/skills/wiki/SKILL.md'));
+
+    const withWiki = skillPaths(render(config, ['shoemaker-wiki']).files);
+    assert.isTrue(has(withWiki, '.claude/skills/wiki/SKILL.md'));
+    assert.isTrue(has(withWiki, '.agents/skills/wiki/SKILL.md'));
+
+    // The wiki key adds the dependency, so the first sync writes the skill.
+    const configured = skillPaths(
+      render({ ...config, wiki: { hosting: 'local' } }).files,
+    );
+
+    assert.isTrue(has(configured, '.claude/skills/wiki/SKILL.md'));
+  });
+
   it('`skills` turns one off and another on', () => {
     const paths = skillPaths(
       render({ ...config, skills: { 'catch-up': false, board: true } }).files,
@@ -128,23 +144,25 @@ describe('agent skills', () => {
     }).pipe(Effect.provide(Digest.layerWebCrypto)),
   );
 
-  it.effect("board's vendored skill matches its package's", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
+  it.effect.each(['board', 'wiki'] as const)(
+    "%s's vendored skill matches its package's",
+    (name) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
 
-      const source = yield* fs.readFileString(
-        path.resolve(
-          import.meta.dirname,
-          '../../../../board/skills/board/SKILL.md',
-        ),
-      );
+        const source = yield* fs.readFileString(
+          path.resolve(
+            import.meta.dirname,
+            `../../../../${name}/skills/${name}/SKILL.md`,
+          ),
+        );
 
-      assert.strictEqual(
-        Array.join(agentSkills.board?.['SKILL.md'] ?? [], '\n'),
-        source,
-        'run `bun run update:agent-skills`',
-      );
-    }).pipe(Effect.provide(BunServices.layer)),
+        assert.strictEqual(
+          Array.join(agentSkills[name]?.['SKILL.md'] ?? [], '\n'),
+          source,
+          'run `bun run update:agent-skills`',
+        );
+      }).pipe(Effect.provide(BunServices.layer)),
   );
 });

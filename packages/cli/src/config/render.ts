@@ -215,6 +215,19 @@ const configLines = (config: ShoemakerConfig): ReadonlyArray<Line> => [
       ]),
   strings('nixPackages', config.nixPackages),
   strings('unmanaged', config.unmanaged),
+  ...(config.wiki === undefined
+    ? []
+    : [
+        object('wiki', [
+          prop('hosting', config.wiki.hosting),
+          ...(config.wiki.visibility === undefined
+            ? []
+            : [prop('visibility', config.wiki.visibility)]),
+          ...(config.wiki.domain === undefined
+            ? []
+            : [prop('domain', config.wiki.domain)]),
+        ]),
+      ]),
 ];
 
 // An `apps` / `packages` entry: multi-line as in renderConfigFile (with its

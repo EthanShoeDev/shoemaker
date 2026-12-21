@@ -1,0 +1,19 @@
+{
+  "extends": "shoemaker-typescript-config/tsconfig.base.json",
+  // The site (site/) runs in a browser and is served by Vite.
+  "compilerOptions": {
+    "lib": ["ES2024", "DOM"],
+    "types": [
+      "node",
+      "bun-types",
+      "effect/ui/html/HtmlServerViteDocument",
+      "vite/client"
+    ],
+    // The Vite plugin (src/vite.runtime.ts) generates these modules.
+    "paths": {
+      "virtual:wiki/site": ["./site/src/virtual/site.d.ts"],
+      "virtual:wiki/config": ["./site/src/virtual/config.d.ts"]
+    }
+  },
+  "include": ["src/**/*", "site/**/*.ts", "test/**/*", "*.ts"]
+}

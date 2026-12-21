@@ -2,6 +2,7 @@ import { Array, pipe } from 'effect';
 
 import {
   hasAgentToolingSync,
+  hasWiki,
   type RootCheck,
   type ShoemakerConfig,
 } from '../../config/schema.ts';
@@ -140,7 +141,6 @@ const ownChecks = (ctx: GenContext): ReadonlyArray<RootCheck> =>
 const agentChecks = (ctx: GenContext) =>
   hasAgentToolingSync(ctx.config) ? ['agents:check'] : [];
 
-// oxlint-disable-next-line indirection/no-needless-indirection -- one of two parallel lists, kept side by side so a check and its fix stay in step
 const rootChecks = (ctx: GenContext) => [
   'typecheck',
   'oxlint:check',
@@ -152,10 +152,11 @@ const rootChecks = (ctx: GenContext) => [
   'nix:fmt:check',
   'ts-coverage:check',
   ...agentChecks(ctx),
+  // The wiki generator defines it; it checks the pages.
+  ...(hasWiki(ctx.config) ? ['wiki:check'] : []),
   ...Array.map(ownChecks(ctx), (c) => c.check),
 ];
 
-// oxlint-disable-next-line indirection/no-needless-indirection -- one of two parallel lists, kept side by side so a check and its fix stay in step
 const rootFixes = (ctx: GenContext) => [
   'typecheck',
   'oxlint:fix',
@@ -167,6 +168,8 @@ const rootFixes = (ctx: GenContext) => [
   'nix:fmt:fix',
   'ts-coverage:check',
   ...agentChecks(ctx),
+  // Rewrites wiki/llms.txt from the pages.
+  ...(hasWiki(ctx.config) ? ['wiki:catalog'] : []),
   ...Array.map(ownChecks(ctx), (c) => c.fix ?? c.check),
 ];
 

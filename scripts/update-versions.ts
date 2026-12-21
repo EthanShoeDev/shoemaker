@@ -30,6 +30,7 @@ import { HttpClient } from 'effect/http';
 
 import { isJsonRecord } from '../packages/cli/src/engine/json.ts';
 import {
+  CATALOG_FOLLOWS,
   effectFamily,
   isAlchemyPackage,
   NPM_SPEC,
@@ -285,21 +286,32 @@ const applyChanges = (source: string, changes: ReadonlyArray<Change>) =>
   });
 
 // The root package.json text with each Alchemy catalog pin moved to its
-// family's new version; everything else stays byte for byte.
-const alchemyCatalog = (
+// family's new version, and each pin in CATALOG_FOLLOWS to its new one;
+// everything else stays byte for byte.
+const followingCatalog = (
   text: string,
   catalog: Readonly<Record<string, string>>,
   moved: {
     readonly alchemy: string | undefined;
     readonly distilled: string | undefined;
   },
+  changes: ReadonlyArray<Change>,
 ) =>
   Array.reduce(Record.toEntries(catalog), text, (acc, [name, from]) => {
-    if (!isAlchemyPackage(name)) return acc;
+    const followed = Array.contains(CATALOG_FOLLOWS, name)
+      ? Array.findFirst(changes, (change) => change.name === name).pipe(
+          Option.map((change) => change.to),
+          Option.getOrUndefined,
+        )
+      : undefined;
 
-    const to = String.startsWith('@distilled.cloud/')(name)
-      ? moved.distilled
-      : moved.alchemy;
+    if (!isAlchemyPackage(name) && followed === undefined) return acc;
+
+    const to =
+      followed ??
+      (String.startsWith('@distilled.cloud/')(name)
+        ? moved.distilled
+        : moved.alchemy);
 
     return to === undefined || to === from
       ? acc
@@ -407,9 +419,16 @@ const updateVersions = Command.make(
       distilled: movedTo('distilled'),
     };
 
-    if (moved.alchemy !== undefined || moved.distilled !== undefined) {
-      // This repo's own Alchemy pins follow, so shoemaker-alchemy builds
-      // against what generated repos get.
+    const catalogMoves =
+      moved.alchemy !== undefined ||
+      moved.distilled !== undefined ||
+      Array.some(changes, (change) =>
+        Array.contains(CATALOG_FOLLOWS, change.name),
+      );
+
+    if (catalogMoves) {
+      // This repo's own pins follow, so shoemaker-alchemy and shoemaker-wiki
+      // build against what generated repos get.
       const manifestFile = path.join(root, 'package.json');
       const manifest = yield* fs.readFileString(manifestFile);
       const { workspaces } = yield* readJsonObject(manifestFile);
@@ -420,7 +439,7 @@ const updateVersions = Command.make(
 
       yield* fs.writeFileString(
         manifestFile,
-        alchemyCatalog(manifest, catalog, moved),
+        followingCatalog(manifest, catalog, moved, changes),
       );
       // The root catalog moved, so the lockfile follows.
       yield* run('bun', ['install', '--lockfile-only'], { cwd: root });

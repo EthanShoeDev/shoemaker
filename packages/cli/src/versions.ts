@@ -33,6 +33,7 @@ export const shoemakerFamily = [
   'shoemaker-typescript-config',
   'shoemaker-knip-config',
   'shoemaker-alchemy',
+  'shoemaker-wiki',
 ] as const;
 
 // Every runtime package Effect-TS/effect-smol publishes in lockstep with
@@ -82,6 +83,7 @@ export const versions = {
   'shoemaker-typescript-config': shoemaker,
   'shoemaker-knip-config': shoemaker,
   'shoemaker-alchemy': shoemaker,
+  'shoemaker-wiki': shoemaker,
 
   // Effect family: exact pins, all on the same version
   // (effect-versions check enforces it in bun.lock).
@@ -174,6 +176,11 @@ export const versions = {
   'flow-remove-types': '^2.349.0',
   sucrase: '^3.35.1',
 
+  // shoemaker-wiki highlights code blocks with it at build time. The root
+  // catalog holds the same pin (CATALOG_FOLLOWS), which update-versions moves
+  // with this one.
+  shiki: '^4.7.0',
+
   // Expo family: let `expo install --fix` own the exact RN-side versions.
   expo: expoSdk,
   'expo-router': '~58.1.1',
@@ -187,6 +194,10 @@ export const versions = {
   'react-native': '0.88.2',
   uniwind: '^1.14.1',
 } as const;
+
+// Pins this repo's root catalog holds too: update-versions moves the catalog's
+// with the one here, so the packages build against what generated repos get.
+export const CATALOG_FOLLOWS: ReadonlyArray<Dependency> = ['shiki'];
 
 // A pin update-versions can move: exact, `^` or `~`, with an optional
 // prerelease. Anything else stays where it is.

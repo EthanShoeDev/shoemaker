@@ -8,6 +8,7 @@ import {
   taskRunnerGenerators,
   taskRunnerRenderers,
 } from './task-runner/index.ts';
+import { wikiGenerator } from './wiki/index.ts';
 
 export const generators: ReadonlyArray<Generator> = [
   ...rootGenerators,
@@ -16,6 +17,7 @@ export const generators: ReadonlyArray<Generator> = [
   ...infraGenerators,
   openspecGenerator,
   skillsGenerator,
+  wikiGenerator,
 ];
 
 export const renderers: ReadonlyArray<Renderer> = [

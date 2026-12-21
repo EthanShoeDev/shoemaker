@@ -1,7 +1,11 @@
 import { assert, describe, it } from '@effect/vitest';
 import { Array, Effect, FileSystem, Path, Record, String } from 'effect';
 
-import { deployChoices, remoteRepository } from '../../src/commands/init.ts';
+import {
+  deployChoices,
+  remoteRepository,
+  wikiChoices,
+} from '../../src/commands/init.ts';
 import { loadConfig } from '../../src/config/load.ts';
 import type { ShoemakerConfig } from '../../src/config/schema.ts';
 import { readLock } from '../../src/engine/lock.ts';
@@ -471,4 +475,73 @@ describe('the CI deploy question', () => {
       assert.strictEqual(remoteRepository(remote), 'acme/app', remote);
     assert.strictEqual(remoteRepository(''), '');
   });
+});
+
+describe('the wiki question', () => {
+  const titles = (infra: ShoemakerConfig['infra']) =>
+    Array.map(wikiChoices(infra), (choice) => choice.title);
+
+  it('offers Cloudflare hosting only where the stack deploys there', () => {
+    assert.deepStrictEqual(titles({ kind: 'none' }), ['none', 'local']);
+    assert.deepStrictEqual(
+      titles({ kind: 'alchemy', deploy: 'aws', state: 'aws' }),
+      ['none', 'local'],
+    );
+    assert.deepStrictEqual(
+      titles({ kind: 'alchemy', deploy: 'cloudflare', state: 'cloudflare' }),
+      ['none', 'local', 'Cloudflare, private', 'Cloudflare, public'],
+    );
+  });
+
+  it.effect.each([
+    [[], undefined],
+    [['--wiki', 'none'], undefined],
+    [['--wiki', 'local'], { hosting: 'local' }],
+    [['--wiki', 'cloudflare'], { hosting: 'cloudflare' }],
+    [
+      ['--wiki', 'cloudflare:public'],
+      { hosting: 'cloudflare', visibility: 'public' },
+    ],
+  ] as const)('init %j writes wiki %j', ([flags, wiki]) =>
+    provide(
+      Effect.gen(function* () {
+        const dir = yield* scratch();
+
+        yield* run(
+          [
+            'init',
+            '--yes',
+            '--no-git',
+            '--infra',
+            'alchemy:cloudflare:cloudflare',
+            ...flags,
+            dir,
+          ],
+          [],
+        );
+
+        const config = yield* loadConfig(dir);
+
+        assert.deepStrictEqual(config.wiki, wiki);
+      }),
+    ),
+  );
+
+  it.effect('refuses a hosted wiki in a repo that deploys nothing', () =>
+    provide(
+      Effect.gen(function* () {
+        const dir = yield* scratch();
+
+        const error = yield* Effect.flip(
+          run(['init', '--yes', '--no-git', '--wiki', 'cloudflare', dir], []),
+        );
+
+        assert.strictEqual(
+          error._tag,
+          'shoemaker/commands/shared/CommandFailed',
+        );
+        assert.include(error.message, "wiki.hosting: 'cloudflare'");
+      }),
+    ),
+  );
 });

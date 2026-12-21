@@ -3,10 +3,18 @@
 Shared tooling (`shoemaker-*` config packages) plus the `shoemaker` CLI that
 scaffolds new repos and keeps existing ones on Ethan's current preferences.
 
-README.md is the only prose doc outside `openspec/`; keep it current when
-behavior changes. The preferences live in code, so a preference change usually
-touches two places: the shared package (or generator) that encodes it, and the
-doctor check that detects drift from it.
+Prose lives in three places, and no other docs folder:
+
+- README.md: the reference for every option and command. Keep it current
+  when behavior changes.
+- `openspec/`: requirements (`openspec/specs`) and proposed changes.
+- `wiki/`: what stays true for months but is no requirement: where the work
+  stands, the repository map, lessons. A page links the spec it relies on
+  instead of restating it.
+
+The preferences live in code, so a preference change usually touches two
+places: the shared package (or generator) that encodes it, and the doctor
+check that detects drift from it.
 
 Repos made by an older shoemaker only pick up what `sync` rewrites; it never
 touches seed files. When a change can't reach them that way, its changeset
@@ -49,10 +57,11 @@ instead of a codemod.
 
 ## Agent skills
 
-Kit Langton's skills (`.claude/skills`, `.agents/skills`) and board's are
-vendored by `bun run update:agent-skills`, which checks Kit's against his
-site's hashes, and `sync` writes them into generated repos. Never edit the
-copies: put a difference here or in the generator's AGENTS.md region.
+Kit Langton's skills (`.claude/skills`, `.agents/skills`), board's and wiki's
+are vendored by `bun run update:agent-skills`, which checks Kit's against his
+site's hashes, and `sync` writes them into generated repos. This repo gets
+Kit's and wiki's. Never edit the copies: put a difference here or in the
+generator's AGENTS.md region.
 `simplify` lives only in `.agents/skills`, so Claude Code keeps its own.
 
 Where this repo differs from the `effect` skill, this repo wins:
@@ -65,6 +74,21 @@ Where this repo differs from the `effect` skill, this repo wins:
 - Configuration: never `ConfigProvider.fromDotEnv` or a dotenv file.
 - Lint: `shoemaker-oxlint-config`, not the pack `LINT.md` describes; entry
   points are known by file name, not an `edges` list.
+
+## Wiki
+
+- `wiki/` holds this repo's status, map and lessons. Read `wiki/llms.txt`
+  first, then open only the pages the task needs.
+- This repo runs the `wiki` bin from source, as it runs its own CLI: where
+  the `wiki` skill says `bunx wiki <command>`, run `bun run wiki <command>`.
+- Before calling a task done, update the pages the change makes wrong, then
+  run `bun run wiki:catalog` and `bun run wiki:check` (`wiki check`, also in
+  `lint:check`).
+- When `wiki check` reports a page's sources changed, read
+  `git diff <verified>..HEAD -- <sources>`, update the page, and only then
+  run `bun run wiki verify <page>`.
+- Record a caught mistake in `wiki/lessons.md`, ending with the rule it
+  added. The `wiki` skill says how.
 
 ## OpenSpec
 

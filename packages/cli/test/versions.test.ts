@@ -13,6 +13,7 @@ import {
 
 import { admits } from '../src/checks/workspace.ts';
 import {
+  CATALOG_FOLLOWS,
   effectFamily,
   isAlchemyPackage,
   isDependency,
@@ -24,6 +25,14 @@ import {
 
 const ChangesetConfig = Schema.fromJsonString(
   Schema.Struct({ fixed: Schema.String.pipe(Schema.Array, Schema.Array) }),
+);
+
+const RootManifest = Schema.fromJsonString(
+  Schema.Struct({
+    workspaces: Schema.Struct({
+      catalog: Schema.Record(Schema.String, Schema.String),
+    }),
+  }),
 );
 
 const Manifest = Schema.fromJsonString(
@@ -52,7 +61,12 @@ const readRepo = Effect.gen(function* () {
     { concurrency: 1 },
   );
 
-  return { config, manifests };
+  const rootManifest = yield* Effect.flatMap(
+    fs.readFileString(path.join(root, 'package.json')),
+    Schema.decodeEffect(RootManifest),
+  );
+
+  return { config, manifests, catalog: rootManifest.workspaces.catalog };
 }).pipe(Effect.provide(BunServices.layer));
 
 // Releases bump the fixed group's package.json versions and nothing else, so
@@ -121,6 +135,19 @@ describe('Alchemy versions', () => {
       versions['@distilled.cloud/infisical'],
     );
   });
+});
+
+describe('pins the root catalog follows', () => {
+  it.effect('hold the same version in the catalog', () =>
+    Effect.gen(function* () {
+      const { catalog } = yield* readRepo;
+      assert.include(CATALOG_FOLLOWS, 'shiki');
+
+      for (const name of CATALOG_FOLLOWS) {
+        assert.strictEqual(catalog[name], versions[name], name);
+      }
+    }),
+  );
 });
 
 describe('Effect UI versions', () => {
