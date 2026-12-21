@@ -1,5 +1,104 @@
 # shoemaker-oxfmt-config
 
+## 0.2.19
+
+### Patch Changes
+
+- [`a962450`](https://github.com/EthanShoeDev/shoemaker/commit/a9624502bef4e5ffa9644e4af09dd140d88d0389) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Turn on the anti-slop rules the shared config had off, as anti-slop, Maple
+  and Kit Langton's Effect lint pack all do:
+  `require-readable-spacing`, `require-safety-comment-for-type-assertion`,
+  `no-unknown-parameters`, `no-unknown-returns`, `no-unsafe-dictionary-type`,
+  `no-shape-in-symbol-names`, `no-known-value-widening` and
+  `no-array-filter-map`, and `no-conditional-empty-object-spread` (see the
+  Effect rules changeset). `anti-slop-effect/no-service-constructor-imports`
+  stays off: `make*` is an ordinary factory prefix.
+  
+  - `require-readable-spacing` was off as "owned by oxfmt", but oxfmt only keeps
+    blank lines; it never adds them. The rule adds them, and its autofix does
+    all the work. It stays off for `**/vendor/**`, which keeps upstream's form.
+  - `shoemaker-oxlint-plugins` refreshes the vendored anti-slop to upstream
+    `63dbb09` (2026-11-20). Its spacing rule keeps consecutive single-line
+    bindings together and no longer crashes on a `declare module` block.
+  - Generated code has the blank lines the spacing rule asks for. A new repo's
+    seeded API test names its suite after the app (`'api'`, not `'Api'`), so a
+    repo with two Effect APIs gets no jscpd clone from them.
+  - `shoemaker-alchemy/ssh` renames two exported types: `ClientShape` is now
+    `Session` and `RunContextShape` is now `RecipeRun`.
+  
+  To bring an existing repo along:
+  
+  1. **Update.** Run `bunx shoemaker sync`, then `bun install`, so the repo has
+     this version of the shoemaker packages.
+  2. **Spacing.** Run `bunx turbo run oxlint:fix`, then `bun run oxfmt:fix`.
+     The autofix only inserts blank lines; the formatter keeps them.
+  3. **List the rest.** Run `bunx turbo run lint:check --continue`. Every
+     remaining `anti-slop(...)` report is a line to change by hand.
+  4. **Type assertions** (`require-safety-comment-for-type-assertion`). Remove
+     the assertion where a narrowing, a Schema decode or a better type does the
+     job. Otherwise write `// SAFETY: <the invariant that makes it hold>` on the
+     line above the assertion or its statement. State the real reason; an
+     existing comment that already explains the cast can start with `SAFETY:`.
+  5. **`unknown` and loose records** (`no-unknown-parameters`,
+     `no-unknown-returns`, `no-unsafe-dictionary-type`,
+     `no-known-value-widening`). Give the value its real type first:
+     `Schema.Json` for JSON, the caller's type, a generic, or `satisfies` for a
+     table whose keys are known. Where the value really is unchecked input (a
+     parsed config file, a dynamic import, a document of any shape), decode it
+     with a Schema at the boundary (`Schema.Json` for any JSON) and pass the
+     decoded type on; a catch-all takes a generic, and a third-party callback
+     the library's own exported type. Write no disable comments.
+  6. **Names with "shape"** (`no-shape-in-symbol-names`). Rename for the
+     domain role, as the repo's service interfaces already are
+     (`Context.Service<AccessRules, Access>`), and update every use.
+  7. **Alchemy SSH types.** Replace `ClientShape` with `Session` and
+     `RunContextShape` with `RecipeRun` wherever the repo imports them from
+     `shoemaker-alchemy/ssh`.
+  8. **Check.** Run `bunx turbo run lint:check` and `bunx turbo run test`.
+
+- [`c265de8`](https://github.com/EthanShoeDev/shoemaker/commit/c265de84f72fd03c812a4a90d39ee3adeb18c398) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Generated repos get newer dependency versions:
+  
+  - `expoSdk`: ~58.1.3 → ~58.1.4
+  - `oxfmt`: 0.82.0 → 0.83.0
+  - `knip`: ^6.56.0 → ^6.57.0
+  - `jscpd`: ^5.4.3 → ^5.4.4
+  - `@tanstack/eslint-plugin-query`: ^5.108.7 → ^5.108.9
+  - `eslint-plugin-playwright`: ^2.12.2 → ^2.12.3
+  - `turbo`: ^2.11.14 → ^2.11.17
+  - `tsdown`: ^0.23.10 → ^0.23.11
+  - `bun-types`: ^1.4.5 → ^1.5.0
+  - `rulesync`: 47.0.0 → 52.0.0
+  - `@types/react`: ^19.3.3 → ^19.3.4
+  - `vite`: ^8.4.2 → ^8.4.4
+  - `@tanstack/react-query`: ^5.108.7 → ^5.108.9
+  - `flow-remove-types`: ^2.346.0 → ^2.349.0
+  - `expo-router`: ~58.1.0 → ~58.1.1
+  - `typescript`: ^7.0.2 → 7.1.2, exact
+  - `@effect/tsgo`: 0.78.0 → 0.79.0
+  - `oxlint` and `@oxlint/plugins`: 1.97.0 → 1.98.0
+  - `oxlint-tsgolint`: 7.0.2009 → 7.1.2000
+  - nixpkgs in a new repo's `flake.lock`: 5845f98 → 1e69be9
+  
+  Bun moves from 1.4.5 to 1.5.0: `packageManager`, `devEngines`, the flake's
+  overlay (new archive hashes) and the CI setup action, and `doctor`'s
+  `bun-version` check expects 1.5.0.
+  
+  TypeScript, oxlint, oxlint-tsgolint and `@effect/tsgo` move as one: the
+  `prepare` script's `effect-tsgo patch` refuses a TypeScript, oxlint or tsgolint
+  the installed `@effect/tsgo` doesn't list, and 0.79.0 lists only tsgolint
+  7.1.2000. TypeScript is exact so a new repo can't resolve past what it lists.
+  
+  `shoemaker-spanoptic` moves to `@opentui/core` 0.9.19, and the config packages
+  to the knip, oxfmt, oxlint, tsgolint, `@effect/tsgo` and lint plugin versions
+  above.
+  
+  Existing repos, in order:
+  
+  1. If the root catalog has `typescript` above 7.1.2, set it to `7.1.2`: sync
+     never lowers a version the repo raised itself.
+  2. Run `bun run shoemaker:sync`.
+  3. Re-enter the dev shell, so it has Bun 1.5.0, then run `bun install`.
+  4. Move the tag by hand in a Dockerfile on `oven/bun:1.4.5`; `doctor` reports it.
+
 ## 0.2.18
 
 No changes in this release.
