@@ -7,6 +7,7 @@ import {
   Option,
   Predicate,
   Record,
+  Result,
   Schema,
   String,
 } from 'effect';
@@ -17,9 +18,13 @@ import {
   createHighlighter,
 } from 'shiki';
 
-import { codeKey, type Highlighted } from '../site/src/data.ts';
+import { codeKey, type Diagrams, type Highlighted } from '../site/src/data.ts';
 import type { SearchEntry } from '../site/src/search.ts';
+import { DIAGRAM_LANGUAGE, fenceOf } from './code.ts';
+import { diagramOf } from './diagrams.ts';
+import { Git } from './git.ts';
 import {
+  fileOf,
   headingsOf,
   labelOf,
   navigationOf,
@@ -42,7 +47,7 @@ export const PAGE_MODULE = 'virtual:wiki/page';
 /** The build's search index, fetched by the browser on its first search. */
 export const SEARCH_FILE = 'search.json';
 
-const THEMES = { light: 'github-light', dark: 'github-dark' } as const;
+const THEMES = { light: 'night-owl-light', dark: 'night-owl' } as const;
 
 const Json = Schema.fromJsonString(Schema.Unknown);
 
@@ -50,6 +55,8 @@ const Json = Schema.fromJsonString(Schema.Unknown);
 export interface Site {
   readonly pages: ReadonlyArray<Page>;
   readonly guide: Page;
+  /** The date of each page's last commit, by its file from the repo root. */
+  readonly updated: Readonly<Record<string, string>>;
 }
 
 const LANGUAGES: Record.ReadonlyRecord<string, unknown> = bundledLanguages;
@@ -76,9 +83,16 @@ export const layerHighlighter = Layer.effect(
     const highlight = Effect.fnUntraced(function* (page: Page) {
       const blocks = Array.flatMap(nodesOf(page.document), (node) => {
         if (!Predicate.isTagged(node, 'CodeBlock')) return [];
-        const language = Option.getOrElse(node.language, () => '');
 
-        return isLanguage(language) ? [{ language, value: node.value }] : [];
+        const fence = fenceOf(
+          Option.getOrElse(node.language, () => ''),
+          Option.getOrElse(node.meta, () => ''),
+          node.value,
+        );
+
+        return Result.isSuccess(fence) && isLanguage(fence.success.language)
+          ? [{ language: fence.success.language, value: fence.success.code }]
+          : [];
       });
 
       const languages = Array.dedupe(
@@ -91,8 +105,13 @@ export const layerHighlighter = Layer.effect(
         Array.map(blocks, ({ language, value }) => [
           codeKey(language, value),
           Array.map(
-            shiki.codeToTokens(value, { lang: language, themes: THEMES })
-              .tokens,
+            shiki.codeToTokens(value, {
+              lang: language,
+              themes: THEMES,
+              // Each token's colors as `--shiki-light` and `--shiki-dark`,
+              // which the theme picks between.
+              defaultColor: false,
+            }).tokens,
             (line) =>
               Array.map(line, (token) => ({
                 content: token.content,
@@ -107,19 +126,27 @@ export const layerHighlighter = Layer.effect(
   }),
 );
 
-/** The host's pages and the guide, whose source the package ships. */
+/**
+ * The host's pages and the guide, whose source the package ships, with the
+ * date each page last changed in git. Outside a git repo no page has one.
+ */
 export const loadSite = Effect.fnUntraced(function* (
   root: string,
   guideFile: string,
 ) {
   const fs = yield* FileSystem.FileSystem;
+  const git = yield* Git;
   const wiki = yield* loadWiki(root);
   const source = yield* fs.readFileString(guideFile);
 
   // Under `wiki/` so it is served at `/wiki/guide/`, out of every group.
   const { page } = parsePage(`${WIKI_DIR}/guide.md`, source, wiki.config);
 
-  return { pages: wiki.pages, guide: page } satisfies Site;
+  const updated = yield* git
+    .lastChanged(WIKI_DIR)
+    .pipe(Effect.orElseSucceed(() => ({})));
+
+  return { pages: wiki.pages, guide: page, updated } satisfies Site;
 });
 
 const allOf = (site: Site) => [...site.pages, site.guide];
@@ -146,6 +173,7 @@ export const siteModuleOf = Effect.fnUntraced(function* (
       title: page.frontmatter.title,
       description: page.frontmatter.description,
       headings: headingsOf(page.document),
+      updated: site.updated[fileOf(page)] ?? null,
     })),
     navigation: Array.map(navigationOf(site.pages), (group) => ({
       label: group.label,
@@ -193,7 +221,29 @@ export const siteModuleOf = Effect.fnUntraced(function* (
   );
 });
 
-/** A page's module: its encoded document and its highlighted code. */
+/** Each ```` ```mermaid ```` fence's diagram, by `codeKey`. */
+const diagramsOf = (page: Page): Diagrams => {
+  const fences = Array.flatMap(nodesOf(page.document), (node) =>
+    Predicate.isTagged(node, 'CodeBlock') &&
+    Option.contains(node.language, DIAGRAM_LANGUAGE)
+      ? [node.value]
+      : [],
+  );
+
+  return Record.fromEntries(
+    Array.flatMap(fences, (source, index) => {
+      const diagram = diagramOf(source, `diagram-${index}`);
+
+      // `wiki check` reports a diagram that doesn't render; the page shows
+      // its source instead.
+      return Result.isSuccess(diagram)
+        ? [[codeKey(DIAGRAM_LANGUAGE, source), diagram.success] as const]
+        : [];
+    }),
+  );
+};
+
+/** A page's module: its encoded document, highlighted code and diagrams. */
 export const pageModuleOf = Effect.fnUntraced(function* (page: Page) {
   const highlighter = yield* Highlighter;
   const highlighted = yield* highlighter.highlight(page);
@@ -203,8 +253,9 @@ export const pageModuleOf = Effect.fnUntraced(function* (page: Page) {
   );
 
   const tokens = yield* Schema.encodeEffect(Json)(highlighted);
+  const diagrams = yield* Schema.encodeEffect(Json)(diagramsOf(page));
 
-  return `export default ${document};\nexport const highlighted = ${tokens};\n`;
+  return `export default ${document};\nexport const highlighted = ${tokens};\nexport const diagrams = ${diagrams};\n`;
 });
 
 const searchEntryOf = (page: Page): SearchEntry => ({

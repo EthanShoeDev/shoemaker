@@ -3,7 +3,7 @@ title: Map
 description: Where things live in the repository, and which folder a change starts in.
 order: 2
 sources: packages/cli/src/generators/index.ts, packages/cli/src/commands/index.ts, packages/cli/src/versions.ts, scripts/lib/pack-local.ts
-verified: 873053219d75c628c31d2aefeff0caec3b1ba69e
+verified: 05d7e2ae2875191e69c19eb84c70d64341398651
 ---
 
 # Map
@@ -22,29 +22,36 @@ verified: 873053219d75c628c31d2aefeff0caec3b1ba69e
 - `src/doctor` and `src/checks`: drift sync can't rewrite, and the
   `shoemaker check <name>` commands root scripts call.
 - [`src/versions.ts`](../packages/cli/src/versions.ts): every version a
-  generated repo receives. Nothing else may name one.
+  generated repo receives. Nothing else may name one. Its `CATALOG_FOLLOWS`
+  lists the pins this repo's root catalog holds too, which
+  `update-versions` moves together.
 - `test/e2e.test.ts` and `test/presets.ts`: every preset generated, installed
   and checked against locally packed packages. A generator change is proven
   there.
 
-## Shared tooling
+## Packages
 
-`packages/oxlint-config`, `oxlint-plugins`, `oxfmt-config`,
-`typescript-config` and `knip-config` are the configs every repo extends,
-this one included.
+:::FileTree
+- packages/
+  - **cli/** the `shoemaker` CLI (above)
+  - oxlint-config/ the lint config every repo extends, this one included
+  - oxlint-plugins/ the rules that config runs
+  - oxfmt-config/ the formatter config
+  - typescript-config/ the base `tsconfig`
+  - knip-config/ the unused-code config
+  - admin/ `shoemaker-admin`, the admin core without UI
+  - edgehog/ `shoemaker-edgehog`, feature flags and error tracking
+  - board/ `shoemaker-board`, the agent board on Cloudflare
+  - wiki/ `shoemaker-wiki`, this wiki's checker and site
+  - alchemy/ `shoemaker-alchemy`, Alchemy resources upstream doesn't ship yet
+:::
 
-## Products
-
-- `packages/admin`: `shoemaker-admin`, the admin core without UI.
-- `packages/edgehog`: `shoemaker-edgehog`, feature flags and error tracking.
-- `packages/board`: `shoemaker-board`, the agent board on Cloudflare.
-- `packages/wiki`: `shoemaker-wiki`, this wiki's checker and site.
-- `packages/alchemy`: `shoemaker-alchemy`, Alchemy resources upstream doesn't
-  ship yet, each to be deleted once it does.
+Each `shoemaker-alchemy` resource is deleted once Alchemy ships its own.
 
 ## Scripts and infrastructure
 
-- `scripts/`: releases, preview builds, version and skill updates.
+- `scripts/`: releases, preview builds, version and skill updates;
+  [Releases and previews](./releases.md) walks through the first two.
   [`lib/pack-local.ts`](../scripts/lib/pack-local.ts) packs every package for
   the e2e test.
 - `alchemy.run.ts`, `alchemy.account.ts` and `infra/`: this repo's own

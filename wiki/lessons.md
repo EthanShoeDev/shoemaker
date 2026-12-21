@@ -1,7 +1,7 @@
 ---
 title: Lessons
 description: Mistakes made while building shoemaker, how each was caught, and the rule it added.
-order: 3
+order: 5
 ---
 
 # Lessons

@@ -196,6 +196,127 @@ describe('wiki check', () => {
     );
   });
 
+  describe('blocks', () => {
+    it.effect('pass for fence options, a diagram and a file tree', () =>
+      inRepo((root) =>
+        Effect.gen(function* () {
+          yield* addPage(
+            root,
+            'wiki/notes.md',
+            page(
+              'Notes',
+              '```ts title="src/a.ts" {1} ins={2} "cache"\nconst cache = 1;\nexport {};\n```\n\n```diff lang="ts"\n+a;\n```\n\n```mermaid\ngraph TD\n  A --> B\n```\n\n:::FileTree\n- src/\n  - **a.ts** the entry\n:::',
+            ),
+          );
+
+          yield* expectProblems(root, []);
+        }),
+      ),
+    );
+
+    it.effect('fail on an unknown fence option, with the line', () =>
+      inRepo((root) =>
+        Effect.gen(function* () {
+          yield* addPage(
+            root,
+            'wiki/notes.md',
+            page('Notes', 'Text.\n\n```ts wrap=true\nconst a = 1;\n```'),
+          );
+
+          const [problem, ...rest] = yield* check(root);
+
+          expect(rest).toEqual([]);
+          expect(problem).toMatch(
+            /^wiki\/notes\.md:10: Unknown code block option `wrap=true`/u,
+          );
+        }),
+      ),
+    );
+
+    it.effect('fail on a diagram that does not render, naming the types', () =>
+      inRepo((root) =>
+        Effect.gen(function* () {
+          yield* addPage(
+            root,
+            'wiki/notes.md',
+            page('Notes', '```mermaid\npie title Pets\n  "Dogs" : 3\n```'),
+          );
+
+          const [problem, ...rest] = yield* check(root);
+
+          expect(rest).toEqual([]);
+          expect(problem).toMatch(
+            /^wiki\/notes\.md:8: The diagram doesn't render: /u,
+          );
+          expect(problem).toContain('`sequenceDiagram`');
+        }),
+      ),
+    );
+
+    it.effect('fail on a file tree that is not one list, with the line', () =>
+      inRepo((root) =>
+        Effect.gen(function* () {
+          yield* addPage(
+            root,
+            'wiki/notes.md',
+            page('Notes', ':::FileTree\nJust text.\n:::'),
+          );
+
+          yield* expectProblems(root, [
+            'wiki/notes.md:8: A `FileTree` holds one bulleted list: a nested list is a folder’s contents.',
+          ]);
+        }),
+      ),
+    );
+  });
+
+  describe('icons', () => {
+    it.effect('fail on an icon the set lacks, with the line', () =>
+      inRepo((root) =>
+        Effect.gen(function* () {
+          yield* addPage(
+            root,
+            'wiki/notes.md',
+            page('Notes', 'A :Icon{name="unicorn"} here.'),
+          );
+
+          const [problem, ...rest] = yield* check(root);
+
+          expect(rest).toEqual([]);
+          expect(problem).toMatch(
+            /^wiki\/notes\.md:8: Invalid attributes for inline island "Icon"/u,
+          );
+        }),
+      ),
+    );
+  });
+
+  describe('the theme', () => {
+    it.effect('fails on an accent that is not a hex color', () =>
+      inRepo((root) =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const config = path.join(root, 'wiki/wiki.config.ts');
+
+          const source = yield* fs.readFileString(config);
+
+          yield* fs.writeFileString(
+            config,
+            String.replace(
+              'export default defineWiki({',
+              "export default defineWiki({\n  theme: { accent: 'purple' },",
+            )(source),
+          );
+
+          yield* expectProblems(root, [
+            'wiki/wiki.config.ts: The accent "purple" is not a hex color such as `#7c3aed`.',
+          ]);
+        }),
+      ),
+    );
+  });
+
   describe('prose', () => {
     it.effect('fails on process talk, naming the phrase', () =>
       inRepo((root) =>

@@ -45,7 +45,11 @@
     "postpack": "bun ../../scripts/publish-manifest.ts restore"
   },
   "dependencies": {
+    "@tailwindcss/typography": "catalog:",
+    "@tailwindcss/vite": "catalog:",
+    "beautiful-mermaid": "catalog:",
     "shiki": "catalog:",
+    "tailwindcss": "catalog:",
     "vite": "catalog:"
   },
   "devDependencies": {

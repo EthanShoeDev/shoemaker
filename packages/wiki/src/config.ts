@@ -39,14 +39,21 @@ export const directive = <S extends Markdown.IslandDefinition>(
 
 /**
  * What a host adds to the wiki, as the default export of
- * `wiki/wiki.config.ts`: block and inline directives of its own, and phrases
- * its pages must not use, on top of the wiki's.
+ * `wiki/wiki.config.ts`: block and inline directives of its own, phrases its
+ * pages must not use on top of the wiki's, and its accent color.
  */
 export interface WikiConfig {
   readonly directives?: Readonly<Record<string, Directive>>;
   readonly inlineDirectives?: Readonly<Record<string, Directive>>;
   readonly bannedPhrases?: ReadonlyArray<RegExp>;
+  /** The site's accent color, a hex color such as `#7c3aed`. */
+  readonly theme?: { readonly accent?: string };
 }
+
+const HEX_COLOR = /^#(?:[\da-f]{3}|[\da-f]{6})$/iu;
+
+/** Whether `color` is a hex color the theme can mix shades from. */
+export const isHexColor = (color: string) => HEX_COLOR.test(color);
 
 export const defineWiki = (config: WikiConfig) => config;
 

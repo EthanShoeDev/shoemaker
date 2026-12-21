@@ -46,6 +46,13 @@ export class Git extends Context.Service<
     ) => Effect.Effect<ReadonlyArray<Change>, GitError>;
     /** Files changed, added or removed and not yet committed. */
     readonly uncommitted: Effect.Effect<ReadonlyArray<string>, GitError>;
+    /**
+     * The date (`YYYY-MM-DD`) of the last commit to each file under `dir`,
+     * by its path from the repo root.
+     */
+    readonly lastChanged: (
+      dir: string,
+    ) => Effect.Effect<Readonly<Record<string, string>>, GitError>;
   }
 >()('shoemaker-wiki/git') {}
 
@@ -129,6 +136,32 @@ export const layerGit = (root: string) =>
                   return { commit: hash, files };
                 }),
               ),
+          ),
+        lastChanged: (dir) =>
+          Effect.map(
+            output([
+              'log',
+              '--relative',
+              '--name-only',
+              '--format=%x00%cs',
+              '--',
+              dir,
+            ]),
+            (text) => {
+              const dates: Record<string, string> = {};
+
+              // Newest first, so a file's first date is its last change.
+              for (const entry of Array.filter(
+                String.split(text, '\u0000'),
+                String.isNonEmpty,
+              )) {
+                const [date = '', ...files] = lines(entry);
+
+                for (const file of files) dates[file] ??= date;
+              }
+
+              return dates;
+            },
           ),
         uncommitted: Effect.map(
           Effect.all(

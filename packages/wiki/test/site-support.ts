@@ -1,6 +1,6 @@
 import { Array, Schema } from 'effect';
 
-import type { Highlighted, SiteData } from '../site/src/data.ts';
+import type { Diagrams, Highlighted, SiteData } from '../site/src/data.ts';
 import { defineWiki, directive, type WikiConfig } from '../src/config.ts';
 import {
   headingsOf,
@@ -26,7 +26,11 @@ export const hostConfig = defineWiki({
 /** Site data for pages, as `virtual:wiki/site` gives it. */
 export const siteOf = (
   pages: ReadonlyArray<Page>,
-  options: { readonly boardUrl?: string | undefined } = {},
+  options: {
+    readonly boardUrl?: string | undefined;
+    /** Each page's last commit date, by its file under `wiki/`. */
+    readonly updated?: Readonly<Record<string, string>>;
+  } = {},
 ): SiteData => ({
   title: 'Fixture project',
   description: 'A small wiki.',
@@ -36,6 +40,7 @@ export const siteOf = (
     title: page.frontmatter.title,
     description: page.frontmatter.description,
     headings: headingsOf(page.document),
+    updated: options.updated?.[page.path] ?? null,
   })),
   navigation: Array.map(navigationOf(pages), (group) => ({
     label: group.label,
@@ -49,7 +54,12 @@ export const siteOf = (
 });
 
 /** What the page query loads for a page. */
-export const loadedOf = (page: Page, highlighted: Highlighted = {}) => ({
+export const loadedOf = (
+  page: Page,
+  highlighted: Highlighted = {},
+  diagrams: Diagrams = {},
+) => ({
   document: page.document,
   highlighted,
+  diagrams,
 });

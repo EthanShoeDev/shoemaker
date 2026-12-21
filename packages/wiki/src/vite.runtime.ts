@@ -1,3 +1,4 @@
+import tailwindcss from '@tailwindcss/vite';
 import {
   Array,
   Effect,
@@ -19,6 +20,7 @@ import {
 } from 'vite';
 
 import { CATALOG_FILE } from './catalog.ts';
+import { Git, layerGit } from './git.ts';
 import { WIKI_DIR } from './pages.ts';
 import {
   CONFIG_MODULE,
@@ -54,17 +56,21 @@ const wikiSite = Effect.fnUntraced(function* (
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const highlighter = yield* Highlighter;
+  const git = yield* Git;
   const context = yield* Effect.context<FileSystem.FileSystem | Path.Path>();
 
   const run = <A, E>(
     effect: Effect.Effect<
       A,
       E,
-      FileSystem.FileSystem | Path.Path | Highlighter
+      FileSystem.FileSystem | Path.Path | Highlighter | Git
     >,
   ) =>
     Effect.runPromiseWith(context)(
-      effect.pipe(Effect.provideService(Highlighter, highlighter)),
+      effect.pipe(
+        Effect.provideService(Highlighter, highlighter),
+        Effect.provideService(Git, git),
+      ),
     );
 
   const wikiDir = path.join(options.root, WIKI_DIR);
@@ -72,6 +78,11 @@ const wikiSite = Effect.fnUntraced(function* (
   const catalogFile = path.join(options.root, CATALOG_FILE);
   const hasConfig = yield* fs.exists(configFile);
   const hostConfig = hasConfig ? Option.some(configFile) : Option.none();
+
+  const stylesFile = path.join(
+    path.dirname(options.guideFile),
+    'src/styles.css',
+  );
 
   // Loaded on first use, and again after a page changes in dev.
   let loaded: Promise<Site> | undefined;
@@ -135,6 +146,16 @@ const wikiSite = Effect.fnUntraced(function* (
       if (!String.startsWith('\0virtual:wiki/')(id)) return undefined;
 
       return moduleFor(String.slice(1)(id)).then(Option.getOrUndefined);
+    },
+    // Tailwind scans the site's own sources; the host's directive views in
+    // `wiki/wiki.config.ts` may use its classes too.
+    transform(code, id) {
+      if (Option.isNone(hostConfig) || String.split(id, '?')[0] !== stylesFile)
+        return undefined;
+
+      const quoted = String.replaceAll(/['\\]/gu, '\\$&')(hostConfig.value);
+
+      return `${code}\n@source '${quoted}';\n`;
     },
     configureServer(server) {
       server.watcher.add(wikiDir);
@@ -230,7 +251,11 @@ const viteConfig = Effect.fnUntraced(function* (
     configFile: false,
     publicDir: false,
     logLevel: 'warn',
-    plugins: [plugin, HtmlServerVite.plugin({ entry: '/src/entry.server.ts' })],
+    plugins: [
+      plugin,
+      tailwindcss(),
+      HtmlServerVite.plugin({ entry: '/src/entry.server.ts' }),
+    ],
     // The host's wiki.config.ts and the site must share one `effect`.
     resolve: { dedupe: ['effect'] },
     server: { ...extra.server, fs: { allow: [root, options.root] } },
@@ -251,8 +276,8 @@ export const devSite = Effect.fnUntraced(
       (server) => Effect.promise(() => server.close()),
     );
   },
-  // oxlint-disable-next-line effecttsgo/strict-effect-provide -- each dev server builds its own highlighter
-  Effect.provide(layerHighlighter),
+  (effect, options) =>
+    effect.pipe(Effect.provide([layerHighlighter, layerGit(options.root)])),
 );
 
 /** Prerenders every page, the 404 page, `/llms.txt` and the index to `outDir`. */
@@ -267,6 +292,6 @@ export const buildSite = Effect.fnUntraced(
       createBuilder(config).then((builder) => builder.buildApp()),
     );
   },
-  // oxlint-disable-next-line effecttsgo/strict-effect-provide -- each build builds its own highlighter
-  Effect.provide(layerHighlighter),
+  (effect, options) =>
+    effect.pipe(Effect.provide([layerHighlighter, layerGit(options.root)])),
 );

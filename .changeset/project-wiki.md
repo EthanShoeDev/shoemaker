@@ -7,9 +7,18 @@
 A project wiki. `shoemaker-wiki` keeps Markdown pages in `wiki/`, checked by
 `wiki check` (frontmatter, directives, links to pages, headings and repo
 files, status markers, board thread ids, prose about how a page was written,
-pages whose `sources` changed since their `verified` commit, and the
-`wiki/llms.txt` catalog), and renders them as a prerendered Effect UI site
-with search, served by `wiki dev` and built by `wiki build`. `Wiki` in
+pages whose `sources` changed since their `verified` commit, code fence
+options, diagrams, file trees and the `wiki/llms.txt` catalog), and renders
+them as a prerendered Effect UI site, served by `wiki dev` and built by
+`wiki build`. The site is styled with Tailwind CSS in light and dark, with
+a Ctrl+K search dialog, collapsible sidebar groups, contents that follow the
+reader, previous and next, each page's last commit date and a menu on a
+phone; `theme: { accent }` in `wiki/wiki.config.ts` sets its color. Pages
+get Starlight's components as directives (`Aside`, `Steps`, synced `Tabs`,
+`Details`, `Cards`, `LinkCard`, `FileTree`, `Badge`, `Icon`,
+`LinkButton`), framed code blocks with titles, line and text marks, diffs
+and a copy button, and Mermaid diagrams drawn at build time; `/wiki/guide/`
+shows each one. `Wiki` in
 `shoemaker-wiki/alchemy` deploys the site to Cloudflare from the stack,
 private behind Cloudflare Access unless `visibility: 'public'`.
 
@@ -56,8 +65,11 @@ hand-built docs site need these steps:
    `dropped`, `idea`, `proposed`, `approved` or `partial`, dated when the
    state last changed (`git log -- <file>` shows when).
 5. Replace the site's components with directives: `Aside`, `Steps`, `Tabs`,
-   `Details`, `Cards`, `LinkCard` and `FileTree` cover the usual ones (the
-   site's `/wiki/guide/` page shows each). For anything else, define a
+   `Details`, `Cards`, `LinkCard`, `FileTree`, `Badge`, `Icon` and
+   `LinkButton` cover the usual ones, and code fences take `title`, line
+   marks and `diff` with `lang` (the site's `/wiki/guide/` page shows each).
+   A `mermaid` fence becomes a diagram; `bun run wiki:check` names any it
+   can't draw. For anything else, define a
    directive in `wiki/wiki.config.ts` with `defineWiki` and `directive`, as
    `shoemaker-wiki`'s README shows.
 6. Run `bun run wiki:catalog`, then `bun run wiki:check` until it passes, and

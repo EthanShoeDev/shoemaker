@@ -142,6 +142,7 @@ describe('pins the root catalog follows', () => {
     Effect.gen(function* () {
       const { catalog } = yield* readRepo;
       assert.include(CATALOG_FOLLOWS, 'shiki');
+      assert.include(CATALOG_FOLLOWS, 'beautiful-mermaid');
 
       for (const name of CATALOG_FOLLOWS) {
         assert.strictEqual(catalog[name], versions[name], name);

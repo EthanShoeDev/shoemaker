@@ -10,8 +10,9 @@ import {
   String,
 } from 'effect';
 
+import { checkBlocks } from './blocks.ts';
 import { CATALOG_FILE, catalogOf } from './catalog.ts';
-import { clashesOf, type WikiConfig } from './config.ts';
+import { clashesOf, isHexColor, type WikiConfig } from './config.ts';
 import { Git } from './git.ts';
 import { checkLinks } from './links.ts';
 import {
@@ -104,6 +105,19 @@ export const loadWiki = Effect.fnUntraced(function* (root: string) {
     message: `"${name}" is a standard directive; give the host's another name.`,
   }));
 
+  const accent = config.theme?.accent;
+
+  const theme: ReadonlyArray<Problem> =
+    accent === undefined || isHexColor(accent)
+      ? []
+      : [
+          {
+            file: CONFIG_FILE,
+            line: undefined,
+            message: `The accent "${accent}" is not a hex color such as \`#7c3aed\`.`,
+          },
+        ];
+
   const home: ReadonlyArray<Problem> = Array.some(pages, isHome)
     ? []
     : [
@@ -120,6 +134,7 @@ export const loadWiki = Effect.fnUntraced(function* (root: string) {
     problems: [
       ...Array.flatMap(parsed, ({ problems }) => problems),
       ...clashes,
+      ...theme,
       ...home,
     ],
   };
@@ -172,6 +187,7 @@ export const checkWiki = Effect.fnUntraced(function* (root: string) {
   const problems = [
     ...wiki.problems,
     ...checkLinks(wiki.pages, tracked),
+    ...checkBlocks(wiki.pages),
     ...checkMarkers(wiki.pages),
     ...checkProse(wiki.pages, wiki.config.bannedPhrases ?? []),
     ...stale,

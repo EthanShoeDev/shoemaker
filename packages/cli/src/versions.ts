@@ -159,6 +159,8 @@ export const versions = {
   '@babel/core': '^7.29.0',
   tailwindcss: '^4.3.5',
   '@tailwindcss/vite': '^4.3.5',
+  // shoemaker-wiki styles its pages' prose with it.
+  '@tailwindcss/typography': '^0.5.20',
   '@tanstack/react-start': '^1.170.1',
   '@tanstack/react-router': tanstackRouter,
   '@tanstack/router-plugin': '^1.170.1',
@@ -180,6 +182,8 @@ export const versions = {
   // catalog holds the same pin (CATALOG_FOLLOWS), which update-versions moves
   // with this one.
   shiki: '^4.7.0',
+  // shoemaker-wiki renders Mermaid fences to SVG with it at build time.
+  'beautiful-mermaid': '^1.1.3',
 
   // Expo family: let `expo install --fix` own the exact RN-side versions.
   expo: expoSdk,
@@ -197,7 +201,13 @@ export const versions = {
 
 // Pins this repo's root catalog holds too: update-versions moves the catalog's
 // with the one here, so the packages build against what generated repos get.
-export const CATALOG_FOLLOWS: ReadonlyArray<Dependency> = ['shiki'];
+export const CATALOG_FOLLOWS: ReadonlyArray<Dependency> = [
+  'shiki',
+  'beautiful-mermaid',
+  'tailwindcss',
+  '@tailwindcss/vite',
+  '@tailwindcss/typography',
+];
 
 // A pin update-versions can move: exact, `^` or `~`, with an optional
 // prerelease. Anything else stays where it is.

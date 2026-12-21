@@ -1,10 +1,21 @@
 <!doctype html>
-<html>
+<html class="scheme-light dark:scheme-dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <script>
+      // The stored theme, before the first paint. The site's Preferences
+      // service writes it; "auto" is no attribute.
+      try {
+        var theme = localStorage.getItem('wiki:theme');
+        if (theme === 'light' || theme === 'dark')
+          document.documentElement.dataset.theme = theme;
+      } catch {}
+    </script>
   </head>
-  <body>
+  <body
+    class="bg-white text-gray-700 antialiased dark:bg-gray-950 dark:text-gray-300"
+  >
     <div id="app"><!--app-html--></div>
     <script type="module" src="/src/entry.client.ts"></script>
   </body>

@@ -30,10 +30,13 @@ const indexPage = (config: ShoemakerConfig) =>
     'What the project is for, who uses it and what it deliberately leaves out.',
     'Keep this page short: it is the first page every reader opens.',
     '',
-    '- [Status](./status.md): where the work stands.',
-    '- [Map](./map.md): where things live in the repository.',
-    '- [Lessons](./lessons.md): mistakes worth not repeating, and the rule each',
-    '  one added.',
+    '## Where to read next',
+    '',
+    ':::Cards',
+    '::LinkCard{title="Status" href="/status/" description="Where the work stands."}',
+    '::LinkCard{title="Map" href="/map/" description="Where things live in the repository."}',
+    '::LinkCard{title="Lessons" href="/lessons/" description="Mistakes worth not repeating, and the rule each one added."}',
+    ':::',
   );
 
 const STATUS = lines(
@@ -52,7 +55,9 @@ const STATUS = lines(
   '- Sign-in with passkeys :Status[building]{date="2026-01-15"}',
   '```',
   '',
+  ':::Aside{type="tip"}',
   '`wiki status` lists every marker by state and age.',
+  ':::',
 );
 
 const MAP = lines(
@@ -65,7 +70,17 @@ const MAP = lines(
   '# Map',
   '',
   'One section per area of the repository: what it holds and where to start',
-  'reading. Link files instead of copying them.',
+  'reading. Link files instead of copying them. A file tree shows a folder at',
+  'a glance:',
+  '',
+  '````md',
+  ':::FileTree',
+  '- apps/',
+  '  - **web/** the site readers use',
+  '- packages/',
+  '  - …',
+  ':::',
+  '````',
   '',
   'Give this page `sources` that name the files it describes, then run',
   '`wiki verify wiki/map.md`; `wiki check` then flags the page when those files',

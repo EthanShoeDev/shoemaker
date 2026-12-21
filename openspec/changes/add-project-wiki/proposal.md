@@ -32,9 +32,18 @@ true before anyone proposes that (design.md, "The wiki and OpenSpec").
 - Pages are **refined over time**, not appended to: the file path is the URL,
   the folder is the group, frontmatter is checked by a Schema. History lives in
   git and in dated status markers on the page.
-- A fixed **directive vocabulary** (callouts, steps, tabs, details, cards, file
-  trees, typed status markers, board thread links) that a host can extend with
-  islands of its own. An unknown directive or attribute fails the check.
+- A fixed **directive vocabulary** (callouts with icons, steps, tabs whose
+  choice syncs across the site, details, cards and link buttons, badges,
+  icons, file trees with file-type icons, framed code with marked lines and
+  diffs, Mermaid diagrams rendered at build time, typed status markers, board
+  thread links) that a host can extend with islands of its own. An unknown
+  directive, attribute or code-fence option fails the check.
+- A **site on par with Starlight**, since it is the template every
+  downstream repo gets: light, dark and auto themes, a search dialog on
+  Ctrl+K, collapsible sidebar groups, a table of contents that follows the
+  reader, previous and next links, the date a page last changed in git, a
+  mobile menu and a splash home page. A host sets its accent color in
+  `wiki/wiki.config.ts`.
 - **`wiki check`**, a root check in `lint:check`: frontmatter, vocabulary,
   internal links and anchors, a prose check against process talk, the generated
   page catalog, and **source staleness**: a page that names the files it
@@ -84,7 +93,9 @@ true before anyone proposes that (design.md, "The wiki and OpenSpec").
 - `packages/cli`: `wiki` config key and its validation, a generator for the
   root scripts, the `wiki/` seed pages, the AGENTS.md region, the skill catalog
   entry, the infra stack's `Wiki` resource, an e2e preset, and `versions.ts`
-  entries for any new dependency (Shiki, for build-time highlighting).
+  entries for any new dependency (Shiki, for build-time highlighting,
+  beautiful-mermaid, for build-time diagrams, and Tailwind CSS with its
+  typography plugin, which style the site).
 - `effect/ui/html` Markdown is `@stability experimental` at Effect 4.2; the
   wiki moves with Effect like every other Effect UI surface here.
 - A private hosted wiki needs a Cloudflare Zero Trust organization, a one-time

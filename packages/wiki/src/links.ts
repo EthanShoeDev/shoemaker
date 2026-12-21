@@ -93,20 +93,18 @@ export const targetOf = (
     : Target.RepoFile({ path: resolved });
 };
 
-/** Every link's URL in a document, `LinkCard` hrefs included. */
+/** Every link's URL in a document, `LinkCard` and `LinkButton` hrefs included. */
 export const linksOf = (document: Markdown.Document) =>
   Array.flatMap(nodesOf(document), (node): ReadonlyArray<string> => {
     if (Predicate.isTagged(node, 'Link')) return [node.url];
 
-    const href = Predicate.isTagged(node, 'Island')
-      ? node.attributes.href
-      : undefined;
+    const isLinkDirective =
+      (Predicate.isTagged(node, 'Island') && node.name === 'LinkCard') ||
+      (Predicate.isTagged(node, 'InlineIsland') && node.name === 'LinkButton');
 
-    return Predicate.isTagged(node, 'Island') &&
-      node.name === 'LinkCard' &&
-      href !== undefined
-      ? [href]
-      : [];
+    const href = isLinkDirective ? node.attributes.href : undefined;
+
+    return href === undefined ? [] : [href];
   });
 
 /**

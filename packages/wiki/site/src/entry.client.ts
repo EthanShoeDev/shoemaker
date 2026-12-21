@@ -1,16 +1,17 @@
 import { Effect, Layer, Schema } from 'effect';
 import { FetchHttpClient } from 'effect/http';
-import { Router } from 'effect/ui';
+import { Component, Router } from 'effect/ui';
 import { BrowserRouter, HtmlHydrate } from 'effect/ui/html';
 import config from 'virtual:wiki/config';
 import { site } from 'virtual:wiki/site';
 
 import { makeApp } from './app.ts';
+import { layerBrowser } from './browser.ts';
 import { SiteRoute } from './routes.ts';
 
 import './styles.css';
 
-const { App } = makeApp(site, config);
+const App = makeApp(site, config).App.pipe(Component.provide(layerBrowser));
 
 // The server leaves the state it rendered with in #state.
 const ServerState = Schema.fromJsonString(

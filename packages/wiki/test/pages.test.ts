@@ -1,8 +1,10 @@
 import { NodeServices } from '@effect/platform-node';
 import { describe, expect, it } from '@effect/vitest';
-import { Array, Effect, Option, String } from 'effect';
+import { Array, Effect, FileSystem, Option, String } from 'effect';
 import { LIMITS } from 'shoemaker-board';
 
+import { checkBlocks } from '../src/blocks.ts';
+import { ICON_NAMES } from '../src/icons.ts';
 import {
   addressOf,
   groupOf,
@@ -13,7 +15,7 @@ import {
 } from '../src/pages.ts';
 import { THREAD_ID_MAX } from '../src/vocabulary.ts';
 import { loadWiki } from '../src/wiki.ts';
-import { FIXTURE } from './support.ts';
+import { FIXTURE, GUIDE } from './support.ts';
 
 const page = (body: string, frontmatter = 'title: A\ndescription: B') =>
   `---\n${frontmatter}\n---\n\n${body}\n`;
@@ -230,6 +232,22 @@ describe('host directives', () => {
       expect(problem?.message).toMatch(
         /Invalid attributes for island "Chart"/u,
       );
+    }).pipe(Effect.provide(NodeServices.layer)),
+  );
+});
+
+describe('the guide', () => {
+  it.effect('parses, passes the block checks and shows every icon', () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const source = yield* fs.readFileString(GUIDE);
+      const { page: guide, problems } = parsePage('wiki/guide.md', source, {});
+
+      expect(problems).toEqual([]);
+      expect(checkBlocks([guide])).toEqual([]);
+
+      for (const name of ICON_NAMES)
+        expect(source, name).toContain(`:Icon{name="${name}"}`);
     }).pipe(Effect.provide(NodeServices.layer)),
   );
 });

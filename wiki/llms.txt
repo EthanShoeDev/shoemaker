@@ -6,4 +6,6 @@
 
 - [Status](/status/): What is being built, what is proposed and what is done, one milestone per line.
 - [Map](/map/): Where things live in the repository, and which folder a change starts in.
+- [How sync works](/how-sync-works/): What happens when shoemaker sync runs, why it never overwrites an edit, and how a generator change is proven before it ships.
+- [Releases and previews](/releases/): How a change becomes an npm release, how every push and pull request gets installable preview builds, and how to install one.
 - [Lessons](/lessons/): Mistakes made while building shoemaker, how each was caught, and the rule it added.

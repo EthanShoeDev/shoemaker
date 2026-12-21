@@ -9,6 +9,9 @@ export const FIXTURE = `${import.meta.dirname}/fixtures/host`;
 
 const PACKAGE = `${import.meta.dirname}/..`;
 
+/** The guide the package ships and serves at `/wiki/guide/`. */
+export const GUIDE = `${PACKAGE}/site/guide.md`;
+
 /** Runs `git` in `cwd`; fails with its output on a non-zero exit. */
 export const git = Effect.fnUntraced(function* (
   cwd: string,

@@ -18,22 +18,59 @@ Renders a repo's wiki as a site people browse, and lets the repo choose whether 
 - **THEN** the page keeps its edits
 
 ### Requirement: Pages render as a static site
-`wiki:build` SHALL prerender every page to HTML, with a sidebar of groups and pages, a table of contents per page, and highlighted code blocks. A page's text SHALL be readable with scripts disabled. `wiki:dev` SHALL serve the same site and reload when a page changes.
+`wiki:build` SHALL prerender every page to HTML, with a sidebar of collapsible groups and pages, a table of contents per page that highlights the heading being read, highlighted code blocks, previous and next links in sidebar order, and the date of the page's last commit. The home page SHALL open with a hero made from its title and description. A page's text SHALL be readable with scripts disabled. `wiki:dev` SHALL serve the same site and reload when a page changes.
 
 #### Scenario: Read without scripts
 - **WHEN** a built page is opened with JavaScript disabled
 - **THEN** its title, text, tables and code blocks are shown
+
+#### Scenario: Previous and next
+- **WHEN** a reader opens the second page of the sidebar
+- **THEN** it links to the first page as previous and the third as next
 
 #### Scenario: Live edit
 - **WHEN** a page is saved while `wiki:dev` runs
 - **THEN** the open browser shows the new text without a manual reload
 
 ### Requirement: The site can be searched without a server
-The built site SHALL search page titles, headings and text in the browser, from an index made at build time, with no server call.
+The built site SHALL search page titles, headings and text in the browser, from an index made at build time, with no server call. Search SHALL open as a dialog from the header or on Ctrl+K (⌘K on a Mac), and the arrow keys and Enter SHALL move through and open its results.
 
 #### Scenario: Search a heading
 - **WHEN** a reader searches a word that appears only in one page's heading
 - **THEN** that page and heading are the first result
+
+#### Scenario: Search from the keyboard
+- **WHEN** a reader presses Ctrl+K, types a page's title, then presses Enter
+- **THEN** that page opens
+
+### Requirement: The site has light and dark themes
+The site SHALL have a light and a dark theme and let the reader choose light, dark or auto, which follows the operating system. The choice SHALL persist across pages and visits, and a page SHALL not show the other theme before it applies. Highlighted code and diagrams SHALL follow the theme. With scripts disabled, the operating system's preference SHALL apply.
+
+#### Scenario: The choice holds
+- **WHEN** a reader picks dark and opens another page
+- **THEN** that page renders dark from its first paint
+
+#### Scenario: No scripts
+- **WHEN** a built page is opened with JavaScript disabled on a system set to dark
+- **THEN** it renders dark
+
+### Requirement: A host sets the accent color
+`wiki/wiki.config.ts` SHALL accept `theme: { accent }`, a hex color, which the site SHALL use for links, the current page, buttons and highlights in both themes. An accent that is not a hex color SHALL fail `wiki check`.
+
+#### Scenario: Custom accent
+- **WHEN** a host sets `theme: { accent: '#7c3aed' }`
+- **THEN** the built site's links and current page use that color
+
+#### Scenario: Bad accent
+- **WHEN** a host sets `theme: { accent: 'purple-ish' }`
+- **THEN** `wiki check` fails, naming `wiki/wiki.config.ts`
+
+### Requirement: The site works on a phone
+On a narrow screen the sidebar SHALL be behind a menu button and the table of contents SHALL collapse under the page title.
+
+#### Scenario: Phone
+- **WHEN** a page is opened 400 pixels wide
+- **THEN** the page text fills the width, and the sidebar opens from a menu button
 
 ### Requirement: The site serves the catalog
 The site SHALL serve the catalog at `/llms.txt`, as generated in `wiki/llms.txt`.

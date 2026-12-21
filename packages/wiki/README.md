@@ -38,10 +38,26 @@ group, and a folder's `index.md` `order` sorts the group; `label` replaces
 the title in the sidebar. `sources` and `verified` tie the page to the code
 it describes.
 
-The site serves the full guide to writing pages at `/wiki/guide/`: every
-directive (`Aside`, `Steps`, `Tabs`, `Details`, `Cards`, `LinkCard`,
-`FileTree`), status markers (`:Status[building]{date="2026-11-30"}`), board
-thread references (`:Thread[the cache talk]{id="cache-shards"}`), and links.
+The site serves the full guide to writing pages at `/wiki/guide/`, a
+gallery that shows each component rendered above its source:
+
+- Block directives: `Aside` (`note`, `tip`, `caution`, `danger`), `Steps`,
+  `Tabs` and `Tab` (tabs sharing a `syncKey` switch together and the
+  reader's choice is kept), `Details`, `Cards`, `Card`, `LinkCard` and
+  `FileTree` (a bulleted list: bold highlights an entry, text after a name is
+  a comment, `…` stands for what is left out).
+- Inline directives: `:Badge[beta]{variant="caution"}`,
+  `:Icon{name="star"}`, `:LinkButton[Get started]{href="/setup/"}`, status
+  markers (`:Status[building]{date="2026-11-30"}`) and board thread
+  references (`:Thread[the cache talk]{id="cache-shards"}`). `Aside`, `Card`,
+  `Tab` and `LinkButton` take an `icon` from the same set.
+- Code fences take options after the language: `title="src/cache.ts"`,
+  `{1,4-6}` to mark lines, `ins={…}` and `del={…}`, `"text"` to mark every
+  match, and `lang="ts"` on a `diff` fence. A shell fence is framed as a
+  terminal, and every block has a copy button.
+- A `mermaid` fence is drawn as SVG at build time (flowchart, sequence,
+  state, class, ER and XY charts), in the theme's colors.
+
 The guide ships in the package, so a version bump updates it.
 
 ## Commands
@@ -61,7 +77,9 @@ wiki dev
   unknown directive or attribute, a link to a page, heading or file that
   doesn't exist, an unknown status or a date not on the calendar, a thread id
   longer than the board allows, text about how the page was written instead
-  of the project (assistant names, "the user", review rounds), a source
+  of the project (assistant names, "the user", review rounds), a code fence
+  option it doesn't know, a diagram that doesn't render, a `FileTree` that
+  isn't one bulleted list, an accent that isn't a hex color, a source
   changed since the page's `verified` commit, and a catalog that differs from
   the pages. It reads only the repo and git, never the network.
 - `catalog` writes `wiki/llms.txt`: the home page, then one line per page
@@ -106,6 +124,22 @@ export default defineWiki({
 
 A page then writes `::Chart{run="main-1v1"}`. An attribute the Schema
 rejects fails `check`, and so does a name a standard directive already has.
+
+## The site
+
+The site is styled with Tailwind CSS and its typography plugin: a header
+with search (Ctrl+K or ⌘K) and the theme (auto, light or dark), a sidebar of
+collapsible groups, the page's contents with the heading being read
+highlighted, previous and next in sidebar order, and each page's last commit
+date. On a phone the sidebar opens from a menu button and the contents fold
+under the title. `theme.accent` in `wiki/wiki.config.ts` sets the accent
+color, links, buttons and highlights included:
+
+```ts
+export default defineWiki({ theme: { accent: '#7c3aed' } });
+```
+
+A host's directive views can use Tailwind classes too.
 
 ## Hosting
 

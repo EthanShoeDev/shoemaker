@@ -9,6 +9,18 @@ order: 1
 Each milestone links the OpenSpec change that specifies it. A change moves to
 `openspec/changes/archive` when it is done.
 
+```mermaid
+stateDiagram-v2
+  [*] --> proposed: a change in openspec/changes
+  proposed --> approved: a person approves it
+  proposed --> dropped
+  approved --> building
+  building --> blocked
+  blocked --> building
+  building --> done: archived
+  done --> [*]
+```
+
 ## Building
 
 - Project wiki: pages in `wiki/`, checked, rendered and hosted with the

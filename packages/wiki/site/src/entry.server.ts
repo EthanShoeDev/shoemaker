@@ -1,15 +1,17 @@
 import { Array, Layer } from 'effect';
 import { FetchHttpClient } from 'effect/http';
+import { Component } from 'effect/ui';
 import { layerHttp } from 'effect/ui/html/HtmlServerHttp';
 import { document } from 'virtual:effect/ui/document';
 import config from 'virtual:wiki/config';
 import { site } from 'virtual:wiki/site';
 
 import { makeApp } from './app.ts';
+import { layerServer } from './browser.ts';
 import { sitePath } from './data.ts';
 import { addressOfRoute, SiteRoute } from './routes.ts';
 
-const { App } = makeApp(site, config);
+const App = makeApp(site, config).App.pipe(Component.provide(layerServer));
 
 const addresses = new Set(Array.map(site.pages, (page) => page.address));
 

@@ -1,5 +1,7 @@
 import { Number, Option, Schema } from 'effect';
 
+import { ICON_NAMES } from './icons.ts';
+
 const Text = Schema.String.check(Schema.isNonEmpty());
 
 /** Whether `text` is a real `YYYY-MM-DD` calendar date. */
@@ -55,6 +57,30 @@ export const ThreadId = Schema.String.check(
 
 export const AsideType = Schema.Literals(['note', 'tip', 'caution', 'danger']);
 
+/** An icon from the wiki's built-in set. */
+export const IconName = Schema.Literals(ICON_NAMES);
+
+export const BadgeVariant = Schema.Literals([
+  'default',
+  'note',
+  'tip',
+  'success',
+  'caution',
+  'danger',
+]);
+
+export const BadgeSize = Schema.Literals(['small', 'medium', 'large']);
+
+export const ButtonVariant = Schema.Literals([
+  'primary',
+  'secondary',
+  'minimal',
+]);
+
+const Flag = Schema.Literals(['true', 'false']);
+
+const icon = Schema.optionalKey(IconName);
+
 /**
  * The standard block directives: `::Name{...}` on its own line, or a
  * `:::Name{...}` container around Markdown.
@@ -63,13 +89,14 @@ export const blockDirectives = {
   Aside: Schema.Struct({
     type: Schema.optionalKey(AsideType),
     title: Schema.optionalKey(Text),
+    icon,
   }),
   Steps: Schema.Struct({}),
-  Tabs: Schema.Struct({}),
-  Tab: Schema.Struct({ label: Text }),
+  Tabs: Schema.Struct({ syncKey: Schema.optionalKey(Text) }),
+  Tab: Schema.Struct({ label: Text, icon }),
   Details: Schema.Struct({ summary: Text }),
-  Cards: Schema.Struct({}),
-  Card: Schema.Struct({ title: Text }),
+  Cards: Schema.Struct({ stagger: Schema.optionalKey(Flag) }),
+  Card: Schema.Struct({ title: Text, icon }),
   LinkCard: Schema.Struct({
     title: Text,
     href: Text,
@@ -79,11 +106,22 @@ export const blockDirectives = {
 };
 
 /**
- * The standard inline directives: `:Status[approved]{date="2026-12-21"}`
- * and `:Thread[label]{id="thread-id"}`. A status marker's state is its label,
- * which `wiki check` holds to `STATES`.
+ * The standard inline directives: `:Status[approved]{date="2026-12-21"}`,
+ * `:Thread[label]{id="thread-id"}`, `:Badge[text]{variant="tip"}`,
+ * `:Icon{name="rocket"}` and `:LinkButton[label]{href="/setup/"}`. A status
+ * marker's state is its label, which `wiki check` holds to `STATES`.
  */
 export const inlineDirectives = {
   Status: Schema.Struct({ date: CalendarDate }),
   Thread: Schema.Struct({ id: ThreadId }),
+  Badge: Schema.Struct({
+    variant: Schema.optionalKey(BadgeVariant),
+    size: Schema.optionalKey(BadgeSize),
+  }),
+  Icon: Schema.Struct({ name: IconName, label: Schema.optionalKey(Text) }),
+  LinkButton: Schema.Struct({
+    href: Text,
+    variant: Schema.optionalKey(ButtonVariant),
+    icon,
+  }),
 };

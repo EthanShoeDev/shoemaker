@@ -62,8 +62,9 @@ The site is an Effect UI app built with `MarkdownVite`; pages render through
 - *Starlight* gives search, a sidebar, a table of contents, highlighting and
   themes for free. It also adds Astro and a second UI stack to every repo
   that turns the wiki on, outside Effect, and its content checks are Zod
-  schemas beside the repo's Effect Schemas. The wiki needs few of Starlight's
-  features, and each has a small Effect UI equivalent (Decisions 7 and 8).
+  schemas beside the repo's Effect Schemas. The wiki matches Starlight's
+  reading experience and component set instead, as Effect UI views and
+  directives (Decision 12).
 - *MDX* (Astro or React) makes each page a program: imports, expressions,
   arbitrary components. For pages agents keep rewriting, a closed vocabulary
   is better. Islands give the same power, declared once in code with Schema
@@ -165,7 +166,8 @@ compact index (titles, headings, text) and the browser searches it, as the
 private site did. Code blocks are highlighted by Shiki at build time through
 the `CodeBlock` override; Shiki is pinned in `versions.ts`. *Considered:
 Pagefind* indexes built HTML with any framework, but adds a binary step for
-what the parsed documents already give.
+what the parsed documents already give. The search opens as a dialog from
+the header or on Ctrl+K (⌘K), and the keyboard moves through its results.
 
 ### 9. The prose check
 
@@ -208,11 +210,80 @@ Sync writes once: `wiki/index.md` (what the project is), `wiki/status.md`
 `wiki/lessons.md` (see below), plus `wiki/llms.txt`. The guide to writing
 pages (vocabulary, links, sources, statuses) is a page the site serves from
 the package at `/wiki/guide/`, so it stays current as the vocabulary changes,
-and the skill points to it.
+and the skill points to it. The guide shows every directive rendered beside
+its source, so it doubles as the gallery of what a page can use.
 
 Plan pages live under `wiki/plans/`, opening with a status marker. People
 approve plans; the skill tells agents to propose and never to mark their own
 plan `approved`.
+
+### 12. Starlight's components and chrome, as directives and views
+
+The wiki is the template every downstream repo gets, so it matches what
+Starlight gives out of the box, built from Effect UI views:
+
+| Starlight | Wiki |
+| --- | --- |
+| `Aside` (type, title, icon) | `:::Aside{type title icon}` |
+| `Badge` (variant, size) | `:Badge[text]{variant size}` |
+| `Card` (icon), `CardGrid` (stagger) | `:::Card{title icon}`, `::::Cards{stagger}` |
+| `LinkCard` | `::LinkCard{title href description}` |
+| `LinkButton` (variant, icon) | `:LinkButton[label]{href variant icon}`, inline so buttons share a line |
+| `Steps` | `:::Steps` around an ordered list |
+| `Tabs` (syncKey), `TabItem` (icon) | `::::Tabs{syncKey}`, `:::Tab{label icon}` |
+| `FileTree` | `:::FileTree` around a bulleted list |
+| `Icon` | `:Icon{name}` |
+| Expressive Code | code-fence options (below) |
+
+- **Code fences.** The fence's info string after the language is part of the
+  closed vocabulary: `title="…"` (an editor frame), `{1,3-5}` (marked
+  lines), `ins={…}` and `del={…}`, `"text"` (marked text), and
+  `lang="…"` on a `diff` fence, which highlights the code under the `+`/`-`.
+  `sh`, `bash`, `shell` and `console` get a terminal frame. Every block has
+  a copy button. Any other option fails `wiki check`.
+- **File trees** follow Starlight's syntax: a nested list is a folder's
+  contents, a trailing `/` marks a folder, **bold** highlights an entry,
+  text after the name is a comment, `...` is a placeholder. Icons follow the
+  file type, and folders collapse.
+- **Icons** are a fixed set of inline SVG paths in the package, with no icon
+  font or CDN. An unknown name fails `wiki check`.
+- **Styling is Tailwind CSS.** The views carry utility classes, and page
+  prose is styled by the typography plugin (`prose`); a directive opts out
+  with `not-prose`. The only stylesheet is the Tailwind entry: the theme's
+  tokens and a `dark` variant, no hand-written component CSS. Tailwind and
+  the plugin are pinned in `versions.ts` beside Shiki.
+- **Theme.** A light and a dark variant of Starlight's look (an accent with
+  a low and a high shade over a gray scale). The reader picks light, dark or
+  auto; the choice is stored in `localStorage` and applied by a small script
+  in the document head before the page paints. The `dark` variant matches
+  that choice, or the operating system's preference when there is none, so
+  with scripts off the system decides. Shiki's two themes and the diagrams
+  follow it. A host sets `theme: { accent }` in `wiki/wiki.config.ts`; the
+  other shades are mixed from it.
+- **Chrome.** A header with the title, the search button and the theme
+  select; sidebar groups that collapse; a table of contents that highlights
+  the heading being read; previous and next links in sidebar order; the
+  date of the page's last commit; a menu button and a collapsed table of
+  contents on a phone. The home page opens with a hero made from its title
+  and description, so no frontmatter is added; its actions are
+  `LinkButton`s and `Cards` in the page.
+- *Not taken:* MDX components, Expressive Code's plugins, line numbers,
+  collapsible code sections, an edit link (it needs the repo's URL), and
+  translations.
+
+### 13. Mermaid diagrams, rendered at build time
+
+A ` ```mermaid ` fence is a diagram. GitHub renders the same fence, so a page
+reads the same in the repo as on the site. The build renders each one to
+SVG with beautiful-mermaid, which needs no DOM: flowcharts, sequence, state,
+class and ER diagrams, and XY charts. Its colors are the theme's CSS
+variables, so a diagram follows light and dark with no script. The SVG
+becomes elements through `h`, never raw HTML, with its web-font import
+dropped and its ids prefixed per diagram so two diagrams on a page don't
+share markers. `wiki check` renders every fence and fails, with the file and
+line, on one that doesn't render. *Considered:* `mermaid` itself (16 MB, and
+it needs a browser's DOM, either in the reader's browser or a headless one
+at build time), and D2 (17 MB of WASM, and GitHub doesn't render it).
 
 ## Lessons from Epic's UE 5.9 swarm
 
@@ -398,6 +469,10 @@ why. AGENTS.md says which goes where.
   The deploy fails, naming what's missing.
 - [A search index of every page grows the bundle] → It is loaded lazily on
   first search.
+- [beautiful-mermaid is young (1.x, first released January 2026) and covers
+  part of Mermaid] → It is pinned in `versions.ts`. A diagram type it can't
+  render fails `wiki check`, naming the supported types, instead of
+  rendering wrong, and the fence still renders on GitHub.
 
 ## Migration Plan
 
@@ -421,7 +496,5 @@ why. AGENTS.md says which goes where.
 - Should an `approved` marker bind to a revision (Epic: an approval "only
   counts for the exact revision it was given on")? A `rev` attribute is
   possible later without changing this change's checks.
-- Mermaid diagrams: a `CodeBlock` override rendering `mermaid` fences as an
-  island, or nothing until a page needs one.
 - Whether per-claim citations (OpenWiki's sidecars) are worth it after a few
   months of per-page sources.

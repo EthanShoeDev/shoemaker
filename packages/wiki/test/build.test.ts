@@ -12,7 +12,7 @@ import {
 
 import { SearchIndex } from '../site/src/search.ts';
 import { buildSite } from '../src/vite.runtime.ts';
-import { fixtureRepo, services } from './support.ts';
+import { commitAll, fixtureRepo, services } from './support.ts';
 
 /** A built page's markup with every script removed: what a reader without scripts gets. */
 const withoutScripts = (html: string) =>
@@ -101,12 +101,12 @@ describe('wiki build', () => {
 
         assert.match(
           ts,
-          /^data-language="ts"><code><span class="line"><span style="color:#[0-9A-F]{6};--shiki-dark:#[0-9A-F]{6}">const<\/span>/u,
+          /^data-language="ts"><code><span class="line[^"]*"><span class="[^"]*" style="--shiki-light:#[0-9A-F]{6};--shiki-dark:#[0-9A-F]{6}">const<\/span>/u,
         );
 
-        assert.include(
+        assert.match(
           html,
-          '<pre class="code" data-language="cachefile"><code>runs/&lt;hash&gt;/shards</code></pre>',
+          /data-language="cachefile"><code><span class="line[^"]*"><span class="[^"]*">runs\/&lt;hash&gt;\/shards<\/span>/u,
         );
       }).pipe(Effect.scoped, Effect.provide(services('.'))),
     120_000,
@@ -133,10 +133,69 @@ describe('wiki build', () => {
 
         assert.include(
           html,
-          '<a class="thread" href="https://board.example.com/?thread=scale-runs">the scaling thread</a>',
+          'href="https://board.example.com/?thread=scale-runs"',
         );
 
+        assert.include(html, 'the scaling thread</a>');
+
         assert.notInclude(html, '(<code>scale-runs</code>)');
+      }).pipe(Effect.scoped, Effect.provide(services('.'))),
+    120_000,
+  );
+
+  it.effect(
+    'draws diagrams, sets the accent, dates the page and ships one stylesheet',
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* fixtureRepo;
+        const outDir = path.join(root, 'dist/wiki');
+        const config = path.join(root, 'wiki/wiki.config.ts');
+
+        const source = yield* fs.readFileString(config);
+
+        yield* fs.writeFileString(
+          config,
+          String.replace(
+            'export default defineWiki({',
+            "export default defineWiki({\n  theme: { accent: '#7c3aed' },",
+          )(source),
+        );
+
+        yield* fs.writeFileString(
+          path.join(root, 'wiki/flow.md'),
+          '---\ntitle: Flow\ndescription: How a run flows.\n---\n\n# Flow\n\n```mermaid\ngraph LR\n  Data --> Train\n```\n',
+        );
+
+        yield* commitAll(root, 'flow');
+        yield* buildSite({ root, boardUrl: undefined, outDir });
+
+        const html = yield* Effect.map(
+          fs.readFileString(path.join(outDir, 'flow.html')),
+          withoutScripts,
+        );
+
+        assert.match(html, /<figure[^>]*data-diagram(="")?><svg/u);
+        assert.include(html, '>Train</text>');
+        assert.notInclude(html, 'data-language="mermaid"');
+        assert.include(html, ':root{--wiki-accent:#7c3aed}');
+        assert.match(html, /Last updated: \d{1,2} [A-Z][a-z]+ \d{4}/u);
+        assert.match(html, /<a [^>]*rel="(?:prev|next)"/u);
+
+        const assets = yield* fs.readDirectory(path.join(outDir, 'assets'));
+        const sheets = Array.filter(assets, String.endsWith('.css'));
+
+        assert.lengthOf(sheets, 1);
+
+        const css = yield* fs.readFileString(
+          path.join(outDir, 'assets', sheets[0] ?? ''),
+        );
+
+        assert.include(css, '.prose');
+        assert.include(css, '--wiki-accent');
+        // The host's directive views are scanned for classes too.
+        assert.include(css, '--host-chart');
       }).pipe(Effect.scoped, Effect.provide(services('.'))),
     120_000,
   );

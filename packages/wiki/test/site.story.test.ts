@@ -1,8 +1,13 @@
 import { assert, describe, it } from '@effect/vitest';
 import { Array, Effect, Option } from 'effect';
+import { Component } from 'effect/ui';
+import { HtmlCommand } from 'effect/ui/html';
 import { Story } from 'effect/ui/testing';
 
-import { AppMessage, LoadSearchIndex, makeApp } from '../site/src/app.ts';
+import { LoadSearchIndex, makeApp } from '../site/src/app.ts';
+import { FollowLink, LoadPreferences } from '../site/src/browser.ts';
+import { SearchInput } from '../site/src/chrome.ts';
+import { AppMessage } from '../site/src/messages.ts';
 import { SiteRoute } from '../site/src/routes.ts';
 import { search, type SearchIndex } from '../site/src/search.ts';
 import { loadedOf, pageOf, siteOf } from './site-support.ts';
@@ -43,7 +48,14 @@ const INDEX: SearchIndex = [
   },
 ];
 
-const atHome = Story.make(AppNoDeps, { route: SiteRoute.Home() });
+const atHome = Effect.map(
+  Story.make(AppNoDeps, { route: SiteRoute.Home() }),
+  (story) =>
+    story.resolve(
+      LoadPreferences,
+      AppMessage.LoadedPreferences({ theme: 'auto', tabs: {} }),
+    ),
+);
 
 describe('the site', () => {
   it.effect('a changed route shows that page and clears the search', () =>
@@ -100,6 +112,66 @@ describe('the site', () => {
       assert.strictEqual(first?.address, '/plans/caching/');
       assert.deepStrictEqual(first?.heading, Option.some('Sharding'));
       assert.strictEqual(first?.href, '/plans/caching#sharding');
+    }),
+  );
+
+  it.effect('opening search shows the dialog and loads the index once', () =>
+    Effect.gen(function* () {
+      const story = yield* atHome;
+
+      story
+        .loaded('page', loadedOf(home))
+        .send(AppMessage.OpenedSearch())
+        .expectHas(LoadSearchIndex.make())
+        .resolve(HtmlCommand.Focus, { found: true })
+        .resolve(LoadSearchIndex, AppMessage.LoadedIndex({ index: INDEX }));
+
+      assert.isTrue(story.model.searchOpen);
+      assert.strictEqual(story.model.indexState, 'Loaded');
+
+      story
+        .send(AppMessage.ClosedSearch())
+        .send(AppMessage.OpenedSearch())
+        .expectExact(HtmlCommand.Focus.make({ ref: SearchInput }))
+        .resolve(HtmlCommand.Focus, { found: true });
+
+      assert.isTrue(story.model.searchOpen);
+    }),
+  );
+
+  it.effect('arrow keys move through the results and Enter opens one', () =>
+    Effect.gen(function* () {
+      const story = yield* atHome;
+
+      story
+        .loaded('page', loadedOf(home))
+        .send(AppMessage.ChangedQuery({ value: 'cache' }))
+        .expectExact(LoadSearchIndex.make())
+        .resolve(LoadSearchIndex, AppMessage.LoadedIndex({ index: INDEX }))
+        .send(AppMessage.MovedSelection({ by: 1 }))
+        .send(AppMessage.MovedSelection({ by: 1 }));
+
+      assert.strictEqual(story.model.selected, 1);
+
+      story
+        .send(AppMessage.MovedSelection({ by: -5 }))
+        .send(AppMessage.ChoseResult())
+        .expectExact(FollowLink.make({ href: '/plans/caching' }))
+        .resolve(FollowLink, Component.noop);
+    }),
+  );
+
+  it.effect('a new route closes the search dialog and the menu', () =>
+    Effect.gen(function* () {
+      const story = yield* atHome;
+
+      story
+        .loaded('page', loadedOf(home))
+        .send(AppMessage.ToggledMenu())
+        .send(AppMessage.ChangedRoute({ route: SiteRoute.Home() }));
+
+      assert.isFalse(story.model.searchOpen);
+      assert.isFalse(story.model.menuOpen);
     }),
   );
 

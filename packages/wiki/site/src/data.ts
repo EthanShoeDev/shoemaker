@@ -1,6 +1,8 @@
 import { Schema, String } from 'effect';
 import { Markdown } from 'effect/ui/html';
 
+import type { SvgNode as SvgNodeType } from '../../src/diagrams.ts';
+
 /** One highlighted run of a code line: its text and inline style. */
 export const Token = Schema.Struct({
   content: Schema.String,
@@ -22,10 +24,28 @@ export type Highlighted = typeof Highlighted.Type;
 export const codeKey = (language: string, value: string) =>
   `${language}\u0000${value}`;
 
-/** A page as the site renders it: its document and its highlighted code. */
+/** A diagram's SVG as data. */
+export const SvgNode: Schema.Codec<SvgNodeType> = Schema.Struct({
+  tag: Schema.String,
+  attributes: Schema.Record(Schema.String, Schema.String),
+  children: Schema.Array(
+    Schema.Union([
+      Schema.String,
+      Schema.suspend((): Schema.Codec<SvgNodeType> => SvgNode),
+    ]),
+  ),
+});
+
+/** Each rendered Mermaid diagram, by the `codeKey` of its fence. */
+export const Diagrams = Schema.Record(Schema.String, SvgNode);
+
+export type Diagrams = typeof Diagrams.Type;
+
+/** A page as the site renders it: its document, code and diagrams. */
 export const LoadedPage = Schema.Struct({
   document: Markdown.Document,
   highlighted: Highlighted,
+  diagrams: Diagrams,
 });
 
 export type LoadedPage = typeof LoadedPage.Type;
@@ -34,6 +54,7 @@ export type LoadedPage = typeof LoadedPage.Type;
 export interface PageModule {
   readonly default: Markdown.DocumentEncoded;
   readonly highlighted: Highlighted;
+  readonly diagrams: Diagrams;
 }
 
 export interface HeadingMeta {
@@ -49,6 +70,8 @@ export interface PageMeta {
   readonly title: string;
   readonly description: string;
   readonly headings: ReadonlyArray<HeadingMeta>;
+  /** The date of its last commit, `YYYY-MM-DD`, or none outside git. */
+  readonly updated: string | null;
 }
 
 export interface NavGroupMeta {
