@@ -65,6 +65,8 @@ const testRules: OxlintRules = {
   'effect-failures/no-try-catch': 'off',
   // Steps a test takes in order, one assertion after another.
   'effect-loops/no-yield-in-loop': 'off',
+  // Fixtures log whatever the code under test is made to see.
+  'effect-logs/log-event-name': 'off',
 };
 
 /** The test-file offs of a React repo. */
@@ -123,6 +125,8 @@ export const toolingOverride = (
     // Tooling has no Effect runtime to fail into; oxlint and vite call it
     // synchronously.
     'effect-failures/no-try-catch': 'off',
+    // A tool's log is its report to whoever ran it, read and not queried.
+    'effect-logs/log-event-name': 'off',
   },
 });
 
@@ -196,6 +200,8 @@ export const vendoredOverride = (
     'effect-failures/no-try-catch': 'off',
     // Same as effect-run-at-edges.
     'effect-loops/no-yield-in-loop': 'off',
+    // Same as effect-run-at-edges.
+    'effect-logs/log-event-name': 'off',
     // Same as effect-run-at-edges.
     'error-tags/deterministic-error-tag': 'off',
   },

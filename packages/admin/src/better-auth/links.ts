@@ -125,7 +125,7 @@ const send = Effect.fn('PasswordLinks.send')(function* (
   const outcome = yield* Effect.promise(() => asked);
 
   if (!outcome.sent) {
-    yield* Effect.logError('A password link may not have been sent.').pipe(
+    yield* Effect.logError('admin.password_link_unsent').pipe(
       Effect.annotateLogs({ userId: user.id, reason: outcome.reason }),
     );
 

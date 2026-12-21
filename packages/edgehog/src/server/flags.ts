@@ -57,7 +57,7 @@ const FlagsHandlers = HttpApiBuilder.group(FlagsApi, 'flags', (handlers) =>
         effect,
         'shoemaker-edgehog/core/flag-errors/FlagsUnavailable',
         (error) =>
-          Effect.logError('The flag store could not answer.', error).pipe(
+          Effect.logError('flags.store_unavailable', error).pipe(
             Effect.andThen(Effect.fail(FlagStoreUnavailable.make())),
           ),
       );

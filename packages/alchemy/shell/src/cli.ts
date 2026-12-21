@@ -14,7 +14,9 @@ import * as LogLevel from 'effect/LogLevel';
 import * as Match from 'effect/Match';
 import * as Option from 'effect/Option';
 import * as Predicate from 'effect/Predicate';
+import * as Rec from 'effect/Record';
 import * as References from 'effect/References';
+import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as Str from 'effect/String';
 
@@ -144,8 +146,17 @@ const commandArg = Argument.String('command').pipe(
   Argument.atLeast(1),
 );
 
+// A field's value as logfmt writes it: quoted when it holds a space.
+const fieldValue = (value: string | number | boolean) => {
+  const text = `${value}`;
+
+  return /\s/u.test(text) || text === ''
+    ? `"${Str.replaceAll('"', String.raw`\"`)(text)}"`
+    : text;
+};
+
 export const makeStderrLogger = (write: (line: string) => void) =>
-  Logger.make<unknown, void>(({ logLevel, message }) => {
+  Logger.make<unknown, void>(({ fiber, logLevel, message }) => {
     // Alchemy emits structured telemetry objects (e.g. plan.phase) via Effect.logInfo;
     // keep only string messages so stderr never prints `[object Object]` or raw objects.
     const parts = Arr.filter(
@@ -154,8 +165,20 @@ export const makeStderrLogger = (write: (line: string) => void) =>
     );
 
     if (parts.length === 0) return;
+
+    // An event's values are its annotations: `shell.secrets_loaded stage=prod count=3`.
+    const fields = Arr.filterMap(
+      Rec.toEntries(fiber.getRef(References.CurrentLogAnnotations)),
+      ([key, value]) =>
+        Predicate.isString(value) ||
+        Predicate.isNumber(value) ||
+        Predicate.isBoolean(value)
+          ? Result.succeed(`${key}=${fieldValue(value)}`)
+          : Result.failVoid,
+    );
+
     write(
-      `[alchemy-shell] ${Str.toLowerCase(logLevel)}: ${Arr.join(parts, ' ')}\n`,
+      `[alchemy-shell] ${Str.toLowerCase(logLevel)}: ${Arr.join([...parts, ...fields], ' ')}\n`,
     );
   });
 

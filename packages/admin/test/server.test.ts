@@ -347,7 +347,7 @@ describe('AdminAccess', () => {
       assert.deepStrictEqual(entries.items, []);
       const lines = yield* logs.lines;
       assert.strictEqual(lines.length, 1);
-      assert.include(lines[0], 'outcome is unknown');
+      assert.include(lines[0], 'admin.action_outcome_unknown');
     }),
   );
 });

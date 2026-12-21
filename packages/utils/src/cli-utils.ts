@@ -42,8 +42,11 @@ const withLog = <A, E, R>(
 ) =>
   Effect.gen(function* () {
     const [first] = flatten(command);
-    yield* Effect.logDebug(
-      `Running: '${describeCommand(command)}' in ${first?.options.cwd ?? '.'}`,
+    yield* Effect.logDebug('command.started').pipe(
+      Effect.annotateLogs({
+        command: describeCommand(command),
+        cwd: first?.options.cwd ?? '.',
+      }),
     );
 
     return yield* runner(command);

@@ -100,7 +100,7 @@ const make = Effect.gen(function* () {
         LIMIT ${options.limit + 1}`.pipe(
       // Its cause stays in the log: a query's text may hold the values it read.
       Effect.tapError((cause) =>
-        Effect.logError('The audit log could not be read.', cause),
+        Effect.logError('admin.audit_read_failed', cause),
       ),
       Effect.mapError(() => AuditReadFailed.make({})),
       Effect.flatMap(decodeRecord(Rows, 'audit entries')),

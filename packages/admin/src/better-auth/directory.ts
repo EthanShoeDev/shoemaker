@@ -408,7 +408,7 @@ const creationRefusal = (context: Context, email: string) =>
     }
 
     // The response says only that it failed; the log keeps why.
-    yield* Effect.logError('Better Auth could not create the account.', cause);
+    yield* Effect.logError('admin.account_create_failed', cause);
 
     return yield* AccountStoreFailed.make({
       message: 'Better Auth could not create the account.',
@@ -552,10 +552,7 @@ const refusal = (id: string) =>
   Effect.fnUntraced(function* ({ cause }: ImpersonationFailed) {
     if (!isAPIErrorLike(cause) || cause.statusCode >= HTTP_SERVER_ERROR) {
       // The response says only that it failed; the log keeps why.
-      yield* Effect.logError(
-        'Better Auth could not start the impersonation.',
-        cause,
-      );
+      yield* Effect.logError('admin.impersonation_start_failed', cause);
 
       return yield* AccountStoreFailed.make({
         message: 'Better Auth could not start the impersonation.',

@@ -205,9 +205,10 @@ export const walkEnvProvider = (provider: ConfigProvider.ConfigProvider) => {
       return record;
     }),
     Effect.catch((error) =>
-      Effect.logDebug(
-        `Could not enumerate keys from secrets provider: ${error.message}`,
-      ).pipe(Effect.as(Record.empty<string, string>())),
+      Effect.logDebug('shell.secret_keys_unlisted').pipe(
+        Effect.annotateLogs({ reason: error.message }),
+        Effect.as(Record.empty<string, string>()),
+      ),
     ),
   );
 };
@@ -337,21 +338,22 @@ export const loadStackSecrets = Effect.fn('alchemyShell.loadStackSecrets')(
 
     const loadedNames = Arr.sort(Record.keys(loaded), Str.Order);
 
-    if (loadedNames.length > 0) {
-      yield* Effect.logDebug(
-        `Loaded secret keys for stage ${stage}: ${Arr.join(loadedNames, ', ')}`,
-      );
-    } else {
-      yield* Effect.logDebug(`Loaded no secret keys for stage ${stage}`);
-    }
+    yield* Effect.logDebug('shell.secret_keys_loaded').pipe(
+      Effect.annotateLogs({ stage, keys: Arr.join(loadedNames, ', ') }),
+    );
 
-    yield* Effect.logInfo(
-      `Loaded ${loadedNames.length} values for stage ${stage}`,
+    yield* Effect.logInfo('shell.secrets_loaded').pipe(
+      Effect.annotateLogs({ stage, count: loadedNames.length }),
     );
 
     if (overridden.length > 0) {
-      yield* Effect.logInfo(
-        `The shell environment overrides ${overridden.length} loaded values for stage ${stage}: ${Arr.join(overridden, ', ')}`,
+      // The shell environment wins over the stage's values for these.
+      yield* Effect.logInfo('shell.secrets_overridden').pipe(
+        Effect.annotateLogs({
+          stage,
+          count: overridden.length,
+          keys: Arr.join(overridden, ', '),
+        }),
       );
     }
 
@@ -411,7 +413,9 @@ export const selectSecrets = Effect.fn('alchemyShell.selectSecrets')(function* (
     if (merged !== undefined) env[name] = merged;
   }
 
-  yield* Effect.logDebug(`Passing only ${Arr.join(names, ', ')}`);
+  yield* Effect.logDebug('shell.secrets_passed').pipe(
+    Effect.annotateLogs({ keys: Arr.join(names, ', ') }),
+  );
 
   return {
     stage: secrets.stage,

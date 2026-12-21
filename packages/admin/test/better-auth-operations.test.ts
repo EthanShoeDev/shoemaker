@@ -136,7 +136,7 @@ describe('PasswordLinks', () => {
       assert.include(body, 'AdminSetupError');
       const lines = yield* logs.lines;
       assert.isEmpty(
-        Array.filter(lines, String.includes('outcome is unknown')),
+        Array.filter(lines, String.includes('admin.action_outcome_unknown')),
       );
     }),
   );
@@ -224,7 +224,12 @@ describe('the mailer', () => {
       const page = yield* Context.get(services, AuditLog).list({ limit: 9 });
       assert.deepStrictEqual(page.items, []);
       const lines = yield* logs.lines;
-      const said = Array.filter(lines, String.includes('outcome is unknown'));
+
+      const said = Array.filter(
+        lines,
+        String.includes('admin.action_outcome_unknown'),
+      );
+
       assert.lengthOf(said, 1);
       assert.include(said[0] ?? '', ada.id);
       assert.include(said[0] ?? '', `user:${bob.id}`);
@@ -571,7 +576,12 @@ describe('setting roles', () => {
       const page = yield* Context.get(services, AuditLog).list({ limit: 9 });
       assert.deepStrictEqual(page.items, []);
       const lines = yield* logs.lines;
-      const said = Array.filter(lines, String.includes('outcome is unknown'));
+
+      const said = Array.filter(
+        lines,
+        String.includes('admin.action_outcome_unknown'),
+      );
+
       assert.lengthOf(said, 1);
       assert.include(said[0] ?? '', bob.id);
     }),

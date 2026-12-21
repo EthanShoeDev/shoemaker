@@ -4,7 +4,15 @@
 // add-preview-packages, design decision 2).
 //
 //   bun scripts/pack-preview.ts   (or `bun run pack:preview`)
-import { Config, Effect, FileSystem, Option, Path, String } from 'effect';
+import {
+  Config,
+  Console,
+  Effect,
+  FileSystem,
+  Option,
+  Path,
+  String,
+} from 'effect';
 
 import { PREVIEW_REGISTRY, packPreview } from './lib/pack-preview.ts';
 import { repoRoot } from './lib/packages.ts';
@@ -26,14 +34,14 @@ const packAndReport = Effect.gen(function* () {
     packages,
     Effect.fnUntraced(function* (pkg) {
       const short = String.slice(0, 12)(pkg.sha256);
-      yield* Effect.log(
+      yield* Console.log(
         `${pkg.name}@${pkg.version} ${short} ${pkg.size} bytes`,
       );
     }),
     { concurrency: 1, discard: true },
   );
 
-  yield* Effect.log(`Manifest artifact name: ${artifact}`);
+  yield* Console.log(`Manifest artifact name: ${artifact}`);
   const output = yield* Config.option(Config.String('GITHUB_OUTPUT'));
 
   if (Option.isSome(output)) {

@@ -582,7 +582,10 @@ const tuiLoggerLayer = (tui: SpanopticTUI) =>
       tui.handleLog(span.spanId, {
         timestamp: date.getTime(),
         level: String.toUpperCase(logLevel),
-        message: formatLogMessage(message),
+        message: formatLogMessage(
+          message,
+          fiber.getRef(References.CurrentLogAnnotations),
+        ),
         spanName: span.name,
       });
     }),
@@ -654,9 +657,9 @@ const runKeys = (
  * import { traceVisualize, withTracedSpan } from "shoemaker-spanoptic"
  *
  * const program = Effect.gen(function* () {
- *   yield* Effect.log("Starting...")
+ *   yield* Effect.log("app.started")
  *   yield* Effect.sleep("100 millis")
- *   yield* Effect.log("Done!")
+ *   yield* Effect.log("app.finished")
  *   return "done"
  * }).pipe(withTracedSpan("main"))
  *
@@ -739,7 +742,7 @@ export const replayVisualize = (
  * @example
  * ```ts
  * const myEffect = Effect.gen(function* () {
- *   yield* Effect.log("This log will be associated with mySpan");
+ *   yield* Effect.log("my.event"); // shown under mySpan
  *   return "result";
  * }).pipe(withTracedSpan("mySpan"));
  * ```

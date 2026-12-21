@@ -275,7 +275,7 @@ const usersHandlers = (supported: Supported) =>
         const linkSent = yield* supported.invite.value.send(user.id).pipe(
           Effect.as(true),
           Effect.catchCause((cause) =>
-            Effect.logError('An invited user was sent no link.', cause).pipe(
+            Effect.logError('admin.invite_link_unsent', cause).pipe(
               Effect.annotateLogs({ userId: user.id }),
               Effect.as(false),
             ),

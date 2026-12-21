@@ -51,10 +51,7 @@ const recordStop = Effect.fnUntraced(function* (
   return yield* log.record(entry).pipe(
     Effect.as(response),
     Effect.catchTag('shoemaker-admin/core/audit/AuditWriteFailed', (error) =>
-      Effect.logError(
-        'An impersonation was stopped and its audit entry was not written.',
-        error,
-      ).pipe(
+      Effect.logError('admin.impersonation_stop_unaudited', error).pipe(
         Effect.annotateLogs({
           actor: entry.actorId,
           action: entry.action,

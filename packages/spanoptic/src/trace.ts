@@ -1,4 +1,4 @@
-import { Array, Formatter, Order, Predicate, Schema } from 'effect';
+import { Array, Formatter, Order, Predicate, Record, Schema } from 'effect';
 import type { Logger } from 'effect';
 
 export const LogEntry = Schema.Struct({
@@ -164,15 +164,26 @@ export const formatDuration = (ms: number) => {
   return `${(ms / 1000).toFixed(2)}s`;
 };
 
-/** Joins Effect.log's arguments the way the v3 log collector did. */
+/**
+ * Joins Effect.log's arguments the way the v3 log collector did, then its
+ * annotations as `key=value`: an event's values.
+ */
 export const formatLogMessage = (
   message: Logger.Options<unknown>['message'],
+  annotations: Record.ReadonlyRecord<string, unknown> = {},
 ) => {
   const parts = Array.isArray(message) ? message : [message];
 
   return Array.join(
-    Array.map(parts, (part) =>
-      Predicate.isString(part) ? part : Formatter.format(part),
+    Array.appendAll(
+      Array.map(parts, (part) =>
+        Predicate.isString(part) ? part : Formatter.format(part),
+      ),
+      Array.map(Record.toEntries(annotations), ([key, value]) =>
+        Predicate.isString(value)
+          ? `${key}=${value}`
+          : `${key}=${Formatter.format(value)}`,
+      ),
     ),
     ' ',
   );

@@ -66,6 +66,8 @@ export const custom: OxlintRules = {
   'effect-failures/no-try-catch': 'error',
   // Effect.forEach runs a collection's Effects, concurrently when asked.
   'effect-loops/no-yield-in-loop': 'error',
+  // A log names its event and carries its values as fields, so a query finds it.
+  'effect-logs/log-event-name': 'error',
   // Two packages' `NotFound` errors never share a `_tag`.
   'error-tags/deterministic-error-tag': 'error',
 };

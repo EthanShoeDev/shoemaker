@@ -141,6 +141,7 @@ export const shoemakerPresetParts = (options: ShoemakerPresetOptions) => {
         resolvedPlugin('effect-edges', `${plugins}/effect-run-at-edges`),
         resolvedPlugin('effect-failures', `${plugins}/effect-failures`),
         resolvedPlugin('effect-loops', `${plugins}/no-yield-in-loop`),
+        resolvedPlugin('effect-logs', `${plugins}/log-event-name`),
         resolvedPlugin('error-tags', `${plugins}/deterministic-error-tag`),
         resolvedPlugin('anti-slop', `${plugins}/vendor/anti-slop`),
         resolvedPlugin(

@@ -29,7 +29,9 @@ export const storeCallOr = <A, E>(
         const answer = known(cause);
 
         if (Option.isSome(answer)) return yield* Effect.fail(answer.value);
-        yield* Effect.logError(`Better Auth could not ${action}.`, cause);
+        yield* Effect.logError('admin.account_store_failed', cause).pipe(
+          Effect.annotateLogs({ action }),
+        );
 
         return yield* AccountStoreFailed.make({
           message: `Better Auth could not ${action}.`,

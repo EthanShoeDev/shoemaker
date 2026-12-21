@@ -410,7 +410,7 @@ describe('A missing audit entry is never silent', () => {
       const lines = yield* logged;
       const parts = [ada.id, 'ada@example.com', 'billing.grant', 'user:u1'];
 
-      for (const part of [...parts, '5 credits', 'without an audit entry']) {
+      for (const part of [...parts, '5 credits', 'admin.action_unaudited']) {
         assert.include(lines[0], part);
       }
 
@@ -433,7 +433,12 @@ describe('A missing audit entry is never silent', () => {
       const recorded = yield* entries;
       assert.deepStrictEqual(recorded, []);
       const lines = yield* logged;
-      const about = Array.filter(lines, String.includes('outcome is unknown'));
+
+      const about = Array.filter(
+        lines,
+        String.includes('admin.action_outcome_unknown'),
+      );
+
       assert.strictEqual(about.length, 2);
 
       for (const part of [ada.id, 'action=breaks', 'flag:a', 'detail=half']) {

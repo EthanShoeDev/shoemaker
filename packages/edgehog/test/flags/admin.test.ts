@@ -262,7 +262,7 @@ describe('the flags API', () => {
 
         const unknown = Array.filter(
           lines,
-          String.includes('outcome is unknown'),
+          String.includes('admin.action_outcome_unknown'),
         );
 
         assert.strictEqual(unknown.length, 1);

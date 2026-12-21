@@ -19,6 +19,7 @@
     "./deterministic-error-tag": "./src/deterministic-error-tag.ts",
     "./effect-failures": "./src/effect-failures.ts",
     "./effect-run-at-edges": "./src/effect-run-at-edges.ts",
+    "./log-event-name": "./src/log-event-name.ts",
     "./no-backdrop-filter": "./src/no-backdrop-filter.ts",
     "./no-cross-package-relative-imports": "./src/no-cross-package-relative-imports.ts",
     "./no-detached-effect-run": "./src/no-detached-effect-run.ts",
@@ -45,6 +46,10 @@
       "./effect-run-at-edges": {
         "types": "./dist/effect-run-at-edges.d.mts",
         "default": "./dist/effect-run-at-edges.mjs"
+      },
+      "./log-event-name": {
+        "types": "./dist/log-event-name.d.mts",
+        "default": "./dist/log-event-name.mjs"
       },
       "./no-backdrop-filter": {
         "types": "./dist/no-backdrop-filter.d.mts",

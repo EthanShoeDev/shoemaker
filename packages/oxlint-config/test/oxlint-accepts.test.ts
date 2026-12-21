@@ -64,6 +64,7 @@ const effectRules = [
   'effect-failures(no-effect-or-die)',
   'effect-failures(no-try-catch)',
   'effect-loops(no-yield-in-loop)',
+  'effect-logs(log-event-name)',
 ];
 
 const reactIssues = [

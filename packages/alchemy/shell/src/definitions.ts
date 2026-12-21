@@ -251,5 +251,7 @@ export const setSecret = Effect.fn('alchemyShell.setSecret')(function* (
       stage,
     }),
   );
-  yield* Effect.logInfo(`Wrote ${options.name} to ${target}`);
+  yield* Effect.logInfo('shell.secret_written').pipe(
+    Effect.annotateLogs({ name: options.name, target }),
+  );
 });

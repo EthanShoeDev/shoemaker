@@ -177,8 +177,11 @@ export const runMigrations = Effect.fn('runMigrations')(function* (
   const names = Array.map(applied, (migration) => migration.name);
 
   if (Array.isReadonlyArrayNonEmpty(names)) {
-    yield* Effect.logInfo(
-      `Applied ${name} migrations: ${Array.join(names, ', ')}`,
+    yield* Effect.logInfo('admin.migrations_applied').pipe(
+      Effect.annotateLogs({
+        product: name,
+        migrations: Array.join(names, ', '),
+      }),
     );
   }
 

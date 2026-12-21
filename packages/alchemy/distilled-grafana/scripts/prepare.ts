@@ -4,6 +4,7 @@
 //   bun distilled-grafana/scripts/prepare.ts
 import { NodeRuntime, NodeServices } from '@effect/platform-node';
 import * as Arr from 'effect/Array';
+import * as Console from 'effect/Console';
 import * as Effect from 'effect/Effect';
 import * as FileSystem from 'effect/FileSystem';
 import * as FetchHttpClient from 'effect/http/FetchHttpClient';
@@ -141,7 +142,7 @@ const fetchSpecs = Effect.gen(function* () {
         .pipe(
           Effect.flatMap((response) => response.text),
           Effect.flatMap((text) => fs.writeFileString(specFile(file), text)),
-          Effect.tap(() => Effect.log(`fetched ${file} at ${GRAFANA_REF}`)),
+          Effect.tap(() => Console.log(`fetched ${file} at ${GRAFANA_REF}`)),
         ),
     { concurrency: 4 },
   );

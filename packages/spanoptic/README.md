@@ -34,17 +34,17 @@ import type { TraceExport } from 'shoemaker-spanoptic';
 let lastExport: TraceExport | undefined;
 
 const program = Effect.gen(function* () {
-  yield* Effect.log('Starting...');
+  yield* Effect.log('app.started');
 
   yield* Effect.gen(function* () {
-    yield* Effect.log('Fetching data');
+    yield* Effect.log('user.fetch_started');
     yield* Effect.annotateCurrentSpan('user.id', 123);
     yield* Effect.sleep('500 millis');
-    yield* Effect.log('Data fetched');
+    yield* Effect.log('user.fetched').pipe(Effect.annotateLogs({ userId: 123 }));
     return { id: 123, name: 'Alice' };
   }).pipe(withTracedSpan('fetchUser'));
 
-  yield* Effect.log('Done!');
+  yield* Effect.log('app.finished');
 }).pipe(withTracedSpan('main'));
 
 // Run with trace visualization
@@ -110,6 +110,9 @@ type TraceVisualizeOptions = {
 
 Logs are attached to the tracing span that is current when they are emitted,
 so both `Effect.withSpan` and `withTracedSpan` spans collect logs.
+The logs panel shows each log's message followed by its annotations as
+`key=value`, so an event (`db.query_finished`) shows its values
+(`table=users rows=42`).
 
 ### `withTracedSpan(name, options?)`
 
@@ -121,7 +124,7 @@ outside the TUI.
 import { withTracedSpan } from 'shoemaker-spanoptic';
 
 const myEffect = Effect.gen(function* () {
-  yield* Effect.log('This log will be associated with mySpan');
+  yield* Effect.log('my.event'); // shown under mySpan
   return 'result';
 }).pipe(withTracedSpan('mySpan'));
 ```

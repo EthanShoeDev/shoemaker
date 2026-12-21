@@ -5,6 +5,7 @@
 //   bun scripts/check-actions-secrets.ts   (or `bun run actions-secrets:check`)
 import {
   Array,
+  Console,
   Effect,
   FileSystem,
   Path,
@@ -51,7 +52,7 @@ const check = Effect.gen(function* () {
   );
 
   if (Record.isEmptyRecord(undeclared)) {
-    yield* Effect.log(
+    yield* Console.log(
       'Every secret the workflows read is declared in infra/actions-secrets.ts.',
     );
 

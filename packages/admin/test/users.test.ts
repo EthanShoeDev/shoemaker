@@ -246,7 +246,7 @@ describe('A missing audit entry is never silent', () => {
 
       const said = Array.filter(
         lines,
-        String.includes('An admin action happened without an audit entry'),
+        String.includes('admin.action_unaudited'),
       );
 
       assert.lengthOf(said, 1);

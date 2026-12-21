@@ -21,7 +21,10 @@ import { PackageRegistryToken } from '../secrets.ts';
 
 const release = Effect.gen(function* () {
   const token = yield* PackageRegistryToken;
-  yield* Effect.log(\`Read a \${Redacted.value(token).length}-character token\`);
+
+  yield* Effect.log('release.token_read').pipe(
+    Effect.annotateLogs({ length: Redacted.value(token).length }),
+  );
 });
 
 BunRuntime.runMain(

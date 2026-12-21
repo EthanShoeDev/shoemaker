@@ -280,8 +280,12 @@ const make = (options: LoaderOptions, shellProfile: string | undefined) =>
       Effect.gen(function* () {
         const stack = yield* imported(entrypoint);
         const profile = options.profile ?? stack.alchemyProfile ?? shellProfile;
-        yield* Effect.logDebug(
-          `Loading secrets for stage ${stage} of ${stack.stackName}${profile === undefined ? '' : ` with profile ${profile}`}`,
+        yield* Effect.logDebug('stack_secrets.stage_loading').pipe(
+          Effect.annotateLogs({
+            stage,
+            stack: stack.stackName,
+            profile: profile ?? '',
+          }),
         );
 
         return yield* foldStage(stack, stage, profile, scope).pipe(

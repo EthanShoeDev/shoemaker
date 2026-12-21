@@ -155,4 +155,11 @@ describe('formatting', () => {
     );
     assert.strictEqual(formatLogMessage('plain'), 'plain');
   });
+
+  it('appends annotations as key=value, an event and its values', () => {
+    assert.strictEqual(
+      formatLogMessage('db.query_finished', { table: 'users', rows: 42 }),
+      'db.query_finished table=users rows=42',
+    );
+  });
 });

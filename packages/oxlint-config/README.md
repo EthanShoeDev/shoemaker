@@ -95,7 +95,7 @@ Blocks, in order:
 | `shoemaker/web` | global | `web` only |
 | `shoemaker/effect` | global | `effectTsgoRules` and the rejected Effect rules |
 | `shoemaker/effect-ui` | global | `effectUi` only |
-| `shoemaker/custom` | global | The custom plugin rules (`disable-comments`, `import-boundaries`, `dynamic-import`, `indirection`, `detached-run`, `effect-imports`, `effect-edges`, `effect-failures`, `effect-loops`, `error-tags`) |
+| `shoemaker/custom` | global | The custom plugin rules (`disable-comments`, `import-boundaries`, `dynamic-import`, `indirection`, `detached-run`, `effect-imports`, `effect-edges`, `effect-failures`, `effect-loops`, `effect-logs`, `error-tags`) |
 | `shoemaker/anti-slop` | global | Every anti-slop rule at `error`, minus the rejected ones |
 | `shoemaker/banned-imports` | global | `no-restricted-imports` for `effectReplacements` and `bannedImports` |
 | `shoemaker/tanstack-query` | global | `tanstackQuery` only |

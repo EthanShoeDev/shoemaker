@@ -206,7 +206,9 @@ export const makeFlagCache = (options: {
     ).pipe(
       Effect.timeout(LOAD_TIMEOUT),
       Effect.tapCause((cause) =>
-        Effect.logWarning('Flag definitions could not be loaded', cause),
+        Effect.logWarning('flags.definitions_load_failed', cause).pipe(
+          Effect.annotateLogs({ projectId: options.projectId }),
+        ),
       ),
       Effect.onExit((exit) =>
         Ref.modify(ref, (state) =>

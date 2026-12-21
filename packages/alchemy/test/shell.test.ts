@@ -20,6 +20,7 @@ import * as Str from 'effect/String';
 
 import {
   loadStackSecrets,
+  makeStderrLogger,
   makeStreamMasker,
   maskableValues,
   readProcessEnv,
@@ -30,6 +31,20 @@ import {
   signalHandlers,
 } from '../shell/src/index.ts';
 import type fixtureStack from './fixtures/shell-stack.ts';
+
+// What the shell writes to stderr: a line per log, with its fields.
+const captured = () => {
+  const records: Array<string> = [];
+
+  const capture = makeStderrLogger((line) => {
+    records.push(line);
+  });
+
+  const at = (level: string) =>
+    Arr.join(Arr.filter(records, Str.includes(`] ${level}: `)), '');
+
+  return { records, capture, at };
+};
 
 const fixtureStackPath = (path: Path.Path) =>
   path.resolve(import.meta.dirname, './fixtures/shell-stack.ts');
@@ -235,18 +250,7 @@ describe('alchemy-shell loader', () => {
       Effect.gen(function* () {
         const path = yield* Path.Path;
 
-        const records: Array<{
-          readonly level: string;
-          readonly text: string;
-        }> = [];
-
-        const capture = Logger.make<unknown, void>(({ logLevel, message }) => {
-          const text = Arr.isArray(message)
-            ? Arr.join(Arr.map(message, String), ' ')
-            : String(message);
-
-          records.push({ level: logLevel, text });
-        });
+        const { records, capture, at } = captured();
 
         yield* loadStackSecrets({
           entrypoint: fixtureStackPath(path),
@@ -257,31 +261,14 @@ describe('alchemy-shell loader', () => {
           Effect.provideService(References.MinimumLogLevel, 'Debug'),
         );
 
-        const debugText = Arr.join(
-          Arr.map(
-            Arr.filter(records, (r) => r.level === 'Debug'),
-            (r) => r.text,
-          ),
-          '\n',
-        );
-
-        const infoText = Arr.join(
-          Arr.map(
-            Arr.filter(records, (r) => r.level === 'Info'),
-            (r) => r.text,
-          ),
-          '\n',
-        );
-
-        const allText = Arr.join(
-          Arr.map(records, (r) => r.text),
-          '\n',
-        );
+        const debugText = at('debug');
+        const infoText = at('info');
+        const allText = Arr.join(records, '');
 
         assert.include(debugText, 'API_KEY');
         assert.include(debugText, 'DATABASE_URL');
         assert.include(debugText, 'SHORT_FLAG');
-        assert.include(infoText, 'Loaded 3 values for stage prod');
+        assert.include(infoText, 'shell.secrets_loaded stage=prod count=3');
         assert.notInclude(allText, 'prod-super-secret');
         assert.notInclude(allText, 'prod-secret-key-987654');
       }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
@@ -297,18 +284,7 @@ describe('alchemy-shell loader', () => {
         const entry = path.join(dir, 'alchemy.run.ts');
         yield* fs.writeFileString(entry, '// placeholder\n');
 
-        const records: Array<{
-          readonly level: string;
-          readonly text: string;
-        }> = [];
-
-        const capture = Logger.make<unknown, void>(({ logLevel, message }) => {
-          const text = Arr.isArray(message)
-            ? Arr.join(Arr.map(message, String), ' ')
-            : String(message);
-
-          records.push({ level: logLevel, text });
-        });
+        const { records, capture, at } = captured();
 
         const stack = makeInMemoryStack([
           ConfigProvider.layerAdd(
@@ -340,17 +316,11 @@ describe('alchemy-shell loader', () => {
 
         assert.strictEqual(result.env.ALCHEMY_PROFILE, 'work');
 
-        const infoText = Arr.join(
-          Arr.map(
-            Arr.filter(records, (r) => r.level === 'Info'),
-            (r) => r.text,
-          ),
-          '\n',
-        );
+        const infoText = at('info');
 
         assert.include(
           infoText,
-          'The shell environment overrides 1 loaded values for stage prod: DATABASE_URL',
+          'shell.secrets_overridden stage=prod count=1 keys=DATABASE_URL',
         );
         assert.notInclude(infoText, 'API_KEY');
         assert.notInclude(infoText, 'prod-provider-secret');
@@ -370,7 +340,7 @@ describe('alchemy-shell loader', () => {
 
         assert.isUndefined(quiet.env.ALCHEMY_PROFILE);
         assert.isFalse(
-          Arr.some(records, (r) => Str.includes('overrides')(r.text)),
+          Arr.some(records, Str.includes('shell.secrets_overridden')),
         );
       }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
   );

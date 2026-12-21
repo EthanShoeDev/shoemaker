@@ -132,23 +132,15 @@ const make = Effect.fnUntraced(function* (options: {
   });
 
   // Says in the log what the audit log could not.
-  const logUnrecorded = (
-    message: string,
-    entry: NewAuditEntry,
-    cause: Cause.Cause<unknown>,
-  ) =>
-    Effect.logError(message, cause).pipe(
-      Effect.annotateLogs({
-        actorId: entry.actorId,
-        actorEmail: entry.actorEmail ?? '',
-        action: entry.action,
-        target:
-          entry.target === null
-            ? ''
-            : `${entry.target.kind}:${entry.target.id}`,
-        detail: entry.detail ?? '',
-      }),
-    );
+  const unrecorded = (entry: NewAuditEntry) =>
+    Effect.annotateLogs({
+      actorId: entry.actorId,
+      actorEmail: entry.actorEmail ?? '',
+      action: entry.action,
+      target:
+        entry.target === null ? '' : `${entry.target.kind}:${entry.target.id}`,
+      detail: entry.detail ?? '',
+    });
 
   // Runs an admin operation as its caller, and records its one entry once it
   // has succeeded. A typed failure means nothing happened, unless `uncertain`
@@ -202,10 +194,8 @@ const make = Effect.fnUntraced(function* (options: {
         const entry = yield* currentEntry;
         yield* log.record(entry).pipe(
           Effect.tapCause((cause) =>
-            logUnrecorded(
-              'An admin action happened without an audit entry',
-              entry,
-              cause,
+            Effect.logError('admin.action_unaudited', cause).pipe(
+              unrecorded(entry),
             ),
           ),
           Effect.mapError(() => ActionUnaudited.make({ action: entry.action })),
@@ -222,10 +212,8 @@ const make = Effect.fnUntraced(function* (options: {
 
         if (known) return;
         const entry = yield* currentEntry;
-        yield* logUnrecorded(
-          'An admin action failed, its outcome is unknown',
-          entry,
-          cause,
+        yield* Effect.logError('admin.action_outcome_unknown', cause).pipe(
+          unrecorded(entry),
         );
       });
 

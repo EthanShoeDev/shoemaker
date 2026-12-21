@@ -302,7 +302,7 @@ describe('alchemy-shell set', () => {
         ]);
         assert.include(
           stderr,
-          'Wrote SENTRY_AUTH_TOKEN to project fixture environment prod',
+          'shell.secret_written name=SENTRY_AUTH_TOKEN target="project fixture environment prod"',
         );
         assert.notInclude(stdout + stderr, 'new-sentry-token-555');
       }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),

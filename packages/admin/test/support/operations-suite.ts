@@ -500,7 +500,7 @@ export const operationsSuite = <E>(
 
           const said = Array.filter(
             lines,
-            String.includes('An invited user was sent no link'),
+            String.includes('admin.invite_link_unsent'),
           );
 
           assert.lengthOf(said, 1);
@@ -569,7 +569,7 @@ export const operationsSuite = <E>(
 
           const said = Array.findFirst(
             lines,
-            String.includes('outcome is unknown'),
+            String.includes('admin.action_outcome_unknown'),
           ).pipe(Option.getOrElse(() => ''));
 
           for (const part of [
