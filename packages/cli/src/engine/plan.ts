@@ -73,8 +73,9 @@ export interface Plan {
   readonly files: ReadonlyArray<PlannedFile>;
   // In the lock but no longer generated. Left on disk, dropped from the lock.
   readonly orphans: ReadonlyArray<string>;
-  // Files an app's old kind wrote, untouched since, that its new kind does
-  // not generate. Deleted, and dropped from the lock.
+  // In the lock but no longer generated, untouched since shoemaker wrote them:
+  // an app's old kind's files, and any under a `prune` glob. Deleted, and
+  // dropped from the lock.
   readonly removed: ReadonlyArray<string>;
   readonly kindChanges: ReadonlyArray<KindChange>;
   // Each app's kind, for the next lock; undefined when the caller gave none.
@@ -86,6 +87,9 @@ export interface PlanOptions {
   readonly force?: ReadonlyArray<string>;
   // Each app's kind in the config, by name.
   readonly apps?: Readonly<Record<string, string>>;
+  // Globs of folders shoemaker fills: a file there it no longer generates is
+  // deleted, unless someone edited it.
+  readonly prune?: ReadonlyArray<string>;
 }
 
 const kindChangesOf = (
@@ -633,7 +637,11 @@ export const makePlan = Effect.fnUntraced(function* (
       const entry = lock?.files[path];
       const whole = entry?.strategy === 'seed' || entry?.strategy === 'owned';
 
-      if (whole && Option.isSome(kindChangeAt(path, kindChanges))) {
+      const prunable =
+        Option.isSome(kindChangeAt(path, kindChanges)) ||
+        matchesAny(path, options.prune ?? []);
+
+      if (whole && prunable) {
         const disk = yield* repo.read(path);
 
         if (disk !== undefined && sha256(toLf(disk)) === entry.sha256) {

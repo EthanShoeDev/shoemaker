@@ -4,6 +4,7 @@ import { Argument, Command } from 'effect/cli';
 import { configExists, loadConfig } from '../config/load.ts';
 import { doctorChecks } from '../doctor/index.ts';
 import { ownCheckFindings } from '../doctor/own-checks.ts';
+import { skillCopyFindings } from '../doctor/skills.ts';
 import type { Finding } from '../doctor/types.ts';
 import { makeRepo } from '../engine/repo-live.ts';
 import { renderSummary, type Style } from '../engine/report.ts';
@@ -83,6 +84,22 @@ export const runDoctor = Effect.fnUntraced(function* (directory: string) {
       yield* Console.log(
         Array.join(
           Array.map(kinds, (f) => renderFinding(f, s)),
+          '\n',
+        ),
+      );
+    }
+
+    const skills = skillCopyFindings(plan);
+    failures += Array.filter(skills, (f) => !f.ok).length;
+
+    if (skills.length > 0) {
+      yield* Console.log(
+        s.bold('agent-skills') +
+          s.dim(' - The skills sync writes are as it wrote them'),
+      );
+      yield* Console.log(
+        Array.join(
+          Array.map(skills, (f) => renderFinding(f, s)),
           '\n',
         ),
       );

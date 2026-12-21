@@ -629,6 +629,7 @@ describe('shoemaker.config.ts', () => {
       'shoemaker-alchemy':
         'https://shoemaker-pkg.example.com/shoemaker-alchemy/0123456789abcdef',
     },
+    skills: { 'catch-up': false, board: true },
   };
 
   it.effect('round-trips the options an adopted repo sets', () =>
@@ -656,6 +657,11 @@ describe('shoemaker.config.ts', () => {
       'a version of latest',
       { versions: { effect: 'latest' } },
       "versions.effect: pin an exact version, range or URL, not 'latest'",
+    ],
+    [
+      'a skill sync does not write',
+      { skills: { swarm: true } },
+      'skills: swarm is not a skill sync writes',
     ],
     [
       'a check named twice',

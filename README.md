@@ -293,6 +293,17 @@ they're the setup I use for my own repos.
   nothing lands in the home directory, where agents in every other project
   would load it. Leave `openspec` out of `features` (or `--extras`) for a repo
   that doesn't use it.
+- **Agent skills**: with `agents`, sync writes
+  [Kit Langton's skills](https://skills.kitlangton.com) (`effect`,
+  `api-design`, `first-principles`, `decisions`, `catch-up`, `pr-brief`,
+  `simplify`) into `.agents/skills` and `.claude/skills`, and board's skill
+  in a repo that depends on `shoemaker-board`. `simplify` goes only to
+  `.agents/skills`, so Claude Code keeps its own `/simplify`. AGENTS.md gets a
+  region saying where the repo differs from the `effect` skill (error tags,
+  services, dotenv, lint). `skills: { 'catch-up': false, board: true }` in
+  `shoemaker.config.ts` turns one off or on. Sync deletes a skill file it
+  stops writing unless someone edited it, and `doctor` reports an edited
+  copy: put the repo's own rules in AGENTS.md instead.
 - **Android**: with an Expo or Effect UI native app, `nix develop .#android`
   adds the Android SDK, NDK and JDK that its Gradle builds need, from nix, on
   NixOS too.
@@ -596,6 +607,11 @@ packages" PR it opens.
 
 `bun run pack:preview` builds and packs what the preview workflow publishes
 into `.pkg/`, to inspect it locally.
+
+`bun run update:agent-skills` vendors the agent skills sync writes: Kit's
+from his site, each file checked against the SHA-256 its index lists, and
+board's from `packages/board/skills`. Run it after editing board's skill. The
+weekly update PR runs it too.
 
 ### This repo's infrastructure
 

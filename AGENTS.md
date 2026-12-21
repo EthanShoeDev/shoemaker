@@ -48,6 +48,25 @@ instead of a codemod.
   creates its state bucket even on a plan, and this machine has real cloud
   credentials. Prove infra templates with typecheck and tests only.
 
+## Agent skills
+
+Kit Langton's skills (`.claude/skills`, `.agents/skills`) and board's are
+vendored by `bun run update:agent-skills`, which checks Kit's against his
+site's hashes, and `sync` writes them into generated repos. Never edit the
+copies: put a difference here or in the generator's AGENTS.md region.
+`simplify` lives only in `.agents/skills`, so Claude Code keeps its own.
+
+Where this repo differs from the `effect` skill, this repo wins:
+
+- Error tags: an error's `_tag` is its deterministic key, `package/path/Name`
+  (`'shoemaker-admin/core/errors/Forbidden'`), not `Module.Name`.
+  `bun run lint` writes it.
+- Services: named classes (`class CurrentAdmin extends Context.Service...`), no
+  `export * as X` self-exports.
+- Configuration: never `ConfigProvider.fromDotEnv` or a dotenv file.
+- Lint: `shoemaker-oxlint-config`, not the pack `LINT.md` describes; entry
+  points are known by file name, not an `edges` list.
+
 ## OpenSpec
 
 - Specs live in `openspec/specs`, proposed changes in `openspec/changes`. Use

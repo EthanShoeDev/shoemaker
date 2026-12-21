@@ -11,6 +11,7 @@ import {
 
 import { allDeps, allManifests, readWorkspace } from '../checks/workspace.ts';
 import type { ShoemakerConfig } from '../config/schema.ts';
+import { SKILL_PRUNE } from '../generators/openspec/roots.ts';
 import { generate } from './generate.ts';
 import { readLock } from './lock.ts';
 import { makePlan, type PlanOptions } from './plan.ts';
@@ -111,6 +112,7 @@ export const planRepo = Effect.fnUntraced(function* (
   const plan = yield* makePlan(repo, files, lock, {
     ...options,
     apps: appKinds(config),
+    prune: SKILL_PRUNE,
   });
 
   return { repo, lock, plan };

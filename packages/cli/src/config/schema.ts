@@ -1,5 +1,6 @@
 import { Array, Option, Record, Schema } from 'effect';
 
+import { skillCatalog } from '../generators/skills/catalog.ts';
 import { isDependency, isFamilyPackage } from '../versions.ts';
 
 // The wizard answers persisted in a repo's `shoemaker.config.ts`. Everything
@@ -99,6 +100,22 @@ export const Ci = Schema.Literals(['github', 'none']);
 export type Ci = typeof Ci.Type;
 
 const KebabName = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]*$/u));
+
+const skillNames: ReadonlySet<string> = new Set(Record.keys(skillCatalog));
+
+// A key filter would drop an unknown name silently, so the record is checked.
+const Skills = Schema.Record(Schema.String, Schema.Boolean).check(
+  Schema.makeFilter((skills) => {
+    const unknown = Array.filter(
+      Record.keys(skills),
+      (name) => !skillNames.has(name),
+    );
+
+    return unknown.length === 0
+      ? true
+      : `skills: ${Array.join(unknown, ', ')} is not a skill sync writes (${Array.join(Record.keys(skillCatalog), ', ')})`;
+  }),
+);
 
 // An Android application id (`dev.example.app`).
 const AndroidPackage = Schema.String.check(
@@ -297,6 +314,9 @@ const ShoemakerConfigFields = Schema.Struct({
   // preview build's URL until its release, say. SHOEMAKER_VERSION_OVERRIDES
   // still wins.
   versions: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
+  // Agent skills sync writes, by name: false turns off one it writes by
+  // default, true turns on one it does not.
+  skills: Schema.optionalKey(Skills),
   // Extra nixpkgs attribute names added to the default dev shell.
   nixPackages: Schema.Array(Schema.String),
   // Repo-relative paths shoemaker must never write, even if a generator emits them.

@@ -101,6 +101,7 @@
     "update:all:3": "bun update -i",
     "update:nix-flake": "nix flake update",
     "update:generated-versions": "bun scripts/update-versions.ts",
+    "update:agent-skills": "bun scripts/update-agent-skills.ts",
     "update:openspec-skills": "bun scripts/update-openspec-skills.ts",
     "release": "bun scripts/release.ts",
     "release:dry-run": "bun scripts/release.ts --dry-run"

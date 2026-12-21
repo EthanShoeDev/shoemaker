@@ -71,6 +71,8 @@ export interface GenContext {
   // Pinned version spec for a dependency, from versions.ts. Throws on unknown
   // names so a missing pin fails generation instead of emitting `latest`.
   readonly version: (dependency: string) => string;
+  // Dependency names the repo's manifests and root catalog already hold.
+  readonly installed: ReadonlyArray<string>;
 }
 
 // What one generator contributes. Files are merged by path (a later generator

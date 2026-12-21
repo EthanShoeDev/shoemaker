@@ -43,7 +43,7 @@ const prop =
 const bool =
   (key: string, value: boolean): Line =>
   (indent) =>
-    `${indent}${key}: ${globalThis.String(value)},`;
+    `${indent}${keyOf(key)}: ${globalThis.String(value)},`;
 
 const object =
   (key: string | undefined, lines: ReadonlyArray<Line>): Line =>
@@ -200,6 +200,16 @@ const configLines = (config: ShoemakerConfig): ReadonlyArray<Line> => [
           'versions',
           Array.map(Record.toEntries(config.versions), ([name, spec]) =>
             prop(name, spec),
+          ),
+        ),
+      ]),
+  ...(config.skills === undefined
+    ? []
+    : [
+        object(
+          'skills',
+          Array.map(Record.toEntries(config.skills), ([name, on]) =>
+            bool(name, on),
           ),
         ),
       ]),

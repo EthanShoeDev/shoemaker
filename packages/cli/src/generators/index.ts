@@ -3,6 +3,7 @@ import { appGenerators } from './apps/index.ts';
 import { infraGenerators } from './infra/index.ts';
 import { openspecGenerator } from './openspec/index.ts';
 import { rootGenerators, rootRenderers } from './root/index.ts';
+import { skillsGenerator } from './skills/index.ts';
 import {
   taskRunnerGenerators,
   taskRunnerRenderers,
@@ -14,6 +15,7 @@ export const generators: ReadonlyArray<Generator> = [
   ...appGenerators,
   ...infraGenerators,
   openspecGenerator,
+  skillsGenerator,
 ];
 
 export const renderers: ReadonlyArray<Renderer> = [

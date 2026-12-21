@@ -38,6 +38,7 @@ import {
   NPM_SPEC,
   versions,
 } from '../packages/cli/src/versions.ts';
+import { vendorAgentSkills } from './lib/agent-skills.ts';
 import { readJsonObject, stringRecord } from './lib/json.ts';
 import { vendorOpenspecSkills } from './lib/openspec-skills.ts';
 import { onNpm, repoRoot } from './lib/packages.ts';
@@ -308,12 +309,10 @@ const alchemyCatalog = (
       : String.replace(`"${name}": "${from}"`, `"${name}": "${to}"`)(acc);
   });
 
-const changesetOf = (changes: ReadonlyArray<Change>) =>
-  `---
-'shoemaker': patch
----
-
-Generated repos get newer dependency versions:
+const versionsNote = (changes: ReadonlyArray<Change>) =>
+  changes.length === 0
+    ? ''
+    : `Generated repos get newer dependency versions:
 
 ${Array.join(
   Array.map(
@@ -324,7 +323,21 @@ ${Array.join(
   '\n',
 )}
 
-Existing repos: \`bun run shoemaker:sync\`, then \`bun install\`. A version the
+`;
+
+const skillsNote = (skillsMoved: boolean) =>
+  skillsMoved
+    ? `Generated repos get the current text of Kit Langton's agent skills.
+
+`
+    : '';
+
+const changesetOf = (changes: ReadonlyArray<Change>, skillsMoved: boolean) =>
+  `---
+'shoemaker': patch
+---
+
+${versionsNote(changes)}${skillsNote(skillsMoved)}Existing repos: \`bun run shoemaker:sync\`, then \`bun install\`. A version the
 repo already raised past these stays as it is.
 `;
 
@@ -353,8 +366,29 @@ const updateVersions = Command.make(
       discard: true,
     });
 
-    if (changes.length === 0)
+    // Kit's site may be down; the version pins still move, and the run says so.
+    const skillsMoved = dryRun
+      ? false
+      : yield* vendorAgentSkills.pipe(
+          Effect.catch((error) =>
+            Console.log(`skills not refreshed: ${error.message}`).pipe(
+              Effect.as(false),
+            ),
+          ),
+        );
+
+    if (skillsMoved) yield* Console.log("Kit Langton's skills changed.");
+
+    if (changes.length === 0) {
+      if (skillsMoved && changeset) {
+        yield* fs.writeFileString(
+          path.join(root, '.changeset/update-versions.md'),
+          changesetOf(changes, skillsMoved),
+        );
+      }
+
       return yield* Console.log('Every pin is on latest.');
+    }
 
     yield* Effect.forEach(
       changes,
@@ -406,7 +440,7 @@ const updateVersions = Command.make(
     if (changeset) {
       yield* fs.writeFileString(
         path.join(root, '.changeset/update-versions.md'),
-        changesetOf(changes),
+        changesetOf(changes, skillsMoved),
       );
     }
   }),

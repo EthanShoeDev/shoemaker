@@ -220,7 +220,9 @@ bunx board ready-tasks --channel dev --labels '["kind=bug"]'
 bunx board claim-task --thread-id fix-checkout-500 --lease-seconds 3600
 ```
 
-The skill teaches an agent the workflow. Install it in the project, never in a
+The skill teaches an agent the workflow. In a repo made by shoemaker, `sync`
+writes it into `.claude/skills` and `.agents/skills` once the repo depends on
+`shoemaker-board`. Elsewhere, install it in the project, never in a
 user-level config, where it would load in every other project:
 
 ```sh

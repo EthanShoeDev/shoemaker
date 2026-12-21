@@ -545,3 +545,38 @@ describe('an app changes kind', () => {
       }),
   );
 });
+
+describe('prune', () => {
+  it.effect(
+    'deletes an untouched file sync stopped writing there, keeps an edited one',
+    () =>
+      Effect.gen(function* () {
+        const lock = yield* lockOf([
+          [file('.claude/skills/kept/SKILL.md', 'kept\n'), 'kept\n'],
+          [file('.claude/skills/gone/SKILL.md', 'gone\n'), 'gone\n'],
+          [file('.claude/skills/edited/SKILL.md', 'edited\n'), 'edited\n'],
+          [file('elsewhere.txt', 'x\n'), 'x\n'],
+        ]);
+
+        const repo = makeMemoryRepo({
+          '.claude/skills/kept/SKILL.md': 'kept\n',
+          '.claude/skills/gone/SKILL.md': 'gone\n',
+          '.claude/skills/edited/SKILL.md': 'edited by hand\n',
+          'elsewhere.txt': 'x\n',
+        });
+
+        const plan = yield* makePlan(
+          repo,
+          [file('.claude/skills/kept/SKILL.md', 'kept\n')],
+          lock,
+          { prune: ['.claude/skills/**'] },
+        );
+
+        assert.deepStrictEqual(plan.removed, ['.claude/skills/gone/SKILL.md']);
+        assert.deepStrictEqual(plan.orphans, [
+          '.claude/skills/edited/SKILL.md',
+          'elsewhere.txt',
+        ]);
+      }),
+  );
+});

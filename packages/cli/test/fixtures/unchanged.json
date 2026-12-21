@@ -70,7 +70,7 @@
     },
     "knip.ts": {
       "strategy": "managed",
-      "content": "import { defineKnipConfig } from 'shoemaker-knip-config';\n\nexport default defineKnipConfig({\n  // shoemaker:begin workspaces\n  ignore: ['apps/mobile/uniwind-types.d.ts'],\n  // Used outside what knip can trace: bun-types only through the shared\n  // tsconfig's `types`, the task runner only through `bunx`.\n  ignoreDependencies: ['bun-types', 'turbo'],\n  workspaces: {\n    '.': { entry: ['*.ts', 'scripts/**/*.ts'] },\n    'apps/mobile': {\n      entry: ['src/app/**/*.{ts,tsx}', 'app/**/*.{ts,tsx}'],\n    },\n  },\n  // shoemaker:end workspaces\n});\n"
+      "content": "import { defineKnipConfig } from 'shoemaker-knip-config';\n\nexport default defineKnipConfig({\n  // shoemaker:begin workspaces\n  ignore: [\n    'apps/mobile/uniwind-types.d.ts',\n    '.agents/skills/**',\n    '.claude/skills/**',\n  ],\n  // Used outside what knip can trace: bun-types only through the shared\n  // tsconfig's `types`, the task runner only through `bunx`.\n  ignoreDependencies: ['bun-types', 'turbo'],\n  workspaces: {\n    '.': { entry: ['*.ts', 'scripts/**/*.ts'] },\n    'apps/mobile': {\n      entry: ['src/app/**/*.{ts,tsx}', 'app/**/*.{ts,tsx}'],\n    },\n  },\n  // shoemaker:end workspaces\n});\n"
     },
     "nix/android.nix": {
       "strategy": "owned",
@@ -78,7 +78,7 @@
     },
     "oxlint.config.ts": {
       "strategy": "managed",
-      "content": "import { defineShoemakerConfig } from 'shoemaker-oxlint-config';\n\nexport default defineShoemakerConfig({\n  // shoemaker:begin options\n  scope: 'sample-expo',\n  react: true,\n  ignorePatterns: ['apps/mobile/uniwind-types.d.ts'],\n  // shoemaker:end options\n  // Project rules: every change carries a one-line reason above it.\n  rules: {},\n});\n"
+      "content": "import { defineShoemakerConfig } from 'shoemaker-oxlint-config';\n\nexport default defineShoemakerConfig({\n  // shoemaker:begin options\n  scope: 'sample-expo',\n  react: true,\n  ignorePatterns: [\n    'apps/mobile/uniwind-types.d.ts',\n    '.agents/skills/**',\n    '.claude/skills/**',\n  ],\n  // shoemaker:end options\n  // Project rules: every change carries a one-line reason above it.\n  rules: {},\n});\n"
     },
     "turbo.jsonc": {
       "strategy": "owned",

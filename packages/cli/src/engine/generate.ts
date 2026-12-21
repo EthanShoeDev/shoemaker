@@ -32,6 +32,7 @@ export const makeContext = (
     options.versionOverrides?.[name] ??
     config.versions?.[name] ??
     versionOf(name),
+  installed: options.installed ?? [],
 });
 
 const isJsonObject = Schema.is(Schema.JsonObject);

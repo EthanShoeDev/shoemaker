@@ -108,7 +108,7 @@ export const renderSummary = (
 
   for (const removed of plan.removed) {
     lines.push(
-      `  ${style.red('remove   ')} ${removed}${style.dim(" - the app's old kind wrote it; untouched")}`,
+      `  ${style.red('remove   ')} ${removed}${style.dim(' - no longer generated; untouched since shoemaker wrote it')}`,
     );
   }
 

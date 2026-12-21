@@ -46,7 +46,7 @@ jobs:
       - id: update
         run: |
           bun run update:generated-versions --changeset | tee changes.txt
-          if git diff --quiet -- packages/cli/src/versions.ts; then
+          if git diff --quiet -- packages/cli/src/versions.ts packages/cli/src/generators/skills/skills.gen.ts; then
             echo "changed=false" >> "$GITHUB_OUTPUT"
           else
             echo "changed=true" >> "$GITHUB_OUTPUT"
@@ -88,6 +88,7 @@ jobs:
             package.json
             bun.lock
             packages/cli/src/generators/openspec/skills.gen.ts
+            packages/cli/src/generators/skills/skills.gen.ts
             .agents/skills
             .claude/skills
             .changeset/update-versions.md
