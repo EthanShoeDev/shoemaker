@@ -37,8 +37,10 @@ export const servedWith = (session: Layer.Layer<Session | BoardToken>) =>
     const { handler, dispose } = HttpRouter.toWebHandler(routesWith(session), {
       disableLogger: true,
     });
+
     yield* Effect.addFinalizer(() => Effect.promise(dispose));
-    // Bun's fetch type also carries `preconnect`, which no test calls.
+
+    // SAFETY: Bun's fetch type also carries `preconnect`, which no test calls.
     return ((input: RequestInfo | URL, init?: RequestInit) =>
       handler(new Request(input, init))) as typeof globalThis.fetch;
   });
@@ -64,12 +66,13 @@ export const URL = 'http://board.test';
 export const mcpOver = (token: string, fetch: typeof globalThis.fetch) => {
   const { tools, call } = mcpClient(URL, token, fetch);
   const listed: Effect.Effect<unknown, unknown> = tools;
+
   return {
     tools: listed,
     callAs: (
       actor: string | undefined,
       name: string,
-      args: unknown,
+      args: Schema.Json,
     ): Effect.Effect<unknown, unknown> => call(actor, name, args),
   };
 };

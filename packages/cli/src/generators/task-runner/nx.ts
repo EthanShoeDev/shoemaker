@@ -21,6 +21,7 @@ type NxDependsOn =
   | { readonly target: string; readonly projects: ReadonlyArray<string> };
 
 const TRANSIT = 'transit';
+
 const mapDependsOn = (
   refs: ReadonlyArray<string>,
   rootProject: string,
@@ -28,14 +29,19 @@ const mapDependsOn = (
 ) =>
   Array.flatMap(refs, (ref): ReadonlyArray<NxDependsOn> => {
     const parsed = parseRef(ref);
+
     if (parsed.task === TRANSIT) return [];
+
     if (parsed.kind === 'dependencies') {
       return [{ dependencies: true, target: parsed.task }];
     }
+
     if (parsed.kind === 'self') return [parsed.task];
+
     if (parsed.kind === 'package') {
       return [{ projects: [parsed.pkg], target: parsed.task }];
     }
+
     return inRoot
       ? [parsed.task]
       : [{ projects: [rootProject], target: parsed.task }];
@@ -45,11 +51,14 @@ const mapInput = (input: string, inRoot: boolean) => {
   const base = inRoot ? '{workspaceRoot}' : '{projectRoot}';
   const negated = String.startsWith('!')(input);
   const path = negated ? String.slice(1)(input) : input;
+
   if (path === '$TURBO_DEFAULT$')
     return inRoot ? '{workspaceRoot}/**/*' : 'default';
+
   const mapped = String.startsWith('$TURBO_ROOT$/')(path)
     ? `{workspaceRoot}/${String.slice('$TURBO_ROOT$/'.length)(path)}`
     : `${base}/${path}`;
+
   return negated ? `!${mapped}` : mapped;
 };
 
@@ -57,6 +66,7 @@ const nxTarget = (task: TaskDef, rootProject: string) => {
   const inRoot = task.root === true;
   const readsDependencies = (task.dependsOn ?? []).includes(`^${TRANSIT}`);
   const dependsOn = mapDependsOn(task.dependsOn ?? [], rootProject, inRoot);
+
   // Root tasks are whole-repo checkers, so their default input is every file,
   // not just the files no package owns.
   const declared =
@@ -65,32 +75,41 @@ const nxTarget = (task: TaskDef, rootProject: string) => {
         ? ['{workspaceRoot}/**/*']
         : undefined
       : Array.map(task.inputs, (input) => mapInput(input, inRoot));
+
   const inputs = [
     ...(declared ?? (readsDependencies ? ['default'] : [])),
     ...(readsDependencies ? ['^default'] : []),
     ...Array.map(task.env ?? [], (env) => ({ env })),
   ];
+
   const aggregate = isAggregate(task);
   const cache = !aggregate && task.cache !== false && task.persistent !== true;
-  return {
-    ...(aggregate ? { executor: 'nx:noop' } : {}),
-    ...(inRoot && !aggregate
-      ? { executor: 'nx:run-script', options: { script: task.name } }
-      : {}),
-    ...(dependsOn.length > 0 ? { dependsOn } : {}),
-    ...(inputs.length > 0 && !aggregate ? { inputs } : {}),
-    ...(task.outputs === undefined
-      ? {}
-      : {
-          outputs: Array.map(
-            task.outputs,
-            (output) =>
-              `{projectRoot}/${String.replace(/\/\*\*$/u, '')(output)}`,
-          ),
-        }),
-    ...(aggregate ? {} : { cache }),
-    ...(task.persistent === true ? { continuous: true } : {}),
-  };
+
+  const target: Record<string, Jsonc> = {};
+
+  if (aggregate) target.executor = 'nx:noop';
+
+  if (inRoot && !aggregate) {
+    target.executor = 'nx:run-script';
+    target.options = { script: task.name };
+  }
+
+  if (dependsOn.length > 0) target.dependsOn = dependsOn;
+
+  if (inputs.length > 0 && !aggregate) target.inputs = inputs;
+
+  if (task.outputs !== undefined) {
+    target.outputs = Array.map(
+      task.outputs,
+      (output) => `{projectRoot}/${String.replace(/\/\*\*$/u, '')(output)}`,
+    );
+  }
+
+  if (!aggregate) target.cache = cache;
+
+  if (task.persistent === true) target.continuous = true;
+
+  return target;
 };
 
 const targets = (
@@ -108,11 +127,14 @@ export const nxRenderer: Renderer = (ctx, aggregate) => {
   if (ctx.config.taskRunner !== 'nx') return [];
   const rootProject = ctx.config.name;
   const tasks = mergeTasks(aggregate.tasks);
+
   const shared = Array.filter(
     tasks,
     (task) => task.package === undefined && task.root !== true,
   );
+
   const rootTasks = Array.filter(tasks, (task) => task.root === true);
+
   const aggregates = pipe(
     shared,
     Array.filter(isAggregate),
@@ -149,12 +171,15 @@ export const nxRenderer: Renderer = (ctx, aggregate) => {
     Array.filter(tasks, (task) => task.package !== undefined),
     (task) => task.package ?? '',
   );
+
   const known = workspaces(ctx);
+
   for (const pkg of byPackage.keys()) {
     if (!Array.some(known, (w) => w.name === pkg)) {
       throw new Error(`Task override for unknown workspace package ${pkg}`);
     }
   }
+
   const projects: ReadonlyArray<GeneratedFile> = Array.map(known, (workspace) =>
     ownedJsonc(`${workspace.dir}/project.json`, {
       $schema: '../../node_modules/nx/schemas/project-schema.json',
@@ -174,5 +199,6 @@ export const nxRenderer: Renderer = (ctx, aggregate) => {
       },
     }),
   );
+
   return [nxJson, rootJson, ...projects];
 };

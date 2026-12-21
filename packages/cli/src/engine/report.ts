@@ -16,6 +16,7 @@ const ansi = (code: number) => (text: string) =>
 
 export const makeStyle = (colors: boolean): Style => {
   const plain = (text: string) => text;
+
   return colors
     ? {
         red: ansi(31),
@@ -62,7 +63,9 @@ export const countActions = (plan: Plan) => {
     untracked: 0,
     skip: 0,
   };
+
   for (const file of plan.files) counts[file.action] += 1;
+
   return counts;
 };
 
@@ -79,35 +82,44 @@ export const renderSummary = (
     ({ app, from, to }) =>
       `  ${style.yellow('kind     ')} ${app}${style.dim(` - ${from} to ${to}: starter files nobody edited are replaced`)}`,
   );
+
   for (const action of ORDER) {
     const quiet = action === 'unchanged' || action === 'skip';
     const label = style[COLOR[action]](String.padEnd(9)(action));
+
     const shown = Array.filter(
       plan.files,
       (f) =>
         f.action === action &&
         (!quiet || options.verbose === true || f.reason !== undefined),
     );
+
     for (const file of shown) {
       const note = file.forced === true ? ' (forced)' : '';
+
       const reason =
         file.reason !== undefined && file.forced !== true
           ? style.dim(` - ${file.reason}`)
           : '';
+
       lines.push(`  ${label} ${file.path}${note}${reason}`);
     }
   }
+
   for (const removed of plan.removed) {
     lines.push(
       `  ${style.red('remove   ')} ${removed}${style.dim(" - the app's old kind wrote it; untouched")}`,
     );
   }
+
   for (const orphan of plan.orphans) {
     lines.push(
       `  ${style.dim('orphan   ')} ${orphan}${style.dim(' - no longer generated; left in place')}`,
     );
   }
+
   const counts = countActions(plan);
+
   const totals = Array.join(
     [
       ...Array.map(
@@ -118,17 +130,21 @@ export const renderSummary = (
     ],
     ', ',
   );
+
   lines.push(totals === '' ? 'Nothing to sync.' : totals);
+
   return Array.join(lines, '\n');
 };
 
 export const renderDiff = (file: PlannedFile, style: Style) => {
   const edits = TextDiff.lines(file.before ?? '', file.after);
+
   const diff = TextDiff.unified(edits, {
     fromFile: file.before === undefined ? '/dev/null' : `a/${file.path}`,
     toFile: `b/${file.path}`,
     context: 3,
   });
+
   const styled = Array.map(String.split(String.trimEnd(diff), '\n'), (line) =>
     String.startsWith('+++')(line) || String.startsWith('---')(line)
       ? style.bold(line)
@@ -140,6 +156,7 @@ export const renderDiff = (file: PlannedFile, style: Style) => {
             ? style.red(line)
             : line,
   );
+
   return Array.join(styled, '\n');
 };
 

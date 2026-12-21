@@ -72,11 +72,13 @@ describe('agent-mcp check', () => {
   it.effect('passes an empty source with no native maps', () =>
     Effect.gen(function* () {
       assert.isTrue((yield* check({})).ok);
+
       const empty = yield* check({
         '.rulesync/mcp.jsonc': '{ "mcpServers": {} }',
         '.codex/config.toml': 'model = "gpt-5"\n',
         '.mcp.json': '{}',
       });
+
       assert.isTrue(empty.ok, empty.report);
     }),
   );
@@ -84,10 +86,12 @@ describe('agent-mcp check', () => {
   it.effect('fails a server only one harness declares', () =>
     Effect.gen(function* () {
       const files = yield* native;
+
       const result = yield* check({
         ...files,
         '.codex/config.toml': `${CODEX}\n[mcp_servers.extra]\ncommand = "x"\n`,
       });
+
       assert.isFalse(result.ok);
       assert.include(
         result.report,
@@ -100,6 +104,7 @@ describe('agent-mcp check', () => {
   it.effect('fails a renamed or missing server, naming path and IDs', () =>
     Effect.gen(function* () {
       const files = yield* native;
+
       const renamed = yield* jsonFiles({
         '.agents/mcp_config.json': {
           mcpServers: {
@@ -109,6 +114,7 @@ describe('agent-mcp check', () => {
         },
         '.mcp.json': { mcpServers: { local: {} } },
       });
+
       const result = yield* check({ ...files, ...renamed });
       assert.isFalse(result.ok);
       assert.include(result.report, '.agents/mcp_config.json: missing remote');
@@ -125,10 +131,12 @@ describe('agent-mcp check', () => {
       // What Rulesync writes for `"codexcli": { "mcpServers": { "remote": null } }`:
       // its own check passes, this one does not.
       const files = yield* native;
+
       const result = yield* check({
         ...files,
         '.codex/config.toml': '[mcp_servers.local]\ncommand = "bun"\n',
       });
+
       assert.isFalse(result.ok);
       assert.include(result.report, '.codex/config.toml: missing remote');
     }),

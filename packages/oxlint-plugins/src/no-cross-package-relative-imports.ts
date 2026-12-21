@@ -30,20 +30,25 @@ const isStringLiteral = (
 
 const checkSource = (context: Context, source: ESTree.StringLiteral) => {
   const spec = source.value;
+
   // Only parent-relative specifiers can escape the package.
   if (!spec.startsWith('..')) return;
 
   const filename = context.physicalFilename;
+
   if (!path.isAbsolute(filename)) return;
   const fileDir = path.dirname(filename);
   const fileRoot = findPackageRoot(fileDir);
+
   if (fileRoot === null) return;
 
   // Strip bundler query suffixes (`?raw`, `?react`, ...).
   const cleanSpec = spec.split('?')[0] ?? spec;
+
   const targetRoot = findPackageRoot(
     targetDirOf(path.resolve(fileDir, cleanSpec)),
   );
+
   if (targetRoot === fileRoot) return;
 
   const targetName = targetRoot === null ? null : readPackageName(targetRoot);

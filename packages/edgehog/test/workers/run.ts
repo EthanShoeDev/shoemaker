@@ -33,11 +33,13 @@ import { compatibilityDate } from 'workerd';
 import { Report } from './report.ts';
 
 const REQUESTS = 20;
+
 // The compatibility date has Node's modules on.
 const FLAGS: Array<string> = [];
 
 const bundle = Effect.fnUntraced(function* (worker: string) {
   const bundler = yield* WorkerBundle;
+
   const built = yield* bundler.build({
     id: worker,
     main: `${import.meta.dirname}/${worker}.ts`,
@@ -50,6 +52,7 @@ const bundle = Effect.fnUntraced(function* (worker: string) {
     extraOptions: undefined,
     rules: undefined,
   });
+
   return Array.filterMap(built.files, ({ content, path }) =>
     String.isString(content) && /\.m?js$/u.test(path)
       ? Result.succeed({ name: path, type: 'ESModule' as const, content })
@@ -61,6 +64,7 @@ const bundle = Effect.fnUntraced(function* (worker: string) {
 const runtimeLayer = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'flags' });
+
   return layerRuntime({
     api: { accountId: Effect.succeed('local') },
     storage: { directory },
@@ -93,6 +97,7 @@ const serve = Effect.fnUntraced(function* (worker: string) {
   ) =>
     Effect.gen(function* () {
       const runtime = yield* Runtime;
+
       const url = yield* runtime.start({
         name: `${worker}-${database}`,
         compatibilityDate,
@@ -106,6 +111,7 @@ const serve = Effect.fnUntraced(function* (worker: string) {
           },
         },
       });
+
       const send = (path: string, signal?: AbortSignal) =>
         Effect.promise(() =>
           // oxlint-disable-next-line effecttsgo/global-fetch-in-effect -- a client that hangs up is what is tested
@@ -113,6 +119,7 @@ const serve = Effect.fnUntraced(function* (worker: string) {
             .then((response) => response.text())
             .catch(() => 'gone'),
         );
+
       const timed = (path: string) =>
         send(path).pipe(
           Effect.timed,
@@ -121,6 +128,7 @@ const serve = Effect.fnUntraced(function* (worker: string) {
             millis: Math.round(Duration.toMillis(took)),
           })),
         );
+
       return yield* use({ send, timed });
     }).pipe(Effect.scoped);
 
@@ -138,6 +146,7 @@ const serve = Effect.fnUntraced(function* (worker: string) {
   ) =>
     Effect.gen(function* () {
       const runtime = yield* runtimeLayer;
+
       return yield* isolate(database, ({ send }) => send('/migrate')).pipe(
         Effect.andThen(isolate(database, use)),
         Effect.provide(runtime),
@@ -149,25 +158,31 @@ const serve = Effect.fnUntraced(function* (worker: string) {
     Effect.fnUntraced(function* ({ send }) {
       const answers = yield* together(send('/flag?delay=300'));
       const page = yield* send('/page');
+
       return { answers, page, loads: yield* send('/loads') };
     }),
   );
+
   const aborted = on(
     'aborted',
     Effect.fnUntraced(function* ({ send, timed }) {
       const first = yield* send('/flag?delay=3000', AbortSignal.timeout(500));
       const next = yield* timed('/flag?delay=0');
+
       return { first, next, loads: yield* send('/loads') };
     }),
   );
+
   const early = on(
     'early',
     Effect.fnUntraced(function* ({ send, timed }) {
       const first = yield* send('/early?delay=3000');
       const next = yield* timed('/flag?delay=0');
+
       return { first, next, loads: yield* send('/loads') };
     }),
   );
+
   const refresh = on(
     'refresh',
     Effect.fnUntraced(function* ({ send, timed }) {
@@ -175,9 +190,11 @@ const serve = Effect.fnUntraced(function* (worker: string) {
       yield* send('/shift?ms=61000');
       const first = yield* send('/early?delay=3000');
       const next = yield* timed('/flag?delay=0');
+
       return { first, next, loads: yield* send('/loads') };
     }),
   );
+
   const changed = on(
     'changed',
     Effect.fnUntraced(function* ({ send }) {
@@ -187,13 +204,16 @@ const serve = Effect.fnUntraced(function* (worker: string) {
       const within = yield* send('/flag');
       yield* send('/shift?ms=2500');
       const after = yield* together(send('/flag?delay=300'));
+
       return { before, within, after, loads: yield* send('/loads') };
     }),
   );
+
   const found = yield* Effect.all(
     { cold, aborted, early, refresh, changed },
     { concurrency: 'unbounded' },
   );
+
   return { ...found, output: Array.join(said, '') };
 });
 

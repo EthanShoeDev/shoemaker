@@ -39,6 +39,7 @@ describe('the benchmark', () => {
     ['SQLite', Layer.orDie(sqlite)],
     ['D1', Layer.orDie(d1())],
   ];
+
   for (const [name, database] of databases) {
     it.effect(
       `stores once, counts the rest and charges for it on ${name}`,
@@ -48,9 +49,11 @@ describe('the benchmark', () => {
           const outcome = yield* runWorkload(small, 1);
           assert.strictEqual(outcome.failed, 0);
           assert.strictEqual(outcome.stored.events, 10);
+
           for (const count of ['fingerprints', 'issues', 'alerts'] as const) {
             assert.strictEqual(outcome.stored[count], small.fingerprints);
           }
+
           // A resend that was counted without details is remembered. Two more
           // are counted between the writes.
           assert.strictEqual(outcome.counted, small.occurrences - 10);
@@ -58,11 +61,13 @@ describe('the benchmark', () => {
             outcome.stored.counted,
             outcome.counted + small.fingerprints,
           );
+
           const { rows } = ownCost({
             works: [small],
             rounds: 1,
             deadlineSeconds: 1,
           });
+
           assert.isAtMost(outcome.chargedRows, rows);
         }).pipe(
           Effect.provide(Layer.merge(database, SecureRandom.layerWebCrypto)),

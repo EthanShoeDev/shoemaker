@@ -37,13 +37,16 @@ const indent = (text: string, spaces: number) =>
 const tsArray = (key: string, items: ReadonlyArray<string>, depth: number) => {
   const pad = String.repeat(depth * 2)(' ');
   const flat = `${pad}${key}: [${Array.join(Array.map(items, quote), ', ')}],`;
+
   if (flat.length <= 80) return flat;
   const lines = Array.map(items, (item) => `${pad}  ${quote(item)},`);
+
   return `${pad}${key}: [\n${Array.join(lines, '\n')}\n${pad}],`;
 };
 
 export const lintFlags = (config: ShoemakerConfig) => {
   const start = hasApp(config, 'tanstack-start');
+
   return {
     react: start || hasApp(config, 'expo'),
     tanstackRouter: start,
@@ -73,6 +76,7 @@ export const oxlintConfig: Renderer = (ctx, aggregate) => {
     Array.filter(([, on]) => on),
     Array.map(([flag]) => `${flag}: true,`),
   );
+
   const options = Array.join(
     [
       `scope: ${quote(ctx.config.scope)},`,
@@ -83,6 +87,7 @@ export const oxlintConfig: Renderer = (ctx, aggregate) => {
     ],
     '\n',
   );
+
   return [
     managed(
       'oxlint.config.ts',
@@ -100,6 +105,7 @@ ${indent(region('options', options), 2)}
 
 export const oxfmtConfig: Renderer = (ctx, aggregate) => {
   const stylesheet = tailwindStylesheet(ctx.config);
+
   const options = [
     ...(stylesheet === undefined
       ? []
@@ -108,6 +114,7 @@ export const oxfmtConfig: Renderer = (ctx, aggregate) => {
       ? [tsArray('ignorePatterns', aggregate.ignore, 0)]
       : []),
   ];
+
   return [
     managed(
       'oxfmt.config.ts',
@@ -131,28 +138,35 @@ const knipEntries = (
     case 'tanstack-start': {
       return ['src/router.tsx', 'src/routes/**/*.{ts,tsx}', 'src/server.ts'];
     }
+
     case 'effect-ui': {
       // knip reads neither index.html nor HtmlServerVite's configured entry,
       // and alchemy.run.ts names the Cloudflare Worker by path.
       if (workspace.rendering === 'spa') return ['src/main.ts'];
+
       return [
         'src/entry.client.ts',
         'src/entry.server.ts',
         ...(target === 'cloudflare' ? ['src/worker.ts'] : []),
       ];
     }
+
     case 'expo': {
       return ['src/app/**/*.{ts,tsx}', 'app/**/*.{ts,tsx}'];
     }
+
     case 'effect-ui-native': {
       return ['src/main.ts'];
     }
+
     case 'effect-api': {
       return ['src/main.ts', 'src/server.ts'];
     }
+
     case 'effect-cli': {
       return ['src/bin.ts', 'src/main.ts'];
     }
+
     case 'library':
     case 'frontend':
     case 'theme': {
@@ -197,13 +211,18 @@ const KNIP_UNSEEN: Partial<Record<Workspace['kind'], ReadonlyArray<Unseen>>> = {
 // dependencies it covers.
 const unseenLines = (unseen: ReadonlyArray<Unseen>) => {
   const groups = Record.toEntries(Array.groupBy(unseen, (dep) => dep.why));
+
   const names = (deps: ReadonlyArray<Unseen>) =>
     Array.map(deps, (dep) => dep.name);
+
   if (groups.length === 0) return [];
+
   if (groups.length === 1) {
     const [why, deps] = groups[0] ?? ['', []];
+
     return [`    // ${why}`, tsArray('ignoreDependencies', names(deps), 2)];
   }
+
   return [
     '    ignoreDependencies: [',
     ...Array.flatMap(groups, ([why, deps]) => [
@@ -216,6 +235,7 @@ const unseenLines = (unseen: ReadonlyArray<Unseen>) => {
 
 const knipWorkspace = (workspace: Workspace, target: DeployTarget) => {
   const entry = knipEntries(workspace, target);
+
   const lines = [
     ...(entry.length > 0 ? [tsArray('entry', entry, 2)] : []),
     ...unseenLines(KNIP_UNSEEN[workspace.kind] ?? []),
@@ -228,6 +248,7 @@ const knipWorkspace = (workspace: Workspace, target: DeployTarget) => {
         ]
       : []),
   ];
+
   return lines.length === 0
     ? []
     : [`  ${quote(workspace.dir)}: {\n${Array.join(lines, '\n')}\n  },`];
@@ -238,6 +259,7 @@ export const knipConfig: Renderer = (ctx, aggregate) => {
     'bun-types',
     ...(ctx.config.taskRunner === 'turbo' ? ['turbo'] : []),
   ];
+
   const body = Array.join(
     [
       ...(aggregate.ignore.length > 0
@@ -258,6 +280,7 @@ export const knipConfig: Renderer = (ctx, aggregate) => {
     ],
     '\n',
   );
+
   return [
     managed(
       'knip.ts',
@@ -313,6 +336,7 @@ const jscpdIgnore = [
 // Android releases, so two of them are a clone.
 const releaseHelpers = (ctx: GenContext) => {
   const apps = releasingApps(ctx);
+
   return apps.length > 1
     ? Array.map(apps, (app) => `**/apps/${app.name}/android-release.ts`)
     : [];
@@ -370,11 +394,13 @@ export const rootTsconfig: Generator = () => ({
 // project; the theme package is CSS only.
 export const vitestConfig: Renderer = (ctx) => {
   if (ctx.config.testRunner === 'bun') return [];
+
   const projects = pipe(
     workspaces(ctx),
     Array.filter((w) => w.kind !== 'theme'),
     Array.map((w) => w.dir),
   );
+
   return [
     owned(
       'vitest.config.ts',

@@ -76,6 +76,7 @@ const attributesOf = (
 
 const userTree = Effect.fn(function* () {
   const ns = yield* namespace;
+
   return yield* Services.alertingNotifications.getRoutingTree({
     namespace: ns,
     name: USER_DEFINED_TREE,
@@ -92,8 +93,10 @@ export const NotificationPolicyProvider = () =>
     reconcile: Effect.fn(function* ({ news }) {
       const ns = yield* namespace;
       const live = yield* userTree();
+
       // A write re-evaluates every route, so an unchanged tree isn't rewritten.
       if (subsetEqual(news.spec, live.spec)) return attributesOf(live);
+
       const written = yield* Services.alertingNotifications.replaceRoutingTree({
         namespace: ns,
         name: USER_DEFINED_TREE,
@@ -105,6 +108,7 @@ export const NotificationPolicyProvider = () =>
         },
         spec: news.spec,
       });
+
       return attributesOf(written);
     }),
     delete: () => Effect.void,

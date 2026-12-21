@@ -4,6 +4,7 @@ import { Array, Schema } from 'effect';
 export const Labels = Schema.Array(Schema.String).annotate({
   description: 'Labels, such as ["kind=bug","pr=812"]',
 });
+
 export type Labels = typeof Labels.Type;
 
 /** Whether `labels` has every label in `wanted`. */

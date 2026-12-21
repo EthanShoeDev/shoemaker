@@ -27,7 +27,7 @@ const priced: ReadonlyArray<readonly [keyof Limits, number]> = [
   ['sendsPerAlert', 300],
 ];
 
-const refused = (configured: Readonly<Record<string, unknown>>) =>
+const refused = (configured: Parameters<typeof resolveLimits>[0]) =>
   Effect.flip(resolveLimits(configured));
 
 describe('Every use has a finite limit', () => {
@@ -35,6 +35,7 @@ describe('Every use has a finite limit', () => {
     Effect.gen(function* () {
       const limits = yield* resolveLimits();
       assert.deepStrictEqual(limits, defaultLimits);
+
       for (const name of limitNames) {
         assert.isTrue(Number.isFinite(limits[name]), name);
       }
@@ -82,6 +83,7 @@ describe('Every use has a finite limit', () => {
       const exit = yield* Effect.exit(
         resolveLimits({ ingestRowsPerDay: 50_000 }),
       );
+
       assert.isTrue(Exit.isFailure(exit));
     }),
   );
@@ -111,6 +113,7 @@ describe('The worst case is known', () => {
   it('writes no more rows than the share of each writer', () => {
     const { ingestRowsPerDay, cleanupRowsPerDay, otherRowsPerDay } =
       defaultLimits;
+
     assert.strictEqual(
       ingestRowsPerDay + cleanupRowsPerDay + otherRowsPerDay,
       100_000,
@@ -132,6 +135,7 @@ describe('Cleanup is bounded and keeps up', () => {
       ingestRowsPerDay: 50_000,
       cleanupRowsPerDay: 40_000,
     };
+
     assert.isAbove(deletableRowsPerDay(smaller), smaller.cleanupRowsPerDay);
   });
 });

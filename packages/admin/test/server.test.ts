@@ -79,6 +79,7 @@ const write = (changes: Partial<AdminRequest> = {}) =>
 const authorize = (found: AdminSession | null, call: AdminRequest) =>
   Effect.gen(function* () {
     const admin = yield* AdminAccess;
+
     return yield* admin.authorize(call);
   }).pipe(
     Effect.provide(AccessLive.pipe(Layer.provide(signedInAs(found)))),
@@ -88,7 +89,8 @@ const authorize = (found: AdminSession | null, call: AdminRequest) =>
     }),
   );
 
-const FORBIDDEN = 'Forbidden: Your account can’t do that.';
+const FORBIDDEN =
+  'shoemaker-admin/core/errors/Forbidden: Your account can’t do that.';
 
 describe('AdminAccess', () => {
   it.effect('No session', () =>
@@ -100,7 +102,7 @@ describe('AdminAccess', () => {
         write({ headers: Headers.empty, audited: null }),
       ]) {
         const refused = yield* authorize(null, call);
-        assert.match(refused, /^Unauthorized/u);
+        assert.match(refused, /^shoemaker-admin\/core\/errors\/Unauthorized/u);
       }
     }),
   );
@@ -108,6 +110,7 @@ describe('AdminAccess', () => {
   it.effect('Banned admin', () =>
     Effect.gen(function* () {
       yield* TestClock.setTime(1000);
+
       const banned = (expiresAt: number | null) =>
         authorize(
           session({
@@ -119,10 +122,11 @@ describe('AdminAccess', () => {
           }),
           request(),
         );
+
       const forever = yield* banned(null);
-      assert.match(forever, /^Unauthorized/u);
+      assert.match(forever, /^shoemaker-admin\/core\/errors\/Unauthorized/u);
       const running = yield* banned(1001);
-      assert.match(running, /^Unauthorized/u);
+      assert.match(running, /^shoemaker-admin\/core\/errors\/Unauthorized/u);
       const ended = yield* banned(1000);
       assert.strictEqual(ended, 'ada');
     }),
@@ -131,7 +135,10 @@ describe('AdminAccess', () => {
   it.effect('Admin impersonating a customer', () =>
     Effect.gen(function* () {
       const refused = yield* authorize(session({}, 'root'), request());
-      assert.match(refused, /^Forbidden: Stop impersonating/u);
+      assert.match(
+        refused,
+        /^shoemaker-admin\/core\/errors\/Forbidden: Stop impersonating/u,
+      );
     }),
   );
 
@@ -151,17 +158,29 @@ describe('AdminAccess', () => {
           origin === undefined
             ? Headers.empty
             : Headers.fromInput({ origin, referer: `${ADMIN_ORIGIN}/` });
+
         const refused = yield* authorize(session(), write({ headers }));
-        assert.match(refused, /^Forbidden: This did not come/u, origin);
+        assert.match(
+          refused,
+          /^shoemaker-admin\/core\/errors\/Forbidden: This did not come/u,
+          origin,
+        );
+
         const query = yield* authorize(
           session(),
           request({ headers, unsafeMethod: true, readOnly: true }),
         );
-        assert.match(query, /^Forbidden: This did not come/u, origin);
+
+        assert.match(
+          query,
+          /^shoemaker-admin\/core\/errors\/Forbidden: This did not come/u,
+          origin,
+        );
         // Reads change nothing, so they need none.
         const read = yield* authorize(session(), request({ headers }));
         assert.strictEqual(read, 'ada');
       }
+
       const written = yield* authorize(session(), write());
       assert.strictEqual(written, 'ada');
     }),
@@ -173,6 +192,7 @@ describe('AdminAccess', () => {
         session({ roles: ['host', 'admin'] }),
         request(),
       );
+
       assert.strictEqual(caller, 'ada');
     }),
   );
@@ -183,6 +203,7 @@ describe('AdminAccess', () => {
         session({ roles: ['lister', 'support'] }),
         request({ permissions: { user: ['list'], billing: ['grant'] } }),
       );
+
       assert.strictEqual(refused, FORBIDDEN);
     }),
   );
@@ -197,10 +218,12 @@ describe('AdminAccess', () => {
   it.effect('Project permission', () =>
     Effect.gen(function* () {
       const support = session({ roles: ['support'] });
+
       const granted = yield* authorize(
         support,
         request({ permissions: { billing: ['grant'] } }),
       );
+
       assert.strictEqual(granted, 'ada');
       const listing = yield* authorize(support, request());
       assert.strictEqual(listing, FORBIDDEN);
@@ -210,7 +233,11 @@ describe('AdminAccess', () => {
   it.effect('Forgotten declaration', () =>
     Effect.gen(function* () {
       const none = yield* authorize(session(), request({ permissions: null }));
-      assert.match(none, /^Forbidden: This endpoint declares no/u);
+      assert.match(
+        none,
+        /^shoemaker-admin\/core\/errors\/Forbidden: This endpoint declares no/u,
+      );
+
       for (const permissions of [{}, { user: [] }, { never: ['defined'] }]) {
         const refused = yield* authorize(session(), request({ permissions }));
         assert.strictEqual(refused, FORBIDDEN);
@@ -224,6 +251,7 @@ describe('AdminAccess', () => {
         session({ roles: ['host'] }),
         request({ permissions: { outing: ['host'] } }),
       );
+
       assert.strictEqual(refused, FORBIDDEN);
     }),
   );
@@ -231,7 +259,10 @@ describe('AdminAccess', () => {
   it.effect('Forgotten action', () =>
     Effect.gen(function* () {
       const refused = yield* authorize(session(), write({ audited: null }));
-      assert.match(refused, /^Forbidden: This endpoint names no action/u);
+      assert.match(
+        refused,
+        /^shoemaker-admin\/core\/errors\/Forbidden: This endpoint names no action/u,
+      );
     }),
   );
 
@@ -245,6 +276,7 @@ describe('AdminAccess', () => {
           Layer.build,
           Effect.exit,
         );
+
         assert.strictEqual(exit._tag, 'Failure', origin);
       }
     }),
@@ -271,12 +303,15 @@ describe('AdminAccess', () => {
       const log = yield* AuditLog;
       const acted = yield* Deferred.make<void>();
       const proceed = yield* Deferred.make<void>();
+
       const operation = Deferred.succeed(acted, undefined).pipe(
         Effect.andThen(Deferred.await(proceed)),
       );
+
       const fiber = yield* admin
         .run(write(), operation, () => true)
         .pipe(Effect.forkChild);
+
       yield* Deferred.await(acted);
       const interruption = yield* fiber.pipe(Fiber.interrupt, Effect.forkChild);
       yield* Effect.yieldNow;
@@ -292,6 +327,7 @@ describe('AdminAccess', () => {
   it.effect('an action that started and broke is logged, not recorded', () =>
     Effect.gen(function* () {
       const logs = yield* captureLogs;
+
       const entries = yield* Effect.gen(function* () {
         const admin = yield* AdminAccess;
         const log = yield* AuditLog;
@@ -299,6 +335,7 @@ describe('AdminAccess', () => {
         yield* Effect.exit(admin.run(write(), Effect.fail('x'), () => true));
         // Nothing it could have changed, so nothing to say.
         yield* Effect.exit(admin.run(request(), Effect.die('x'), () => true));
+
         return yield* log.list({ limit: 10 });
       }).pipe(
         Effect.provide([
@@ -306,6 +343,7 @@ describe('AdminAccess', () => {
           logs.layer,
         ]),
       );
+
       assert.deepStrictEqual(entries.items, []);
       const lines = yield* logs.lines;
       assert.strictEqual(lines.length, 1);
@@ -328,6 +366,7 @@ describe('AdminAccess over HTTP', () => {
           { disableLogger: true },
         ),
       );
+
       return yield* app('/users', init);
     });
 
@@ -337,6 +376,7 @@ describe('AdminAccess over HTTP', () => {
         session({ ban: { reason: null, expiresAt: null } }),
         {},
       );
+
       assert.strictEqual(response.status, 401);
       const body = yield* Effect.promise(() => response.text());
       assert.include(body, 'banned');
@@ -364,6 +404,7 @@ describe('impersonatedBy', () => {
             HttpServerRequest.fromWeb(new Request('http://localhost/checkout')),
           ),
         );
+
       const impersonating = yield* asked(session({}, 'root'));
       assert.deepStrictEqual(impersonating, Option.some('root'));
       const own = yield* asked(session());
@@ -413,6 +454,7 @@ describe('A missing choice fails before requests are served', () => {
         ),
       );
     }
+
     // @ts-expect-error -- where links land is not optional
     assert.isFunction(() => usersLive({ invite: linkTo() }));
   });

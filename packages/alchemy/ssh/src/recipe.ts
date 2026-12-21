@@ -15,7 +15,18 @@ import type { ExecError } from './errors.ts';
 
 export type Mode = 'apply' | 'check';
 
-export type Json = Record<string, unknown>;
+/** A value in a dry-run report: JSON, where a field may be absent. */
+export type ReportValue =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | ReadonlyArray<ReportValue>
+  | { readonly [field: string]: ReportValue };
+
+/** The state a step reports for a dry run: each step names its own fields. */
+export type Json = Readonly<Record<string, ReportValue>>;
 
 /**
  * What a step's read-only `check` found: converged (with the step's output),
@@ -60,7 +71,7 @@ export const skipped = <Out>(output: Out) => Outcome.Skipped({ output });
 export class StepFailed extends Schema.TaggedError<
   StepFailed,
   { readonly brand: unique symbol }
->()('Ssh.StepFailed', {
+>()('shoemaker-alchemy/ssh/src/recipe/StepFailed', {
   message: Schema.String,
   kind: Schema.String,
   /** The step's name (`name` itself is `Error.name`). */
@@ -74,7 +85,7 @@ export class StepFailed extends Schema.TaggedError<
 export class StepTimeout extends Schema.TaggedError<
   StepTimeout,
   { readonly brand: unique symbol }
->()('Ssh.StepTimeout', {
+>()('shoemaker-alchemy/ssh/src/recipe/StepTimeout', {
   message: Schema.String,
   kind: Schema.String,
   step: Schema.String,
@@ -86,7 +97,7 @@ export class StepTimeout extends Schema.TaggedError<
 export class VarsInvalid extends Schema.TaggedError<
   VarsInvalid,
   { readonly brand: unique symbol }
->()('Ssh.VarsInvalid', {
+>()('shoemaker-alchemy/ssh/src/recipe/VarsInvalid', {
   message: Schema.String,
   recipe: Schema.String,
 }) {
@@ -96,7 +107,7 @@ export class VarsInvalid extends Schema.TaggedError<
 export class HandlerUnknown extends Schema.TaggedError<
   HandlerUnknown,
   { readonly brand: unique symbol }
->()('Ssh.HandlerUnknown', {
+>()('shoemaker-alchemy/ssh/src/recipe/HandlerUnknown', {
   message: Schema.String,
   handler: Schema.String,
   step: Schema.String,
@@ -140,7 +151,10 @@ export interface StepReport {
   readonly name: string;
   readonly status: StepStatus;
   readonly durationMs: number;
-  readonly diff?: { readonly current: Json; readonly desired: Json };
+  readonly diff?: {
+    readonly current: Json;
+    readonly desired: Json;
+  };
 }
 
 export interface StepResult<Out> {
@@ -158,7 +172,7 @@ export interface Facts {
   readonly pkgManager: 'apt' | 'dnf' | undefined;
 }
 
-export interface RunContextShape {
+export interface RecipeRun {
   readonly mode: Mode;
   readonly facts: Effect.Effect<Facts, ExecError>;
   readonly report: (report: StepReport) => Effect.Effect<void>;
@@ -170,7 +184,7 @@ export interface RunContextShape {
   readonly flush: Effect.Effect<void, StepError | HandlerUnknown>;
 }
 
-export class RunContext extends Context.Service<RunContext, RunContextShape>()(
+export class RunContext extends Context.Service<RunContext, RecipeRun>()(
   'shoemaker-alchemy/ssh/src/recipe/RunContext',
 ) {}
 
@@ -180,8 +194,10 @@ const withTimeout = <A, E, R>(
   self: Effect.Effect<A, E, R>,
 ): Effect.Effect<A, E | StepTimeout, R> => {
   const timeout = step.policy?.timeout;
+
   if (timeout === undefined) return self;
   const formatted = Duration.format(Duration.fromInputUnsafe(timeout));
+
   return self.pipe(
     Effect.timeoutOrElse({
       duration: timeout,
@@ -201,15 +217,17 @@ const withTimeout = <A, E, R>(
 
 const redactDeep = (
   redact: (value: string) => string,
-  value: unknown,
-): unknown =>
-  Predicate.isString(value)
-    ? redact(value)
-    : Arr.isArray(value)
-      ? Arr.map(value, (entry) => redactDeep(redact, entry))
-      : Predicate.isObject(value)
-        ? redactRecord(redact, value)
-        : value;
+  value: ReportValue,
+): ReportValue => {
+  if (Predicate.isString(value)) return redact(value);
+
+  if (Predicate.isReadonlyObject(value)) return redactRecord(redact, value);
+
+  // What is left that is an object is an array.
+  return Predicate.isNotNullish(value) && Predicate.isObjectKeyword(value)
+    ? Arr.map(value, (entry) => redactDeep(redact, entry))
+    : value;
+};
 
 const redactRecord = (redact: (value: string) => string, record: Json): Json =>
   Rec.map(record, (entry) => redactDeep(redact, entry));
@@ -252,30 +270,39 @@ export const execute = Effect.fn('Ssh.step')(function* <Out>(step: Step<Out>) {
   const label = `${step.kind}[${name}]`;
   yield* Effect.annotateCurrentSpan({ kind: step.kind, step: name });
   const started = yield* Effect.clockWith((clock) => clock.currentTimeMillis);
+
   const report = (
     status: StepStatus,
     diff?: Check<Out> & { converged: false },
   ) =>
     Effect.gen(function* () {
       const now = yield* Effect.clockWith((clock) => clock.currentTimeMillis);
-      yield* ctx.report({
+
+      const entry = {
         kind: step.kind,
         name,
         status,
         durationMs: now - started,
-        ...(diff === undefined
-          ? {}
+      };
+
+      yield* ctx.report(
+        diff === undefined
+          ? entry
           : {
+              ...entry,
               diff: {
                 current: redactRecord(redact, diff.current),
                 desired: redactRecord(redact, diff.desired),
               },
-            }),
-      });
+            },
+      );
     });
+
   const check = withTimeout(step, 'check', step.check).pipe(
     Effect.retry({
-      while: Predicate.isTagged('Ssh.ConnectionLost'),
+      while: Predicate.isTagged(
+        'shoemaker-alchemy/ssh/src/errors/ConnectionLost',
+      ),
       schedule: Schedule.exponential('1 second').pipe(
         Schedule.jittered,
         Schedule.upTo({ times: step.policy?.retries ?? 2 }),
@@ -285,31 +312,41 @@ export const execute = Effect.fn('Ssh.step')(function* <Out>(step: Step<Out>) {
 
   const converge = Effect.gen(function* () {
     const before = yield* check;
+
     if (before.converged) {
       yield* report('ok');
+
       return { status: 'ok', changed: false, output: before.output } as const;
     }
+
     if (ctx.mode === 'check') {
       yield* report('wouldChange', before);
+
       if ((step.notify?.length ?? 0) > 0)
         yield* ctx.notify(step.notify ?? [], label);
+
       return {
         status: 'wouldChange',
         changed: true,
         output: undefined,
       } as const;
     }
+
     const outcome = yield* withTimeout(step, 'apply', step.apply);
+
     if (Outcome.$is('Skipped')(outcome)) {
       yield* report('ok');
+
       return {
         status: 'ok',
         changed: false,
         output: outcome.output,
       } as const;
     }
+
     if (step.verify !== false) {
       const after = yield* check;
+
       if (!after.converged) {
         return yield* StepFailed.make({
           message: `${label} still diverges after apply: ${Formatter.format(after.current)} → ${Formatter.format(after.desired)}`,
@@ -318,9 +355,12 @@ export const execute = Effect.fn('Ssh.step')(function* <Out>(step: Step<Out>) {
         });
       }
     }
+
     yield* report('changed', before);
+
     if ((step.notify?.length ?? 0) > 0)
       yield* ctx.notify(step.notify ?? [], label);
+
     return {
       status: 'changed',
       changed: true,

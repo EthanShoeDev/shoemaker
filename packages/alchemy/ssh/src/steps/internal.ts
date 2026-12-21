@@ -50,6 +50,7 @@ export const runOrFail = Effect.fn(function* (
 ) {
   const run = yield* clientExec;
   const result = yield* run(command, options);
+
   return yield* succeeded(step, command, result);
 });
 
@@ -101,10 +102,12 @@ export const inspectScript = (path: string, withChecksum = false) =>
 
 export const parseInspected = (stdout: string): Inspected | undefined => {
   const [first, checksum] = Str.split(Str.trim(stdout), '\n');
+
   if (first === 'MISSING') return undefined;
   const [type, rest = ''] = Str.split(first, '|');
   const [mode, owner = '', group = ''] = Str.split(rest, ' ');
-  return {
+
+  const inspected: Inspected = {
     type:
       type === 'regular file' || type === 'regular empty file'
         ? 'file'
@@ -114,8 +117,11 @@ export const parseInspected = (stdout: string): Inspected | undefined => {
     mode: parseMode(mode),
     owner,
     group,
-    ...(checksum === undefined ? {} : { checksum }),
   };
+
+  if (checksum !== undefined) inspected.checksum = checksum;
+
+  return inspected;
 };
 
 /** Inspect a path, failing the step when it cannot be read. */
@@ -133,28 +139,45 @@ export const inspect = (
 
 /** The declared ownership that differs from what is on disk. */
 export const ownershipDiff = (wanted: Ownership, actual: Inspected) => {
-  const current: Record<string, unknown> = {};
-  const desired: Record<string, unknown> = {};
+  const current: Record<string, string> = {};
+  const desired: Record<string, string> = {};
+
   if (wanted.mode !== undefined && parseMode(wanted.mode) !== actual.mode) {
     current.mode = formatMode(actual.mode);
     desired.mode = formatMode(wanted.mode);
   }
+
   if (wanted.owner !== undefined && wanted.owner !== actual.owner) {
     current.owner = actual.owner;
     desired.owner = wanted.owner;
   }
+
   if (wanted.group !== undefined && wanted.group !== actual.group) {
     current.group = actual.group;
     desired.group = wanted.group;
   }
+
   return { current, desired, differs: Rec.keys(desired).length > 0 };
 };
 
-export const declaredOwnership = (wanted: Ownership) => ({
-  ...(wanted.mode === undefined ? {} : { mode: formatMode(wanted.mode) }),
-  ...(wanted.owner === undefined ? {} : { owner: wanted.owner }),
-  ...(wanted.group === undefined ? {} : { group: wanted.group }),
-});
+/** Ownership as a report shows it: the mode in octal. */
+interface DeclaredOwnership {
+  mode?: string;
+  owner?: string;
+  group?: string;
+}
+
+export const declaredOwnership = (wanted: Ownership) => {
+  const declared: DeclaredOwnership = {};
+
+  if (wanted.mode !== undefined) declared.mode = formatMode(wanted.mode);
+
+  if (wanted.owner !== undefined) declared.owner = wanted.owner;
+
+  if (wanted.group !== undefined) declared.group = wanted.group;
+
+  return declared;
+};
 
 export const ownershipCommands = (path: string, wanted: Ownership) => [
   ...(wanted.mode === undefined
@@ -199,6 +222,7 @@ export interface WriteOptions extends Ownership {
  */
 export const writeScript = (path: string, options: WriteOptions) => {
   const dest = quote(path);
+
   return Arr.join(
     [
       'set -e',

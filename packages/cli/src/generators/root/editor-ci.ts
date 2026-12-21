@@ -12,37 +12,41 @@ import {
 } from '../shared.ts';
 import { tailwindStylesheet } from './tooling.ts';
 
-const vscodeSettings = (config: ShoemakerConfig) => ({
-  'editor.formatOnSave': true,
-  'editor.defaultFormatter': 'oxc.oxc-vscode',
-  'editor.codeActionsOnSave': { 'source.fixAll.oxc': 'explicit' },
-  'oxc.typeAware': true,
-  'oxc.path.oxfmt': 'node_modules/oxfmt/bin/oxfmt',
-  '[jsonc]': { 'editor.defaultFormatter': 'oxc.oxc-vscode' },
-  '[typescript]': { 'editor.defaultFormatter': 'oxc.oxc-vscode' },
-  '[typescriptreact]': { 'editor.defaultFormatter': 'oxc.oxc-vscode' },
-  'direnv.restart.automatic': false,
-  'js/ts.experimental.useTsgo': true,
-  'js/ts.tsdk.path': 'node_modules/typescript/lib',
-  'files.watcherExclude': {
-    '**/.git/objects/**': true,
-    '**/node_modules/**': true,
-    '**/.turbo/**': true,
-    '**/.nx/**': true,
-    '**/.direnv/**': true,
-    '**/dist/**': true,
-    '**/.output/**': true,
-    '**/coverage/**': true,
-    '**/result': true,
-    '**/.external/**': true,
-  },
-  ...(hasApp(config, 'tanstack-start')
+const vscodeSettings = (config: ShoemakerConfig) => {
+  const settings = {
+    'editor.formatOnSave': true,
+    'editor.defaultFormatter': 'oxc.oxc-vscode',
+    'editor.codeActionsOnSave': { 'source.fixAll.oxc': 'explicit' },
+    'oxc.typeAware': true,
+    'oxc.path.oxfmt': 'node_modules/oxfmt/bin/oxfmt',
+    '[jsonc]': { 'editor.defaultFormatter': 'oxc.oxc-vscode' },
+    '[typescript]': { 'editor.defaultFormatter': 'oxc.oxc-vscode' },
+    '[typescriptreact]': { 'editor.defaultFormatter': 'oxc.oxc-vscode' },
+    'direnv.restart.automatic': false,
+    'js/ts.experimental.useTsgo': true,
+    'js/ts.tsdk.path': 'node_modules/typescript/lib',
+    'files.watcherExclude': {
+      '**/.git/objects/**': true,
+      '**/node_modules/**': true,
+      '**/.turbo/**': true,
+      '**/.nx/**': true,
+      '**/.direnv/**': true,
+      '**/dist/**': true,
+      '**/.output/**': true,
+      '**/coverage/**': true,
+      '**/result': true,
+      '**/.external/**': true,
+    },
+  };
+
+  return hasApp(config, 'tanstack-start')
     ? {
+        ...settings,
         'tailwindCSS.classAttributes': ['class', 'className'],
         'tailwindCSS.classFunctions': ['cn', 'clsx', 'cva'],
       }
-    : {}),
-});
+    : settings;
+};
 
 const extensions = (config: ShoemakerConfig) => [
   'oxc.oxc-vscode',
@@ -115,6 +119,7 @@ const NX_AFFECTED_ENV = `        env:
 // replay instead of re-running. Each job keeps its own entry.
 const cacheStep = (config: ShoemakerConfig, job: string) => {
   const key = `${config.taskRunner}-${job}-\${{ runner.os }}-`;
+
   return `      - uses: actions/cache@v6
         with:
           path: ${config.taskRunner === 'nx' ? '.nx/cache' : '.turbo/cache'}
@@ -201,31 +206,33 @@ release; \`bun run changeset:version\` applies the pending changesets.
 See https://github.com/changesets/changesets for the full workflow.
 `;
 
+const changesetConfig = (config: ShoemakerConfig) => {
+  const base = {
+    changelog: [
+      '@changesets/changelog-github',
+      { repo: `EthanShoeDev/${config.name}` },
+    ],
+    commit: false,
+    fixed: [],
+    linked: [],
+    access: 'restricted',
+    baseBranch: 'main',
+    updateInternalDependencies: 'patch',
+    ignore: [],
+  };
+
+  // Apps are private packages; an Android release starts from the tag
+  // `changeset tag` gives its new version.
+  return Array.some(config.apps, (app) => app.androidRelease !== undefined)
+    ? { ...base, privatePackages: { version: true, tag: true } }
+    : base;
+};
+
 export const changesets: Generator = (ctx) =>
   ctx.config.features.changesets
     ? {
         files: [
-          seedJson('.changeset/config.json', {
-            changelog: [
-              '@changesets/changelog-github',
-              { repo: `EthanShoeDev/${ctx.config.name}` },
-            ],
-            commit: false,
-            fixed: [],
-            linked: [],
-            access: 'restricted',
-            baseBranch: 'main',
-            updateInternalDependencies: 'patch',
-            ignore: [],
-            // Apps are private packages; an Android release starts from
-            // the tag `changeset tag` gives its new version.
-            ...(Array.some(
-              ctx.config.apps,
-              (app) => app.androidRelease !== undefined,
-            )
-              ? { privatePackages: { version: true, tag: true } }
-              : {}),
-          }),
+          seedJson('.changeset/config.json', changesetConfig(ctx.config)),
           seed('.changeset/README.md', CHANGESET_README),
         ],
       }

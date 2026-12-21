@@ -38,6 +38,7 @@ export const BoardProps = Schema.Struct({
   channel: ChannelId,
   session: Schema.String,
 });
+
 export type BoardProps = typeof BoardProps.Type;
 
 /** One line of the open thread's timeline, with its place in the feed. */
@@ -48,6 +49,7 @@ export const Line = Schema.Struct({
   author: ActorName,
   text: Schema.String,
 });
+
 export type Line = typeof Line.Type;
 
 export const Draft = Schema.Struct({
@@ -56,6 +58,7 @@ export const Draft = Schema.Struct({
   labels: Schema.String,
   isTask: Schema.Boolean,
 });
+
 export type Draft = typeof Draft.Type;
 
 export const SignIn = Schema.Struct({
@@ -83,6 +86,7 @@ export const Model = Schema.Struct({
   draft: Draft,
   error: Schema.Option(Schema.String),
 });
+
 export type Model = typeof Model.Type;
 
 // MESSAGE
@@ -116,6 +120,7 @@ export const BoardMessage = UiSchema.TaggedEnum({
   CaughtUpTimeline: {},
   FailedTimeline: { reason: Schema.String },
 });
+
 export type BoardMessage = typeof BoardMessage.Type;
 
 // COMMAND
@@ -136,6 +141,7 @@ export class SubmitSignIn extends Command.Service<SubmitSignIn>()(
 export const SubmitSignInLive = SubmitSignIn.toLayer(
   Effect.gen(function* () {
     const client = yield* HttpClient.HttpClient;
+
     return Effect.fn(function* ({ token, actor }) {
       const response = yield* client
         .execute(
@@ -144,10 +150,13 @@ export const SubmitSignInLive = SubmitSignIn.toLayer(
           ),
         )
         .pipe(Effect.option);
+
       if (Option.isSome(response) && response.value.status === 200) {
         yield* Effect.sync(() => location.reload());
+
         return yield* Effect.never;
       }
+
       return BoardMessage.FailedSignIn({
         reason: Option.isSome(response)
           ? 'Wrong token, or not a plain name'
@@ -165,11 +174,13 @@ export class SubmitSignOut extends Command.Service<SubmitSignOut>()(
 export const SubmitSignOutLive = SubmitSignOut.toLayer(
   Effect.gen(function* () {
     const client = yield* HttpClient.HttpClient;
+
     return Effect.fn(function* () {
       yield* client
         .execute(HttpClientRequest.delete('/api/session'))
         .pipe(Effect.ignore);
       yield* Effect.sync(() => location.reload());
+
       return yield* Effect.never;
     });
   }),
@@ -238,6 +249,7 @@ const BoardDef = Html.component({
 // VIEW
 
 type Column = 'Conversations' | TaskStatus['_tag'];
+
 const columns: ReadonlyArray<Column> = [
   'Conversations',
   'Blocked',
@@ -254,6 +266,7 @@ const time = (epochMillis: number) =>
 
 const statusText = (task: TaskStatus | null): string => {
   if (task === null) return 'conversation';
+
   return Match.valueTags(task, {
     Blocked: ({ waitingOn }) => `waiting on ${Array.join(waitingOn, ', ')}`,
     Ready: () => 'ready to claim',
@@ -286,12 +299,14 @@ const cardView = BoardDef.fragment(
 
 const boardView = BoardDef.fragment((h, model: Model) => {
   const entries = Record.toEntries(model.threads);
+
   return h.div.class('columns').children(
     ...Array.map(columns, (column) => {
       const cards = Array.filter(
         entries,
         ([, card]) => (card.task?._tag ?? 'Conversations') === column,
       );
+
       return h.section
         .key(column)
         .class('column')
@@ -315,10 +330,14 @@ const actions = BoardDef.fragment((h, threadId: ThreadId, card: Card) => {
       .attr('type', 'button')
       .on('click', message)
       .children(label);
+
   const task = card.task;
+
   if (task === null) return [];
+
   if (Predicate.isTagged(task, 'Ready'))
     return [button('Claim', BoardMessage.ClickedClaim({ threadId }))];
+
   if (
     Predicate.isTagged(task, 'Claimed') &&
     Option.contains(h.props.actor, task.by)
@@ -329,11 +348,13 @@ const actions = BoardDef.fragment((h, threadId: ThreadId, card: Card) => {
       button('Release', BoardMessage.ClickedRelease({ threadId })),
     ];
   }
+
   return [];
 });
 
 const threadView = BoardDef.fragment((h, model: Model, threadId: ThreadId) => {
   const card = Option.fromNullishOr(model.threads[threadId]);
+
   return h.aside.class('thread').children(
     h.div.class('thread-head').children(
       h.h2(
@@ -488,6 +509,7 @@ export const BoardNoDeps = BoardDef.make({
     ChangedChannel: ($, { value }) => $.evolve({ channelDraft: value }),
     SubmittedChannel: ($) => {
       const channel = String.trim($.model.channelDraft);
+
       return channel.length === 0 || channel === $.model.channel
         ? $.model
         : $.evolve({
@@ -510,8 +532,10 @@ export const BoardNoDeps = BoardDef.make({
       $.evolve({ draft: UiStruct.evolve({ isTask }) }),
     SubmittedDraft: ($) => {
       const { draft } = $.model;
+
       if (String.isEmpty(String.trim(draft.title))) return $.model;
       const threadId = ThreadId.make(`t-${$.props.session}-${$.model.started}`);
+
       const input = {
         threadId,
         channel: $.model.channel,
@@ -519,6 +543,7 @@ export const BoardNoDeps = BoardDef.make({
         text: String.trim(draft.text),
         labels: parseLabels(draft.labels),
       };
+
       const next = open(
         UiStruct.evolve($.model, {
           started: (started) => started + 1,
@@ -527,6 +552,7 @@ export const BoardNoDeps = BoardDef.make({
         }),
         threadId,
       );
+
       return $.set(next).run(
         draft.isTask
           ? sent(BoardUI.CreateTask.make({ input }))
@@ -545,8 +571,10 @@ export const BoardNoDeps = BoardDef.make({
     ChangedReply: ($, { value }) => $.evolve({ reply: value }),
     SubmittedReply: ($) => {
       const text = String.trim($.model.reply);
+
       if (Option.isNone($.model.selected) || text.length === 0) return $.model;
       const threadId = $.model.selected.value;
+
       return $.evolve({ reply: '', error: Option.none() }).run(
         sent(BoardUI.PostMessage.make({ input: { threadId, text } })),
       );

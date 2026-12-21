@@ -19,9 +19,11 @@ it.layer(NodeServices.layer)('installing the package', (it) => {
         const names = yield* install(['effect']);
         assert.include(names, 'shoemaker-admin');
         assert.include(names, 'effect');
+
         for (const optional of ['alchemy', 'better-auth']) {
           assert.notInclude(names, optional);
         }
+
         assert.deepStrictEqual(
           Array.filter(names, (name) => UNWANTED.test(name)),
           [],
@@ -40,6 +42,7 @@ it.layer(NodeServices.layer)('installing the package', (it) => {
           '@effect/sql-pg',
           'better-auth',
         ]);
+
         assert.include(names, 'better-auth');
         assert.deepStrictEqual(
           Array.filter(names, (name) => UNWANTED.test(name)),
@@ -59,6 +62,7 @@ it.layer(NodeServices.layer)('installing the package', (it) => {
           '@alchemy.run/better-auth',
           'better-auth',
         ]);
+
         assert.include(names, '@alchemy.run/better-auth');
         assert.deepStrictEqual(
           Array.filter(names, (name) => UNWANTED.test(name)),

@@ -1,4 +1,13 @@
-import { Array, Clock, Duration, Effect, Exit, Fiber, Ref } from 'effect';
+import {
+  Array,
+  Clock,
+  Duration,
+  Effect,
+  Exit,
+  Fiber,
+  Option,
+  Ref,
+} from 'effect';
 
 import { FlagDefinitions, type FlagDefinitionMap } from '../core/flag-store.ts';
 
@@ -7,6 +16,7 @@ import { FlagDefinitions, type FlagDefinitionMap } from '../core/flag-store.ts';
 // often storage is read.
 const FRESH = Duration.toMillis('1 minute');
 const LOAD_TIMEOUT = Duration.toMillis('5 seconds');
+
 // How soon another load may follow one that failed, or that never ended because
 // the request it belonged to was stopped.
 const RETRY = Duration.toMillis('10 seconds');
@@ -31,6 +41,7 @@ interface Instant {
 const instant = Effect.gen(function* () {
   const wall = yield* Clock.currentTimeMillis;
   const monotonic = yield* Clock.monotonicTimeNanos;
+
   return { wall, monotonic: Number(monotonic / 1_000_000n) };
 });
 
@@ -80,10 +91,12 @@ const toLoaded = (
 ): readonly [Events, State] => {
   // A load given up on, that ended after a later one.
   if (id < state.loadedBy) return [[], state];
+
   const keys =
     state.definitions === null
       ? []
       : changedKeys(state.definitions, definitions);
+
   const events: Events = [
     ...(state.health === 'ready'
       ? []
@@ -92,6 +105,7 @@ const toLoaded = (
       ? [{ kind: 'changed' as const, keys }]
       : []),
   ];
+
   return [
     events,
     {
@@ -113,6 +127,7 @@ const toFailed = (
 ): readonly [Events, State] => {
   if (id !== state.attempt.id) return [[], state];
   const kind = state.definitions === null ? 'error' : 'stale';
+
   return [
     state.health === kind ? [] : [{ kind }],
     {
@@ -131,26 +146,35 @@ type Step =
 const decide = (state: State, now: Instant): readonly [Step, State] => {
   const { attempt, definitions } = state;
   const use = (events: Events = []): Step => ({ kind: 'use', events });
+
   if (definitions !== null && elapsed(state.loadedAt, now) < FRESH) {
     return [use(), state];
   }
+
   const running = elapsed(attempt.startedAt, now);
+
   if (attempt.state === 'running' && running < RETRY) {
     // It is already known to be late, or there is nothing else to answer with.
     if (state.health === 'stale') return [use(), state];
+
     if (definitions === null || running < LOAD_TIMEOUT) {
       return [{ kind: 'wait' }, state];
     }
+
     // Whoever was loading is gone, or it would have timed out.
     const [events, failed] = toFailed(state, attempt);
+
     return [use(events), failed];
   }
+
   if (attempt.state === 'failed' && running < RETRY) return [use(), state];
+
   const next: Attempt = {
     id: attempt.id + 1,
     startedAt: now,
     state: 'running',
   };
+
   return [
     { kind: 'load', attempt: next },
     { ...state, attempt: next },
@@ -197,38 +221,51 @@ export const makeFlagCache = (options: {
 
   // The definitions, or null when none were ever loaded. All of one answer come
   // from one load.
-  const read: Effect.Effect<FlagDefinitionMap | null, never, FlagDefinitions> =
-    Effect.gen(function* () {
-      for (;;) {
-        const now = yield* instant;
-        const [step, held] = yield* Ref.modify(ref, (state) => {
-          const [taken, after] = decide(state, now);
-          return [[taken, after.definitions] as const, after];
-        });
-        switch (step.kind) {
-          case 'use': {
-            yield* emit(step.events);
-            return held;
-          }
-          case 'load': {
-            // Detached, so a caller that gives up does not fail it for others.
-            const fiber = yield* Effect.forkDetach(load(step.attempt));
-            yield* Fiber.join(fiber);
-            break;
-          }
-          case 'wait': {
-            yield* Effect.sleep(POLL);
-            break;
-          }
-        }
-      }
+  // One step: the definitions when the cache can answer, none when it has
+  // loaded or waited and must decide again.
+  const attempt = Effect.gen(function* () {
+    const now = yield* instant;
+
+    const [step, held] = yield* Ref.modify(ref, (state) => {
+      const [taken, after] = decide(state, now);
+
+      return [[taken, after.definitions] as const, after];
     });
+
+    switch (step.kind) {
+      case 'use': {
+        yield* emit(step.events);
+
+        return Option.some(held);
+      }
+
+      case 'load': {
+        // Detached, so a caller that gives up does not fail it for others.
+        const fiber = yield* Effect.forkDetach(load(step.attempt));
+        yield* Fiber.join(fiber);
+
+        return Option.none();
+      }
+
+      case 'wait': {
+        yield* Effect.sleep(POLL);
+
+        return Option.none();
+      }
+    }
+  });
+
+  const read: Effect.Effect<FlagDefinitionMap | null, never, FlagDefinitions> =
+    Effect.flatMap(attempt, (answer) =>
+      Option.match(answer, { onSome: Effect.succeed, onNone: () => read }),
+    );
 
   return {
     read,
     // Forgets everything, and what is still loading.
     reset: Ref.update(ref, ({ attempt }) => {
       const id = attempt.id + 1;
+
       return { ...initial, loadedBy: id, attempt: { ...initial.attempt, id } };
     }),
   };

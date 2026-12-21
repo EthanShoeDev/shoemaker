@@ -1,4 +1,4 @@
-import { Effect, FileSystem, Predicate } from 'effect';
+import { Effect, FileSystem } from 'effect';
 // `bun pm pack` / `bun publish` resolve catalog: and workspace: specs but do
 // not apply `publishConfig.exports` / `publishConfig.bin`, so workspace
 // packages (which export ./src/*.ts for local use) would publish paths that
@@ -8,6 +8,8 @@ import { Effect, FileSystem, Predicate } from 'effect';
 //   bun ../../scripts/publish-manifest.ts swap|restore   (from a package dir)
 import { Argument, Command } from 'effect/cli';
 
+import { isJsonRecord } from '../packages/cli/src/engine/json.ts';
+import type { JsonRecord } from '../packages/cli/src/engine/json.ts';
 import { readJsonObject, writeJson } from './lib/json.ts';
 import { runScript } from './lib/run.ts';
 
@@ -18,17 +20,23 @@ const swap = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const manifest = yield* readJsonObject(MANIFEST);
   yield* fs.copyFile(MANIFEST, BACKUP);
-  const published = Predicate.isObject(manifest.publishConfig)
+
+  const published: JsonRecord = isJsonRecord(manifest.publishConfig)
     ? manifest.publishConfig
     : {};
+
   for (const key of ['exports', 'bin', 'main', 'types']) {
-    if (published[key] !== undefined) manifest[key] = published[key];
+    const value = published[key];
+
+    if (value !== undefined) manifest[key] = value;
   }
+
   yield* writeJson(MANIFEST, manifest);
 });
 
 const restore = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
+
   if (yield* fs.exists(BACKUP)) yield* fs.rename(BACKUP, MANIFEST);
 });
 

@@ -13,11 +13,14 @@ export const resolve = (
   name: string,
 ): Variable | undefined => {
   let scope: Scope | null = sourceCode.getScope(node);
+
   while (scope !== null) {
     const found = scope.set.get(name);
+
     if (found !== undefined) return found;
     scope = scope.upper;
   }
+
   return undefined;
 };
 
@@ -28,18 +31,23 @@ export const importOf = (
 ) => {
   const [definition] =
     resolve(context, identifier, identifier.name)?.defs ?? [];
+
   if (
     definition?.type !== 'ImportBinding' ||
     definition.parent?.type !== 'ImportDeclaration'
   ) {
     return undefined;
   }
+
   const source = definition.parent.source.value;
+
   // Not @effect/vitest: an assertion is no Effect expression.
   if (!/^(?:@effect\/(?!vitest)|effect(?:\/|$))/u.test(source)) {
     return undefined;
   }
+
   const specifier = definition.node;
+
   return {
     source,
     file: source.split('/').at(-1) ?? source,
@@ -62,18 +70,25 @@ export const effectMember = (context: Context, node: ESTree.Node) => {
     node.property.type === 'Identifier'
       ? node.property.name
       : undefined;
+
   const root =
     node.type === 'MemberExpression' && member !== undefined
       ? node.object
       : node;
+
   if (root.type !== 'Identifier') return undefined;
   const found = importOf(context, root);
+
   if (found === undefined) return undefined;
   const { file, imported, source } = found;
+
   if (member !== undefined) return { module: imported ?? file, member };
+
   if (imported === undefined) return undefined;
+
   // The root exports modules, and from Function these two.
   if (source !== 'effect') return { module: file, member: imported };
+
   return imported === 'flow' || imported === 'pipe'
     ? { module: 'Function', member: imported }
     : undefined;

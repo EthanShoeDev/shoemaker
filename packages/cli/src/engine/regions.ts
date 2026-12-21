@@ -47,17 +47,24 @@ export const parseRegions = (
     if (options.fences === true) {
       if (fence !== undefined) {
         if (closesFence(line, fence)) fence = undefined;
+
         return;
       }
+
       const opened = FENCE.exec(line)?.groups?.fence;
+
       if (opened !== undefined) {
         fence = opened;
+
         return;
       }
     }
+
     const match = MARKER.exec(line);
     const id = match?.groups?.id;
+
     if (id === undefined) return;
+
     if (match?.groups?.kind === 'begin') {
       open = { id, begin: index };
     } else if (open !== undefined && open.id === id) {
@@ -70,15 +77,18 @@ export const parseRegions = (
       open = undefined;
     }
   });
+
   return regions;
 };
 
 // First occurrence wins; duplicated ids are reported by `replaceRegions`.
 export const regionBodies = (text: string, options: RegionOptions = {}) => {
   const bodies = new Map<string, string>();
+
   for (const r of parseRegions(text, options)) {
     if (!bodies.has(r.id)) bodies.set(r.id, r.body);
   }
+
   return bodies;
 };
 
@@ -100,9 +110,11 @@ export interface RegionReplacement {
 const regionLines = (text: string, options: RegionOptions) => {
   const lines = String.split(text, '\n');
   const out = new Map<string, ReadonlyArray<string>>();
+
   for (const r of parseRegions(text, options)) {
     if (!out.has(r.id)) out.set(r.id, lines.slice(r.begin + 1, r.end));
   }
+
   return out;
 };
 
@@ -118,14 +130,18 @@ export const replaceRegions = (
   const lines = String.split(existing, '\n');
   const out: Array<string> = [];
   let cursor = 0;
+
   for (const region of found) {
     const body = wanted.get(region.id);
+
     if (body === undefined) continue;
     out.push(...lines.slice(cursor, region.begin + 1), ...body);
     cursor = region.end;
   }
+
   out.push(...lines.slice(cursor));
   const byId = Array.groupBy(found, (r) => r.id);
+
   return {
     content: Array.join(out, '\n'),
     missing: Array.filter([...wanted.keys()], (id) => !Record.has(byId, id)),
@@ -148,41 +164,53 @@ export const insertRegions = (
   const source = String.split(generated, '\n');
   const order = parseRegions(generated, options);
   let content = existing;
+
   for (const id of ids) {
     const found = Array.findFirstIndex(order, (r) => r.id === id);
+
     if (Option.isNone(found)) continue;
     const index = found.value;
     const region = order[index];
+
     if (region === undefined) continue;
     const block = source.slice(region.begin, region.end + 1);
+
     const spaced = Option.exists(
       Array.get(source, region.begin - 1),
       (line) => String.trim(line) === '',
     )
       ? ['', ...block]
       : block;
+
     const present = parseRegions(content, options);
+
     const anchor = pipe(
       Array.reverse(order.slice(0, index)),
       Array.findFirst((before) =>
         Array.findFirst(present, (r) => r.id === before.id),
       ),
     );
+
     const lines = String.split(content, '\n');
+
     if (Option.isNone(anchor)) {
       // Before the trailing newline, so the file still ends with one.
       const end = lines.at(-1) === '' ? lines.length - 1 : lines.length;
+
       const blank =
         end === 0 ||
         Option.exists(
           Array.get(lines, end - 1),
           (line) => String.trim(line) === '',
         );
+
       lines.splice(end, 0, ...(blank ? block : spaced));
     } else {
       lines.splice(anchor.value.end + 1, 0, ...spaced);
     }
+
     content = Array.join(lines, '\n');
   }
+
   return content;
 };

@@ -73,14 +73,18 @@ const makeInfisical = () => {
   const route = Effect.fnUntraced(function* ({ method, path, body }: Request) {
     const segments = Str.split(path, '/');
     const id = segments[4] ?? '';
+
     if (method === 'POST' && path === '/api/v1/projects') {
       const create = yield* Schema.decodeUnknownEffect(CreateBody)(body);
+
       if (
         Arr.some([...projects.values()], ({ slug }) => slug === create.slug)
       ) {
         return Response.json({ message: 'Slug taken' }, { status: 400 });
       }
+
       next += 1;
+
       const project: Stored = {
         id: `project-${next}`,
         slug: create.slug,
@@ -90,24 +94,32 @@ const makeInfisical = () => {
         hasDeleteProtection: create.hasDeleteProtection ?? false,
         deleted: false,
       };
+
       projects.set(project.id, project);
+
       return Response.json({ project: wire(project) });
     }
+
     if (method === 'GET' && segments[4] === 'slug') {
       const project = Arr.findFirst(
         [...projects.values()],
         ({ slug, deleted }) => slug === segments[5] && !deleted,
       );
+
       return Option.match(project, {
         onNone: () => notFound('Project not found'),
         onSome: (found) => Response.json(wire(found)),
       });
     }
+
     const project = projects.get(id);
+
     if (project === undefined || project.deleted) {
       return notFound('Project not found');
     }
+
     if (method === 'GET') return Response.json({ project: wire(project) });
+
     if (method === 'PATCH') {
       const update = yield* Schema.decodeEffect(UpdateBody)(body);
       project.name = update.name ?? project.name;
@@ -115,20 +127,25 @@ const makeInfisical = () => {
       project.slug = update.slug ?? project.slug;
       project.hasDeleteProtection =
         update.hasDeleteProtection ?? project.hasDeleteProtection;
+
       return Response.json({ project: wire(project) });
     }
+
     if (project.hasDeleteProtection) {
       return Response.json(
         { message: 'Delete protection is on' },
         { status: 400 },
       );
     }
+
     project.deleted = true;
+
     return Response.json({ project: wire(project) });
   });
 
   const api = fakeApi(route);
   const layer = ProjectProvider().pipe(Layer.provideMerge(api.layer));
+
   return { projects, sent: api.sent, layer };
 };
 
@@ -140,6 +157,7 @@ const PROPS: ProjectProps = { slug: 'shoemaker', deleteProtection: true };
 
 const created = Effect.gen(function* () {
   const projects = yield* provider;
+
   return yield* projects.reconcile({
     ...lifecycle,
     news: PROPS,
@@ -151,6 +169,7 @@ const created = Effect.gen(function* () {
 describe('Infisical.Project', () => {
   it.effect('creates a secrets project at the slug, named by it', () => {
     const fake = makeInfisical();
+
     return Effect.gen(function* () {
       const output = yield* created;
       assert.deepStrictEqual(output, {
@@ -181,9 +200,11 @@ describe('Infisical.Project', () => {
 
   it.effect('sends nothing when the project already matches', () => {
     const fake = makeInfisical();
+
     return Effect.gen(function* () {
       const projects = yield* provider;
       const output = yield* created;
+
       const diff = yield* projects.diff({
         ...lifecycle,
         olds: PROPS,
@@ -192,6 +213,7 @@ describe('Infisical.Project', () => {
         newBindings: [],
         output,
       });
+
       assert.isUndefined(diff);
       yield* projects.reconcile({
         ...lifecycle,
@@ -205,15 +227,18 @@ describe('Infisical.Project', () => {
 
   it.effect('updates its name, description and slug in place', () => {
     const fake = makeInfisical();
+
     return Effect.gen(function* () {
       const projects = yield* provider;
       const output = yield* created;
+
       const news: ProjectProps = {
         ...PROPS,
         slug: 'shoemaker-tools',
         name: 'Shoemaker',
         description: 'Preview registry',
       };
+
       const diff = yield* projects.diff({
         ...lifecycle,
         olds: PROPS,
@@ -222,13 +247,16 @@ describe('Infisical.Project', () => {
         newBindings: [],
         output,
       });
+
       assert.deepStrictEqual(diff, { action: 'update' });
+
       const updated = yield* projects.reconcile({
         ...lifecycle,
         news,
         olds: PROPS,
         output,
       });
+
       assert.deepInclude(updated, {
         id: output.id,
         slug: 'shoemaker-tools',
@@ -243,9 +271,11 @@ describe('Infisical.Project', () => {
 
   it.effect('replaces it for another type', () => {
     const fake = makeInfisical();
+
     return Effect.gen(function* () {
       const projects = yield* provider;
       const output = yield* created;
+
       const diff = yield* projects.diff({
         ...lifecycle,
         olds: PROPS,
@@ -254,27 +284,33 @@ describe('Infisical.Project', () => {
         newBindings: [],
         output,
       });
+
       assert.deepStrictEqual(diff, { action: 'replace' });
     }).pipe(Effect.provide(fake.layer));
   });
 
   it.effect('reports a project at the slug it did not make as unowned', () => {
     const fake = makeInfisical();
+
     return Effect.gen(function* () {
       const projects = yield* provider;
       const output = yield* created;
+
       const found = yield* projects.read({
         ...lifecycle,
         olds: PROPS,
         output: undefined,
       });
+
       assert.isTrue(Unowned.is(found));
+
       const replacing = yield* projects.read({
         ...lifecycle,
         olds: PROPS,
         output: undefined,
         previous: output,
       });
+
       assert.isFalse(Unowned.is(replacing));
       assert.deepStrictEqual(replacing, output);
     }).pipe(Effect.provide(fake.layer));
@@ -282,29 +318,36 @@ describe('Infisical.Project', () => {
 
   it.effect('is gone once deleted, and deleting again succeeds', () => {
     const fake = makeInfisical();
+
     return Effect.gen(function* () {
       const projects = yield* provider;
       const output = yield* created;
+
       const protectedDelete = yield* Effect.flip(
         projects.delete({ ...lifecycle, olds: PROPS, output }),
       );
+
       assert.strictEqual(protectedDelete._tag, 'BadRequest');
+
       const unprotected = yield* projects.reconcile({
         ...lifecycle,
         news: { slug: 'shoemaker' },
         olds: PROPS,
         output,
       });
+
       yield* projects.delete({
         ...lifecycle,
         olds: PROPS,
         output: unprotected,
       });
+
       const read = yield* projects.read({
         ...lifecycle,
         olds: PROPS,
         output: unprotected,
       });
+
       assert.isUndefined(read);
       yield* projects.delete({
         ...lifecycle,

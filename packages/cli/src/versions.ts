@@ -10,6 +10,7 @@ import { cliVersion } from './engine/meta.ts';
 
 const effect = '4.2.1';
 const oxlint = '1.97.0';
+
 // Alchemy releases every package at one version, and its packages pin the
 // @distilled.cloud SDKs at one version of theirs. Exact pins: a beta moves
 // APIs between releases.
@@ -17,6 +18,7 @@ const alchemy = '2.0.0-beta.88';
 const distilled = '1.0.0-rc.23';
 const tanstackRouter = '^1.171.0';
 const expoSdk = '~58.1.4';
+
 // Changesets releases the shoemaker packages as one fixed group, so the CLI's
 // own version is theirs. On 0.x a caret only admits patches, so a literal here
 // fell behind the first minor release.
@@ -217,13 +219,16 @@ export const versionOf = (name: string): string => {
   // A family package a repo added itself (its own `@alchemy.run/sql` or
   // `@effect/sql-d1`) is held to the same release as those pinned here.
   if (!isDependency(name) && isEffectPackage(name)) return effect;
+
   if (!isDependency(name) && isAlchemyPackage(name))
     return String.startsWith('@distilled.cloud/')(name) ? distilled : alchemy;
+
   if (!isDependency(name)) {
     throw new Error(
       `No pinned version for "${name}". Add it to packages/cli/src/versions.ts.`,
     );
   }
+
   return versions[name];
 };
 

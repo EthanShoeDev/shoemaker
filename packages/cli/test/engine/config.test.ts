@@ -66,6 +66,7 @@ const roundTrip = (config: ShoemakerConfig) =>
       path.join(dir, CONFIG_PATH),
       renderConfigFile(config),
     );
+
     return yield* loadConfig(dir);
   });
 
@@ -91,8 +92,10 @@ describe('shoemaker.config.ts', () => {
           ci: { repository: 'EthanShoeDev/acme-app', previews: false },
         },
       };
+
       const loaded = yield* roundTrip(deployed);
       assert.deepStrictEqual(loaded, deployed);
+
       // A repo with its own CI keeps the credentials stack.
       const ownCi: ShoemakerConfig = {
         ...deployed,
@@ -100,6 +103,7 @@ describe('shoemaker.config.ts', () => {
         packages: [],
         ci: 'none',
       };
+
       const ownCiLoaded = yield* roundTrip(ownCi);
       assert.deepStrictEqual(ownCiLoaded, ownCi);
       const text = renderConfigFile(deployed);
@@ -147,6 +151,7 @@ describe('shoemaker.config.ts', () => {
           },
         }),
       );
+
       assert.include(error.message, message);
     }).pipe(Effect.provide(BunServices.layer)),
   );
@@ -160,6 +165,7 @@ describe('shoemaker.config.ts', () => {
           infra: { kind: 'none' },
         }),
       );
+
       assert.include(withoutAlchemy.message, 'infra.kind');
       assert.include(withoutAlchemy.message, "deploy: 'none'");
 
@@ -170,6 +176,7 @@ describe('shoemaker.config.ts', () => {
           infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'local' },
         }),
       );
+
       assert.include(withLocalState.message, 'infra.state');
       assert.include(withLocalState.message, 'cloudflare');
       assert.include(withLocalState.message, 'aws');
@@ -180,6 +187,7 @@ describe('shoemaker.config.ts', () => {
         secrets: 'infisical',
         infra: { kind: 'alchemy', deploy: 'none', state: 'local' },
       };
+
       const localLoaded = yield* roundTrip(secretsOnlyLocal);
       assert.deepStrictEqual(localLoaded, secretsOnlyLocal);
 
@@ -188,6 +196,7 @@ describe('shoemaker.config.ts', () => {
         secrets: 'infisical',
         infra: { kind: 'alchemy', deploy: 'none', state: 'cloudflare' },
       };
+
       const loaded = yield* roundTrip(secretsOnly);
       assert.deepStrictEqual(loaded, secretsOnly);
 
@@ -196,6 +205,7 @@ describe('shoemaker.config.ts', () => {
         secrets: 'infisical',
         infra: { kind: 'alchemy', deploy: 'none', state: 'postgres' },
       };
+
       const postgresLoaded = yield* roundTrip(postgres);
       assert.deepStrictEqual(postgresLoaded, postgres);
 
@@ -209,6 +219,7 @@ describe('shoemaker.config.ts', () => {
           ci: { repository: 'EthanShoeDev/acme-app' },
         },
       };
+
       const postgresCiLoaded = yield* roundTrip(postgresCi);
       assert.deepStrictEqual(postgresCiLoaded, postgresCi);
     }).pipe(Effect.provide(BunServices.layer)),
@@ -220,6 +231,7 @@ describe('shoemaker.config.ts', () => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
+
         for (const retired of ['varlock', 'secretspec'] as const) {
           const dir = yield* fs.makeTempDirectoryScoped();
           yield* fs.writeFileString(
@@ -227,7 +239,10 @@ describe('shoemaker.config.ts', () => {
             `export default { name: 'old', secrets: '${retired}' };\n`,
           );
           const error = yield* Effect.flip(loadConfig(dir));
-          assert.strictEqual(error._tag, 'RetiredSecretsManager');
+          assert.strictEqual(
+            error._tag,
+            'shoemaker/config/load/RetiredSecretsManager',
+          );
           assert.include(error.message, 'secrets');
           assert.include(error.message, "'infisical' | 'none'");
           assert.include(error.message, 'migration steps');
@@ -253,7 +268,7 @@ describe('shoemaker.config.ts', () => {
         ),
       );
       const error = yield* Effect.flip(loadConfig(dir));
-      assert.strictEqual(error._tag, 'ConfigError');
+      assert.strictEqual(error._tag, 'shoemaker/config/load/ConfigError');
       assert.include(error.message, '["apps"][0]["kind"]');
       assert.include(error.message, '"effect-ui"');
     }).pipe(Effect.provide(BunServices.layer)),
@@ -279,6 +294,7 @@ describe('shoemaker.config.ts', () => {
         ],
         packages: [],
       };
+
       const loaded = yield* roundTrip(config);
       assert.deepStrictEqual(loaded, config);
     }).pipe(Effect.provide(BunServices.layer)),
@@ -305,6 +321,7 @@ describe('shoemaker.config.ts', () => {
       name: `app-${index}`,
       kind,
     }));
+
     assert.strictEqual(hasTheme({ ...full, apps }), shared);
   });
 
@@ -320,6 +337,7 @@ describe('shoemaker.config.ts', () => {
             infisicalProject,
           },
         });
+
       yield* withProject('acme-app');
       yield* withProject('00000000-0000-4000-8000-000000000000');
       const error = yield* Effect.flip(withProject('Acme App'));
@@ -340,6 +358,7 @@ describe('shoemaker.config.ts', () => {
           },
         }),
       );
+
       assert.include(error.message, 'repository');
     }).pipe(Effect.provide(BunServices.layer)),
   );
@@ -399,7 +418,8 @@ describe('shoemaker.config.ts', () => {
       const error = yield* Effect.flip(
         roundTrip({ ...full, name: 'Not Kebab' }),
       );
-      assert.strictEqual(error._tag, 'ConfigError');
+
+      assert.strictEqual(error._tag, 'shoemaker/config/load/ConfigError');
     }).pipe(Effect.provide(BunServices.layer)),
   );
 
@@ -660,6 +680,7 @@ describe('shoemaker.config.ts', () => {
       deploy: 'cloudflare',
       state: 'postgres',
     } as const;
+
     assert.isUndefined(ciDeployProblem(postgres, 'infisical'));
     assert.include(
       ciDeployProblem(postgres, 'none') ?? '',

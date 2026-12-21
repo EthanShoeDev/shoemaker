@@ -15,6 +15,7 @@ import {
   FlagLimitReached,
   FlagNotFound,
   FlagProjectNotFound,
+  FlagStoreUnavailable,
   FlagTypeFixed,
   FlagUnreadable,
 } from '../core/flag-errors.ts';
@@ -36,14 +37,14 @@ const FlagsGroup = HttpApiGroup.make('flags')
     HttpApiEndpoint.get('list', '/projects/:projectId/flags', {
       params: inProject,
       success: Schema.Array(Flag),
-      error: FlagProjectNotFound,
+      error: [FlagProjectNotFound, FlagStoreUnavailable],
     }).annotate(RequiredPermissions, READ),
   )
   .add(
     HttpApiEndpoint.get('get', '/projects/:projectId/flags/:id', {
       params: byId,
       success: Flag,
-      error: [FlagProjectNotFound, FlagNotFound],
+      error: [FlagProjectNotFound, FlagNotFound, FlagStoreUnavailable],
     }).annotate(RequiredPermissions, READ),
   )
   .add(
@@ -51,7 +52,12 @@ const FlagsGroup = HttpApiGroup.make('flags')
       params: inProject,
       payload: NewFlag,
       success: Flag.pipe(HttpApiSchema.status('Created')),
-      error: [FlagProjectNotFound, FlagKeyTaken, FlagLimitReached],
+      error: [
+        FlagProjectNotFound,
+        FlagKeyTaken,
+        FlagLimitReached,
+        FlagStoreUnavailable,
+      ],
     })
       .annotate(HttpApi.PayloadParseOptions, strict)
       .annotate(RequiredPermissions, WRITE)
@@ -70,6 +76,7 @@ const FlagsGroup = HttpApiGroup.make('flags')
         FlagTypeFixed,
         FlagUnreadable,
         FlagLimitReached,
+        FlagStoreUnavailable,
       ],
     })
       .annotate(HttpApi.PayloadParseOptions, strict)
@@ -82,7 +89,12 @@ const FlagsGroup = HttpApiGroup.make('flags')
       // The version the caller read.
       query: { version: Version },
       success: HttpApiSchema.NoContent,
-      error: [FlagProjectNotFound, FlagNotFound, FlagChanged],
+      error: [
+        FlagProjectNotFound,
+        FlagNotFound,
+        FlagChanged,
+        FlagStoreUnavailable,
+      ],
     })
       .annotate(RequiredPermissions, WRITE)
       .annotate(Audited, { action: 'flag.delete', targetKind: 'flag' }),

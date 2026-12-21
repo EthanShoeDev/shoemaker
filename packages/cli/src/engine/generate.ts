@@ -74,8 +74,10 @@ const mergeFiles = (
   files: ReadonlyArray<GeneratedFile>,
 ): ReadonlyArray<GeneratedFile> => {
   const byPath = new Map<string, GeneratedFile>();
+
   for (const file of files) {
     const existing = byPath.get(file.path);
+
     if (existing === undefined) {
       byPath.set(file.path, file);
     } else if (
@@ -90,6 +92,7 @@ const mergeFiles = (
       throw new Error(`Two generators emitted ${file.path}`);
     }
   }
+
   return Array.sort(
     byPath.values(),
     Order.mapInput(Order.String, (file: GeneratedFile) => file.path),
@@ -100,16 +103,15 @@ const mergeFiles = (
 export const generate = (
   config: ShoemakerConfig,
   options: GenerateOptions = {},
-): {
-  readonly files: ReadonlyArray<GeneratedFile>;
-  readonly aggregate: Aggregate;
-} => {
+) => {
   const ctx = makeContext(config, options);
   const contributions = Array.map(generators, (g) => g(ctx));
+
   const agg = aggregate([
     ...contributions,
     { catalog: Array.filter(options.installed ?? [], isFamilyPackage) },
   ]);
+
   const files = Array.map(
     Array.filter(
       mergeFiles([
@@ -122,5 +124,6 @@ export const generate = (
     (file) =>
       matchesAny(file.path, agg.ignore) ? { ...file, verbatim: true } : file,
   );
+
   return { files, aggregate: agg };
 };

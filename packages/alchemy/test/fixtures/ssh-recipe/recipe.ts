@@ -91,6 +91,7 @@ export const Sandbox = Ssh.make({
         timeout: '10 seconds',
         interval: '1 second',
       });
+
       if (pkgManager === 'apt') {
         // No iptables in a container, so the firewall stays disabled; the
         // defaults and rules still land in ufw's config.

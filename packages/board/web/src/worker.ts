@@ -15,6 +15,7 @@ export default {
     env: { readonly ASSETS: Fetcher; readonly BOARD: Fetcher },
   ) {
     const { pathname } = new URL(request.url);
+
     return String.startsWith(pathname, '/api')
       ? env.BOARD.fetch(request)
       : env.ASSETS.fetch(request);

@@ -54,35 +54,26 @@ export const custom: OxlintRules = {
   // Effect's exports keep their own names (`Array`, not `Arr`); the native
   // global is `globalThis.Array`.
   'effect-imports/no-renamed-effect-import': 'error',
+  // Only an entry point runs an Effect; it says so with a disable comment.
+  'effect-edges/effect-run-at-edges': 'error',
+  // Failures stay typed: a defect hides them from the error channel.
+  'effect-failures/no-effect-die': 'error',
+  // Same as no-effect-die, for every failure at once.
+  'effect-failures/no-effect-or-die': 'error',
+  // A throw in Effect code is a defect too.
+  'effect-failures/no-throw-in-effect': 'error',
+  // Effect.try and the error channel replace try statements.
+  'effect-failures/no-try-catch': 'error',
+  // Effect.forEach runs a collection's Effects, concurrently when asked.
+  'effect-loops/no-yield-in-loop': 'error',
+  // Two packages' `NotFound` errors never share a `_tag`.
+  'error-tags/deterministic-error-tag': 'error',
 };
 
 /** anti-slop (vendored jsPlugin), every rule at error minus the rejected ones. */
 export const antiSlopRules: OxlintRules = {
   ...everyRuleOf('anti-slop', antiSlop),
   ...everyRuleOf('anti-slop-effect', antiSlopEffect),
-  // Owned by oxfmt.
-  'anti-slop/require-readable-spacing': 'off',
-  // A SAFETY: comment before every assertion is ritual;
-  // no-chained-type-assertions gates the evidence-free form.
-  'anti-slop/require-safety-comment-for-type-assertion': 'off',
-  // `(error: unknown)` at Promise/defect boundaries and `(value: unknown)` on
-  // decoders and predicates is the honest type.
-  'anti-slop/no-unknown-parameters': 'off',
-  // Same boundary argument for JSON replacers and unwrap helpers.
-  'anti-slop/no-unknown-returns': 'off',
-  // `Record<string, unknown>` is the JSON-object contract; no finite key set to name.
-  'anti-slop/no-unsafe-dictionary-type': 'off',
-  // `...(x ? { x } : {})` omits a key rather than setting it to undefined
-  // (which exactOptionalPropertyTypes rejects); the rule's replacement is a
-  // mutable build-up.
-  'anti-slop/no-conditional-empty-object-spread': 'off',
-  // Flags Effect's own `Context.Service.Shape`.
-  'anti-slop/no-shape-in-symbol-names': 'off',
-  // Runtime-keyed lookup tables are `Record<string, T>` on purpose;
-  // `satisfies` would push a `keyof` cast onto every lookup.
-  'anti-slop/no-known-value-widening': 'off',
-  // `filter().map()` on short arrays reads better than flatMap.
-  'anti-slop/no-array-filter-map': 'off',
   // `make*` is an ordinary factory prefix (makeLayer, makeTestClient), not a
   // service-constructor marker.
   'anti-slop-effect/no-service-constructor-imports': 'off',

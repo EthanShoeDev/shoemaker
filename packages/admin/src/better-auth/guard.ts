@@ -6,7 +6,9 @@ import { parseRoles } from '../core/roles.ts';
 export const IMPERSONATION_SECONDS = 3600;
 
 type Adapter = AuthContext['adapter'];
+
 type TransactionAdapter = Parameters<Parameters<Adapter['transaction']>[0]>[0];
+
 type Where = Parameters<Adapter['delete']>[0]['where'];
 
 export interface EndedImpersonation {
@@ -30,6 +32,7 @@ export const watch = (adapter: WeakKey, token: string) => {
   const watcher: Watcher = { token, ended: Option.none() };
   const watchers = watchersOf.get(adapter);
   watchers?.add(watcher);
+
   return {
     watcher,
     forget: () => {
@@ -82,6 +85,7 @@ const withPlainRole = <T>(user: T): T =>
 
 const plain = <T>(model: string, row: T): T => {
   if (model === 'user') return withPlainRole(row);
+
   return model === 'session' &&
     Predicate.hasProperty(row, 'user') &&
     Predicate.isObject(row.user)
@@ -125,13 +129,16 @@ const guardMethods = (
   // because the last of them, the project's, decides what is written.
   update: <T>(query: Parameters<Adapter['update']>[0]) => {
     const { expiresAt } = query.update;
+
     const write = (update: typeof query.update) =>
       adapter
         .update<T>({ ...query, update })
         .then((row) => plain(query.model, row));
+
     if (query.model !== 'session' || !Predicate.isDate(expiresAt)) {
       return write(query.update);
     }
+
     return adapter
       .findOne({ model: 'session', where: query.where })
       .then((row) =>
@@ -145,6 +152,7 @@ const guardMethods = (
   // With `preserveSessionInDatabase`, ending a session is an update.
   updateMany: (query) => {
     const token = tokenIn(query.where);
+
     if (
       query.model !== 'session' ||
       Option.isNone(token) ||
@@ -152,6 +160,7 @@ const guardMethods = (
     ) {
       return adapter.updateMany(query);
     }
+
     return adapter
       .findOne({ model: 'session', where: query.where })
       .then((row) =>
@@ -159,6 +168,7 @@ const guardMethods = (
           if (count > 0 && isImpersonation(row)) {
             tell(watchers, token.value, row);
           }
+
           return count;
         }),
       );
@@ -167,9 +177,11 @@ const guardMethods = (
   // the session. Consuming gives the row to one.
   delete: (query) => {
     const token = tokenIn(query.where);
+
     if (query.model !== 'session' || Option.isNone(token)) {
       return adapter.delete(query);
     }
+
     return adapter
       .consumeOne({ model: 'session', where: query.where })
       .then((row) => {
@@ -180,13 +192,16 @@ const guardMethods = (
 
 export const guardAdapter = (adapter: Adapter): Adapter => {
   const watchers = new Set<Watcher>();
+
   const guarded: Adapter = {
     ...adapter,
     ...guardMethods(adapter, watchers),
     transaction: (callback) =>
       adapter.transaction((inner) => callback(guardMethods(inner, watchers))),
   };
+
   watchersOf.set(guarded, watchers);
+
   return guarded;
 };
 

@@ -14,6 +14,8 @@ export const fixture = (relative: string) =>
 /** The single rule a custom plugin exports, by name. */
 export const ruleOf = (plugin: Plugin, name: string) => {
   const rule = plugin.rules[name];
+
   if (rule === undefined) throw new Error(`plugin has no rule ${name}`);
+
   return rule;
 };

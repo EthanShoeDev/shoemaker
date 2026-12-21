@@ -52,13 +52,17 @@ const inline = Effect.fnUntraced(function* (
 ): Effect.fn.Return<string | undefined, Schema.SchemaError> {
   if (isScalar(value))
     return yield* Schema.encodeUnknownEffect(JsonText)(value);
+
   if (value instanceof Commented) return undefined;
+
   if (isList(value)) {
     const items = yield* Effect.forEach(value, inline, { concurrency: 1 });
+
     return Array.every(items, Predicate.isNotUndefined)
       ? `[${Array.join(items, ', ')}]`
       : undefined;
   }
+
   return Array.every(Record.values(value), (entry) => entry === undefined)
     ? '{}'
     : undefined;
@@ -71,12 +75,15 @@ const print = Effect.fnUntraced(function* (
   comma: string,
 ): Effect.fn.Return<string, Schema.SchemaError> {
   const flat = yield* inline(value);
+
   if (flat !== undefined && prefixWidth + flat.length + 1 <= WIDTH) return flat;
   const inner = `${indent}  `;
+
   const items = (lines: ReadonlyArray<string>) =>
     Array.map(lines, (line, i) =>
       i === lines.length - 1 ? `${line}${comma}` : `${line},`,
     );
+
   if (isList(value)) {
     const lines = yield* Effect.forEach(
       value,
@@ -87,9 +94,12 @@ const print = Effect.fnUntraced(function* (
         ),
       { concurrency: 1 },
     );
+
     return `[\n${Array.join(items(lines), '\n')}\n${indent}]`;
   }
+
   if (isScalar(value) || value instanceof Commented) return flat ?? '';
+
   // Each entry is its comment lines plus one value line; only value lines
   // take commas.
   const entries = yield* Effect.forEach(
@@ -98,24 +108,30 @@ const print = Effect.fnUntraced(function* (
     ),
     Effect.fnUntraced(function* ([key, raw]: readonly [string, Jsonc]) {
       const entry = raw instanceof Commented ? raw.value : raw;
+
       const comments =
         raw instanceof Commented
           ? Array.map(String.split(raw.comment, '\n'), (line) =>
               line === '' ? `${inner}//` : `${inner}// ${line}`,
             )
           : [];
+
       const quoted = yield* Schema.encodeUnknownEffect(JsonText)(key);
       const head = `${inner}${quoted}: `;
       const printed = yield* print(entry, inner, head.length, comma);
+
       return { comments, line: `${head}${printed}` };
     }),
     { concurrency: 1 },
   );
+
   const lines = items(Array.map(entries, (e) => e.line));
+
   const body = Array.flatMap(entries, (e, i) => [
     ...e.comments,
     lines[i] ?? '',
   ]);
+
   return `{\n${Array.join(body, '\n')}\n${indent}}`;
 });
 

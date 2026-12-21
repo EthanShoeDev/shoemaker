@@ -16,7 +16,9 @@ import { Config, ConfigProvider, Effect, Option, Schema, String } from 'effect';
 export class InfisicalHostMismatch extends Schema.TaggedError<
   InfisicalHostMismatch,
   { readonly brand: unique symbol }
->()('InfisicalHostMismatch', { message: Schema.String }) {}
+>()('shoemaker-monorepo/infra/infisical-guard/InfisicalHostMismatch', {
+  message: Schema.String,
+}) {}
 
 // The part of a profile's stored Infisical login the check reads.
 const StoredLogin = Schema.Struct({
@@ -31,6 +33,7 @@ const PROFILE_COMMAND =
 export const shellValue = (name: string) =>
   Effect.gen(function* () {
     const value = yield* Config.option(Config.String(name));
+
     return Option.filter(value, String.isNonEmpty);
   }).pipe(
     Effect.provideService(
@@ -54,12 +57,14 @@ const check = Effect.gen(function* () {
   const ci = Option.getOrElse(ciFlag, () => '') === 'true';
   const token = yield* shellValue('INFISICAL_TOKEN');
   const identity = yield* shellValue('INFISICAL_IDENTITY_ID');
+
   if (ci || Option.isSome(token) || Option.isSome(identity)) {
     if (Option.isNone(apiUrl)) {
       return yield* mismatch(
         "INFISICAL_API_URL is unset, so the Infisical login would go to Infisical's cloud. Set it to the self-hosted instance.",
       );
     }
+
     if (
       !ci &&
       (Option.isNone(domain) || host(apiUrl.value) !== host(domain.value))
@@ -68,26 +73,33 @@ const check = Effect.gen(function* () {
         'INFISICAL_API_URL is not INFISICAL_DOMAIN, so the Infisical login would go to another host.',
       );
     }
+
     return;
   }
+
   if (Option.isNone(domain)) {
     return yield* mismatch(
       'INFISICAL_DOMAIN is unset, so nothing says where the self-hosted Infisical is. Set it in this shell.',
     );
   }
+
   const profiles = yield* ProfileStore;
   const { name } = yield* profiles.current;
   const profile = yield* profiles.getProfile(name);
   const stored = profile?.providers.Infisical;
+
   // No Infisical login at all: alchemy's own error says how to add one.
   if (stored === undefined) return;
   const login = yield* Schema.decodeUnknownEffect(StoredLogin)(stored);
+
   const target = Option.filter(
     Option.fromNullishOr(login.apiBaseUrl),
     String.isNonEmpty,
   );
+
   if (Option.isNone(target) || host(target.value) !== host(domain.value)) {
     const where = Option.isNone(target) ? "Infisical's cloud" : 'another host';
+
     return yield* mismatch(
       `Alchemy profile '${name}' sends its Infisical login to ${where}, not INFISICAL_DOMAIN. Fix it with: ${PROFILE_COMMAND} --profile ${name}`,
     );
@@ -99,6 +111,7 @@ const check = Effect.gen(function* () {
 export const infisicalGuard = ConfigProvider.layer(
   Effect.gen(function* () {
     yield* check;
+
     return yield* ConfigProvider.ConfigProvider;
   }),
 );

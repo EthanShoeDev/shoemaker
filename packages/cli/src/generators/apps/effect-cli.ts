@@ -82,6 +82,7 @@ export default defineConfig({
 
 export const effectCli = (ctx: GenContext, app: App): Contribution => {
   const dir = appDir(app);
+
   return {
     files: [
       workspacePackageJson(ctx, {

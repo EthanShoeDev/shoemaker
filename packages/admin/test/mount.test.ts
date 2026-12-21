@@ -21,6 +21,7 @@ import { defineAccess } from '../src/access.ts';
 import { AdminAuth, UsersApi } from '../src/contract.ts';
 import {
   type AccessRules,
+  type AdminSetupError,
   type AuditLog,
   Audited,
   RequiredPermissions,
@@ -72,12 +73,16 @@ const makeHost = Effect.fnUntraced(function* (prefixes: {
   const services = yield* Layer.build(
     AccessLive.pipe(Layer.provideMerge(MemoryUsers)),
   );
+
   const accounts = Context.get(services, Accounts);
+
   const ada = yield* accounts.create({
     email: 'ada@example.com',
     roles: 'admin',
   });
+
   const cookie = yield* accounts.signIn(ada.id);
+
   const send = yield* serve(
     HttpRouter.toWebHandler(
       Layer.mergeAll(
@@ -91,6 +96,7 @@ const makeHost = Effect.fnUntraced(function* (prefixes: {
       { disableLogger: true },
     ),
   );
+
   return { ada, cookie, send };
 });
 
@@ -102,6 +108,7 @@ describe('The host chooses where a product is mounted', () => {
     it.effect(`Different prefixes: ${prefix}`, () =>
       Effect.gen(function* () {
         const { ada, cookie, send } = yield* hostAt(prefix);
+
         const client = yield* HttpApiClient.make(UsersApi, {
           baseUrl: `${SITE}${prefix}`,
           transformClient: HttpClient.mapRequest(
@@ -121,12 +128,18 @@ describe('The host chooses where a product is mounted', () => {
             ),
           ),
         );
+
         const user = yield* client.users.get({ params: { id: ada.id } });
         assert.strictEqual(user.email, 'ada@example.com');
+
         const missing = yield* Effect.flip(
           client.users.get({ params: { id: 'nobody' } }),
         );
-        assert.strictEqual(missing._tag, 'UserNotFound');
+
+        assert.strictEqual(
+          missing._tag,
+          'shoemaker-admin/core/errors/UserNotFound',
+        );
         const unprefixed = yield* send('/users', as(cookie));
         assert.strictEqual(unprefixed.status, 404);
       }),
@@ -139,10 +152,12 @@ describe('The host chooses where a product is mounted', () => {
         users: '/admin',
         audit: '/api/log',
       });
+
       for (const path of ['/admin/users', '/api/log/audit']) {
         const response = yield* send(path, as(cookie));
         assert.strictEqual(response.status, 200, path);
       }
+
       const elsewhere = yield* send('/admin/audit', as(cookie));
       assert.strictEqual(elsewhere.status, 404);
     }),
@@ -164,6 +179,7 @@ describe('Products share the host’s admin auth', () => {
   it.effect('Product endpoint', () =>
     Effect.gen(function* () {
       const { send } = yield* hostAt('/admin');
+
       for (const [method, path] of [
         ['GET', '/users'],
         ['GET', '/users/x'],
@@ -187,7 +203,7 @@ describe('Permissions combine from the project and its products', () => {
     rules: typeof access.layer,
     routes: Layer.Layer<
       never,
-      never,
+      AdminSetupError,
       | AccessRules
       | AdminAccess
       | AuditLog
@@ -227,6 +243,7 @@ describe('Permissions combine from the project and its products', () => {
         ),
       )
       .middleware(AdminAuth);
+
     return adminApi(Own, {
       product: 'host',
       handlers: HttpApiBuilder.group(Own, 'own', (handlers) =>
@@ -252,10 +269,12 @@ describe('Permissions combine from the project and its products', () => {
     Effect.gen(function* () {
       const refused = yield* failure(access.layer, api({ outing: ['host'] }));
       assert.include(refused, 'host: own.read needs only permissions');
+
       const both = yield* failure(
         access.layer,
         api({ outing: ['host'], billing: ['read'] }),
       );
+
       assert.strictEqual(both, 'started');
     }),
   );
@@ -269,6 +288,7 @@ describe('Permissions combine from the project and its products', () => {
           }).annotate(RequiredPermissions, { billing: ['read'] }),
         ),
       );
+
       const refused = yield* failure(
         access.layer,
         adminApi(Open, {
@@ -278,6 +298,7 @@ describe('Permissions combine from the project and its products', () => {
           ),
         }),
       );
+
       assert.include(refused, 'host: open.read is not behind AdminAuth');
     }),
   );
@@ -290,6 +311,7 @@ describe('Permissions combine from the project and its products', () => {
     Effect.gen(function* () {
       // The served endpoints are those the handlers were built from.
       const Own = HttpApi.make('own').add(HttpApiGroup.make('own').add(own));
+
       const refused = yield* failure(
         access.layer,
         adminApi(Own.middleware(AdminAuth), {
@@ -299,6 +321,7 @@ describe('Permissions combine from the project and its products', () => {
           ),
         }),
       );
+
       assert.include(refused, 'host: own.read is not behind AdminAuth');
     }),
   );
@@ -309,6 +332,7 @@ describe('Permissions combine from the project and its products', () => {
         .add(HttpApiGroup.make('own').add(own))
         .middleware(AdminAuth)
         .middleware(Outside);
+
       const refused = yield* failure(
         access.layer,
         adminApi(Own, {
@@ -318,6 +342,7 @@ describe('Permissions combine from the project and its products', () => {
           ),
         }).pipe(Layer.provide(OutsideLive)),
       );
+
       assert.include(refused, 'host: own.read has a middleware outside');
     }),
   );
@@ -328,6 +353,7 @@ describe('Permissions combine from the project and its products', () => {
         .add(HttpApiGroup.make('own').add(own))
         .middleware(Outside)
         .middleware(AdminAuth);
+
       const started = yield* failure(
         access.layer,
         adminApi(Own, {
@@ -337,6 +363,7 @@ describe('Permissions combine from the project and its products', () => {
           ),
         }).pipe(Layer.provide(OutsideLive)),
       );
+
       assert.strictEqual(started, 'started');
     }),
   );
@@ -355,6 +382,7 @@ describe('Permissions combine from the project and its products', () => {
             ),
           )
           .middleware(AdminAuth);
+
         return failure(
           access.layer,
           adminApi(Own, {
@@ -365,10 +393,12 @@ describe('Permissions combine from the project and its products', () => {
           }),
         );
       };
+
       for (const path of ['/flags', '/flags/:identity'] as const) {
         const refused = yield* started(path);
         assert.include(refused, 'host: own.write records a flag', path);
       }
+
       const fine = yield* started('/flags/:id');
       assert.strictEqual(fine, 'started');
     }),
@@ -390,6 +420,7 @@ describe('Two access checks in one build', () => {
             ),
           )
           .middleware(AdminAuth);
+
         return adminApi(Own, {
           product: id,
           handlers: HttpApiBuilder.group(Own, 'own', (handlers) =>
@@ -397,10 +428,12 @@ describe('Two access checks in one build', () => {
           ),
         }).pipe(Layer.provide(adminAccessLayer({ origins: [origin] })));
       };
+
       const services = yield* Layer.build(MemoryUsers);
       const accounts = Context.get(services, Accounts);
       const ada = yield* accounts.create({ email: 'a@b.c', roles: 'admin' });
       const cookie = yield* accounts.signIn(ada.id);
+
       const send = yield* serve(
         HttpRouter.toWebHandler(
           Layer.mergeAll(
@@ -415,6 +448,7 @@ describe('Two access checks in one build', () => {
           { disableLogger: true },
         ),
       );
+
       const statuses = yield* Effect.forEach(
         [
           ['/one', 'http://one.test'],
@@ -429,6 +463,7 @@ describe('Two access checks in one build', () => {
           ),
         { concurrency: 1 },
       );
+
       assert.deepStrictEqual(statuses, [204, 403, 204, 403]);
     }),
   );

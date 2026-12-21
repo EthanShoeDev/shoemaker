@@ -28,6 +28,7 @@ const nixString = (text: string) =>
 // (package-json.ts). nixpkgs lags bun releases, so the flake swaps the
 // source; bump both together. CI runs in this dev shell, so it follows.
 const BUN_VERSION = '1.5.0';
+
 const BUN_SOURCES = [
   [
     'aarch64-darwin',
@@ -69,6 +70,7 @@ const bunOverlay = () => {
     ),
     Array.join('\n'),
   );
+
   return `    # nixpkgs lags bun releases, so repoint the prebuilt release archives at
     # the version in package.json \`packageManager\`; CI runs in this shell.
     # bun ships binaries only, so this is a src swap and nothing is compiled.
@@ -191,11 +193,14 @@ export const flake: Renderer = (ctx, aggregate) => {
     ...aggregate.nixPackages,
     ...ctx.config.nixPackages,
   ]);
+
   const description =
     ctx.config.description === ''
       ? ctx.config.name
       : `${ctx.config.name}: ${ctx.config.description}`;
+
   const android = hasAndroid(ctx.config);
+
   const shellHook = Array.join(
     [
       '          export TZ=UTC',
@@ -210,6 +215,7 @@ export const flake: Renderer = (ctx, aggregate) => {
     ],
     '\n',
   );
+
   const content = `{
   description = ${nixString(description)};
 ${android ? ANDROID_INPUTS : '\n  inputs.nixpkgs.url = "github:nixos/nixpkgs/nixpkgs-unstable";\n'}
@@ -250,6 +256,7 @@ ${nixRegion('shell-hook', shellHook, '          ')}
   };
 }
 `;
+
   return [managed('flake.nix', content)];
 };
 
@@ -286,6 +293,7 @@ const flakeLock = (android: boolean) => {
         },
       }
     : { nixpkgs: nixpkgsNode, root: { inputs: { nixpkgs: 'nixpkgs' } } };
+
   return {
     // Keys sorted, as nix writes them.
     nodes: Record.fromEntries(
@@ -308,6 +316,7 @@ const flakeLock = (android: boolean) => {
 // CI logs in from the environment. Leaving the folder restores the old value.
 const envrcBody = (config: ShoemakerConfig) => {
   const profile = profileOf(config);
+
   return profile === undefined
     ? 'use flake'
     : `use flake\n# The alchemy profile this repo deploys with (infra.profile).\nexport ALCHEMY_PROFILE=${profile}`;

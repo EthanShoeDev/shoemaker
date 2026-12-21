@@ -52,6 +52,7 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
       ['.vscode/settings.json', 'owned'],
       ['.vscode/extensions.json', 'owned'],
     ];
+
     for (const [path, strategy] of expected) {
       assert.strictEqual(file(path).strategy, strategy, path);
     }
@@ -65,6 +66,7 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
       '"exclude": ["apps", "packages", "tmp", "dist", "coverage"]',
     );
     const scripts = record(json('package.json').scripts);
+
     for (const name of ['oxlint:check', 'oxlint:fix']) {
       const script = stringOf(scripts[name]);
       assert.include(script, "--ignore-pattern 'apps/**'", name);
@@ -104,6 +106,7 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
 
   it('gives agents the Cloudflare observability MCP server when the Stack registers Cloudflare', () => {
     const cloudflare = alchemyProviders(config).includes('cloudflare');
+
     // With agent tooling sync, Rulesync writes .mcp.json from
     // .rulesync/mcp.jsonc (agent-tooling.test.ts).
     if (hasAgentToolingSync(config)) {
@@ -112,9 +115,12 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
         String.includes(CLOUDFLARE_OBSERVABILITY_MCP)(text(MCP_SOURCE)),
         cloudflare,
       );
+
       return;
     }
+
     assert.strictEqual(byPath.has('.mcp.json'), cloudflare);
+
     if (!cloudflare) return;
     assert.strictEqual(file('.mcp.json').strategy, 'json-merge');
     assert.deepStrictEqual(json('.mcp.json'), {
@@ -136,11 +142,13 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
   it('pins every catalog: spec of every generated package.json', () => {
     const root = json('package.json');
     const catalog = record(record(root.workspaces).catalog);
+
     const missing = pipe(
       files,
       Array.filter((f) => String.endsWith('package.json')(f.path)),
       Array.flatMap((f) => {
         const manifest = record(jsonOf(f));
+
         return Array.flatMap(dependencyFields, (field) =>
           pipe(
             Record.toEntries(record(manifest[field])),
@@ -152,7 +160,9 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
         );
       }),
     );
+
     assert.deepStrictEqual(missing, []);
+
     for (const [dep, version] of Record.toEntries(catalog)) {
       assert.notStrictEqual(version, 'latest', dep);
     }
@@ -166,6 +176,7 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
       name: 'bun',
       version: '1.5.0',
     });
+
     const internal = Array.flatMap(dependencyFields, (field) =>
       Array.filter(
         Record.toEntries(record(root[field])),
@@ -173,14 +184,17 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
           spec === 'workspace:*' || String.startsWith(`@${config.scope}/`)(dep),
       ),
     );
+
     assert.deepStrictEqual(internal, []);
   });
 
   it('overrides the whole effect family to the effect pin', () => {
     const overrides = record(json('package.json').overrides);
+
     for (const name of effectFamily) {
       assert.strictEqual(overrides[name], versions.effect, name);
     }
+
     // An exact version, not a range: a range would let the family drift apart.
     assert.match(stringOf(overrides.effect), /^\d+\.\d+\.\d+$/u);
   });
@@ -188,14 +202,18 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
   it('holds every Alchemy package it installs to the catalog pin, sorted', () => {
     const overrides = record(json('package.json').overrides);
     const catalog = record(record(json('package.json').workspaces).catalog);
+
     const alchemy = Array.filter(
       Record.keys(catalog),
       (dep) => dep === 'alchemy' || String.startsWith('@alchemy.run/')(dep),
     );
+
     assert.strictEqual(alchemy.length > 0, config.infra.kind === 'alchemy');
+
     for (const dep of alchemy) {
       assert.strictEqual(overrides[dep], catalog[dep], dep);
     }
+
     const names = Record.keys(overrides);
     assert.deepStrictEqual(names, Array.sort(names, String.Order));
   });
@@ -206,13 +224,16 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
       '@distilled.cloud/cloudflare',
       'zod',
     ]).json('package.json');
+
     const overrides = record(added.overrides);
     const catalog = record(record(added.workspaces).catalog);
+
     for (const dep of ['@alchemy.run/sql', '@distilled.cloud/cloudflare']) {
       assert.strictEqual(overrides[dep], versionOf(dep), dep);
       assert.strictEqual(catalog[dep], versionOf(dep), dep);
       assert.match(stringOf(overrides[dep]), NPM_SPEC);
     }
+
     assert.isUndefined(overrides.zod);
   });
 
@@ -221,8 +242,10 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
       '@effect/sql-d1',
       '@effect/platform-browser',
     ]).json('package.json');
+
     const overrides = record(added.overrides);
     const catalog = record(record(added.workspaces).catalog);
+
     for (const dep of ['@effect/sql-d1', '@effect/platform-browser']) {
       assert.strictEqual(catalog[dep], versionOf('effect'), dep);
       assert.strictEqual(overrides[dep], catalog[dep], dep);
@@ -244,6 +267,7 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
   it('tells agents never to get past the profile guard', () => {
     const profile = profileOf(config);
     const rule = `Alchemy runs only under the \`${profile ?? ''}\` profile`;
+
     if (profile === undefined)
       assert.notInclude(text('AGENTS.md'), 'Alchemy runs only under');
     else assert.include(text('AGENTS.md'), rule);
@@ -252,14 +276,17 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
   it('balances every managed region', () => {
     for (const f of Array.filter(files, (g) => g.strategy === 'managed')) {
       const content = textOf(f);
+
       const begins = Array.map(
         [...String.matchAll(/shoemaker:begin (\S+)/gu)(content)],
         (m) => m[1],
       );
+
       const ends = Array.map(
         [...String.matchAll(/shoemaker:end (\S+)/gu)(content)],
         (m) => m[1],
       );
+
       assert.isAbove(begins.length, 0, f.path);
       assert.deepStrictEqual(begins, ends, f.path);
     }
@@ -277,12 +304,15 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
       ),
       String.Order,
     );
+
     const known = Array.sort(
       Array.map(workspaces(makeContext(config)), (w) => w.dir),
       String.Order,
     );
+
     assert.deepStrictEqual(known, generatedDirs);
     const vitest = text('vitest.config.ts');
+
     for (const dir of known) {
       // The theme package is CSS only: no tests, so no vitest project.
       if (dir === 'packages/theme') assert.notInclude(vitest, `'${dir}'`);
@@ -318,6 +348,7 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
 
   it('puts every contributed nix package in the dev shell', () => {
     const flake = text('flake.nix');
+
     for (const pkg of ['bun', 'nodejs_24', ...aggregate.nixPackages]) {
       assert.match(flake, new RegExp(`^\\s+${pkg}$`, 'mu'));
     }
@@ -330,6 +361,7 @@ describe('flake.nix description', () => {
       ...preset('minimal'),
       description: `uses \${HOME}, "quotes" and \\ backslashes`,
     }).text('flake.nix');
+
     assert.include(
       flake,
       globalThis.String
@@ -413,10 +445,12 @@ describe('AGENTS.md and README.md secrets rules', () => {
     assert.include(readme, 'coding agents included');
     assert.include(readme, 'deploys included');
     assert.notInclude(render(web).text('.envrc'), 'alchemy-shell');
+
     const withProfile =
       web.infra.kind === 'alchemy'
         ? { ...web, infra: { ...web.infra, profile: 'personal' } }
         : web;
+
     assert.include(
       render(withProfile).text('README.md'),
       'alchemy-shell --profile personal --stage dev',
@@ -440,6 +474,7 @@ describe('Effect UI apps', () => {
         render(withApps([{ name: 'app', kind }])).json('package.json')
           .overrides,
       );
+
       for (const name of ['@effect/ui-devtools', '@effect/ui-native'])
         assert.strictEqual(overrides[name], versions.effect, kind);
       // Effect UI ships in effect: no snapshot is pinned.
@@ -465,9 +500,11 @@ describe('Effect UI apps', () => {
         kind,
       );
     }
+
     const native = render(
       withApps([{ name: 'app', kind: 'effect-ui-native' }]),
     );
+
     assert.notInclude(native.text('oxfmt.config.ts'), 'tailwindStylesheet');
   });
 
@@ -477,6 +514,7 @@ describe('Effect UI apps', () => {
       { name: 'app', kind: 'effect-ui', rendering: 'spa' },
       { name: 'mobile', kind: 'effect-ui-native' },
     ]);
+
     assert.deepStrictEqual(
       pipe(
         workspaces(makeContext(config)),
@@ -498,6 +536,7 @@ describe('Effect UI apps', () => {
         { name: 'app', kind: 'effect-ui', rendering: 'spa' },
       ]),
     ).text('knip.ts');
+
     assert.match(
       knip,
       /'apps\/site': \{\n\s+entry: \['src\/entry\.client\.ts', 'src\/entry\.server\.ts'\],\n\s+\/\/ .+\n\s+ignoreDependencies: \['@effect\/platform-node'\],/u,
@@ -512,8 +551,10 @@ describe('Effect UI apps', () => {
     const knip = render(
       withApps([{ name: 'mobile', kind: 'effect-ui-native' }]),
     ).text('knip.ts');
+
     const [, block = ''] = String.split(knip, "'apps/mobile'");
     assert.include(block, "entry: ['src/main.ts'],");
+
     for (const name of [
       'react',
       'expo-dev-client',
@@ -523,6 +564,7 @@ describe('Effect UI apps', () => {
     ]) {
       assert.match(block, new RegExp(`\\n\\s+'${name}',`, 'u'), name);
     }
+
     // One reason above each group of dependencies.
     assert.lengthOf(String.split(block, 'ignoreDependencies'), 2);
     assert.include(block, "// React Native's peer; the app never loads it.");
@@ -533,6 +575,7 @@ describe('Effect UI apps', () => {
       ...withApps([{ name: 'site', kind: 'effect-ui' }]),
       infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'local' },
     }).text('knip.ts');
+
     assert.include(knip, "'src/worker.ts'");
     assert.include(knip, "ignoreUnresolved: ['#server'],");
   });
@@ -545,6 +588,7 @@ describe('Effect UI apps', () => {
         kind,
       );
     }
+
     assert.notInclude(
       render(withApps([{ name: 'web', kind: 'tanstack-start' }])).text(
         'oxlint.config.ts',
@@ -560,16 +604,19 @@ describe('Effect UI apps', () => {
         { name: 'mobile', kind: 'effect-ui-native' },
       ]),
     ).text('AGENTS.md');
+
     assert.include(agents, '<!-- shoemaker:begin effect-ui -->');
     assert.include(agents, 'Building user\n  interfaces with `effect/ui`');
     assert.include(agents, '`apps/site/node_modules/effect/AGENTS.md`');
     assert.include(agents, '`apps/mobile/node_modules/effect/AGENTS.md`');
     assert.notInclude(agents, '@effect/ui/');
+
     for (const name of presetNames) {
       if (!hasEffectUi(preset(name))) {
         assert.notInclude(render(preset(name)).text('AGENTS.md'), 'Effect UI');
       }
     }
+
     assert.notInclude(
       render(withApps([{ name: 'web', kind: 'tanstack-start' }])).text(
         'AGENTS.md',
@@ -585,9 +632,11 @@ describe('Effect UI apps', () => {
       ),
       'web: true',
     );
+
     const native = render(
       withApps([{ name: 'mobile', kind: 'effect-ui-native' }]),
     ).text('oxlint.config.ts');
+
     assert.notInclude(native, 'web: true');
     // No React components of its own: the react rules stay off.
     assert.notInclude(native, 'react: true');

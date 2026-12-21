@@ -32,10 +32,14 @@ type Usage = Readonly<Record<keyof typeof prices.perMillion, number>>;
 export const worstUsage = (limits: Limits): Usage => {
   const requests =
     limits.reportsPerHour * HOURS + limits.samplesPerMinute * MINUTES;
+
   const detailsPerDay = limits.ingestRowsPerDay / detailRows;
+
   const rowsPerDay =
     limits.ingestRowsPerDay + limits.cleanupRowsPerDay + limits.otherRowsPerDay;
+
   const alerts = limits.newIssuesPerHour * HOURS;
+
   return {
     // And the daily cleanup.
     workerRequests: requests + DAYS,
@@ -72,6 +76,7 @@ export const worstCase = (limits: Limits) => {
   const usage = worstUsage(limits);
   const storage = (limits.storedBytes / GB) * prices.d1GbMonth;
   const parts = { ...priceOf(usage, (_, millions) => millions), storage };
+
   // If the account has no other use of a rounded amount, the project pays for
   // the whole of its last unit.
   const rounded = {
@@ -80,6 +85,7 @@ export const worstCase = (limits: Limits) => {
     ),
     storage,
   };
+
   return {
     parts,
     total: Number.sumAll(Record.values(parts)),
@@ -94,6 +100,8 @@ export const deletableRowsPerDay = (limits: Limits) => {
   const asDetails = Math.ceil(
     (limits.ingestRowsPerDay / detailRows) * rowCosts.event,
   );
+
   const asCounts = limits.ingestRowsPerDay;
+
   return Math.max(asDetails, asCounts);
 };

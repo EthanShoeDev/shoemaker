@@ -13,6 +13,7 @@ import {
   Path,
   Redacted,
   Schedule,
+  Schema,
   Scope,
   String,
 } from 'effect';
@@ -37,12 +38,28 @@ type Connection = Pick<PgClient.PgClientConfig, 'host' | 'url' | 'username'>;
 
 const START_ATTEMPTS = 200;
 
+// Postgres could not be started, reached or given a new database.
+export class PostgresFailed extends Schema.TaggedError<
+  PostgresFailed,
+  { readonly brand: unique symbol }
+>()('shoemaker-utils/testing/postgres/PostgresFailed', {
+  message: Schema.String,
+}) {}
+
+const isPostgresFailed = Schema.is(PostgresFailed);
+
+const failedWith = (doing: string) => (error: { readonly message: string }) =>
+  isPostgresFailed(error)
+    ? error
+    : PostgresFailed.make({ message: `${doing}: ${error.message}` });
+
 // The real path, since Postgres finds its files beside its binary and a Nix
 // profile holds only a link to it.
 const onPath = Effect.fnUntraced(function* (binary: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const value = yield* Config.String('PATH').pipe(Config.withDefault(''));
+
   return yield* Effect.firstSuccessOf(
     Array.map(String.split(value, ':'), (dir) =>
       fs.realPath(path.join(dir, binary)),
@@ -54,11 +71,13 @@ export const findPostgres = Effect.gen(function* () {
   const url = yield* Config.String('TEST_POSTGRES_URL').pipe(Config.option);
   const initdb = yield* onPath('initdb');
   const postgres = yield* onPath('postgres');
+
   const source: PostgresSource = Option.isSome(url)
     ? { kind: 'url', url: url.value }
     : Option.isSome(initdb) && Option.isSome(postgres)
       ? { kind: 'binaries', initdb: initdb.value, postgres: postgres.value }
       : { kind: 'none' };
+
   return source;
 });
 
@@ -71,6 +90,7 @@ const startCluster = Effect.fnUntraced(function* (
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const dir = yield* fs.makeTempDirectoryScoped({ prefix: 'pg' });
   const data = path.join(dir, 'data');
+
   const exit = yield* spawner.exitCode(
     ChildProcess.make(source.initdb, [
       '-D',
@@ -84,9 +104,13 @@ const startCluster = Effect.fnUntraced(function* (
       '--no-sync',
     ]),
   );
+
   if (exit !== 0) {
-    return yield* Effect.die(new Error(`initdb failed with code ${exit}.`));
+    return yield* PostgresFailed.make({
+      message: `initdb failed with code ${exit}.`,
+    });
   }
+
   yield* spawner.spawn(
     ChildProcess.make(
       source.postgres,
@@ -100,6 +124,7 @@ const startCluster = Effect.fnUntraced(function* (
       },
     ),
   );
+
   // A host that is a directory is where the socket is.
   return { host: dir, username: 'postgres' } satisfies Connection;
 });
@@ -110,7 +135,13 @@ const connectionTo = (source: PostgresSource) =>
       url: ({ url }) =>
         Effect.succeed({ url: Redacted.make(url) } satisfies Connection),
       binaries: startCluster,
-      none: () => Effect.die(new Error('There is no Postgres.')),
+      none: () =>
+        Effect.fail(
+          PostgresFailed.make({
+            message:
+              'There is no Postgres: set TEST_POSTGRES_URL, or put initdb and postgres on the PATH.',
+          }),
+        ),
     }),
   );
 
@@ -126,7 +157,12 @@ export class Postgres extends Context.Service<
   Postgres,
   // A new, empty database, as a layer that opens its own connections each time
   // it is built.
-  { readonly database: Effect.Effect<ReturnType<typeof connect>> }
+  {
+    readonly database: Effect.Effect<
+      ReturnType<typeof connect>,
+      PostgresFailed
+    >;
+  }
 >()('shoemaker-utils/testing/postgres') {}
 
 export const postgresLayer = (source: PostgresSource) =>
@@ -147,22 +183,25 @@ export const postgresLayer = (source: PostgresSource) =>
         // The test clock does not move by itself.
         TestClock.withLive,
       );
+
       const create = Effect.gen(function* () {
         const id = yield* random.uuidV4();
         const name = `test_${Array.join(String.split(id, '-'), '')}`;
         yield* sql`CREATE DATABASE ${sql(name)}`;
+
         return name;
       });
+
       const database = Effect.acquireRelease(create, (name) =>
         Effect.ignore(sql`DROP DATABASE ${sql(name)} WITH (FORCE)`),
       ).pipe(
         Scope.provide(scope),
-        Effect.map((name) => connect(connection, name)),
-        Effect.orDie,
+        Effect.mapBoth({
+          onSuccess: (name) => connect(connection, name),
+          onFailure: failedWith('Creating a test database failed'),
+        }),
       );
+
       return Postgres.of({ database });
-    }),
-  ).pipe(
-    Layer.provide([NodeServices.layer, SecureRandom.layerWebCrypto]),
-    Layer.orDie,
-  );
+    }).pipe(Effect.mapError(failedWith('Postgres did not start'))),
+  ).pipe(Layer.provide([NodeServices.layer, SecureRandom.layerWebCrypto]));

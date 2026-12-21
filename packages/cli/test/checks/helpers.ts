@@ -10,6 +10,7 @@ export const compactJsonFiles = (files: Readonly<Record<string, unknown>>) =>
   );
 
 const Deps = Schema.Record(Schema.String, Schema.String);
+
 const Pkg = Schema.fromJsonString(
   Schema.Struct({
     scripts: Schema.optional(Deps),
@@ -29,6 +30,7 @@ const Pkg = Schema.fromJsonString(
 export const pkgIn = (content: string | undefined) => {
   const pkg = Option.getOrUndefined(Schema.decodeOption(Pkg)(content ?? '{}'));
   const workspaces = pkg?.workspaces;
+
   return {
     scripts: pkg?.scripts ?? {},
     dependencies: pkg?.dependencies ?? {},

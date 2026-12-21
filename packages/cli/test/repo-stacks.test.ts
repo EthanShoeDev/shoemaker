@@ -69,6 +69,7 @@ describe('Actions secrets are declared in code', () => {
       const root = yield* repoRoot;
       const dir = path.join(root, '.github', 'workflows');
       const files = yield* fs.readDirectory(dir);
+
       const read = yield* Effect.forEach(
         files,
         (file) =>
@@ -78,6 +79,7 @@ describe('Actions secrets are declared in code', () => {
           ),
         { concurrency: 'unbounded' },
       );
+
       const workflows = Record.fromEntries(read);
       assert.deepStrictEqual(undeclaredSecrets(workflows, ACTIONS_SECRETS), {});
     }).pipe(Effect.provide(BunServices.layer)),
@@ -86,6 +88,7 @@ describe('Actions secrets are declared in code', () => {
   it('names an undeclared secret, in either expression form', () => {
     // A workflow expression, `${{ ... }}`.
     const expression = (inner: string) => `\${{ ${inner} }}`;
+
     const workflow = Array.join(
       [
         'env:',
@@ -96,6 +99,7 @@ describe('Actions secrets are declared in code', () => {
       ],
       '\n',
     );
+
     assert.deepStrictEqual(
       undeclaredSecrets({ 'x.yml': workflow }, ACTIONS_SECRETS),
       { 'x.yml': ['DEPLOY_KEY', 'NPM_TOKEN'] },
@@ -112,9 +116,15 @@ describe("this repo's Infisical guard", () => {
       const path = yield* Path.Path;
       const root = yield* repoRoot;
       const file = path.join(root, 'infra', 'infisical-guard.ts');
+
       const below = (text: string, header: number) =>
         Array.join(Array.drop(String.split(text, '\n'), header), '\n');
-      const generated = yield* formatContent(file, guardSource);
+
+      const generated = yield* formatContent(
+        file,
+        guardSource('shoemaker-monorepo'),
+      );
+
       const copy = yield* fs.readFileString(file);
       assert.strictEqual(below(copy, 2), below(generated, 1));
     }).pipe(Effect.provide(BunServices.layer)),
@@ -133,13 +143,16 @@ describe("this repo's Infisical guard", () => {
         'INFISICAL_TOKEN',
         'INFISICAL_IDENTITY_ID',
       ];
+
       yield* Effect.acquireRelease(
         Effect.sync(() => {
           const saved = Array.map(
             names,
             (name) => [name, process.env[name]] as const,
           );
+
           for (const name of names) Reflect.deleteProperty(process.env, name);
+
           return saved;
         }),
         (saved) =>
@@ -149,6 +162,7 @@ describe("this repo's Infisical guard", () => {
             }
           }),
       );
+
       const exit = yield* infisicalGuard.pipe(
         Layer.provide(
           ProfileStoreLive.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
@@ -157,10 +171,17 @@ describe("this repo's Infisical guard", () => {
         Effect.provideService(SuppressMissingProviderConfig, false),
         Effect.exit,
       );
+
       assert.isTrue(Exit.isFailure(exit));
+
       if (Exit.isSuccess(exit)) return;
       const error = Cause.squash(exit.cause);
-      assert.isTrue(Predicate.isTagged(error, 'InfisicalHostMismatch'));
+      assert.isTrue(
+        Predicate.isTagged(
+          error,
+          'shoemaker-monorepo/infra/infisical-guard/InfisicalHostMismatch',
+        ),
+      );
       assert.include(globalThis.String(error), 'INFISICAL_DOMAIN');
     }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
   );

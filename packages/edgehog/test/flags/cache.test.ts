@@ -14,10 +14,12 @@ const second = definitions(define('f', boolean([], false), 2));
 const make = (held = first) => {
   const storage = makeStorage(held);
   const events: Array<FlagCacheEvent['kind']> = [];
+
   const cache = makeFlagCache({
     projectId: 1,
     onEvent: (event) => Effect.sync(() => void events.push(event.kind)),
   });
+
   return {
     storage,
     events,
@@ -33,10 +35,12 @@ describe('cached definitions', () => {
   it.effect('are read at most once a minute, however often they are used', () =>
     Effect.gen(function* () {
       const { storage, read } = make();
+
       for (const _second of Array.range(1, 600)) {
         yield* Effect.replicateEffect(read, 10, { discard: true });
         yield* TestClock.adjust('1 second');
       }
+
       yield* equals(storage.reads, 10);
     }),
   );
@@ -60,10 +64,12 @@ describe('cached definitions', () => {
       const { storage, read, events } = make();
       yield* read;
       yield* Ref.set(storage.outage, 'down');
+
       for (const _second of Array.range(1, 160)) {
         yield* TestClock.adjust('1 second');
         yield* equals(read, first);
       }
+
       // At 0, then at 60 and every ten seconds to 160.
       yield* equals(storage.reads, 12);
       assert.deepStrictEqual(events, ['ready', 'stale']);
@@ -79,10 +85,12 @@ describe('cached definitions', () => {
     Effect.gen(function* () {
       const { storage, read, events } = make();
       yield* Ref.set(storage.outage, 'down');
+
       for (const _second of Array.range(1, 60)) {
         yield* equals(read, null);
         yield* TestClock.adjust('1 second');
       }
+
       yield* equals(storage.reads, 6);
       assert.deepStrictEqual(events, ['error']);
       yield* Ref.set(storage.outage, 'up');
@@ -94,10 +102,12 @@ describe('cached definitions', () => {
   it.effect('are loaded once by many first readers', () =>
     Effect.gen(function* () {
       const { storage, read } = make();
+
       const readers = yield* read.pipe(
         Effect.replicateEffect(50, { concurrency: 'unbounded' }),
         Effect.forkChild,
       );
+
       yield* TestClock.adjust('1 second');
       const found = yield* Fiber.join(readers);
       assert.isTrue(Array.every(found, (definitions) => definitions === first));
@@ -112,10 +122,12 @@ describe('cached definitions', () => {
       yield* Ref.set(storage.held, second);
       yield* Ref.set(storage.outage, 'slow');
       yield* TestClock.adjust('8 hours');
+
       const readers = yield* read.pipe(
         Effect.replicateEffect(20, { concurrency: 'unbounded' }),
         Effect.forkChild,
       );
+
       yield* TestClock.adjust('1900 millis');
       assert.isUndefined(readers.pollUnsafe());
       yield* TestClock.adjust('200 millis');
@@ -134,10 +146,12 @@ describe('cached definitions', () => {
       yield* read;
       yield* TestClock.adjust('1 minute');
       yield* Ref.set(storage.outage, 'hanging');
+
       const readers = yield* read.pipe(
         Effect.replicateEffect(3, { concurrency: 'unbounded' }),
         Effect.forkChild,
       );
+
       yield* TestClock.adjust('5 seconds');
       const found = yield* Fiber.join(readers);
       assert.isTrue(Array.every(found, (definitions) => definitions === first));
@@ -198,6 +212,7 @@ describe('cached definitions', () => {
   it.effect('ignore a load that ends after a later one', () =>
     Effect.gen(function* () {
       const { cache, read } = make();
+
       const late = yield* Effect.forkChild(
         cache.read.pipe(
           Effect.provideService(FlagDefinitions, {
@@ -205,6 +220,7 @@ describe('cached definitions', () => {
           }),
         ),
       );
+
       yield* Effect.yieldNow;
       yield* cache.reset;
       yield* equals(read, first);
@@ -233,12 +249,14 @@ describe('cached definitions', () => {
     Effect.gen(function* () {
       const { storage, read } = make();
       yield* Ref.set(storage.outage, 'slow');
+
       for (const _time of Array.range(1, 100)) {
         const gone = yield* Effect.forkChild(read);
         yield* Effect.yieldNow;
         yield* Fiber.interrupt(gone);
         yield* TestClock.adjust('500 millis');
       }
+
       yield* equals(storage.reads, 1);
     }),
   );
@@ -248,10 +266,12 @@ describe('cached definitions', () => {
       const { storage, read } = make();
       yield* TestClock.setTime(10_000_000);
       yield* read;
+
       for (const at of Array.range(1, 100)) {
         yield* TestClock.setTime(10_000_000 - at * 1000);
         yield* read;
       }
+
       yield* equals(storage.reads, 1);
       // Nor are they kept for longer.
       yield* Ref.set(storage.held, second);
@@ -293,17 +313,21 @@ describe('cached definitions', () => {
       const spans: Array<string> = [];
       const { storage, read } = make();
       yield* Ref.set(storage.outage, 'slow');
+
       const tracer = Tracer.make({
         span: (options) => {
           spans.push(options.name);
+
           return new Tracer.NativeSpan(options);
         },
       });
+
       const readers = yield* read.pipe(
         Effect.replicateEffect(20, { concurrency: 'unbounded' }),
         Effect.withTracer(tracer),
         Effect.forkChild,
       );
+
       yield* TestClock.adjust('3 seconds');
       yield* Fiber.join(readers);
       assert.deepStrictEqual(spans, ['FlagCache.load']);

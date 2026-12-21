@@ -1,4 +1,4 @@
-import { Effect, Layer, Option, Schema } from 'effect';
+import { Effect, Layer, Logger, Option, Schema } from 'effect';
 import { Headers, HttpRouter, HttpServer } from 'effect/http';
 import { AdminSessions, auditProduct, AuditLog } from 'shoemaker-admin';
 import { defineAccess } from 'shoemaker-admin/access';
@@ -53,6 +53,14 @@ const Json = Schema.fromJsonString(Schema.Unknown);
 // A host that mounts flags at /admin, on one database.
 export const makeHost = Effect.gen(function* () {
   const services = yield* Layer.build(Services);
+
+  // What the server logged, one logfmt line each.
+  const lines: Array<string> = [];
+
+  const logger = Logger.make((options) => {
+    lines.push(Logger.formatLogFmt.log(options));
+  });
+
   const app = HttpRouter.toWebHandler(
     FlagsLive.pipe(
       mountAt('/admin'),
@@ -64,41 +72,51 @@ export const makeHost = Effect.gen(function* () {
         Layer.succeedContext(services),
       ]),
       Layer.provide(HttpServer.layerServices),
+      Layer.provide(Logger.layer([logger])),
     ),
     { disableLogger: true },
   );
+
   yield* Effect.addFinalizer(() => Effect.promise(app.dispose));
+
   const send = Effect.fnUntraced(function* (
     role: string | undefined,
     method: string,
     path: string,
-    body?: unknown,
+    body?: Schema.Json,
   ) {
     const sent =
       body === undefined
         ? {}
         : { body: yield* Effect.orDie(Schema.encodeEffect(Json)(body)) };
+
+    const headers = new globalThis.Headers({ origin: ORIGIN });
+
+    if (role !== undefined) headers.set('cookie', role);
+
+    if (body !== undefined) headers.set('content-type', 'application/json');
+
     const response = yield* Effect.promise(() =>
       app.handler(
         new Request(`http://localhost/admin${path}`, {
           method,
-          headers: {
-            origin: ORIGIN,
-            ...(role === undefined ? {} : { cookie: role }),
-            ...(body === undefined
-              ? {}
-              : { 'content-type': 'application/json' }),
-          },
+          headers,
           ...sent,
         }),
       ),
     );
+
     const content = yield* Effect.promise(() => response.text());
+
     return { status: response.status, body: content };
   });
+
   const entries = AuditLog.use((log) => log.list({ limit: 100 })).pipe(
     Effect.map((page) => page.items),
     Effect.provide(services),
   );
-  return { send, entries, services };
+
+  const logs = Effect.sync(() => [...lines]);
+
+  return { send, entries, services, logs };
 });

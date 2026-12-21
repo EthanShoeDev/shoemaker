@@ -29,6 +29,7 @@ const BASE = [
 
 export const gitignore: Renderer = (_ctx, aggregate) => {
   const lines = Array.dedupe([...BASE, ...aggregate.gitignore]);
+
   return [
     managed(
       '.gitignore',

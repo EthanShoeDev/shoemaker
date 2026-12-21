@@ -14,9 +14,11 @@ const renderFinding = (finding: Finding, s: Style) => {
   const mark = finding.ok ? s.green('✓') : s.red('✗');
   const where = finding.path === undefined ? '' : s.dim(` (${finding.path})`);
   const lines = [`  ${mark} ${finding.message}${where}`];
+
   if (!finding.ok && finding.fix !== undefined) {
     lines.push(`      ${s.dim('fix:')} ${finding.fix}`);
   }
+
   return Array.join(lines, '\n');
 };
 
@@ -25,23 +27,29 @@ export const runDoctor = Effect.fnUntraced(function* (directory: string) {
   const root = yield* resolveRoot(directory);
   const repo = yield* makeRepo(root);
   let failures = 0;
-  for (const check of doctorChecks) {
-    const findings = yield* check.run(repo);
-    failures += Array.filter(findings, (f) => !f.ok).length;
-    yield* Console.log(s.bold(check.id) + s.dim(` - ${check.description}`));
-    yield* Console.log(
-      findings.length === 0
-        ? `  ${s.dim('nothing to check')}`
-        : Array.join(
-            Array.map(findings, (f) => renderFinding(f, s)),
-            '\n',
-          ),
-    );
-  }
+
+  yield* Effect.forEach(
+    doctorChecks,
+    Effect.fnUntraced(function* (check) {
+      const findings = yield* check.run(repo);
+      failures += Array.filter(findings, (f) => !f.ok).length;
+      yield* Console.log(s.bold(check.id) + s.dim(` - ${check.description}`));
+      yield* Console.log(
+        findings.length === 0
+          ? `  ${s.dim('nothing to check')}`
+          : Array.join(
+              Array.map(findings, (f) => renderFinding(f, s)),
+              '\n',
+            ),
+      );
+    }),
+    { concurrency: 1, discard: true },
+  );
 
   if (yield* configExists(root)) {
     const config = yield* loadConfig(root);
     const own = yield* ownCheckFindings(repo, config);
+
     if (own.length > 0) {
       failures += Array.filter(own, (f) => !f.ok).length;
       yield* Console.log(
@@ -55,14 +63,18 @@ export const runDoctor = Effect.fnUntraced(function* (directory: string) {
         ),
       );
     }
+
     const { plan } = yield* planRepo(root, config);
+
     const kinds = Array.map(plan.kindChanges, ({ app, from, to }): Finding => ({
       ok: false,
       message: `apps/${app} is ${to} in shoemaker.config.ts but ${from} in shoemaker.lock.jsonc`,
       path: `apps/${app}`,
       fix: "run `shoemaker sync`: it replaces the old kind's starter files nobody edited and reports the edited ones",
     }));
+
     failures += kinds.length;
+
     if (kinds.length > 0) {
       yield* Console.log(
         s.bold('app-kinds') +
@@ -75,13 +87,16 @@ export const runDoctor = Effect.fnUntraced(function* (directory: string) {
         ),
       );
     }
+
     yield* Console.log(`\n${s.bold('sync plan')}\n${renderSummary(plan, s)}`);
   }
 
   if (failures > 0) {
     yield* Console.log(s.red(`\n${failures} problem(s) found`));
+
     return yield* fail(`${failures} doctor finding(s) failed`);
   }
+
   yield* Console.log(s.green('\nNo problems found'));
 });
 

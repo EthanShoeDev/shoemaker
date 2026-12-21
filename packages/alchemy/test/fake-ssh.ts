@@ -3,6 +3,7 @@ import * as Schema from 'effect/Schema';
 import * as Ssh from '../ssh/src/index.ts';
 
 const NoVars = Schema.Struct({});
+
 type NoVars = typeof NoVars;
 
 /**
@@ -14,6 +15,7 @@ export const fakeClient = (
   options: Parameters<typeof Ssh.Testing.host>[1] = {},
 ) => {
   const host = Ssh.Testing.host(respond, options);
+
   return {
     issued: host.issued,
     /** Run `body` as a recipe in `mode` against the fake host. */

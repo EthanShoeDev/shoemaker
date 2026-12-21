@@ -12,6 +12,7 @@ describe('infra-folder doctor check', () => {
           "import { stageSecrets } from './infra/infisical.ts';\n",
         'infra/github.run.ts': '// credentials stack\n',
       });
+
       assert.lengthOf(found, 0);
     }),
   );
@@ -25,6 +26,7 @@ describe('infra-folder doctor check', () => {
         'stacks/github.ts': '// seed, not moved yet\n',
         'stacks/infisical.ts': '// orphan\n',
       });
+
       assert.lengthOf(found, 1);
       assert.include(found[0]?.message ?? '', 'stacks/github.ts');
       assert.include(
@@ -45,6 +47,7 @@ describe('infra-folder doctor check', () => {
         'infra/mail.run.ts': "export default Alchemy.Stack('mail', {}, x);\n",
         'infra/stack.ts': 'export const program = Effect.void;\n',
       });
+
       assert.deepStrictEqual(
         Array.map(found, (f) => f.path),
         ['infra/dns/zones.ts', 'infra/github.ts'],
@@ -61,6 +64,7 @@ describe('infra-folder doctor check', () => {
       const findings = yield* runCheck(infraFolder, {
         'stacks/cdk.ts': '// some other tool\n',
       });
+
       assert.lengthOf(findings, 0);
     }),
   );

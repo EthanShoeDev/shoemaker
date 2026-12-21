@@ -18,6 +18,7 @@ describe('secrets-backend doctor check', () => {
           '.env.example':
             'DATABASE_URL=postgres://localhost/example\nPORT=3000\n',
         });
+
         assert.deepStrictEqual(
           Array.map(findings, (f) => f.ok),
           [true],
@@ -38,15 +39,18 @@ describe('secrets-backend doctor check', () => {
             },
           },
         });
+
         const found = yield* failures(secretsBackend, {
           ...manifests,
           '.env.schema': 'PORT=3000\n',
           'apps/api/secretspec.toml': '[project]\nname = "api"\n',
         });
+
         assert.deepStrictEqual(
           Array.map(found, (f) => f.path),
           ['.env.schema', 'apps/api/secretspec.toml', 'package.json'],
         );
+
         for (const finding of found) {
           assert.include(finding.fix ?? '', 'migration steps');
         }
@@ -61,6 +65,7 @@ describe('secrets-backend doctor check', () => {
           'package.json': { name: 'demo', workspaces: ['apps/*'] },
           'apps/api/package.json': { name: '@demo/api' },
         });
+
         const found = yield* failures(secretsBackend, {
           ...manifests,
           '.gitignore': '.env.local\n',
@@ -69,6 +74,7 @@ describe('secrets-backend doctor check', () => {
           'apps/api/.env': 'PORT=3000\n',
           '.env.example': 'STRIPE_SECRET_KEY=placeholder\nPORT=3000\n',
         });
+
         assert.deepStrictEqual(
           Array.map(found, (f) => [f.path, f.message]),
           [
@@ -79,10 +85,12 @@ describe('secrets-backend doctor check', () => {
             ['apps/api/.env', 'apps/api/.env assigns env variables: PORT'],
           ],
         );
+
         const allText = Array.join(
           Array.map(found, (f) => `${f.message} ${f.fix ?? ''}`),
           '\n',
         );
+
         assert.notInclude(allText, VALUE);
         assert.include(allText, 'Infisical');
         assert.include(allText, 'Config default');
@@ -97,6 +105,7 @@ describe('secrets-backend doctor check', () => {
         'apps/api/.envrc': 'export FOO=bar\n',
         'apps/api/.env.custom': 'FOO=bar\n',
       });
+
       assert.deepStrictEqual(
         Array.map(found, (f) => f.path),
         ['apps/api/.env.custom'],
@@ -115,15 +124,18 @@ describe('secrets-backend doctor check', () => {
           'flake.nix': '{\n  packages = [ pkgs.bun pkgs.secretspec ];\n}\n',
           '.infisical.json': '{"workspaceId":"x"}\n',
         });
+
         assert.sameMembers(
           Array.map(found, (f) => f.path ?? ''),
           ['.envrc', 'flake.nix', '.infisical.json'],
         );
+
         const fixFor = (path: string) =>
           Option.match(
             Array.findFirst(found, (f) => f.path === path),
             { onNone: () => '', onSome: (f) => f.fix ?? '' },
           );
+
         assert.include(fixFor('.envrc'), 'alchemy-shell --only');
         assert.include(fixFor('.infisical.json'), 'INFISICAL_DOMAIN');
       }),
@@ -140,6 +152,7 @@ describe('secrets-backend doctor check', () => {
           'flake.nix':
             '{\n  # secretspec is gone\n  packages = [ pkgs.bun ]; # secretspec removed\n}\n',
         });
+
         assert.lengthOf(found, 0);
       }),
   );
@@ -150,6 +163,7 @@ describe('secrets-backend doctor check', () => {
         'shoemaker.config.ts': "export default { secrets: 'none' };\n",
         '.env': `API_KEY=${VALUE}\n`,
       });
+
       assert.lengthOf(found, 1);
       assert.include(found[0]?.fix ?? '', "secrets: 'infisical'");
     }),
@@ -161,6 +175,7 @@ describe('secrets-backend doctor check', () => {
         'alchemy.run.ts':
           "export default Alchemy.Stack('app', { secrets: [Alchemy.Secrets.DotEnv()] }, program);\n",
       });
+
       assert.deepStrictEqual(
         Array.map(found, (f) => f.path),
         ['alchemy.run.ts'],

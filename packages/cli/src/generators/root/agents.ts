@@ -16,6 +16,7 @@ import { managed, owned, region } from '../shared.ts';
 // must not talk its way past it.
 const profileRule = (config: ShoemakerConfig) => {
   const profile = profileOf(config);
+
   return profile === undefined
     ? ''
     : `
@@ -29,8 +30,8 @@ const stackFilesRule = (config: ShoemakerConfig) =>
     ? `
 - A file named \`*.run.ts\` is an Alchemy stack, deployed by path: the root
   \`alchemy.run.ts\` and any in \`infra/\`. It default-exports one Stack and
-  calls \`refuseOtherProfiles()\` first; files in \`infra/\` never import it.
-  Every other file in \`infra/\` is code the stacks share.`
+  runs \`Effect.runSync(refuseOtherProfiles)\` first; files in \`infra/\`
+  never import it. Every other file in \`infra/\` is code the stacks share.`
     : '';
 
 // Which commands touch real infrastructure: the generated scripts, or
@@ -45,6 +46,7 @@ const infraRule = (config: ShoemakerConfig) => {
   runs one) when the task needs it, without asking first. Never run
   \`alchemy destroy\` without the user's permission.`;
   }
+
   return hasInfraScripts(config)
     ? `Never run \`infra:dev\`, \`infra:plan\`, \`infra:deploy\` or
   \`infra:destroy\` without the user's permission: a remote state store is
@@ -61,6 +63,7 @@ const workflow = (config: ShoemakerConfig) => {
     config.taskRunner === 'nx'
       ? 'bunx nx run-many -t lint:check typecheck -p <affected-package>'
       : 'bunx turbo lint:check typecheck --filter=<affected-package>';
+
   return `## Workflow
 
 - Work in focused, reviewable steps. Do not silently expand the current task
@@ -101,6 +104,7 @@ const noWrapRule = (config: ShoemakerConfig) =>
 
 const secretsRegion = (config: ShoemakerConfig) => {
   if (config.secrets !== 'infisical') return '';
+
   const rule = `## Secrets
 
 - The Alchemy stack's \`secrets\` list (\`infra/infisical.ts\`) is the only
@@ -170,6 +174,7 @@ const secretsRegion = (config: ShoemakerConfig) => {
   (\`~/.alchemy\`, outside every repo, the one credential file allowed); in CI
   through GitHub's OIDC token.
 - \`bunx shoemaker doctor\` checks all of this.`;
+
   return `\n${region('secrets', rule, '<!--')}\n`;
 };
 
@@ -189,6 +194,14 @@ const codeStyle = (config: ShoemakerConfig) => `## Code style
 
 - Effect v4 everywhere. Write effectful functions with \`Effect.fn\`, model
   failures as tagged errors, and log with \`Effect.log\`, not \`console\`.
+- Only an entry point runs an Effect (\`Effect.run*\`, \`runMain\`): a file
+  named \`bin.ts\`, \`src/main.ts\`, \`src/worker.ts\`, \`entry.ts\`,
+  \`entry.*.ts\`, \`*.runtime.ts\` or \`*.run.ts\`, or under \`scripts/\`
+  or \`bench/\`.
+  Everywhere else, return the Effect to its caller.
+- Failures stay typed: no \`Effect.die\`, \`orDie\`, \`throw\` or \`try\`. An
+  error's \`_tag\` is its deterministic key (package/path/Name), which
+  \`bun run lint\` writes for you.
 ${config.testRunner === 'bun' ? '- Tests use `bun:test`: a test returns its Effect run with\n  `Effect.runPromise`, never an `async` function.' : '- Tests use `@effect/vitest`: `it.effect` with `assert`.'}
 - Time comes from \`Clock\` (and \`TestClock\` in tests), never \`Date.now()\`.
 - Read environment variables and secrets through Effect \`Config\`, never raw
@@ -294,6 +307,7 @@ const effectUi = (config: ShoemakerConfig) => {
     Array.filter(config.apps, (app) => EFFECT_UI_KINDS.includes(app.kind)),
     (app) => `  - \`apps/${app.name}/node_modules/effect/AGENTS.md\``,
   );
+
   return `## Effect UI
 
 - Effect UI is \`effect/ui\` (\`effect/ui/html\`, \`effect/ui/kit\`, ...),

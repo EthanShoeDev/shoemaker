@@ -32,6 +32,7 @@ const layout = Effect.gen(function* () {
   const path = yield* Path.Path;
   const root = yield* repoRoot;
   const out = path.join(root, '.e2e');
+
   return {
     out,
     cli: path.join(root, 'packages/cli/src/bin.ts'),
@@ -59,12 +60,11 @@ previewBuildTests(layout);
 // shoemaker-board installed into a host, from the tarball packed above.
 boardInstallTests(layout);
 
-const checkPreset = Effect.fnUntraced(function* (name: string) {
+const checkPreset = Effect.fnUntraced(function* (name: keyof typeof presets) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const { out, cli, overridesFile } = yield* layout;
   const config = presets[name];
-  if (config === undefined) return;
   const overridesJson = yield* readJsonObject(overridesFile);
   const overrides = stringRecord(overridesJson);
   const env = { SHOEMAKER_VERSION_OVERRIDES: overridesFile };
@@ -79,12 +79,14 @@ const checkPreset = Effect.fnUntraced(function* (name: string) {
   yield* pinTarballs(path.join(dir, 'package.json'), overrides);
   yield* run('git', ['init', '-q'], { cwd: dir });
   yield* run('bun', ['install'], { cwd: dir, env });
+
   // A repo's own servers and skill, published as AGENTS.md says; the root
   // lint check below then runs agents:check over them.
   if (hasAgentToolingSync(config)) {
     yield* writeAgentToolingFixture(dir);
     yield* run('bun', ['run', 'agents:sync'], { cwd: dir, env });
   }
+
   // A script reading prod in-process, which the checks below typecheck and
   // lint in a repo that only uses secrets.
   if (name === 'secrets-only') yield* writeStackSecretsFixture(dir);
@@ -120,6 +122,7 @@ const checkPreset = Effect.fnUntraced(function* (name: string) {
         { cwd: dir, env: { ...env, NX_DAEMON: 'false', NX_NO_CLOUD: 'true' } },
       );
   yield* run('bun', ['run', 'test'], { cwd: dir, env });
+
   // No check above runs Metro, so a Babel the Expo presets refuse (hoisted
   // from a web app) only shows when an Expo app bundles, and an Effect UI
   // native app's Vite pre-bundle only runs in a release export.
@@ -138,6 +141,7 @@ const checkPreset = Effect.fnUntraced(function* (name: string) {
       { cwd: path.join(dir, 'apps', app.name), env },
     );
   }
+
   yield* run('bun', [cli, 'sync', '--check', '--allow-dirty'], {
     cwd: dir,
     env,
@@ -145,11 +149,13 @@ const checkPreset = Effect.fnUntraced(function* (name: string) {
   // A fresh repo passes its checks as generated: none of them may write a
   // file (as `nix fmt` once did with an unlocked flake).
   const changed = yield* run('git', ['diff', '--name-only'], { cwd: dir });
+
   const added = yield* run(
     'git',
     ['ls-files', '--others', '--exclude-standard'],
     { cwd: dir },
   );
+
   assert.strictEqual(`${changed}${added}`, '');
 });
 

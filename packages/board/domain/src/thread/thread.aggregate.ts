@@ -62,6 +62,7 @@ export const ThreadState = Schema.Union([
     pendingFollowUps: Schema.optionalKey(Schema.Int),
   }),
 ]).pipe(Schema.toTaggedUnion('_tag'));
+
 export type ThreadState = typeof ThreadState.Type;
 
 /** The started thread, or the rejection. Every command on a thread starts from it. */
@@ -88,7 +89,9 @@ const leaseEnd = (now: DateTime.Utc, seconds: number | undefined) =>
 /** Each id once, in order. */
 const unique = <A>(items: ReadonlyArray<A>): ReadonlyArray<A> => {
   const seen: Array<A> = [];
+
   for (const item of items) if (!seen.includes(item)) seen.push(item);
+
   return seen;
 };
 
@@ -151,13 +154,16 @@ export class Thread extends Domain.Aggregate(
         if (Predicate.isTagged(thread, 'Open'))
           return yield* AlreadyStarted.make({ channel: thread.channel });
         const labels = unique(cmd.labels ?? []);
+
         const refused = firstBroken({
           id: tooLong('id', id) || tooLong('id', cmd.channel),
           title: tooLong('title', cmd.title),
           text: tooLong('text', cmd.text),
           ...labelsBroken(labels),
         });
+
         if (refused) return yield* refused;
+
         return [
           ThreadStarted.make({
             channel: cmd.channel,
@@ -172,9 +178,11 @@ export class Thread extends Domain.Aggregate(
         if (Predicate.isTagged(thread, 'Open'))
           return yield* AlreadyStarted.make({ channel: thread.channel });
         const dependsOn = cmd.dependsOn ?? [];
+
         if (dependsOn.includes(id)) return yield* DependsOnItself.make();
         const labels = unique(cmd.labels ?? []);
         const waitingOn = unique(dependsOn);
+
         const refused = firstBroken({
           id: Array.some([id, cmd.channel, ...waitingOn], (name) =>
             tooLong('id', name),
@@ -184,7 +192,9 @@ export class Thread extends Domain.Aggregate(
           ...labelsBroken(labels),
           dependencies: waitingOn.length > LIMITS.dependencies,
         });
+
         if (refused) return yield* refused;
+
         return [
           TaskCreated.make({
             channel: cmd.channel,
@@ -198,11 +208,14 @@ export class Thread extends Domain.Aggregate(
       }),
       PostMessage: Effect.fn(function* (thread, cmd) {
         const open = yield* started(thread);
+
         const refused = firstBroken({
           text: tooLong('text', cmd.text),
           entries: full(open),
         });
+
         if (refused) return yield* refused;
+
         return [
           MessagePosted.make({ text: cmd.text, author: yield* CurrentActor }),
         ];
@@ -210,6 +223,7 @@ export class Thread extends Domain.Aggregate(
       LabelThread: Effect.fn(function* (thread, cmd) {
         const open = yield* started(thread);
         const labels = relabel(open.labels, cmd.add ?? [], cmd.remove ?? []);
+
         // A thread from before the limits may hold more labels; it can still shed some.
         const refused = firstBroken({
           labels:
@@ -217,7 +231,9 @@ export class Thread extends Domain.Aggregate(
           label: labelsBroken(cmd.add ?? []).label,
           entries: full(open),
         });
+
         if (refused) return yield* refused;
+
         return [
           ThreadLabeled.make({
             labels,
@@ -228,13 +244,16 @@ export class Thread extends Domain.Aggregate(
       ScheduleFollowUp: Effect.fn(function* (thread, cmd, { commandId, now }) {
         const open = yield* started(thread);
         const waiting = open.pendingFollowUps ?? 0;
+
         const refused = firstBroken({
           text: tooLong('text', cmd.text),
           followUps: waiting >= LIMITS.followUps,
           // This one and its delivery, and every delivery still to come.
           entries: full(open, waiting + 2),
         });
+
         if (refused) return yield* refused;
+
         return [
           FollowUpScheduled.make({
             followUpId: commandId,
@@ -257,15 +276,18 @@ export class Thread extends Domain.Aggregate(
       ClaimTask: Effect.fn(function* (thread, cmd, { commandId, now }) {
         const task = yield* taskOf(thread);
         const refused = firstBroken({ entries: full(thread) });
+
         if (refused) return yield* refused;
         const actor = yield* CurrentActor;
         const leaseUntil = leaseEnd(now, cmd.leaseSeconds);
+
         if (Predicate.isTagged(task, 'Claimed')) {
           // Claiming again renews your own claim.
           if (task.by === actor)
             return [
               TaskClaimed.make({ by: actor, claim: task.claim, leaseUntil }),
             ];
+
           // A lapsed lease no longer holds the task, even before it is expired.
           if (task.leaseUntil > DateTime.toEpochMillis(now)) {
             return yield* AlreadyClaimed.make({
@@ -276,16 +298,20 @@ export class Thread extends Domain.Aggregate(
         } else if (!Predicate.isTagged(task, 'Ready')) {
           return yield* NotReady.make({ status: task });
         }
+
         return [TaskClaimed.make({ by: actor, claim: commandId, leaseUntil })];
       }),
       RenewLease: Effect.fn(function* (thread, cmd, { now }) {
         const task = yield* taskOf(thread);
         const actor = yield* CurrentActor;
         const held = heldBy(task, actor);
+
         if (held === undefined)
           return yield* NotYourClaim.make({ status: task });
         const refused = firstBroken({ entries: full(thread) });
+
         if (refused) return yield* refused;
+
         return [
           LeaseRenewed.make({
             by: actor,
@@ -297,13 +323,17 @@ export class Thread extends Domain.Aggregate(
       CompleteTask: Effect.fn(function* (thread, cmd) {
         const task = yield* taskOf(thread);
         const actor = yield* CurrentActor;
+
         // Completing a task you already completed changes nothing.
         if (Predicate.isTagged(task, 'Done') && task.by === actor) return [];
+
         if (heldBy(task, actor) === undefined)
           return yield* NotYourClaim.make({ status: task });
         // Never refused for the entry limit: whoever holds a task can finish it.
         const refused = firstBroken({ text: tooLong('text', cmd.note) });
+
         if (refused) return yield* refused;
+
         return [
           TaskCompleted.make({
             by: actor,
@@ -317,15 +347,19 @@ export class Thread extends Domain.Aggregate(
       ReleaseTask: Effect.fn(function* (thread, cmd) {
         const task = yield* taskOf(thread);
         const actor = yield* CurrentActor;
+
         if (heldBy(task, actor) === undefined)
           return yield* NotYourClaim.make({ status: task });
         // Never refused for the entry limit: whoever holds a task can let it go.
         const refused = firstBroken({ text: tooLong('text', cmd.note) });
+
         if (refused) return yield* refused;
+
         return [TaskReleased.make({ by: actor, note: cmd.note ?? null })];
       }),
       ExpireLease: (thread, cmd, { now }) => {
         const task = Predicate.isTagged(thread, 'Open') ? thread.task : null;
+
         return Predicate.isTagged(task, 'Claimed') &&
           task.claim === cmd.claim &&
           task.leaseUntil <= DateTime.toEpochMillis(now)
@@ -345,6 +379,7 @@ export class Thread extends Domain.Aggregate(
             ],
       MarkDependencyDone: (thread, cmd) => {
         const task = Predicate.isTagged(thread, 'Open') ? thread.task : null;
+
         return Predicate.isTagged(task, 'Blocked') &&
           task.waitingOn.includes(cmd.dependency)
           ? [

@@ -13,12 +13,7 @@ import {
 } from 'effect';
 import { HttpRouter, HttpServer } from 'effect/http';
 import { SqlClient, Statement } from 'effect/sql';
-import {
-  dies,
-  equals,
-  fails,
-  sameMembers,
-} from 'shoemaker-utils/testing/assertions';
+import { equals, fails, sameMembers } from 'shoemaker-utils/testing/assertions';
 
 import {
   AuditLog,
@@ -37,6 +32,7 @@ import { ADMIN_ORIGIN, as, serve } from '../support/app.ts';
 import { MemoryUsers } from '../support/memory-users.ts';
 
 const TIMED_OUT = 30_000;
+const SETUP_ERROR = 'shoemaker-admin/core/errors/AdminSetupError';
 
 const ban = (id: string): NewAuditEntry => ({
   actorId: 'admin-1',
@@ -59,9 +55,12 @@ const Roles = Schema.Array(
 // The names in a product's history, oldest first.
 const history = Effect.fnUntraced(function* (product: string) {
   const sql = yield* SqlClient.SqlClient;
+
   const rows = yield* sql`SELECT name FROM ${sql(`${product}_migrations`)}
     ORDER BY name`;
+
   const decoded = yield* Schema.decodeUnknownEffect(Names)(rows);
+
   return Array.map(decoded, (row) => row.name);
 });
 
@@ -94,12 +93,15 @@ const oldInsert = Effect.fnUntraced(function* (
 
 const oldSelect = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
+
   const rows = yield* sql`SELECT id, actor_id AS "actorId",
       actor_email AS "actorEmail", action, target_user_id AS "targetUserId",
       detail, created_at AS "createdAt"
     FROM admin_audit_log WHERE ${sql`1 = 1`}
     ORDER BY created_at DESC LIMIT ${51}`;
+
   const decoded = yield* Schema.decodeUnknownEffect(Targets)(rows);
+
   return Array.map(decoded, (row) => row.targetUserId);
 });
 
@@ -119,9 +121,12 @@ const makeUsers = Effect.fnUntraced(function* (
 
 const roles = Effect.gen(function* () {
   const sql = yield* SqlClient.SqlClient;
+
   const rows =
     yield* sql`SELECT email, role FROM ${sql('user')} ORDER BY email`;
+
   const decoded = yield* Schema.decodeUnknownEffect(Roles)(rows);
+
   return Array.map(decoded, (row) => [row.email, row.role]);
 });
 
@@ -129,21 +134,24 @@ const readAll = Effect.fnUntraced(function* (limit: number) {
   const log = yield* AuditLog;
   const ids: Array<string> = [];
   let cursor = Option.none<string>();
+
   do {
     const page = yield* log.list({
       limit,
       cursor: Option.getOrUndefined(cursor),
     });
+
     ids.push(...Array.map(page.items, (item) => item.id));
     cursor = Option.fromNullOr(page.nextCursor);
   } while (Option.isSome(cursor));
+
   return ids;
 });
 
 // Everything the core asks of a database. `fresh` opens a new, empty one.
-export const databaseSuite = <E, R = never>(
+export const databaseSuite = <E, E1 = never, R = never>(
   name: string,
-  fresh: Effect.Effect<Layer.Layer<SqlClient.SqlClient, E>, never, R>,
+  fresh: Effect.Effect<Layer.Layer<SqlClient.SqlClient, E>, E1, R>,
   // The `it` of the layer that provides `R`.
   scope: Pick<Vitest.MethodsNonLive<R>, 'effect'>,
 ) => {
@@ -156,6 +164,7 @@ export const databaseSuite = <E, R = never>(
       () =>
         Effect.gen(function* () {
           const layer = yield* fresh;
+
           return yield* body.pipe(
             Effect.provide(Layer.provideMerge(auditLogLayer, layer)),
           );
@@ -178,6 +187,7 @@ export const databaseSuite = <E, R = never>(
       'undoes an interrupted migration that adds a column, and applies it whole later',
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
+
         const product = {
           product: 'probe',
           migrations: [
@@ -191,9 +201,12 @@ export const databaseSuite = <E, R = never>(
             },
           ],
         };
+
         const failure = yield* Effect.flip(runMigrations(product));
-        assert.strictEqual(failure._tag, 'MigrationFailed');
-        assert.strictEqual(failure.migration, '2');
+        assert.deepInclude(failure, {
+          _tag: 'shoemaker-admin/product/migrations/MigrationFailed',
+          migration: '2',
+        });
         yield* equals(history('probe'), ['1']);
         yield* fails(sql`SELECT extra FROM probe_a`);
 
@@ -208,6 +221,7 @@ export const databaseSuite = <E, R = never>(
       'undoes a migration that stops between its statements',
       Effect.gen(function* () {
         const sql = yield* SqlClient.SqlClient;
+
         const product = {
           product: 'probe',
           migrations: [
@@ -221,15 +235,18 @@ export const databaseSuite = <E, R = never>(
             },
           ],
         };
+
         const exit = yield* runMigrations(product).pipe(
           Effect.provideService(Statement.CurrentTransformer, (statement) => {
             const [text] = statement.compile();
+
             return String.includes('stops_here')(text)
               ? Effect.interrupt
               : Effect.succeed(statement);
           }),
           Effect.exit,
         );
+
         assert.isTrue(Exit.hasInterrupts(exit));
         yield* equals(history('probe'), ['1']);
         yield* fails(sql`SELECT extra FROM probe_a`);
@@ -244,11 +261,13 @@ export const databaseSuite = <E, R = never>(
         yield* runMigrations(adminMigrations);
         const services = yield* Effect.context<AuditLog>();
         const users = yield* Layer.build(MemoryUsers);
+
         const admin = adminAccessLayer({ origins: [ADMIN_ORIGIN] }).pipe(
           Layer.provideMerge(access.layer),
           Layer.provideMerge(Layer.succeedContext(users)),
           Layer.provideMerge(Layer.succeedContext(services)),
         );
+
         const send = yield* serve(
           HttpRouter.toWebHandler(
             mountAt('/admin')(AuditLive).pipe(
@@ -258,6 +277,7 @@ export const databaseSuite = <E, R = never>(
             { disableLogger: true },
           ),
         );
+
         const log = Context.get(services, AuditLog);
         const ids = ['1', '2', '3'];
         yield* Effect.forEach(ids, (id) => log.record(ban(id)), {
@@ -265,19 +285,24 @@ export const databaseSuite = <E, R = never>(
           discard: true,
         });
         const accounts = Context.get(users, Accounts);
+
         const account = yield* accounts.create({
           email: 'ada@example.com',
           roles: 'admin',
         });
+
         const cookie = yield* accounts.signIn(account.id);
+
         const get = (query: string) =>
           Effect.flatMap(
             send(`/admin/audit?${query}`, as(cookie)),
             (response) => {
               assert.strictEqual(response.status, 200);
+
               return Effect.promise(() => response.json());
             },
           ).pipe(Effect.flatMap(Schema.decodeUnknownEffect(AuditPage)));
+
         const first = yield* get('limit=2');
         const second = yield* get(`limit=2&cursor=${first.nextCursor}`);
         assert.deepStrictEqual(
@@ -313,6 +338,7 @@ export const databaseSuite = <E, R = never>(
         const sql = yield* SqlClient.SqlClient;
         yield* sql`CREATE TABLE host_thing (id TEXT)`;
         yield* runMigrations(adminMigrations);
+
         const other = {
           product: 'other',
           migrations: [
@@ -323,6 +349,7 @@ export const databaseSuite = <E, R = never>(
             },
           ],
         };
+
         yield* equals(runMigrations(other), ['0001_audit_log']);
         yield* equals(history('other'), ['0001_audit_log']);
         yield* equals(
@@ -335,16 +362,25 @@ export const databaseSuite = <E, R = never>(
 
     test(
       'refuses a product that is not a plain name',
-      dies(runMigrations({ product: 'a"; DROP TABLE x; --', migrations: [] })),
+      Effect.gen(function* () {
+        const refused = yield* Effect.flip(
+          runMigrations({ product: 'a"; DROP TABLE x; --', migrations: [] }),
+        );
+
+        assert.strictEqual(refused._tag, SETUP_ERROR);
+      }),
     );
 
     test(
       'refuses two migrations with one name',
       Effect.gen(function* () {
         const migration = { name: '1', statements: [] };
-        yield* dies(
+
+        const refused = yield* Effect.flip(
           runMigrations({ product: 'p', migrations: [migration, migration] }),
         );
+
+        assert.strictEqual(refused._tag, SETUP_ERROR);
       }),
     );
 
@@ -484,6 +520,7 @@ export const databaseSuite = <E, R = never>(
       Effect.gen(function* () {
         yield* runMigrations(adminMigrations);
         const log = yield* AuditLog;
+
         for (const cursor of [
           '',
           '%',
@@ -495,7 +532,10 @@ export const databaseSuite = <E, R = never>(
           'WyJhIiwiYlx1MDAwMCJd',
         ]) {
           const error = yield* Effect.flip(log.list({ limit: 1, cursor }));
-          assert.strictEqual(error._tag, 'InvalidCursor');
+          assert.strictEqual(
+            error._tag,
+            'shoemaker-admin/core/audit/InvalidCursor',
+          );
         }
       }),
     );
@@ -505,7 +545,10 @@ export const databaseSuite = <E, R = never>(
       Effect.gen(function* () {
         const log = yield* AuditLog;
         const error = yield* Effect.flip(log.record(ban('user-1')));
-        assert.strictEqual(error._tag, 'AuditWriteFailed');
+        assert.strictEqual(
+          error._tag,
+          'shoemaker-admin/core/audit/AuditWriteFailed',
+        );
       }),
     );
 
@@ -519,6 +562,7 @@ export const databaseSuite = <E, R = never>(
           ['dan@example.com', 'user, admin'],
           ['eve@example.com', 'user'],
         ]);
+
         const granted = yield* promoteAdmins([
           ' Ada@Example.com',
           'ada@example.com',
@@ -526,6 +570,7 @@ export const databaseSuite = <E, R = never>(
           'cyd@example.com',
           'dan@example.com',
         ]);
+
         assert.sameMembers(granted, [
           'ada@example.com',
           'bob@example.com',
@@ -546,11 +591,13 @@ export const databaseSuite = <E, R = never>(
       'grants the accounts that exist, then names the emails that have none',
       Effect.gen(function* () {
         yield* makeUsers([['ada@example.com', 'user']]);
+
         const error = yield* Effect.flip(
           promoteAdmins(['nobody@example.com', 'ada@example.com']),
         );
+
         assert.deepInclude(error, {
-          _tag: 'AdminNotSignedUp',
+          _tag: 'shoemaker-admin/sql/promote-admins/AdminNotSignedUp',
           emails: ['nobody@example.com'],
         });
         yield* equals(roles, [['ada@example.com', 'user,admin']]);

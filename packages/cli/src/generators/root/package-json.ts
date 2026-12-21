@@ -63,76 +63,88 @@ const ROOT_LINT_SCOPE = Array.join(
   ' ',
 );
 
-const scripts = (config: ShoemakerConfig) => ({
-  prepare: 'effect-tsgo patch --oxlint',
-  typecheck: 'tsc --noEmit',
-  // Bun runs the packages' tests; the root has none of its own.
-  test: config.testRunner === 'bun' ? 'bun test packages' : 'vitest run',
-  clean: config.taskRunner === 'nx' ? 'rm -rf .nx' : 'rm -rf .turbo',
-  'oxlint:check': `oxlint -c oxlint.config.ts ${ROOT_LINT_SCOPE}`,
-  'oxlint:fix': `oxlint -c oxlint.config.ts --fix ${ROOT_LINT_SCOPE}`,
-  'oxlint:fix:fix-suggestions':
-    'oxlint -c oxlint.config.ts --fix --fix-suggestions .',
-  'oxlint:unsafe:fix': 'oxlint -c oxlint.config.ts --fix-dangerously .',
-  'oxfmt:check': 'oxfmt -c oxfmt.config.ts --check .',
-  'oxfmt:fix': 'oxfmt -c oxfmt.config.ts --write .',
-  'jscpd:check': 'jscpd --config .jscpd.json',
-  'knip:check': 'knip --no-config-hints --cache',
-  'knip:fix:danger': 'knip --fix --no-config-hints --cache',
-  'catalog:check': 'shoemaker check catalog',
-  'catalog:fix': 'shoemaker check catalog --fix',
-  'effect-versions:check': 'shoemaker check effect-versions',
-  'nix:fmt:check': 'shoemaker check nix-fmt',
-  'nix:fmt:fix': 'shoemaker check nix-fmt --fix',
-  'ts-coverage:check': 'shoemaker check ts-coverage',
-  'shoemaker:sync': 'shoemaker sync',
-  ...(hasAgentToolingSync(config) ? agentToolingScripts : {}),
-  ...(config.features.changesets
-    ? {
-        changeset: 'changeset',
-        'changeset:status': 'changeset status',
-        'changeset:version': 'changeset version && bun install --lockfile-only',
-      }
-    : {}),
+const scripts = (config: ShoemakerConfig) => {
+  const root: Record<string, string> = {
+    prepare: 'effect-tsgo patch --oxlint',
+    typecheck: 'tsc --noEmit',
+    // Bun runs the packages' tests; the root has none of its own.
+    test: config.testRunner === 'bun' ? 'bun test packages' : 'vitest run',
+    clean: config.taskRunner === 'nx' ? 'rm -rf .nx' : 'rm -rf .turbo',
+    'oxlint:check': `oxlint -c oxlint.config.ts ${ROOT_LINT_SCOPE}`,
+    'oxlint:fix': `oxlint -c oxlint.config.ts --fix ${ROOT_LINT_SCOPE}`,
+    'oxlint:fix:fix-suggestions':
+      'oxlint -c oxlint.config.ts --fix --fix-suggestions .',
+    'oxlint:unsafe:fix': 'oxlint -c oxlint.config.ts --fix-dangerously .',
+    'oxfmt:check': 'oxfmt -c oxfmt.config.ts --check .',
+    'oxfmt:fix': 'oxfmt -c oxfmt.config.ts --write .',
+    'jscpd:check': 'jscpd --config .jscpd.json',
+    'knip:check': 'knip --no-config-hints --cache',
+    'knip:fix:danger': 'knip --fix --no-config-hints --cache',
+    'catalog:check': 'shoemaker check catalog',
+    'catalog:fix': 'shoemaker check catalog --fix',
+    'effect-versions:check': 'shoemaker check effect-versions',
+    'nix:fmt:check': 'shoemaker check nix-fmt',
+    'nix:fmt:fix': 'shoemaker check nix-fmt --fix',
+    'ts-coverage:check': 'shoemaker check ts-coverage',
+    'shoemaker:sync': 'shoemaker sync',
+  };
+
+  if (hasAgentToolingSync(config)) Object.assign(root, agentToolingScripts);
+
+  if (config.features.changesets) {
+    root.changeset = 'changeset';
+    root['changeset:status'] = 'changeset status';
+    root['changeset:version'] =
+      'changeset version && bun install --lockfile-only';
+  }
+
   // For shells without the flake's `openspec`; the variable keeps the skills
   // out of the home directory there too.
-  ...(hasOpenspec(config)
-    ? { openspec: 'OPENSPEC_SKILLS_SCOPE=project openspec' }
-    : {}),
-  'update:all': 'nlx taze major -r -I',
-  'update:nix-flake': 'nix flake update',
-});
+  if (hasOpenspec(config)) {
+    root.openspec = 'OPENSPEC_SKILLS_SCOPE=project openspec';
+  }
+
+  root['update:all'] = 'nlx taze major -r -I';
+  root['update:nix-flake'] = 'nix flake update';
+
+  return root;
+};
 
 // Generators' files merge before renderers', so the skeleton is a generator
 // contribution: its key order wins over fragments other generators add
 // (infra scripts), and the renderer only fills in the catalog.
-export const rootPackageJson: Generator = (ctx) => ({
-  files: [
-    jsonMerge('package.json', {
-      name: ctx.config.name,
-      private: true,
-      ...(ctx.config.description === ''
-        ? {}
-        : { description: ctx.config.description }),
-      type: 'module',
-      workspaces: {
-        packages: Array.map(WORKSPACE_ROOTS, (root) => `${root}/*`),
-      },
-      scripts: scripts(ctx.config),
-      devDependencies: catalogDeps(rootDevDependencies(ctx.config)),
-      // Filled in, sorted, by rootCatalog, which sees every package the
-      // repo installs; the empty object keeps its place in the skeleton.
-      overrides: {},
-      engines: { node: '^22.18.0 || ^24.0.0 || >=26.0.0' },
-      // Turbo reads `devEngines` and will drop the top-level field in a
-      // future major; tools that only know `packageManager` still read it.
-      devEngines: {
-        packageManager: { name: 'bun', version: BUN_VERSION },
-      },
-      packageManager: PACKAGE_MANAGER,
-    }),
-  ],
-});
+export const rootPackageJson: Generator = (ctx) => {
+  const head: Record<string, string | boolean> = {
+    name: ctx.config.name,
+    private: true,
+  };
+
+  if (ctx.config.description !== '') head.description = ctx.config.description;
+
+  return {
+    files: [
+      jsonMerge('package.json', {
+        ...head,
+        type: 'module',
+        workspaces: {
+          packages: Array.map(WORKSPACE_ROOTS, (root) => `${root}/*`),
+        },
+        scripts: scripts(ctx.config),
+        devDependencies: catalogDeps(rootDevDependencies(ctx.config)),
+        // Filled in, sorted, by rootCatalog, which sees every package the
+        // repo installs; the empty object keeps its place in the skeleton.
+        overrides: {},
+        engines: { node: '^22.18.0 || ^24.0.0 || >=26.0.0' },
+        // Turbo reads `devEngines` and will drop the top-level field in a
+        // future major; tools that only know `packageManager` still read it.
+        devEngines: {
+          packageManager: { name: 'bun', version: BUN_VERSION },
+        },
+        packageManager: PACKAGE_MANAGER,
+      }),
+    ],
+  };
+};
 
 // Sorted, as bun writes them back.
 // - Transitive @effect/* caret ranges drift ahead of the exact effect pin,

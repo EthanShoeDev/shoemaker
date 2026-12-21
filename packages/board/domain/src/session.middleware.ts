@@ -8,7 +8,7 @@ import { CurrentActor } from './current-actor.context.ts';
 export class Unauthorized extends Schema.TaggedError<
   Unauthorized,
   { readonly brand: unique symbol }
->()('Unauthorized', {}) {}
+>()('shoemaker-board/domain/src/session.middleware/Unauthorized', {}) {}
 
 /** The header that names who is acting: a person or an agent. */
 export const ACTOR_HEADER = 'x-board-actor';

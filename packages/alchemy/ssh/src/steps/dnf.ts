@@ -32,12 +32,15 @@ export interface DnfOutput {
 /** `rpm -q --qf '%{NAME}\t%{VERSION}-%{RELEASE}\n'` into installed versions. */
 export const parseRpmQuery = (stdout: string) => {
   const installed: Record<string, string> = {};
+
   for (const line of Str.split(stdout, '\n')) {
     const [pkg, version] = Str.split(line, '\t');
+
     if (pkg !== '' && version !== undefined && version !== '') {
       installed[pkg] = version;
     }
   }
+
   return installed;
 };
 
@@ -62,6 +65,7 @@ export const makeDnfStep = (input: DnfInput): Step<DnfOutput> => {
   const packages = Predicate.isString(input.packages)
     ? [input.packages]
     : [...input.packages];
+
   const step = { kind: 'dnf', name: Arr.join(packages, ' ') };
   const state = input.state ?? 'present';
   const names = Arr.join(Arr.map(packages, quote), ' ');
@@ -80,20 +84,26 @@ export const makeDnfStep = (input: DnfInput): Step<DnfOutput> => {
     policy: input.policy,
     check: Effect.gen(function* () {
       const installed = yield* query;
+
       if (state === 'absent') {
         const present = Arr.filter(packages, (pkg) => pkg in installed);
+
         return present.length === 0
           ? converged({ installed })
           : diverged({ present }, { absent: present });
       }
+
       const missing = Arr.filter(packages, (pkg) => !(pkg in installed));
+
       if (missing.length > 0) {
         return diverged({ missing }, { installed: packages });
       }
+
       if (state === 'latest') {
         const run = yield* clientExec;
         const command = `dnf -q check-update ${names}`;
         const result = yield* run(command);
+
         // Exit 100 means updates are available; anything else non-zero failed.
         if (result.code === 100) {
           return diverged(
@@ -101,14 +111,17 @@ export const makeDnfStep = (input: DnfInput): Step<DnfOutput> => {
             { latest: packages },
           );
         }
+
         yield* succeeded(step, command, result);
       }
+
       return converged({ installed });
     }),
     apply: Effect.gen(function* () {
       // `dnf install` also upgrades a package that is already installed, so
       // `present` names only the missing ones.
       const installed = yield* query;
+
       const missing = Arr.join(
         Arr.map(
           Arr.filter(packages, (pkg) => !(pkg in installed)),
@@ -116,12 +129,15 @@ export const makeDnfStep = (input: DnfInput): Step<DnfOutput> => {
         ),
         ' ',
       );
+
       const commands = {
         absent: `dnf -y -q remove ${names}`,
         latest: `dnf -y -q install ${names} && dnf -y -q upgrade ${names}`,
         present: `dnf -y -q install ${missing}`,
       };
+
       yield* runOrFail(step, commands[state], { sudo: true });
+
       return applied({ installed: yield* query });
     }),
   };

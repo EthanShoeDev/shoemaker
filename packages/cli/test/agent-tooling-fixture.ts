@@ -13,6 +13,7 @@ const PROJECT_SERVERS = `    "bun-tool": {
     },
     "docs": { "type": "http", "url": "https://docs.example.com/mcp" },
 `;
+
 const CODEX_BLOCK = `  "codexcli": {
     "mcpServers": {
       "docs": {
@@ -23,6 +24,7 @@ const CODEX_BLOCK = `  "codexcli": {
     },
   },
 `;
+
 const SKILL = `---
 name: greet
 description: Greets the user the way references/guide.md says.
@@ -30,6 +32,7 @@ description: Greets the user the way references/guide.md says.
 
 Read references/guide.md, then greet.
 `;
+
 const CODEX_SETTINGS = 'model = "gpt-5"\n\n[profiles.fast]\nmodel = "o4"\n';
 
 const withFixture = (source: string) =>

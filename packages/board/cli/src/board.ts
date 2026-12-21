@@ -21,6 +21,7 @@ export const board = toCli(BoardApi, {
   headers: Effect.gen(function* () {
     const token = yield* Config.Redacted('BOARD_TOKEN');
     const actor = yield* Config.String('BOARD_ACTOR');
+
     return sessionHeaders(Redacted.value(token), actor);
   }),
 });

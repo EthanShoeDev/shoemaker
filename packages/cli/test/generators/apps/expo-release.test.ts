@@ -98,6 +98,7 @@ describe('expo androidRelease', () => {
     const rendered = render(
       releasing({ secrets: 'none', infra: { kind: 'none' } }),
     );
+
     const root = record(rendered.json('package.json').scripts);
     assert.strictEqual(
       root['apk:mobile'],
@@ -112,6 +113,7 @@ describe('expo androidRelease', () => {
         features: { changesets: true, agents: true, vscode: true },
       }),
     );
+
     assert.isFalse(plain.byPath.has('.github/workflows/release.yml'));
     assert.isUndefined(plain.json('.changeset/config.json').privatePackages);
   });
@@ -124,6 +126,7 @@ describe('android dev shell', () => {
     const { file, text, json } = render(
       sampleConfig({ apps: [{ name: 'mobile', kind: 'expo' }] }),
     );
+
     const flake = text('flake.nix');
     assert.include(flake, 'url = "github:tadfisher/android-nixpkgs";');
     assert.include(
@@ -175,6 +178,7 @@ describe('effect-ui-native androidRelease and toolchain', () => {
     ],
     features: { changesets: true, agents: true, vscode: true },
   });
+
   const { files, aggregate, byPath, text, json } = render(config);
 
   it('wraps the seed config in the release helper and builds the APK', () => {
@@ -235,19 +239,24 @@ describe('two releasing apps', () => {
       kind,
       androidRelease: { package: `dev.sample.${name}` },
     });
+
     const features = { changesets: true, agents: true, vscode: true };
+
     const two = render(
       sampleConfig({
         apps: [app('mobile', 'expo'), app('native', 'effect-ui-native')],
         features,
       }),
     ).json('.jscpd.json');
+
     for (const name of ['mobile', 'native']) {
       assert.include(record(two).ignore, `**/apps/${name}/android-release.ts`);
     }
+
     const one = render(
       sampleConfig({ apps: [app('mobile', 'expo')], features }),
     ).json('.jscpd.json');
+
     assert.notInclude(record(one).ignore, '**/apps/mobile/android-release.ts');
   });
 });

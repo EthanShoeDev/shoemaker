@@ -51,6 +51,7 @@ describe('security doctor checks', () => {
           },
         },
       });
+
       const found = yield* failures(mcpSecrets, files);
       assert.lengthOf(found, 1);
       assert.include(found[0]?.message ?? '', 'SECURITY: .mcp.json');
@@ -75,16 +76,20 @@ describe('security doctor checks', () => {
           mcpServers: { x: { headers: { Authorization: `Bearer ${TOKEN}` } } },
         },
       });
+
       const ignoredTokenFailures = yield* failures(mcpSecrets, {
         ...tokenFile,
         '.gitignore': '.mcp.json\n',
       });
+
       assert.lengthOf(ignoredTokenFailures, 0);
+
       const tokenless = yield* jsonFiles({
         '.mcp.json': {
           mcpServers: { x: { command: 'bunx', args: ['mcp'] } },
         },
       });
+
       const tokenlessFailures = yield* failures(mcpSecrets, tokenless);
       assert.lengthOf(tokenlessFailures, 0);
     }),
@@ -98,6 +103,7 @@ describe('security doctor checks', () => {
             mcpServers: { docs: { env: { API_KEY: `sk-${TOKEN}${TOKEN}` } } },
           },
         });
+
         const files = {
           ...antigravity,
           '.rulesync/mcp.jsonc': `// shared servers
@@ -121,12 +127,16 @@ url = "https://docs.example.com/mcp"
 Authorization = "Bearer ${TOKEN}"
 `,
         };
+
         const found = yield* failures(mcpSecrets, files);
+
         const messages = Array.join(
           Array.map(found, (f) => f.message),
           '\n',
         );
+
         assert.lengthOf(found, 3);
+
         for (const expected of [
           '.rulesync/mcp.jsonc is committed with codexcli.mcpServers.docs.headers.Authorization',
           '.agents/mcp_config.json is committed with mcpServers.docs.env.API_KEY',
@@ -134,6 +144,7 @@ Authorization = "Bearer ${TOKEN}"
         ]) {
           assert.include(messages, expected);
         }
+
         // Codex's other settings are not MCP config.
         assert.notInclude(messages, 'api_key_note');
         assert.notInclude(
@@ -160,6 +171,7 @@ Authorization = "Bearer ${TOKEN}"
           },
         },
       });
+
       const found = yield* failures(mcpSecrets, {
         ...source,
         '.codex/config.toml': `[mcp_servers.api]
@@ -168,6 +180,7 @@ env_vars = ["CLOUDFLARE_API_TOKEN"]
 bearer_token_env_var = "CLOUDFLARE_API_TOKEN"
 `,
       });
+
       assert.lengthOf(found, 0);
     }),
   );
@@ -180,6 +193,7 @@ describe('agents doctor check', () => {
         'AGENTS.md': '# x',
         'CLAUDE.md': '@AGENTS.md\n',
       });
+
       assert.isTrue(Array.every(good, (f) => f.ok));
       const bad = yield* failures(agentsMd, { 'CLAUDE.md': '# Guidance\n' });
       assert.deepStrictEqual(
@@ -198,24 +212,31 @@ describe('agents doctor check', () => {
           name: 'x',
           devDependencies: deps,
         });
+
         const aws = yield* jsonFiles({
           'package.json': pkg({ '@alchemy.run/aws': '2.0.0' }),
         });
+
         const awsObservabilityFailures = yield* runCheck(
           cloudflareObservabilityMcp,
           aws,
         );
+
         assert.lengthOf(awsObservabilityFailures, 0);
+
         const otherServer = yield* jsonFiles({
           'package.json': pkg({ wrangler: '4.0.0' }),
           '.mcp.json': { mcpServers: { other: { type: 'http' } } },
         });
+
         const missing = yield* failures(
           cloudflareObservabilityMcp,
           otherServer,
         );
+
         assert.lengthOf(missing, 1);
         assert.strictEqual(missing[0]?.path, '.mcp.json');
+
         const cloudflare = yield* jsonFiles({
           'package.json': pkg({ '@alchemy.run/cloudflare': '2.0.0' }),
           '.mcp.json': {
@@ -227,6 +248,7 @@ describe('agents doctor check', () => {
             },
           },
         });
+
         const found = yield* runCheck(cloudflareObservabilityMcp, cloudflare);
         assert.isTrue(found.length === 1 && found[0]?.ok === true);
       }),
@@ -242,6 +264,7 @@ describe('agents doctor check', () => {
             devDependencies: { '@alchemy.run/cloudflare': '2.0.0' },
           },
         });
+
         // A .mcp.json with the server does not count: the source decides.
         const stale = yield* jsonFiles({
           '.mcp.json': {
@@ -250,6 +273,7 @@ describe('agents doctor check', () => {
             },
           },
         });
+
         const missing = yield* failures(cloudflareObservabilityMcp, {
           ...deps,
           ...stale,
@@ -262,9 +286,11 @@ describe('agents doctor check', () => {
 }
 `,
         });
+
         assert.lengthOf(missing, 1);
         assert.strictEqual(missing[0]?.path, '.rulesync/mcp.jsonc');
         assert.include(missing[0]?.fix ?? '', 'bun run agents:sync');
+
         const declared = yield* runCheck(cloudflareObservabilityMcp, {
           ...deps,
           '.rulesync/mcp.jsonc': `{
@@ -279,6 +305,7 @@ describe('agents doctor check', () => {
 }
 `,
         });
+
         assert.isTrue(declared.length === 1 && declared[0]?.ok === true);
       }),
   );

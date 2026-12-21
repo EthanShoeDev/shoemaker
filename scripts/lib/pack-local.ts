@@ -25,6 +25,7 @@ export const packLocal = Effect.fnUntraced(function* (outDir: string) {
     ],
     { cwd: yield* repoRoot, env: { TURBO_TELEMETRY_DISABLED: '1' } },
   );
+
   const entries = yield* Effect.forEach(
     packages,
     (pkg) =>
@@ -38,6 +39,7 @@ export const packLocal = Effect.fnUntraced(function* (outDir: string) {
       ),
     { concurrency: 'unbounded' },
   );
+
   return Record.fromEntries(entries);
 });
 

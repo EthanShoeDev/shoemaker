@@ -33,10 +33,13 @@ const FIELDS = [
 
 const runPackageBoundaries = Effect.fnUntraced(function* (repo: Repo) {
   const workspace = yield* readWorkspace(repo);
+
   if (workspace === undefined) {
     return { ok: true, report: 'No package.json at the repo root.', fixes: [] };
   }
+
   const manifests = allManifests(workspace);
+
   const apps = new Map(
     pipe(
       workspace.packages,
@@ -48,16 +51,16 @@ const runPackageBoundaries = Effect.fnUntraced(function* (repo: Repo) {
       Array.map((m) => [m.pkg.name ?? '', m.dir] as const),
     ),
   );
-  const mounting = new Set<Manifest>();
-  for (const manifest of manifests) {
-    // A TanStack Start site with an /api splat route serves an API in-process.
-    if (
-      hasDep(manifest.pkg, '@tanstack/react-start') &&
-      (yield* repo.exists(`${manifest.dir}/src/routes/api.$.ts`))
-    ) {
-      mounting.add(manifest);
-    }
-  }
+
+  // A TanStack Start site with an /api splat route serves an API in-process.
+  const splatRoutes = yield* Effect.filter(manifests, (manifest) =>
+    hasDep(manifest.pkg, '@tanstack/react-start')
+      ? repo.exists(`${manifest.dir}/src/routes/api.$.ts`)
+      : Effect.succeed(false),
+  );
+
+  const mounting = new Set<Manifest>(splatRoutes);
+
   const edges = Array.flatMap(manifests, (manifest) =>
     Array.flatMap(FIELDS, (field) =>
       pipe(
@@ -67,11 +70,14 @@ const runPackageBoundaries = Effect.fnUntraced(function* (repo: Repo) {
       ),
     ),
   );
+
   const mounted = Array.filter(edges, ({ manifest }) => mounting.has(manifest));
+
   const violations = Array.filter(
     edges,
     ({ manifest }) => !mounting.has(manifest),
   );
+
   const notes = [
     ...Array.map(
       mounted,
@@ -80,6 +86,7 @@ const runPackageBoundaries = Effect.fnUntraced(function* (repo: Repo) {
     ),
     'Rule 2 (browser bundle vs server tier) is not configured; skipped.',
   ];
+
   if (violations.length === 0) {
     return {
       ok: true,
@@ -93,6 +100,7 @@ const runPackageBoundaries = Effect.fnUntraced(function* (repo: Repo) {
       fixes: [],
     };
   }
+
   return {
     ok: false,
     report: Array.join(

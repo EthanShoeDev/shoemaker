@@ -16,11 +16,13 @@ export const runAdopt = Effect.fnUntraced(function* (input: {
 }) {
   const s = yield* style;
   const root = yield* resolveRoot(input.directory);
+
   if ((yield* configExists(root)) && !input.force) {
     return yield* fail(
       `${root} already has ${CONFIG_PATH}. Run \`shoemaker sync\`, or pass --force to re-infer it.`,
     );
   }
+
   const repo = yield* makeRepo(root);
   const config = yield* inferConfig(repo);
   yield* writeFile(root, CONFIG_PATH, renderConfigFile(config));
@@ -35,16 +37,26 @@ export const runAdopt = Effect.fnUntraced(function* (input: {
     dryRun: true,
     force: [],
     allowDirty: true,
-  }).pipe(Effect.catchTag('CommandFailed', () => Effect.void));
+  }).pipe(
+    Effect.catchTag(
+      'shoemaker/commands/shared/CommandFailed',
+      () => Effect.void,
+    ),
+  );
   // Ignored clones outside .external/ break the root typecheck and lint
   // here, and only here, once the generated configs land.
   const sources = yield* ignoredSources.run(repo);
   const ignored = Array.filter(sources, (f) => !f.ok);
-  for (const finding of ignored) {
-    yield* Console.log(
-      `\n${s.yellow('!')} ${finding.message}\n  ${s.dim('fix:')} ${finding.fix ?? ''}`,
-    );
-  }
+
+  yield* Effect.forEach(
+    ignored,
+    (finding) =>
+      Console.log(
+        `\n${s.yellow('!')} ${finding.message}\n  ${s.dim('fix:')} ${finding.fix ?? ''}`,
+      ),
+    { concurrency: 1, discard: true },
+  );
+
   yield* Console.log(
     `\nNext: edit ${CONFIG_PATH} until the plan looks right, then \`shoemaker sync --force '<glob>'\` to take generated versions of untracked files.`,
   );

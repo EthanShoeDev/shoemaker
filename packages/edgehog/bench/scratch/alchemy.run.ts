@@ -16,6 +16,7 @@ export default Stack(
   Effect.gen(function* () {
     const db = yield* BenchDb;
     const worker = yield* BenchWorker;
+
     return { url: worker.url, database: db.databaseId };
   }),
 );

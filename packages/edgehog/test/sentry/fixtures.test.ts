@@ -22,14 +22,17 @@ const Fixture = Schema.Struct({
     }),
   ),
 });
+
 const FixtureJson = Schema.fromJsonString(Fixture);
 
 const load = Effect.fnUntraced(function* (name: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+
   const text = yield* fs.readFileString(
     path.join(import.meta.dirname, `../fixtures/sentry/${name}.gen.json`),
   );
+
   return yield* Schema.decodeEffect(FixtureJson)(text);
 });
 
@@ -58,10 +61,12 @@ it.layer(NodeServices.layer)('the Sentry SDK', (it) => {
     () =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
+
         const handle = yield* ChildProcess.make('bun', [
           path.join(import.meta.dirname, '../../scripts/record-sentry.ts'),
           '--check',
         ]);
+
         const [output, code] = yield* Effect.all(
           [
             handle.all.pipe(Stream.decodeText, Stream.mkString),
@@ -69,6 +74,7 @@ it.layer(NodeServices.layer)('the Sentry SDK', (it) => {
           ],
           { concurrency: 2 },
         );
+
         assert.strictEqual(Number(code), 0, output);
       }).pipe(Effect.scoped),
     RECORDING_TIMEOUT,

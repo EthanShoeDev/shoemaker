@@ -20,7 +20,9 @@ const allApps = (config: ShoemakerConfig) => {
   const contributions = Array.map(appGenerators, (generator) =>
     contribute(generator, config),
   );
+
   const files = Array.flatMap(contributions, (c) => c.files);
+
   return { files, contributions, ...lookup(files) };
 };
 
@@ -151,6 +153,7 @@ describe.each(cases)(
 
     it('emits its files with their sync strategies', () => {
       assertStrategies(byPath, expected);
+
       // The Effect UI kinds list every file they emit.
       if (app.kind === 'effect-ui' || app.kind === 'effect-ui-native') {
         assert.sameMembers(
@@ -158,6 +161,7 @@ describe.each(cases)(
           Array.map(expected, ([path]) => path),
         );
       }
+
       // An effect-api app also owns its contract package.
       assert.isTrue(
         Array.every(
@@ -182,6 +186,7 @@ describe.each(cases)(
           ? `apps/${app.name}/vitest.config.ts`
           : `apps/${app.name}/vitest.config.mts`,
       );
+
       assert.include(vitest, 'defineProject(');
       assert.notInclude(vitest, 'name:');
       // A vitest.config replaces vite.config; only Start merges it back in.
@@ -197,6 +202,7 @@ describe.each(cases)(
         Array.flatMap(({ contribution }) => contribution.tasks ?? []),
         Array.filter((task) => task.name === 'dev' || task.name === 'build'),
       );
+
       assert.deepStrictEqual(overridden, []);
     });
 
@@ -213,6 +219,7 @@ describe('vitestConfig', () => {
         plain,
       ),
     );
+
     const withPlugin = textOf(
       vitestConfig('apps/x', {
         extension: 'mts',
@@ -224,6 +231,7 @@ describe('vitestConfig', () => {
         ],
       }),
     );
+
     assert.strictEqual(
       withPlugin,
       `import { NativeVitest } from '@effect/ui-native/node';
@@ -244,6 +252,7 @@ describe('library package', () => {
   const config = sampleConfig({
     packages: [{ name: 'core', kind: 'library' }],
   });
+
   const { contribution, byPath, json } = contribute(libraryGenerator, config);
 
   it('emits a source-exporting package with a test', () => {
@@ -276,11 +285,14 @@ describe('kind specifics', () => {
     const config = sampleConfig({
       apps: [{ name: 'api', kind: 'effect-api' }],
     });
+
     const { contributions, text, json } = allApps(config);
+
     const env = Array.flatMap(
       contributions,
       ({ contribution }) => contribution.env ?? [],
     );
+
     assert.deepInclude(env[0], { key: 'PORT' });
     assert.include(text('apps/api/src/bin.ts'), "Config.Port('PORT')");
     const manifest = json('apps/api/package.json');
@@ -289,6 +301,7 @@ describe('kind specifics', () => {
 
   it('effect-api runs dev under alchemy-shell pointing at the root stack', () => {
     const apps: ReadonlyArray<App> = [{ name: 'api', kind: 'effect-api' }];
+
     const infisical = allApps(
       sampleConfig({
         apps,
@@ -296,6 +309,7 @@ describe('kind specifics', () => {
         infra: { kind: 'alchemy', deploy: 'aws', state: 'aws' },
       }),
     ).json('apps/api/package.json');
+
     assert.strictEqual(
       record(infisical.scripts).dev,
       'alchemy-shell -c ../../alchemy.run.ts -- bun --watch src/bin.ts',
@@ -314,6 +328,7 @@ describe('kind specifics', () => {
         },
       }),
     ).json('apps/api/package.json');
+
     assert.strictEqual(
       record(profiled.scripts).dev,
       'alchemy-shell --profile work -c ../../alchemy.run.ts -- bun --watch src/bin.ts',
@@ -322,6 +337,7 @@ describe('kind specifics', () => {
     const plain = allApps(sampleConfig({ apps, secrets: 'none' })).json(
       'apps/api/package.json',
     );
+
     assert.strictEqual(record(plain.scripts).dev, 'bun --watch src/bin.ts');
   });
 
@@ -336,6 +352,7 @@ describe('kind specifics', () => {
         ],
       }),
     );
+
     for (const path of [
       'apps/api/tsconfig.json',
       'apps/web/tsconfig.json',
@@ -352,6 +369,7 @@ describe('kind specifics', () => {
     const { text, json } = allApps(
       sampleConfig({ apps: [{ name: 'api', kind: 'effect-api' }] }),
     );
+
     const contract = json('packages/api-contract/package.json');
     assert.strictEqual(contract.name, '@sample/api-contract');
     assert.deepStrictEqual(Record.keys(record(contract.dependencies)), [
@@ -375,14 +393,17 @@ describe('kind specifics', () => {
   it('effect-api only ships a Worker entry when Cloudflare deploys it', () => {
     const apps: ReadonlyArray<App> = [{ name: 'api', kind: 'effect-api' }];
     const plain = allApps(sampleConfig({ apps }));
+
     const cloudflare = allApps(
       sampleConfig({
         apps,
         infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'local' },
       }),
     );
+
     const worker = (files: typeof plain.files) =>
       Array.some(files, (f) => f.path === 'apps/api/src/worker.ts');
+
     assert.isFalse(worker(plain.files));
     assert.isTrue(worker(cloudflare.files));
   });
@@ -391,6 +412,7 @@ describe('kind specifics', () => {
     const { json } = allApps(
       sampleConfig({ apps: [{ name: 'tool', kind: 'effect-cli' }] }),
     );
+
     const manifest = json('apps/tool/package.json');
     assert.deepStrictEqual(manifest.bin, { tool: './src/bin.ts' });
   });
@@ -399,6 +421,7 @@ describe('kind specifics', () => {
     const { text, json } = allApps(
       sampleConfig({ apps: [{ name: 'mobile', kind: 'expo' }] }),
     );
+
     const manifest = json('apps/mobile/package.json');
     assert.isUndefined(manifest.type);
     assert.strictEqual(manifest.main, 'expo-router/entry');
@@ -418,6 +441,7 @@ describe('kind specifics', () => {
     const { text, json } = allApps(
       sampleConfig({ apps: [{ name: 'mobile', kind: 'expo' }] }),
     );
+
     const manifest = json('apps/mobile/package.json');
     assert.property(record(manifest.dependencies), 'expo-system-ui');
     assert.include(
@@ -436,6 +460,7 @@ describe('kind specifics', () => {
           apps: [{ name: 'site', kind: 'effect-ui', rendering }],
         }),
       );
+
       assert.include(text(`apps/site/src/${entry}`), "import './styles.css';");
       assert.notInclude(text('apps/site/index.html'), 'styles.css');
     }
@@ -445,6 +470,7 @@ describe('kind specifics', () => {
     const { text, json, contributions } = allApps(
       sampleConfig({ apps: [{ name: 'site', kind: 'effect-ui' }] }),
     );
+
     const vite = text('apps/site/vite.config.ts');
     assert.include(vite, "entry: '/src/entry.server.ts'");
     assert.include(vite, "serverOutDir: 'dist/server'");
@@ -469,12 +495,14 @@ describe('kind specifics', () => {
       record(json('apps/site/tsconfig.json').compilerOptions).types,
       'effect/ui/html/HtmlServerViteDocument',
     );
+
     // The handler test reads the build.
     const tests = pipe(
       contributions,
       Array.flatMap(({ contribution }) => contribution.tasks ?? []),
       Array.filter((task) => task.name === 'test'),
     );
+
     assert.deepStrictEqual(
       Array.map(tests, (task) => [task.package, task.dependsOn]),
       [['@sample/site', ['build']]],
@@ -487,6 +515,7 @@ describe('kind specifics', () => {
         apps: [{ name: 'site', kind: 'effect-ui', domain: 'example.com' }],
       }),
     );
+
     assert.include(
       text('apps/site/vite.config.ts'),
       "origin: 'https://example.com'",
@@ -499,6 +528,7 @@ describe('kind specifics', () => {
         apps: [{ name: 'site', kind: 'effect-ui', rendering: 'spa' }],
       }),
     );
+
     const vite = text('apps/site/vite.config.ts');
     assert.notInclude(vite, 'HtmlServerVite');
     assert.notInclude(vite, 'outDir');
@@ -518,6 +548,7 @@ describe('kind specifics', () => {
     const { json, text } = allApps(
       sampleConfig({ apps: [{ name: 'site', kind: 'effect-ui' }] }),
     );
+
     const manifest = json('apps/site/package.json');
     assert.property(record(manifest.dependencies), 'effect');
     assert.notProperty(record(manifest.dependencies), '@effect/ui');
@@ -534,6 +565,7 @@ describe('kind specifics', () => {
     const { text, json } = allApps(
       sampleConfig({ apps: [{ name: 'mobile', kind: 'effect-ui-native' }] }),
     );
+
     const manifest = json('apps/mobile/package.json');
     assert.strictEqual(manifest.main, 'src/main.ts');
     assert.notProperty(manifest, 'type');
@@ -554,6 +586,7 @@ describe('kind specifics', () => {
       text('apps/mobile/vitest.config.mts'),
       'plugins: [NativeVitest.plugin()]',
     );
+
     for (const file of [
       'main.ts',
       'routes.ts',
@@ -568,6 +601,7 @@ describe('kind specifics', () => {
         file,
       );
     }
+
     // No Tailwind and no theme: native styles are plain objects.
     assert.notProperty(record(manifest.dependencies), '@sample/theme');
     assert.notProperty(record(manifest.devDependencies), 'tailwindcss');
@@ -580,6 +614,7 @@ describe('kind specifics', () => {
         infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'local' },
       }),
     );
+
     assert.isTrue(byPath.has('apps/api/src/worker.ts'));
     assert.isFalse(byPath.has('apps/api/src/bin.ts'));
     assert.isFalse(byPath.has('apps/api/tsdown.config.ts'));
@@ -591,6 +626,7 @@ describe('kind specifics', () => {
       record(pkg.dependencies)['@alchemy.run/cloudflare'],
       'catalog:',
     );
+
     for (const { contribution } of contributions) {
       assert.deepStrictEqual(contribution.env ?? [], []);
       assert.deepStrictEqual(contribution.tasks ?? [], []);
@@ -604,6 +640,7 @@ describe('kind specifics', () => {
         infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'local' },
       }),
     );
+
     assert.isTrue(byPath.has('apps/api/src/bin.ts'));
     assert.isFalse(byPath.has('apps/api/src/worker.ts'));
     const pkg = json('apps/api/package.json');
@@ -615,6 +652,7 @@ describe('kind specifics', () => {
     const vite = allApps(
       sampleConfig({ apps: [{ name: 'web', kind: 'tanstack-start' }] }),
     ).text('apps/web/vite.config.ts');
+
     assert.include(vite, "behavior: 'error'");
     assert.include(
       vite,
@@ -624,6 +662,7 @@ describe('kind specifics', () => {
 
   it('tanstack-start wraps dev in alchemy-shell only off Cloudflare and uses no varlock plugin', () => {
     const apps: ReadonlyArray<App> = [{ name: 'web', kind: 'tanstack-start' }];
+
     const offCloudflare = allApps(
       sampleConfig({
         apps,
@@ -631,11 +670,13 @@ describe('kind specifics', () => {
         infra: { kind: 'alchemy', deploy: 'aws', state: 'aws' },
       }),
     );
+
     assert.notInclude(offCloudflare.text('apps/web/vite.config.ts'), 'varlock');
     assert.strictEqual(
       record(offCloudflare.json('apps/web/package.json').scripts).dev,
       'alchemy-shell -c ../../alchemy.run.ts -- vite dev',
     );
+
     const onCloudflare = allApps(
       sampleConfig({
         apps,
@@ -643,6 +684,7 @@ describe('kind specifics', () => {
         infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'cloudflare' },
       }),
     );
+
     assert.notInclude(onCloudflare.text('apps/web/vite.config.ts'), 'varlock');
     assert.strictEqual(
       record(onCloudflare.json('apps/web/package.json').scripts).dev,
@@ -657,6 +699,7 @@ describe('kind specifics', () => {
         packages: [{ name: 'core', kind: 'library' }],
         infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'local' },
       });
+
       return assertSourcesParse(allApps(config).files);
     }),
   );
@@ -667,6 +710,7 @@ describe('tanstack-start serving an effect-api app', () => {
     { name: 'web', kind: 'tanstack-start', api: 'api' },
     { name: 'api', kind: 'effect-api' },
   ];
+
   const served = allApps(
     sampleConfig({
       apps,
@@ -678,9 +722,9 @@ describe('tanstack-start serving an effect-api app', () => {
     const paths = Array.map(served.files, (f) => f.path);
     assert.includeMembers(paths, [
       'apps/web/src/api.server.ts',
-      'apps/web/src/api-client.ts',
+      'apps/web/src/api.runtime.ts',
       'apps/web/src/routes/api.$.ts',
-      'apps/web/test/api-client.test.ts',
+      'apps/web/test/api.runtime.test.ts',
     ]);
     assert.include(
       served.text('apps/web/src/routes/api.$.ts'),
@@ -697,7 +741,7 @@ describe('tanstack-start serving an effect-api app', () => {
   });
 
   it('picks the transport at the compiler boundary', () => {
-    const client = served.text('apps/web/src/api-client.ts');
+    const client = served.text('apps/web/src/api.runtime.ts');
     assert.include(client, 'createIsomorphicFn()');
     assert.include(client, "from './api.server.ts'");
     assert.include(client, "import { Api } from '@sample/api-contract';");
@@ -740,8 +784,9 @@ describe('tanstack-start serving an effect-api app', () => {
         ],
       }),
     );
+
     const paths = Array.map(plain.files, (f) => f.path);
-    assert.notInclude(paths, 'apps/web/src/api-client.ts');
+    assert.notInclude(paths, 'apps/web/src/api.runtime.ts');
     assert.notInclude(
       plain.text('packages/api-contract/src/index.ts'),
       'prefix',
@@ -759,14 +804,17 @@ describe('frontend package', () => {
     { name: 'web', kind: 'tanstack-start', api: 'api' },
     { name: 'api', kind: 'effect-api' },
   ];
+
   const config = sampleConfig({
     apps,
     packages: [{ name: 'frontend', kind: 'frontend', api: 'api' }],
   });
+
   const { contribution, byPath, text, json } = contribute(
     frontendGenerator,
     config,
   );
+
   const site = allApps(config);
 
   it('emits atoms over the contract, with a test', () => {
@@ -803,7 +851,7 @@ describe('frontend package', () => {
       'apps/web/src/api-transport.ts',
       'apps/web/test/api-transport.test.ts',
     ]);
-    assert.notInclude(paths, 'apps/web/src/api-client.ts');
+    assert.notInclude(paths, 'apps/web/src/api.runtime.ts');
     assert.include(
       site.text('apps/web/src/router.tsx'),
       'withApiTransport(pageApiTransport())',
@@ -828,6 +876,7 @@ describe('frontend package', () => {
 
   it('lists every dependency in the catalog', () => {
     assertCatalogComplete(contribution);
+
     for (const { contribution: app } of site.contributions) {
       assertCatalogComplete(app);
     }

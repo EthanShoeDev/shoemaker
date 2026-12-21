@@ -20,7 +20,7 @@ import { SecureRandom } from 'effect/crypto';
 import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http';
 
 import { defaultLimits } from '../../src/limits/limits.ts';
-import { ownCost } from '../workload.ts';
+import { ownCost, TooCostly } from '../workload.ts';
 import { MOST_COLLECTED, scratchWorkloads } from './plan.ts';
 
 const DEADLINE_SECONDS = 600;
@@ -37,6 +37,7 @@ const timed = Effect.fnUntraced(function* (
   const response = yield* HttpClient.execute(request);
   const text = yield* response.text;
   const to = yield* Clock.currentTimeNanos;
+
   return {
     status: response.status,
     text,
@@ -51,8 +52,10 @@ const summary = (
     Array.map(results, ({ ms }) => ms),
     Order.Number,
   );
+
   const at = (share: number) =>
     Number.round(sorted[Math.floor((sorted.length - 1) * share)] ?? 0, 1);
+
   return {
     statuses: Record.map(
       Array.groupBy(results, ({ status }) => String(status)),
@@ -67,10 +70,12 @@ const summary = (
 const benchmark = Effect.fnUntraced(function* (url: string) {
   const key = yield* Config.Redacted('BENCH_KEY');
   const random = yield* SecureRandom.SecureRandom;
+
   const post = (path: string) =>
     HttpClientRequest.post(`${url}${path}`).pipe(
       HttpClientRequest.bearerToken(Redacted.value(key)),
     );
+
   const cost = ownCost({
     works: [
       ...scratchWorkloads,
@@ -87,32 +92,42 @@ const benchmark = Effect.fnUntraced(function* (url: string) {
     rounds: 1,
     deadlineSeconds: DEADLINE_SECONDS,
   });
+
   yield* Console.log(
     `At most ${cost.rows} rows written and ${cost.requests} requests: at most ${cost.dollars.toFixed(4)} dollars, if the account has used up what is included.`,
   );
+
   if (cost.dollars > MOST_DOLLARS) {
-    return yield* Effect.die(
-      new Error(`It may cost more than ${MOST_DOLLARS} dollars.`),
-    );
+    return yield* TooCostly.make({ dollars: cost.dollars, most: MOST_DOLLARS });
   }
-  for (const [index] of scratchWorkloads.entries()) {
-    const result = yield* timed(post(`/run?work=${index}`));
-    yield* Console.log(result.status, result.text);
-  }
+
+  yield* Effect.forEach(
+    scratchWorkloads,
+    Effect.fnUntraced(function* (_, index) {
+      const result = yield* timed(post(`/run?work=${index}`));
+      yield* Console.log(result.status, result.text);
+    }),
+    { concurrency: 1, discard: true },
+  );
+
   const ids = yield* Effect.replicateEffect(random.uuidV4(), COLLECTS);
+
   const collected = yield* Effect.forEach(
     ids,
     (id) => timed(post(`/collect?id=${id}`)),
     { concurrency: CONCURRENCY },
   );
+
   yield* Console.log('collected over HTTP', summary(collected));
   const flushed = yield* timed(post('/flush'));
   yield* Console.log('flushed', flushed.text);
+
   const refused = yield* Effect.forEach(
     Array.range(1, REFUSALS),
     () => timed(HttpClientRequest.post(`${url}/collect`)),
     { concurrency: CONCURRENCY },
   );
+
   yield* Console.log('refused for an unknown key', summary(refused));
   yield* Console.log(
     `${COLLECTS} of the ${MOST_COLLECTED} requests this stage will ever collect.`,
@@ -125,6 +140,7 @@ const blocked = Effect.fnUntraced(function* (url: string) {
     () => timed(HttpClientRequest.post(`${url}/collect`)),
     { concurrency: CONCURRENCY },
   );
+
   yield* Console.log(summary(results));
   yield* Console.log(
     'A 401 reached the Worker. A 429 was stopped by the edge rule, before it.',

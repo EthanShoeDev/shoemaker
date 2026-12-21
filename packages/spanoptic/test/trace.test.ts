@@ -17,16 +17,19 @@ const span = (
   spanId: string,
   startTime: number,
   parentSpanId?: string,
-): SpanInfo => ({
-  spanId,
-  ...(parentSpanId === undefined ? {} : { parentSpanId }),
-  name: spanId,
-  startTime,
-  endTime: null,
-  status: 'running',
-  attributes: {},
-  logs: [],
-});
+): SpanInfo => {
+  const root: SpanInfo = {
+    spanId,
+    name: spanId,
+    startTime,
+    endTime: null,
+    status: 'running',
+    attributes: {},
+    logs: [],
+  };
+
+  return parentSpanId === undefined ? root : { ...root, parentSpanId };
+};
 
 const table = (...spans: Array<SpanInfo>) =>
   new Map(Array.map(spans, (s) => [s.spanId, s] as const));
@@ -40,6 +43,7 @@ describe('span tree', () => {
       span('child-a', 20, 'root'),
       span('grandchild', 25, 'child-a'),
     );
+
     assert.deepStrictEqual(
       Array.map(flattenTree(buildSpanTree(spans)), (s) => s.spanId),
       ['root', 'child-a', 'grandchild', 'child-b', 'late-root'],
@@ -66,12 +70,14 @@ describe('span events', () => {
       status: 'error',
       errorMessage: 'boom',
     });
+
     const log = {
       timestamp: 5,
       level: 'INFO',
       message: 'hi',
       spanName: 'a',
     };
+
     assert.isTrue(appendLog(spans, 'a', log));
     assert.isFalse(appendLog(spans, 'missing', log));
     assert.deepStrictEqual(spans.get('a'), {
@@ -125,9 +131,11 @@ describe('trace export', () => {
   it.effect('rejects an unsupported version', () =>
     Effect.gen(function* () {
       const json = yield* encodeTraceExport(trace);
+
       const exit = yield* Effect.exit(
         decodeTraceExport(String.replace('"version": 1', '"version": 2')(json)),
       );
+
       assert.isTrue(Exit.isFailure(exit));
     }),
   );

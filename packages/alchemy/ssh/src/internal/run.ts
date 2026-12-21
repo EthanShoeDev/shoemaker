@@ -6,7 +6,7 @@ import * as Ref from 'effect/Ref';
 import * as Schema from 'effect/Schema';
 import * as Str from 'effect/String';
 
-import { Client, type ClientShape } from '../client.ts';
+import { Client, type Session } from '../client.ts';
 import {
   HandlerUnknown,
   RunContext,
@@ -14,7 +14,7 @@ import {
   type Facts,
   type Mode,
   type Recipe,
-  type RunContextShape,
+  type RecipeRun,
   type StepReport,
   type VarsSchema,
 } from '../recipe.ts';
@@ -27,7 +27,7 @@ import {
  */
 
 const probeFacts = Effect.fn('Ssh.facts')(function* (
-  client: Pick<ClientShape, 'exec'>,
+  client: Pick<Session, 'exec'>,
 ) {
   const { stdout } = yield* client.exec(
     Arr.join(
@@ -41,8 +41,10 @@ const probeFacts = Effect.fn('Ssh.facts')(function* (
       '; ',
     ),
   );
+
   const [distroId, distroVersion = '', arch = '', init = '', pkg = ''] =
     Str.split(Str.trim(stdout), '\n');
+
   return {
     distroId,
     distroVersion,
@@ -53,7 +55,7 @@ const probeFacts = Effect.fn('Ssh.facts')(function* (
 });
 
 export interface RunOptions {
-  readonly client: ClientShape;
+  readonly client: Session;
   readonly mode: Mode;
   readonly vars: unknown;
   /** Called as each step finishes. */
@@ -73,6 +75,7 @@ export const run = Effect.fn('Ssh.recipe')(function* <S extends VarsSchema>(
     recipe: recipe.name,
     mode: options.mode,
   });
+
   const vars = yield* Schema.decodeUnknownEffect(recipe.vars)(
     options.vars,
   ).pipe(
@@ -83,11 +86,14 @@ export const run = Effect.fn('Ssh.recipe')(function* <S extends VarsSchema>(
       }),
     ),
   );
+
   const reports = yield* Ref.make<ReadonlyArray<StepReport>>([]);
   const queued = yield* Ref.make<ReadonlyArray<string>>([]);
+
   const handlers = Predicate.isFunction(recipe.handlers)
     ? recipe.handlers(vars)
     : (recipe.handlers ?? {});
+
   const facts = yield* Effect.cached(probeFacts(options.client));
 
   const report = (entry: StepReport) =>
@@ -97,21 +103,24 @@ export const run = Effect.fn('Ssh.recipe')(function* <S extends VarsSchema>(
 
   const flush = Effect.gen(function* () {
     const names = yield* Ref.getAndSet(queued, []);
-    for (const [name, handler] of Rec.toEntries(handlers)) {
-      if (!names.includes(name)) continue;
-      if (options.mode === 'check') {
-        yield* report({
-          kind: 'handler',
-          name,
-          status: 'wouldChange',
-          durationMs: 0,
-        });
-      } else {
-        yield* handler.pipe(
-          Effect.withSpan('Ssh.handler', { attributes: { handler: name } }),
-        );
-      }
-    }
+
+    yield* Effect.forEach(
+      Arr.filter(Rec.toEntries(handlers), ([name]) => names.includes(name)),
+      ([name, handler]) =>
+        options.mode === 'check'
+          ? report({
+              kind: 'handler',
+              name,
+              status: 'wouldChange',
+              durationMs: 0,
+            })
+          : handler.pipe(
+              Effect.withSpan('Ssh.handler', {
+                attributes: { handler: name },
+              }),
+            ),
+      { concurrency: 1, discard: true },
+    );
   });
 
   const provide = <A, E>(
@@ -122,7 +131,7 @@ export const run = Effect.fn('Ssh.recipe')(function* <S extends VarsSchema>(
       Effect.provideService(RunContext, context),
     );
 
-  const context: RunContextShape = {
+  const context: RecipeRun = {
     mode: options.mode,
     facts,
     report,
@@ -149,6 +158,7 @@ export const run = Effect.fn('Ssh.recipe')(function* <S extends VarsSchema>(
   yield* provide(recipe.run(vars).pipe(Effect.andThen(flush)));
 
   const steps = yield* Ref.get(reports);
+
   return {
     steps,
     ok: Arr.filter(steps, (step) => step.status === 'ok').length,

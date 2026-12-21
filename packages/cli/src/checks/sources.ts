@@ -32,6 +32,7 @@ export const sourceFiles = Effect.fnUntraced(function* (repo: Repo) {
   const gitignore = yield* repo.read('.gitignore');
   const ignored = gitignoredDirs(gitignore);
   const matches = yield* repo.glob(SOURCES);
+
   return Array.filter(
     matches,
     (file) =>

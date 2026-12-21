@@ -62,6 +62,7 @@ const attributesOf = (live: Services.folder.Folder): FolderAttributes => ({
 
 const find = Effect.fn(function* (uid: string) {
   const ns = yield* namespace;
+
   return yield* Services.folder.getFolder({ namespace: ns, name: uid }).pipe(
     Effect.asSome,
     Effect.catchTag('NotFound', () => Effect.succeedNone),
@@ -78,15 +79,19 @@ export const FolderProvider = () =>
     stables: ['uid'],
     list: Effect.fn(function* () {
       const ns = yield* namespace;
+
       const folders = yield* allPages((page) =>
         Services.folder.listFolder({ namespace: ns, ...page }),
       );
+
       return Arr.map(folders, attributesOf);
     }),
     read: Effect.fn(function* ({ olds, output }) {
       const live = yield* find(olds.uid);
+
       if (Option.isNone(live)) return undefined;
       const attributes = attributesOf(live.value);
+
       return output ? attributes : Unowned(attributes);
     }),
     diff: ({ news, olds }) =>
@@ -97,23 +102,29 @@ export const FolderProvider = () =>
       ),
     reconcile: Effect.fn(function* ({ news }) {
       const ns = yield* namespace;
+
       const metadata = {
         name: news.uid,
         annotations: folderAnnotation(news.parentUid),
       };
+
       const live = yield* find(news.uid);
+
       if (Option.isNone(live)) {
         const written = yield* Services.folder.createFolder({
           namespace: ns,
           metadata,
           spec: { title: news.title },
         });
+
         return attributesOf(written);
       }
+
       // An unchanged folder isn't rewritten: every write bumps its version.
       if (isSame(attributesOf(live.value), news)) {
         return attributesOf(live.value);
       }
+
       const written = yield* Services.folder.replaceFolder({
         namespace: ns,
         name: news.uid,
@@ -123,6 +134,7 @@ export const FolderProvider = () =>
         },
         spec: { title: news.title },
       });
+
       return attributesOf(written);
     }),
     delete: Effect.fn(function* ({ olds }) {

@@ -34,6 +34,7 @@ export const agentsMd: DoctorCheck = {
     const findings: Array<Finding> = [];
     const agents = yield* repo.read('AGENTS.md');
     const claude = yield* repo.read('CLAUDE.md');
+
     if (agents === undefined) {
       findings.push(
         fail('no AGENTS.md', {
@@ -44,6 +45,7 @@ export const agentsMd: DoctorCheck = {
         }),
       );
     }
+
     if (claude === undefined || String.trim(claude) !== '@AGENTS.md') {
       findings.push(
         fail(
@@ -57,6 +59,7 @@ export const agentsMd: DoctorCheck = {
         ),
       );
     }
+
     return findings.length > 0
       ? findings
       : [pass('AGENTS.md + CLAUDE.md -> @AGENTS.md')];
@@ -69,6 +72,7 @@ const CLOUDFLARE_DEPS = ['@alchemy.run/cloudflare', 'wrangler'];
 const mcpUrls = (text: string | undefined) => {
   const config = parseJsonc(text ?? '');
   const servers = Predicate.isObject(config) ? config.mcpServers : undefined;
+
   return Predicate.isObject(servers)
     ? Array.filterMap(Record.values(servers), (server) =>
         Predicate.isObject(server) && Predicate.isString(server.url)
@@ -84,15 +88,18 @@ export const cloudflareObservabilityMcp: DoctorCheck = {
     'A repo that deploys to Cloudflare gives agents the Cloudflare observability MCP server',
   run: Effect.fnUntraced(function* (repo) {
     const manifests = yield* manifestsOf(repo);
+
     const cloudflare = Array.some(manifests, (manifest) =>
       Array.some(CLOUDFLARE_DEPS, (dep) => hasDep(manifest.pkg, dep)),
     );
+
     if (!cloudflare) return [];
     // With agent tooling sync the source declares it and Rulesync publishes
     // it; agents:check holds the harness files to the source.
     const source = yield* repo.read(MCP_SOURCE);
     const path = source === undefined ? '.mcp.json' : MCP_SOURCE;
     const text = source ?? (yield* repo.read('.mcp.json'));
+
     return mcpUrls(text).includes(CLOUDFLARE_OBSERVABILITY_MCP)
       ? [pass(`${path} has the Cloudflare observability MCP server`)]
       : [
@@ -116,8 +123,10 @@ export const openspec: DoctorCheck = {
     'A repo that uses OpenSpec pins its CLI and keeps its current skills in the repo, not the home directory',
   run: Effect.fnUntraced(function* (repo) {
     const config = yield* repo.read('openspec/config.yaml');
+
     if (config === undefined) return [];
     const findings: Array<Finding> = [];
+
     if (
       Result.getSuccess(Yaml.parse(config)).pipe(
         Option.flatMap(Schema.decodeUnknownOption(ProjectScope)),
@@ -131,16 +140,20 @@ export const openspec: DoctorCheck = {
         }),
       );
     }
+
     // The dev shell runs the root's CLI. The skills sync writes may call what
     // their version added, so the CLI is at least that; one raised past it
     // stays, as any dependency does.
     const workspace = yield* readWorkspace(repo);
+
     const spec =
       workspace === undefined
         ? undefined
         : allDeps(workspace.root.pkg)[OPENSPEC_PACKAGE];
+
     const pinned =
       spec === 'catalog:' ? workspace?.catalog[OPENSPEC_PACKAGE] : spec;
+
     if (spec === undefined) {
       findings.push(
         fail(`${OPENSPEC_PACKAGE} is not a root dependency`, {
@@ -159,6 +172,7 @@ export const openspec: DoctorCheck = {
         ),
       );
     }
+
     const stale = yield* Effect.filter(
       Record.toEntries(openspecSkillFiles),
       ([path, content]) =>
@@ -170,6 +184,7 @@ export const openspec: DoctorCheck = {
         ),
       { concurrency: 16 },
     );
+
     if (stale.length > 0) {
       findings.push(
         fail(
@@ -183,6 +198,7 @@ export const openspec: DoctorCheck = {
         ),
       );
     }
+
     return findings.length > 0
       ? findings
       : [pass('OpenSpec is pinned, with its skills in the repo')];

@@ -15,6 +15,7 @@ import { dayOf, hourOf, type Occurrence, type Store } from './store.ts';
 export type Decision = 'refused' | 'detail' | 'counted' | 'resent';
 
 const OVERFLOW = 'overflow';
+
 // Ids counted without details are remembered for ten minutes, and never more
 // than these: an hour's reports.
 const REMEMBERED_MS = 600_000;
@@ -62,6 +63,7 @@ export const makeCollector = Effect.fnUntraced(function* (options: {
   const count = (fingerprint: string, rules: number) => {
     const key = keyOf(fingerprint, rules);
     const row = counts.get(key);
+
     if (row === undefined) {
       counts.set(key, { fingerprint, rules, total: 1, written: 0 });
     } else {
@@ -71,16 +73,19 @@ export const makeCollector = Effect.fnUntraced(function* (options: {
 
   const decide = (event: Occurrence, now: number) => {
     const at = DateTime.makeUnsafe(now);
+
     if (hourOf(at) !== hour) {
       hour = hourOf(at);
       reports = 0;
       newIssues = 0;
       detailed = new Map();
     }
+
     if (dayOf(at) !== day) {
       day = dayOf(at);
       rowsToday = 0;
     }
+
     if (reports >= limits.reportsPerHour) return 'refused' as const;
     reports += 1;
 
@@ -88,6 +93,7 @@ export const makeCollector = Effect.fnUntraced(function* (options: {
       if (until > now) break;
       countedIds.delete(id);
     }
+
     if (countedIds.has(event.id)) return 'resent' as const;
 
     const key = keyOf(event.fingerprint, event.rules);
@@ -95,19 +101,25 @@ export const makeCollector = Effect.fnUntraced(function* (options: {
     const cost = detailRows + (isNew ? newIssueRows : 0);
     const kept = detailed.get(key) ?? 0;
     const fits = rowsToday + cost <= limits.ingestRowsPerDay;
+
     const overflows =
       isNew && !opening.has(key) && newIssues >= limits.newIssuesPerHour;
+
     if (!fits || overflows || kept >= limits.detailsPerIssuePerHour) {
       countedIds.set(event.id, now + REMEMBERED_MS);
       count(overflows ? OVERFLOW : event.fingerprint, event.rules);
+
       return 'counted' as const;
     }
+
     rowsToday += cost;
     detailed.set(key, kept + 1);
+
     if (isNew && !opening.has(key)) {
       newIssues += 1;
       opening.add(key);
     }
+
     return { isNew, key };
   };
 
@@ -115,23 +127,29 @@ export const makeCollector = Effect.fnUntraced(function* (options: {
   const collect = Effect.fn('bench.collect')(function* (event: Occurrence) {
     const now = yield* Clock.currentTimeMillis;
     const decision = decide(event, now);
+
     if (
       decision === 'refused' ||
       decision === 'counted' ||
       decision === 'resent'
     )
       return decision satisfies Decision;
+
     const { attempt } = yield* writing.withPermit(
       store.storeDetail(event, !decision.isNew),
     );
+
     if (decision.isNew) {
       known.add(decision.key);
       opening.delete(decision.key);
     }
+
     const outcome = decision.isNew
       ? yield* store.outcome(event, attempt)
       : Option.none();
+
     const resent = Option.exists(outcome, ({ stored }) => stored === 0);
+
     return resent ? ('resent' as const) : ('detail' as const);
   });
 
@@ -142,7 +160,9 @@ export const makeCollector = Effect.fnUntraced(function* (options: {
         ? Result.failVoid
         : Result.succeed({ row, total: row.total }),
     );
+
     const at = yield* DateTime.now;
+
     const { rows } = yield* writing.withPermit(
       store.writeCounts({
         project,
@@ -152,8 +172,10 @@ export const makeCollector = Effect.fnUntraced(function* (options: {
         counted: Array.map(moved, ({ row, total }) => ({ ...row, total })),
       }),
     );
+
     for (const { row, total } of moved) row.written = total;
     rowsToday += rows;
+
     return { rows, counted: moved.length };
   });
 

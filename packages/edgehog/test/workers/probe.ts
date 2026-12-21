@@ -25,6 +25,7 @@ export const instrument = <E, R>(
       load: Effect.fnUntraced(function* (projectId: number) {
         isolate.loads += 1;
         yield* Effect.sleep(isolate.delay);
+
         return yield* definitions.load(projectId);
       }),
     })),
@@ -70,33 +71,45 @@ export const answer = Effect.fnUntraced(function* (
 ): Effect.fn.Return<unknown, never, FlagStore | SqlClient.SqlClient> {
   const client = OpenFeature.getClient();
   const number = (name: string) => Number(url.searchParams.get(name) ?? 0);
+
   if (url.searchParams.has('delay')) isolate.delay = number('delay');
+
   switch (url.pathname) {
     case '/migrate': {
       yield* Effect.orDie(runMigrations(flagMigrations));
+
       return yield* Effect.orDie(set(true));
     }
+
     case '/off': {
       return yield* Effect.orDie(set(false));
     }
+
     case '/shift': {
       isolate.shift += number('ms');
+
       return isolate.shift;
     }
+
     case '/loads': {
       return isolate.loads;
     }
+
     case '/page': {
       return yield* handOver(client, { [KEY]: false, nope: 'x' }, {});
     }
+
     // Answers while its load has hardly begun, so the platform drops the rest.
     case '/early': {
       yield* Effect.forkDetach(ask(client));
       yield* Effect.sleep('50 millis');
+
       return 'early';
     }
+
     default: {
       const details = yield* ask(client);
+
       return [details.value, details.errorCode ?? details.reason];
     }
   }

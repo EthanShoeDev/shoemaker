@@ -40,7 +40,7 @@ export { InvalidStageError } from './load.ts';
 export class StackSecretsError extends Schema.TaggedError<
   StackSecretsError,
   { readonly brand: unique symbol }
->()('StackSecretsError', {
+>()('shoemaker-alchemy/stack-secrets/src/stack-secrets/StackSecretsError', {
   /** The stage being loaded, or `undefined` when the entrypoint itself failed. */
   stage: Schema.UndefinedOr(Schema.String),
   message: Schema.String,
@@ -64,7 +64,7 @@ const FindingSchema = Schema.Struct({
 export class MissingSecretsError extends Schema.TaggedError<
   MissingSecretsError,
   { readonly brand: unique symbol }
->()('MissingSecretsError', {
+>()('shoemaker-alchemy/stack-secrets/src/stack-secrets/MissingSecretsError', {
   stage: Schema.String,
   /** Every failing definition, never a value. */
   findings: Schema.Array(FindingSchema),
@@ -130,6 +130,7 @@ const memoizeEach = <A, E>(load: (key: string) => Effect.Effect<A, E>) =>
     (ref) => (key: string) =>
       Effect.gen(function* () {
         const fresh = yield* Deferred.make<A, E>();
+
         const [deferred, owner] = yield* Ref.modify(
           ref,
           (
@@ -139,12 +140,15 @@ const memoizeEach = <A, E>(load: (key: string) => Effect.Effect<A, E>) =>
             Map<string, Deferred.Deferred<A, E>>,
           ] => {
             const existing = map.get(key);
+
             return existing === undefined
               ? [[fresh, true], new Map(map).set(key, fresh)]
               : [[existing, false], map];
           },
         );
+
         if (!owner) return yield* Deferred.await(deferred);
+
         return yield* load(key).pipe(
           Effect.onExit((exit) =>
             Effect.andThen(
@@ -153,6 +157,7 @@ const memoizeEach = <A, E>(load: (key: string) => Effect.Effect<A, E>) =>
                 : Ref.update(ref, (map) => {
                     const next = new Map(map);
                     next.delete(key);
+
                     return next;
                   }),
               Deferred.done(deferred, exit),
@@ -178,7 +183,9 @@ const foldStage = Effect.fn('stackSecrets.foldStage')(function* (
     (yield* resolveEntries(imported, stage)) ?? [],
     (entry) => !isProcessEnvEntry(entry),
   );
+
   const pinned = pinnedBaseProvider(profile);
+
   const pin = (provider: ConfigProvider.ConfigProvider) =>
     ConfigProvider.make((path) =>
       (path[0] === 'ALCHEMY_PROFILE' ? pinned : provider).load(path),
@@ -186,6 +193,7 @@ const foldStage = Effect.fn('stackSecrets.foldStage')(function* (
 
   const base: Layer.Layer<never, SecretsEntryError, SecretsServices> =
     ConfigProvider.layer(pinned);
+
   const chain = Arr.reduce(entries, base, (below, entry) =>
     entryLayer(entry).pipe(
       Layer.fresh,
@@ -196,9 +204,11 @@ const foldStage = Effect.fn('stackSecrets.foldStage')(function* (
       ),
     ),
   );
+
   const built = yield* Layer.buildWithScope(chain, scope).pipe(
     Effect.provideContext(stackServices(imported.stackName, stage)),
   );
+
   return built.pipe(Context.get(ConfigProvider.ConfigProvider), pin);
 });
 
@@ -212,6 +222,7 @@ const checkRequired = Effect.fn('stackSecrets.checkRequired')(function* (
     required,
     (secret) => {
       const definition = secret[TypeId];
+
       return provider.load([definition.name]).pipe(
         Effect.mapError((error) =>
           StackSecretsError.make({
@@ -224,8 +235,11 @@ const checkRequired = Effect.fn('stackSecrets.checkRequired')(function* (
     },
     { concurrency: 1 },
   );
+
   const failures = Arr.filter(findings, isFailure);
+
   if (failures.length === 0) return;
+
   return yield* MissingSecretsError.make({
     stage,
     findings: failures,
@@ -269,6 +283,7 @@ const make = (options: LoaderOptions, shellProfile: string | undefined) =>
         yield* Effect.logDebug(
           `Loading secrets for stage ${stage} of ${stack.stackName}${profile === undefined ? '' : ` with profile ${profile}`}`,
         );
+
         return yield* foldStage(stack, stage, profile, scope).pipe(
           Effect.mapError((error) =>
             StackSecretsError.make({
@@ -287,6 +302,7 @@ const make = (options: LoaderOptions, shellProfile: string | undefined) =>
           yield* validateStage(stage, 'stage');
           const provider = yield* stages(stage);
           yield* checkRequired(provider, stage, stageOptions.require ?? []);
+
           return provider;
         }),
     });
@@ -333,6 +349,7 @@ export const at =
     Effect.gen(function* () {
       const secrets = yield* StackSecrets;
       const provider = yield* secrets.provider(stage, options);
+
       return yield* Effect.provideService(
         self,
         ConfigProvider.ConfigProvider,
@@ -355,6 +372,7 @@ export const layer = (options: LayerOptions) =>
   ConfigProvider.layer(
     Effect.gen(function* () {
       const secrets = yield* StackSecrets;
+
       return yield* secrets.provider(options.stage, {
         require: options.require ?? [],
       });

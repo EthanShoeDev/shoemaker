@@ -3,7 +3,7 @@ import * as Effect from 'effect/Effect';
 import * as Schema from 'effect/Schema';
 import * as Str from 'effect/String';
 
-import type { ClientShape, ExecOptions, ExecResult } from './client.ts';
+import type { Session, ExecOptions, ExecResult } from './client.ts';
 import { ConnectionLost } from './errors.ts';
 import { run } from './internal/run.ts';
 import type { Facts, Mode, Recipe, VarsSchema } from './recipe.ts';
@@ -36,6 +36,7 @@ export const inOrder = (
   answers: ReadonlyArray<Partial<ExecResult> | ConnectionLost>,
 ): Respond => {
   let index = 0;
+
   return () => answers[index++];
 };
 
@@ -62,6 +63,7 @@ export const host = (
   } = {},
 ) => {
   const issued: Issued[] = [];
+
   const facts: Facts = {
     distroId: 'ubuntu',
     distroVersion: '24.04',
@@ -70,12 +72,14 @@ export const host = (
     pkgManager: 'apt',
     ...options.facts,
   };
-  const client: ClientShape = {
+
+  const client: Session = {
     host: '203.0.113.5',
     user: 'test',
     exec: (command, execOptions = {}) =>
       Effect.suspend(() => {
         issued.push({ command, options: execOptions });
+
         if (Str.startsWith(command, '. /etc/os-release')) {
           return Effect.succeed({
             code: 0,
@@ -92,7 +96,9 @@ export const host = (
             stderr: '',
           });
         }
+
         const answer = respond(command, execOptions) ?? {};
+
         return Schema.is(ConnectionLost)(answer)
           ? Effect.fail(answer)
           : Effect.succeed({
@@ -105,6 +111,7 @@ export const host = (
     ping: Effect.void,
     redact: options.redact ?? ((value) => value),
   };
+
   return {
     /** Every command so far, in order, the facts probe included. */
     issued,

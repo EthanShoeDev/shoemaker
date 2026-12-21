@@ -61,18 +61,25 @@ const writeConfig = Effect.fnUntraced(function* (
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const source = yield* fs.readFileString(path.join(root, CONFIG_PATH));
+
   if (source === renderConfigFile(current)) {
     yield* writeFile(root, CONFIG_PATH, renderConfigFile(next));
+
     return true;
   }
+
   const edited = insertListEntry(source, addition.key, addition.entry);
+
   if (edited === undefined) return false;
   yield* writeFile(root, CONFIG_PATH, edited);
   const reloaded = yield* loadConfig(root).pipe(Effect.option);
+
   if (Option.isSome(reloaded) && Equal.equals(reloaded.value, next)) {
     return true;
   }
+
   yield* writeFile(root, CONFIG_PATH, source);
+
   return false;
 });
 
@@ -86,16 +93,21 @@ const updateConfig = Effect.fnUntraced(function* (
   const root = yield* resolveRoot(input.cwd);
   const config = yield* loadConfig(root);
   const addition = yield* pick(config);
+
   const next = yield* Schema.decodeEffect(ShoemakerConfig)(
     withAddition(config, addition),
   ).pipe(Effect.catchTag('SchemaError', (issue) => fail(issue.message)));
+
   if (!input.allowDirty) yield* ensureCleanTree(root);
+
   if (!(yield* writeConfig(root, config, next, addition))) {
     yield* Console.log(
       `${CONFIG_PATH} has hand-written parts shoemaker cannot edit safely, so it was left untouched.\nAdd this entry to its \`${addition.key}\` array, then run \`shoemaker sync\`:\n\n  ${renderInlineEntry(addition.entry)},`,
     );
+
     return yield* fail(`${CONFIG_PATH} not updated`);
   }
+
   yield* Console.log(`Updated ${CONFIG_PATH}`);
   yield* runSync({ root, dryRun: false, force: [], allowDirty: true });
 });
@@ -115,6 +127,7 @@ const addApp = Command.make(
   (input) =>
     updateConfig(input, (config) => {
       const taken = takenNames(config);
+
       const [app] = nameApps(
         [
           Option.match(input.name, {
@@ -124,11 +137,13 @@ const addApp = Command.make(
         ],
         taken,
       );
+
       if (app === undefined || taken.includes(app.name)) {
         return fail(
           `An app or package named ${app?.name ?? ''} already exists`,
         );
       }
+
       return Effect.succeed({ key: 'apps', entry: app } as const);
     }),
 ).pipe(Command.withDescription('Add an app to shoemaker.config.ts and sync'));

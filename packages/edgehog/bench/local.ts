@@ -33,13 +33,22 @@ import {
 } from 'shoemaker-utils/testing/postgres';
 
 import { benchMigrations } from './schema.ts';
-import { ownCost, runWorkload, workloads } from './workload.ts';
+import { ownCost, runWorkload, TooCostly, workloads } from './workload.ts';
 
 const DEADLINE_SECONDS = 120;
+
 // Above this the benchmark refuses to start, wherever it runs.
 const MOST_DOLLARS = 0.25;
 
 const Json = Schema.fromJsonString(Schema.Unknown);
+
+// The local workerd and its D1 gateway, failing for any reason of theirs.
+class LocalD1Failed extends Schema.TaggedError<
+  LocalD1Failed,
+  { readonly brand: unique symbol }
+>()('shoemaker-edgehog/bench/local/LocalD1Failed', {
+  cause: Schema.Defect(),
+}) {}
 
 interface Meter {
   readonly rowsWritten: Effect.Effect<Option.Option<number>>;
@@ -49,21 +58,29 @@ const unmetered: Meter = { rowsWritten: Effect.succeedNone };
 
 const runAll = Effect.fnUntraced(function* (database: string, meter: Meter) {
   yield* runMigrations(benchMigrations);
-  for (const [index, work] of workloads.entries()) {
-    const before = yield* meter.rowsWritten;
-    const outcome = yield* runWorkload(work, index + 1);
-    const after = yield* meter.rowsWritten;
-    const measuredRows = after.pipe(
-      Option.zipWith(before, (to, from) => to - from),
-      Option.getOrNull,
-    );
-    const line = yield* Schema.encodeEffect(Json)({
-      database,
-      ...outcome,
-      measuredRows,
-    });
-    yield* Console.log(line);
-  }
+
+  yield* Effect.forEach(
+    workloads,
+    Effect.fnUntraced(function* (work, index) {
+      const before = yield* meter.rowsWritten;
+      const outcome = yield* runWorkload(work, index + 1);
+      const after = yield* meter.rowsWritten;
+
+      const measuredRows = after.pipe(
+        Option.zipWith(before, (to, from) => to - from),
+        Option.getOrNull,
+      );
+
+      const line = yield* Schema.encodeEffect(Json)({
+        database,
+        ...outcome,
+        measuredRows,
+      });
+
+      yield* Console.log(line);
+    }),
+    { concurrency: 1, discard: true },
+  );
 });
 
 const rowsIn = (result: ReadonlyArray<{ readonly meta?: unknown }>) =>
@@ -80,10 +97,12 @@ const rowsIn = (result: ReadonlyArray<{ readonly meta?: unknown }>) =>
 const onD1 = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'd1' });
+
   const runtime = layerRuntime({
     api: { accountId: Effect.succeed('local') },
     storage: { directory },
   });
+
   let written = 0;
   const services = yield* Effect.context();
   const runPromise = Effect.runPromiseWith(services);
@@ -98,19 +117,20 @@ const onD1 = Effect.gen(function* () {
         runPromise,
       ),
     );
+
     return runAll('d1 (local workerd)', {
       rowsWritten: Effect.sync(() => Option.some(written)),
     }).pipe(Effect.provide(D1Client.layer({ db })));
   }).pipe(
     Effect.provide(runtime.pipe(Layer.provide(FetchHttpClient.layer))),
-    Effect.orDie,
-    // This package and the gateway resolve two copies of one runtime, whose
-    // services are the same by key and not by type.
+    Effect.mapError((cause) => LocalD1Failed.make({ cause })),
     (run) =>
+      // SAFETY: this package and the gateway resolve two copies of one
+      // runtime, whose services are the same by key and not by type.
       // oxlint-disable-next-line effecttsgo/unsafe-effect-type-assertion -- see above
       run as Effect.Effect<
         void,
-        never,
+        LocalD1Failed,
         FileSystem.FileSystem | SecureRandom.SecureRandom
       >,
   );
@@ -126,9 +146,11 @@ const onSqlite = Effect.gen(function* () {
 
 const onPostgres = Effect.gen(function* () {
   const source = yield* findPostgres;
+
   if (source.kind === 'none') {
     return yield* Console.log('There is no Postgres here, so none was run.');
   }
+
   yield* Effect.gen(function* () {
     const { database } = yield* Postgres;
     const layer = yield* database;
@@ -146,13 +168,7 @@ const onPostgres = Effect.gen(function* () {
 const names = ['d1', 'sqlite', 'postgres'] as const;
 
 const bounded = <E, R>(run: Effect.Effect<void, E, R>) =>
-  run.pipe(Effect.timeout(`${DEADLINE_SECONDS} seconds`), Effect.orDie);
-
-const runs = [
-  { name: 'd1', run: bounded(onD1) },
-  { name: 'sqlite', run: bounded(onSqlite) },
-  { name: 'postgres', run: bounded(onPostgres) },
-] as const;
+  run.pipe(Effect.timeout(`${DEADLINE_SECONDS} seconds`));
 
 const bench = Command.make(
   'bench',
@@ -168,17 +184,26 @@ const bench = Command.make(
       rounds: 1,
       deadlineSeconds: DEADLINE_SECONDS,
     });
+
     yield* Console.log(
       `On Cloudflare this would write at most ${cost.rows} rows in ${cost.requests} requests, for at most ${cost.dollars.toFixed(4)} dollars. Here it is free.`,
     );
+
     if (cost.dollars > MOST_DOLLARS) {
-      return yield* Effect.die(
-        new Error(`It may cost more than ${MOST_DOLLARS} dollars.`),
-      );
+      return yield* TooCostly.make({
+        dollars: cost.dollars,
+        most: MOST_DOLLARS,
+      });
     }
-    for (const { name, run } of runs) {
-      if (Option.isNone(database) || database.value === name) yield* run;
-    }
+
+    const chosen = (name: (typeof names)[number]) =>
+      Option.isNone(database) || database.value === name;
+
+    if (chosen('d1')) yield* bounded(onD1);
+
+    if (chosen('sqlite')) yield* bounded(onSqlite);
+
+    if (chosen('postgres')) yield* bounded(onPostgres);
   }),
 ).pipe(Command.withDescription('Benchmark the collector and the atomic write'));
 

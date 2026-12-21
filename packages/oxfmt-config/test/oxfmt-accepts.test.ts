@@ -9,12 +9,14 @@ import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 
 const Json = Schema.fromJsonString(Schema.Json);
 const entry = fileURLToPath(new URL('../src/index.ts', import.meta.url));
+
 const config = Effect.map(
   Schema.encodeUnknownEffect(Json)(entry),
   (from) =>
     `import { defineShoemakerFormat } from ${from};\n` +
     'export default defineShoemakerFormat();\n',
 );
+
 const oxfmtBin = fileURLToPath(
   new URL('bin/oxfmt', import.meta.resolve('oxfmt/package.json')),
 );
@@ -33,6 +35,7 @@ layer(services)((it) => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
       const dir = yield* fs.makeTempDirectoryScoped({
         prefix: 'shoemaker-oxfmt-config-',
       });
@@ -52,6 +55,7 @@ layer(services)((it) => {
           { cwd: dir },
         ),
       );
+
       const [stdout, stderr, status] = yield* Effect.all(
         [
           handle.stdout.pipe(Stream.decodeText, Stream.mkString),

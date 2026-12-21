@@ -53,7 +53,7 @@ const sensitive: Scenario = {
   ],
 };
 
-export const scenarios: Readonly<Record<string, Scenario>> = {
+export const scenarios = {
   thrown: {},
   'cause-chain': {},
   'not-an-error': {},
@@ -92,4 +92,4 @@ export const scenarios: Readonly<Record<string, Scenario>> = {
   'answer-500': { requests: twice, answer: { status: 500 } },
   'no-answer': { requests: twice, answer: 'hang' },
   unreachable: { requests: twice, answer: 'unreachable' },
-};
+} satisfies Readonly<Record<string, Scenario>>;

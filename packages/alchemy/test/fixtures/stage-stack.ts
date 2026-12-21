@@ -12,32 +12,40 @@ import { Secret } from '../../secrets/src/index.ts';
 
 // Counts evaluations of this module and loads per stage, so tests can prove
 // each happens once.
+// SAFETY: this module owns the counters and is the only writer; the test reads them back with the same types
 const counters = globalThis as {
   stageStackEvaluations?: number;
   stageStackLoads?: Record<string, number>;
 };
+
 counters.stageStackEvaluations = (counters.stageStackEvaluations ?? 0) + 1;
 
 export const stageLoads = (stage: string) =>
+  // SAFETY: the counters this module sets on globalThis, read back with the type they were written with
   (globalThis as { stageStackLoads?: Record<string, number> })
     .stageStackLoads?.[stage] ?? 0;
 
 export class FixtureGuardError extends Schema.TaggedError<
   FixtureGuardError,
   { readonly brand: unique symbol }
->()('FixtureGuardError', { message: Schema.String }) {}
+>()('shoemaker-alchemy/test/fixtures/stage-stack/FixtureGuardError', {
+  message: Schema.String,
+}) {}
 
 export const DatabaseUrl = Secret.string('DATABASE_URL', {
   description: 'Postgres connection',
   schema: Schema.URLFromString,
 });
+
 export const SigningKey = Secret.redacted('SIGNING_KEY', {
   description: 'Release signing key',
   stages: ['prod'],
 });
+
 export const PackageToken = Secret.redacted('PACKAGE_TOKEN', {
   description: 'Package registry token',
 });
+
 export const Webhook = Secret.optional(
   Secret.redacted('WEBHOOK_URL', { description: 'Build notices' }),
 );
@@ -51,7 +59,7 @@ const values = (env: Readonly<Record<string, string>>) =>
     { asPrimary: true },
   );
 
-const byStage: Record<string, Record<string, string>> = {
+const byStage = {
   prod: {
     API_URL: 'https://prod.example',
     DATABASE_URL: 'postgres://db.example/prod',
@@ -75,16 +83,20 @@ const guard = ConfigProvider.layer(
     counters.stageStackLoads ??= {};
     const loads = counters.stageStackLoads;
     loads[stage] = (loads[stage] ?? 0) + 1;
+
     if (stage === 'hang') return yield* Effect.never;
+
     // Fails its first load only, so a retry can succeed.
     if (stage === 'flaky' && loads[stage] === 1) {
       return yield* FixtureGuardError.make({ message: 'Flaky first load' });
     }
+
     if (stage === 'broken') {
       return yield* FixtureGuardError.make({
         message: 'Fixture guard rejected this stage',
       });
     }
+
     return yield* ConfigProvider.ConfigProvider;
   }),
 );
@@ -94,6 +106,7 @@ const derived = ConfigProvider.layerAdd(
   Effect.gen(function* () {
     const shared = yield* Config.String('SHARED_ONLY');
     const profile = yield* Config.option(Config.String('ALCHEMY_PROFILE'));
+
     return ConfigProvider.fromEnv({
       env: {
         DERIVED: `${shared}-derived`,
@@ -110,6 +123,7 @@ export default Alchemy.Stack(
     providers: Layer.effectDiscard(
       Effect.die(new Error('providers layer must not be built')),
     ),
+    // SAFETY: the layer only dies and is never built: the runner reads `secrets` without building state
     state: Layer.effectDiscard(
       Effect.die(new Error('state layer must not be built')),
     ) as never,
@@ -129,9 +143,7 @@ export default Alchemy.Stack(
               SHARED_ONLY: 'shared-value',
             }),
             values(
-              byStage[
-                stage === 'prod' || stage === 'staging' ? stage : 'dev'
-              ] ?? {},
+              byStage[stage === 'prod' || stage === 'staging' ? stage : 'dev'],
             ),
             derived,
             Secrets.ProcessEnv(),

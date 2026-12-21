@@ -13,6 +13,7 @@ export const makeProvider = Effect.fnUntraced(function* (
   options: { readonly lazy?: boolean; readonly projectId?: number } = {},
 ) {
   const context = yield* Effect.context<FlagDefinitions>();
+
   return edgehogProvider({
     projectId: 1,
     run: Effect.runPromiseWith(context),
@@ -31,9 +32,11 @@ export const register = Effect.fnUntraced(function* (provider: Provider) {
   client.addHandler(ProviderEvents.Ready, () => {
     announced += 1;
   });
+
   const registered = yield* Effect.exit(
     Effect.promise(() => OpenFeature.setProviderAndWait(domain, provider)),
   );
+
   return { client, registered, announced: () => announced };
 });
 

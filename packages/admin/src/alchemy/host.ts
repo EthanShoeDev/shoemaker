@@ -1,4 +1,3 @@
-import type { Output } from 'alchemy/Output';
 import { CurrentRuntimeContext, sanitizeKey } from 'alchemy/RuntimeContext';
 import { Stack } from 'alchemy/Stack';
 import { Effect, Option } from 'effect';
@@ -20,21 +19,30 @@ export const migrateHost = <E, RIn, R, R2>(
   database: Effect.Effect<DeployDatabase<E, RIn, R>, never, R2>,
 ): Effect.Effect<void> => {
   if (globalThis.__ALCHEMY_RUNTIME__ === true) return Effect.void;
+
   const bind = Effect.gen(function* () {
     const stack = yield* Effect.serviceOption(Stack);
+
     if (Option.isNone(stack)) return;
     const host = yield* CurrentRuntimeContext;
+
     if (host === undefined) {
+      // oxlint-disable-next-line effect-failures/no-effect-die -- Alchemy's host init fails only with ConfigError, and this is a misuse, not configuration.
       return yield* Effect.die(
         new Error(`migrateHost('${id}') was called outside a host's init.`),
       );
     }
+
     // dynamic-import -- deployed bundles drop the branch, and this with it
     const { migrate } = yield* Effect.promise(() => import('./actions.ts'));
     const target = yield* database;
     const migrated = yield* migrate(id, product, target);
-    yield* host.set(sanitizeKey(id), migrated as Output);
+    yield* host.set(sanitizeKey(id), migrated);
   });
-  // oxlint-disable-next-line effecttsgo/unsafe-effect-type-assertion -- the database's and Action's services are there whenever a stack is read, but a host's init type admits only runtime ones; a missing one fails the plan
+
+  // SAFETY: the database's and Action's services are there whenever a stack
+  // is read, but a host's init type admits only runtime ones; a missing one
+  // fails the plan.
+  // oxlint-disable-next-line effecttsgo/unsafe-effect-type-assertion -- the SAFETY comment above holds the invariant
   return bind as Effect.Effect<void>;
 };

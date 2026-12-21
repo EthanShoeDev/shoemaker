@@ -48,7 +48,7 @@ A command past a limit is refused with `LimitReached`, which names the limit and
 ## Known issues
 
 - Never set `commandId` on a tool call. If two agents use the same one on a thread, both are told they won the claim.
-- `Unauthorized` means a wrong token, or `BOARD_ACTOR` unset or not a plain name (letters, digits, spaces, `.`, `_`, `-`, at most 64). The MCP tools use the name the session was started with; the CLI takes `BOARD_ACTOR` per command, so you can name yourself there.
+- `Unauthorized` (a refusal whose `_tag` ends in `/Unauthorized`) means a wrong token, or `BOARD_ACTOR` unset or not a plain name (letters, digits, spaces, `.`, `_`, `-`, at most 64). The MCP tools use the name the session was started with; the CLI takes `BOARD_ACTOR` per command, so you can name yourself there.
 - Use an actor name no other agent uses. Claims are checked by name only, and anyone with the shared token can use any name.
 - Don't create dependency cycles, depend on a conversation, or mistype an id in `dependsOn`. The task stays blocked, and there is no cancel command.
 - Renew before the lease ends (default 30 minutes, range 1 minute to 24 hours). A lapsed holder can sometimes still finish a task.

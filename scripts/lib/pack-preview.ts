@@ -20,7 +20,6 @@ import {
   Option,
   Order,
   Path,
-  Predicate,
   Record,
   Schema,
   String,
@@ -28,7 +27,11 @@ import {
 import { Digest } from 'effect/crypto';
 import { packTar, type ParsedTarEntryWithData, unpackTar } from 'modern-tar';
 
-import { renderJson } from '../../packages/cli/src/engine/json.ts';
+import {
+  isJsonRecord,
+  renderJson,
+} from '../../packages/cli/src/engine/json.ts';
+import type { JsonRecord } from '../../packages/cli/src/engine/json.ts';
 import { packLocal } from './pack-local.ts';
 import { publishablePackages, repoRoot } from './packages.ts';
 import { run } from './run.ts';
@@ -51,10 +54,12 @@ const MANIFEST_ENTRY = 'package/package.json';
 class PreviewPackError extends Schema.TaggedError<
   PreviewPackError,
   { readonly brand: unique symbol }
->()('PreviewPackError', { message: Schema.String }) {}
+>()('shoemaker-monorepo/scripts/lib/pack-preview/PreviewPackError', {
+  message: Schema.String,
+}) {}
 
 const PackageJson = Schema.fromJsonString(
-  Schema.Record(Schema.String, Schema.Unknown),
+  Schema.Record(Schema.String, Schema.Json),
 );
 
 // A raw tarball from `bun pm pack`, and the package directory it came from.
@@ -84,11 +89,13 @@ const manifestOf = Effect.fnUntraced(function* (
     Array.findFirst(entries, (entry) => entry.header.name === MANIFEST_ENTRY),
     (entry) => Option.fromNullishOr(entry.data),
   );
+
   if (Option.isNone(data)) {
     return yield* PreviewPackError.make({
       message: `${file} has no ${MANIFEST_ENTRY}`,
     });
   }
+
   return yield* Schema.decodeEffect(PackageJson)(
     new TextDecoder().decode(data.value),
   );
@@ -97,18 +104,21 @@ const manifestOf = Effect.fnUntraced(function* (
 // Points every installed dependency found in `links` at its URL. Key order is
 // kept: it is part of the tarball's bytes.
 const rewriteDependencies = (
-  manifest: Record<string, unknown>,
+  manifest: JsonRecord,
   links: ReadonlyMap<string, string>,
 ) => {
   const rewritten = { ...manifest };
+
   for (const section of INSTALLED) {
     const deps = manifest[section];
-    if (!Predicate.isObject(deps)) continue;
+
+    if (!isJsonRecord(deps)) continue;
     rewritten[section] = Record.map(
       deps,
       (spec, name) => links.get(name) ?? spec,
     );
   }
+
   return rewritten;
 };
 
@@ -148,6 +158,7 @@ const repack = Effect.fnUntraced(function* (
   const entries = yield* unpack(raw);
   const manifest = yield* manifestOf(file, entries);
   const rewritten = yield* renderJson(rewriteDependencies(manifest, links));
+
   const files = Array.map(Array.sort(entries, byEntryName), (entry) =>
     normalized(
       entry,
@@ -156,42 +167,54 @@ const repack = Effect.fnUntraced(function* (
         : (entry.data ?? new Uint8Array()),
     ),
   );
+
   const tar = yield* Effect.promise(() => packTar(files));
+
   return gzipSync(tar, { level: 9 });
 });
 
 // Packages grouped so each comes after the packages it installs: a tarball
 // links to its dependencies' hashes, so they are packed first.
-const dependencyLevels = Effect.fnUntraced(function* (
+const dependencyLevels = (
   graph: ReadonlyMap<string, ReadonlyArray<string>>,
-) {
-  const levels: Array<ReadonlyArray<string>> = [];
-  const done = new Set<string>();
+) => {
   const names = [...graph.keys()];
-  while (done.size < graph.size) {
+
+  // The next level is every package whose dependencies are all done.
+  const from = (
+    done: ReadonlySet<string>,
+    levels: ReadonlyArray<ReadonlyArray<string>>,
+  ): Effect.Effect<ReadonlyArray<ReadonlyArray<string>>, PreviewPackError> => {
+    if (done.size >= graph.size) return Effect.succeed(levels);
     const pending = Array.filter(names, (name) => !done.has(name));
+
     const ready = Array.sort(
       Array.filter(pending, (name) =>
         Array.every(graph.get(name) ?? [], (dep) => done.has(dep)),
       ),
       String.Order,
     );
+
     if (Array.isArrayEmpty(ready)) {
-      return yield* PreviewPackError.make({
-        message: `Dependency cycle among ${Array.join(pending, ', ')}`,
-      });
+      return Effect.fail(
+        PreviewPackError.make({
+          message: `Dependency cycle among ${Array.join(pending, ', ')}`,
+        }),
+      );
     }
-    for (const name of ready) done.add(name);
-    levels.push(ready);
-  }
-  return levels;
-});
+
+    return from(new Set([...done, ...ready]), [...levels, ready]);
+  };
+
+  return from(new Set(), []);
+};
 
 const readRaw = Effect.fnUntraced(function* (raw: RawTarball) {
   const fs = yield* FileSystem.FileSystem;
   const bytes = yield* fs.readFile(raw.file);
   const entries = yield* unpack(bytes);
   const manifest = yield* manifestOf(raw.file, entries);
+
   return {
     ...raw,
     bytes,
@@ -199,7 +222,11 @@ const readRaw = Effect.fnUntraced(function* (raw: RawTarball) {
     version: globalThis.String(manifest.version),
     deps: Array.flatMap(INSTALLED, (section) => {
       const deps = manifest[section];
-      return Predicate.isObject(deps) ? Record.keys(deps) : [];
+
+      if (!isJsonRecord(deps)) return [];
+      const record: JsonRecord = deps;
+
+      return Record.keys(record);
     }),
   };
 });
@@ -213,10 +240,13 @@ export const repackAll = Effect.fnUntraced(function* (
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+
   const read = yield* Effect.forEach(raws, readRaw, {
     concurrency: 'unbounded',
   });
+
   const byName = new Map(Array.map(read, (pkg) => [pkg.name, pkg] as const));
+
   const graph = new Map(
     Array.map(
       read,
@@ -227,38 +257,49 @@ export const repackAll = Effect.fnUntraced(function* (
         ] as const,
     ),
   );
+
   const levels = yield* dependencyLevels(graph);
   const links = new Map<string, string>();
   const described: Array<ManifestPackage> = [];
-  for (const level of levels) {
-    const inLevel = Array.getSomes(
-      Array.map(level, (name) => Option.fromNullishOr(byName.get(name))),
-    );
-    const packed = yield* Effect.forEach(
-      inLevel,
-      (pkg) =>
-        Effect.gen(function* () {
-          const file = tarballFile(pkg.name);
-          const bytes = yield* repack(pkg.file, pkg.bytes, links);
-          yield* fs.writeFile(path.join(outDir, file), bytes);
-          const hash = yield* sha256(bytes);
-          return {
-            name: pkg.name,
-            version: pkg.version,
-            dir: pkg.dir,
-            group: GROUP.name,
-            file,
-            sha256: hash,
-            size: bytes.byteLength,
-          };
-        }),
-      { concurrency: 'unbounded' },
-    );
-    for (const entry of packed) {
-      links.set(entry.name, tarballUrl(registry, entry.name, entry.sha256));
-      described.push(entry);
-    }
-  }
+
+  // Level by level: a level's tarballs link to the ones before it.
+  yield* Effect.forEach(
+    levels,
+    Effect.fnUntraced(function* (level) {
+      const inLevel = Array.getSomes(
+        Array.map(level, (name) => Option.fromNullishOr(byName.get(name))),
+      );
+
+      const packed = yield* Effect.forEach(
+        inLevel,
+        (pkg) =>
+          Effect.gen(function* () {
+            const file = tarballFile(pkg.name);
+            const bytes = yield* repack(pkg.file, pkg.bytes, links);
+            yield* fs.writeFile(path.join(outDir, file), bytes);
+            const hash = yield* sha256(bytes);
+
+            return {
+              name: pkg.name,
+              version: pkg.version,
+              dir: pkg.dir,
+              group: GROUP.name,
+              file,
+              sha256: hash,
+              size: bytes.byteLength,
+            };
+          }),
+        { concurrency: 'unbounded' },
+      );
+
+      for (const entry of packed) {
+        links.set(entry.name, tarballUrl(registry, entry.name, entry.sha256));
+        described.push(entry);
+      }
+    }),
+    { concurrency: 1, discard: true },
+  );
+
   return Array.sort(
     described,
     Order.mapInput(String.Order, (entry: ManifestPackage) => entry.name),
@@ -279,8 +320,10 @@ export const previewManifest = Effect.fnUntraced(function* (
     head,
     packages,
   });
+
   const text = `${json}\n`;
   const hash = yield* sha256(new TextEncoder().encode(text));
+
   return { text, artifact: manifestArtifactName(hash) };
 });
 
@@ -292,6 +335,7 @@ export const rawTarballs = Effect.fnUntraced(function* (
   const path = yield* Path.Path;
   const root = yield* repoRoot;
   const packages = yield* publishablePackages;
+
   return Array.getSomes(
     Array.map(packages, (pkg) =>
       Option.map(Record.get(files, pkg.name), (url) => ({
@@ -318,11 +362,14 @@ export const packPreview = Effect.fnUntraced(function* (
   yield* fs.remove(outDir, { recursive: true, force: true });
   yield* fs.makeDirectory(outDir, { recursive: true });
   const packages = yield* repackAll(raws, registry, outDir);
+
   const manifest = yield* previewManifest(
     packages,
     registry,
     String.trim(headLine),
   );
+
   yield* fs.writeFileString(path.join(outDir, MANIFEST_FILE), manifest.text);
+
   return { packages, artifact: manifest.artifact };
 });

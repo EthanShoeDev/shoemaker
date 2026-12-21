@@ -29,10 +29,12 @@ describe('sync reads what the repo installs', () => {
           let seen: GenerateOptions | undefined;
           const config = presets.minimal;
           assert.isDefined(config);
+
           if (config === undefined) return;
           yield* planRepo(dir, config).pipe(
             Effect.provideService(Generate, (_, options) => {
               seen = options;
+
               return { files: [], aggregate: emptyAggregate };
             }),
           );
@@ -60,10 +62,12 @@ describe('sync reads what the repo installs', () => {
           let seen: GenerateOptions | undefined;
           const config = presets.minimal;
           assert.isDefined(config);
+
           if (config === undefined) return;
           yield* planRepo(dir, config).pipe(
             Effect.provideService(Generate, (_, options) => {
               seen = options;
+
               return { files: [], aggregate: emptyAggregate };
             }),
           );

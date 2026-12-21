@@ -129,16 +129,35 @@ export const DataSource = Resource<DataSource>('Grafana.DataSource');
 export class ReadOnlyNeedsDataSourceApi extends Schema.TaggedError<
   ReadOnlyNeedsDataSourceApi,
   { readonly brand: unique symbol }
->()('ReadOnlyNeedsDataSourceApi', { uid: Schema.String }) {
+>()('shoemaker-alchemy/grafana/src/data-source/ReadOnlyNeedsDataSourceApi', {
+  uid: Schema.String,
+}) {
   override get message() {
     return `Data source '${this.uid}' declares readOnly, which Grafana's classic API can't set: start Grafana with the datasource.useNewCRUDAPIs feature toggle, or drop readOnly`;
   }
 }
 
+/**
+ * The spec fields both APIs report. The `app-platform` API's spec also holds
+ * whatever keys the plugin type adds, which subsetEqual reads as it finds them.
+ */
+interface LiveSpec {
+  readonly title?: string | undefined;
+  readonly url?: string | undefined;
+  readonly access?: string | undefined;
+  readonly basicAuth?: boolean | undefined;
+  readonly basicAuthUser?: string | undefined;
+  readonly database?: string | undefined;
+  readonly user?: string | undefined;
+  readonly withCredentials?: boolean | undefined;
+  readonly jsonData?: Services.classic.DataSource['jsonData'];
+  readonly readOnly?: boolean | undefined;
+}
+
 /** What either API says of a data source, in the `app-platform` API's terms. */
 interface Live {
   readonly type: string;
-  readonly spec: Readonly<Record<string, unknown>>;
+  readonly spec: LiveSpec;
   readonly secureKeys: ReadonlyArray<string>;
   readonly isDefault: boolean;
 }
@@ -158,15 +177,17 @@ const hashSecrets = Effect.fn(function* (props: DataSourceProps) {
   const canonical = yield* Schema.encodeEffect(Json)(
     Arr.sort(Rec.toEntries(secretsOf(props)), entryOrder),
   );
+
   const digest = yield* Digest.Digest;
+
   return yield* digest.digestHex(
     Digest.sha256,
     new TextEncoder().encode(canonical),
   );
 });
 
-const sortedKeys = (record: unknown) =>
-  Predicate.isObject(record) ? Arr.sort(Rec.keys(record), Order.String) : [];
+const sortedKeys = <V>(record: Readonly<Record<string, V>> | undefined) =>
+  record === undefined ? [] : Arr.sort(Rec.keys(record), Order.String);
 
 /** The keys Grafana holds that the declaration dropped. */
 const droppedKeys = (props: DataSourceProps, live: Option.Option<Live>) =>
@@ -273,24 +294,28 @@ const classic = {
   update: (props: DataSourceProps, secrets: boolean) =>
     Effect.gen(function* () {
       yield* refuseReadOnly(props);
+
       const live = yield* Services.classic.getDataSourceByUID({
         uid: props.uid,
       });
-      const written = yield* Services.classic.updateDataSourceByUID({
+
+      const request: Services.classic.UpdateDataSourceByUIDRequest = {
         ...classicSettings(props),
         // A full replace: left out, Grafana would unset it.
         isDefault: props.isDefault ?? live.isDefault ?? false,
         // The optimistic lock: Grafana refuses an older version with a 409.
         version: live.version,
-        ...(secrets
-          ? {
-              secureJsonData: classicSecrets(
-                props,
-                Option.some(fromClassic(live)),
-              ),
-            }
-          : {}),
-      });
+      };
+
+      if (secrets) {
+        request.secureJsonData = classicSecrets(
+          props,
+          Option.some(fromClassic(live)),
+        );
+      }
+
+      const written = yield* Services.classic.updateDataSourceByUID(request);
+
       return fromClassic(written.datasource);
     }).pipe(afterWrite),
   delete: (uid: string) =>
@@ -327,6 +352,7 @@ const appPlatformLabels = (
   live: Services.dataSources.ObjectMetaLabelsMap = {},
 ) => {
   const others = Rec.remove(live, DEFAULT_LABEL);
+
   return (props.isDefault ?? labelledDefault(live))
     ? { ...others, [DEFAULT_LABEL]: 'true' }
     : others;
@@ -350,6 +376,7 @@ const appPlatformSecrets = (
 
 const getAppPlatform = Effect.fn(function* (uid: string, type: string) {
   const ns = yield* namespace;
+
   return yield* Services.dataSources.getDataSource({
     group: dataSourceGroup(type),
     namespace: ns,
@@ -364,7 +391,8 @@ const replaceAppPlatform = Effect.fn(function* (
   const ns = yield* namespace;
   const group = dataSourceGroup(props.type);
   const live = yield* getAppPlatform(props.uid, props.type);
-  const written = yield* Services.dataSources.replaceDataSource({
+
+  const request: Services.dataSources.ReplaceDataSourceRequest = {
     group,
     namespace: ns,
     name: props.uid,
@@ -379,22 +407,25 @@ const replaceAppPlatform = Effect.fn(function* (
       ...lockedAt(live.metadata.resourceVersion),
     },
     spec: appPlatformSpec(props),
-    // Left out, Grafana keeps the secrets it has.
-    ...(secrets
-      ? {
-          secure: appPlatformSecrets(
-            props,
-            Option.some(fromAppPlatform(props.type, live)),
-          ),
-        }
-      : {}),
-  });
+  };
+
+  // Left out, Grafana keeps the secrets it has.
+  if (secrets) {
+    request.secure = appPlatformSecrets(
+      props,
+      Option.some(fromAppPlatform(props.type, live)),
+    );
+  }
+
+  const written = yield* Services.dataSources.replaceDataSource(request);
+
   return fromAppPlatform(props.type, written);
 });
 
 const createAppPlatform = Effect.fn(function* (props: DataSourceProps) {
   const ns = yield* namespace;
   const group = dataSourceGroup(props.type);
+
   return yield* Services.dataSources
     .createDataSource({
       group,
@@ -448,6 +479,7 @@ const appPlatform = {
  */
 const servesAppPlatform = Effect.fn(function* (type: string) {
   const ns = yield* namespace;
+
   return yield* Services.dataSources
     .listDataSource({ group: dataSourceGroup(type), namespace: ns, limit: 1 })
     .pipe(
@@ -468,21 +500,25 @@ export interface DataSourceProviderOptions {
 
 export const DataSourceProvider = (options: DataSourceProviderOptions = {}) => {
   const choice = options.api ?? 'auto';
+
   const find = Effect.fn(function* (uid: string, type: string) {
     return (yield* useAppPlatform(choice, type))
       ? yield* appPlatform.find(uid, type)
       : yield* classic.find(uid);
   });
+
   return Provider.succeed(DataSource, {
     stables: ['uid', 'type'],
     // No `list`: each plugin serves its data sources in its own group, so
     // there's no one call that lists them all.
     read: Effect.fn(function* ({ olds, output }) {
       const live = yield* find(olds.uid, olds.type);
+
       if (Option.isNone(live)) return undefined;
       // The digest is of the declaration, which Grafana can't give back.
       const hash = yield* hashSecrets(olds);
       const attributes = attributesOf(olds.uid, live.value, hash);
+
       return output ? attributes : Unowned(attributes);
     }),
     diff: ({ news, olds }) =>
@@ -495,36 +531,48 @@ export const DataSourceProvider = (options: DataSourceProviderOptions = {}) => {
     reconcile: Effect.fn(function* ({ news, output }) {
       const onAppPlatform = yield* useAppPlatform(choice, news.type);
       const hash = yield* hashSecrets(news);
+
       const found = onAppPlatform
         ? yield* appPlatform.find(news.uid, news.type)
         : yield* classic.find(news.uid);
+
       if (Option.isNone(found)) {
         const created = onAppPlatform
           ? yield* appPlatform.create(news)
           : yield* classic.create(news);
+
         return attributesOf(news.uid, created, hash);
       }
+
       const live = found.value;
+
       const declared = onAppPlatform
         ? appPlatformSpec(news)
         : { ...news.spec, readOnly: news.spec.readOnly ?? false };
+
       const specChanged =
         live.type !== news.type ||
         !subsetEqual(declared, live.spec) ||
         (news.isDefault !== undefined && news.isDefault !== live.isDefault);
+
       const keysChanged =
         Arr.join(live.secureKeys, ',') !==
         Arr.join(sortedKeys(secretsOf(news)), ',');
+
       const hashChanged = output !== undefined && output.secureHash !== hash;
+
       if (!specChanged && !keysChanged && !hashChanged) {
         return attributesOf(news.uid, live, hash);
       }
+
       // Without a previous digest (an adopted data source) the values Grafana
       // holds are unknown, so a write the spec needs sends them too.
       const secrets = keysChanged || hashChanged || output === undefined;
+
       const written = onAppPlatform
         ? yield* appPlatform.update(news, secrets)
         : yield* classic.update(news, secrets);
+
       return attributesOf(news.uid, written, hash);
     }),
     delete: Effect.fn(function* ({ olds }) {

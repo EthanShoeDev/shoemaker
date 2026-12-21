@@ -23,8 +23,11 @@ export interface PackageInput {
 const pkg = (input: PackageInput) =>
   Effect.gen(function* () {
     const { pkgManager, distroId } = yield* facts;
+
     if (pkgManager === 'apt') return yield* execute(makeAptStep(input));
+
     if (pkgManager === 'dnf') return yield* execute(makeDnfStep(input));
+
     return yield* StepFailed.make({
       message: `package: no supported package manager (apt or dnf) on ${distroId || 'this host'}`,
       kind: 'package',

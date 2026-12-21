@@ -31,8 +31,15 @@ export type GrafanaOpContext = Credentials | HttpClient.HttpClient;
 // that changes them, or answers with a real 404 or 409, fails it.
 const NOT_FOUND = [/^data source not found$/u];
 const CONFLICT = [/^trying to update old version of datasource$/u];
+
 const SERVICE_ACCOUNT_CREATE =
   /^strconv\.ParseInt: parsing "service-account:\d+": invalid syntax$/u;
+
+/** The fields of a Kubernetes `Status` the error envelope carries. */
+interface StatusEnvelope {
+  code?: string;
+  message?: string;
+}
 
 /**
  * Bearer-authenticated JSON at the instance origin: the generated paths carry
@@ -47,26 +54,40 @@ export const GrafanaProtocol = restProtocol({
   }),
   // Failures are Kubernetes `Status` objects, whose `reason` (`NotFound`,
   // `AlreadyExists`, `Conflict`) is the machine-readable code.
-  errorEnvelope: (body) => ({
-    ...(Predicate.hasProperty(body, 'reason') && Predicate.isString(body.reason)
-      ? { code: body.reason }
-      : {}),
-    ...(Predicate.hasProperty(body, 'message') &&
-    Predicate.isString(body.message)
-      ? { message: body.message }
-      : {}),
-  }),
+  errorEnvelope: (body) => {
+    const envelope: StatusEnvelope = {};
+
+    if (
+      Predicate.hasProperty(body, 'reason') &&
+      Predicate.isString(body.reason)
+    ) {
+      envelope.code = body.reason;
+    }
+
+    if (
+      Predicate.hasProperty(body, 'message') &&
+      Predicate.isString(body.message)
+    ) {
+      envelope.message = body.message;
+    }
+
+    return envelope;
+  },
   classifyError: ({ status, message }) => {
     if (status !== 500) return undefined;
+
     if (Arr.some(NOT_FOUND, (pattern) => pattern.test(message))) {
       return new NotFound({ message });
     }
+
     if (Arr.some(CONFLICT, (pattern) => pattern.test(message))) {
       return new Conflict({ message });
     }
+
     if (SERVICE_ACCOUNT_CREATE.test(message)) {
       return new ServiceAccountCreateRejected({ message });
     }
+
     return undefined;
   },
   unknownError: (info) => new UnknownGrafanaError(unknownErrorProps(info)),

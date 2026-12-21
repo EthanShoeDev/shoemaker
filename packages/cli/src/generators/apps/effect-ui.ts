@@ -6,6 +6,7 @@ import {
   packageTsconfig,
   seed,
   workspacePackageJson,
+  type WorkspacePackage,
 } from '../shared.ts';
 import {
   appDir,
@@ -22,6 +23,7 @@ import { appStylesheet, themeDependency } from './theme.ts';
 // follows `examples/counter`. Effect UI ships in `effect`. Both leave out
 // effect/ui/kit so the starter has no component library to unpick.
 const dependencies = ['effect'];
+
 const devDependencies = [
   ...toolchainDevDependencies,
   '@effect/platform-node',
@@ -209,6 +211,7 @@ export const AppRoute = Route.union({
   About: Route.make('/about'),
   NotFound: Route.make('/*'),
 });
+
 export type AppRoute = typeof AppRoute.Type;
 `;
 
@@ -249,6 +252,7 @@ export const App = Html.component({
       About: () => 'About',
       NotFound: () => 'Not found',
     });
+
     return [
       Head.title(\`\${title} | ${app.name}\`),
       HtmlHead.lang('en'),
@@ -314,9 +318,11 @@ const Main = Layer.unwrap(
     const container = yield* Effect.fromNullishOr(
       document.querySelector('#app'),
     );
+
     const state = yield* Schema.decodeEffect(ServerState)(
       document.querySelector('#state')?.textContent ?? '',
     );
+
     return HtmlHydrate.hydrate(App, Router.props(AppRoute), container, state);
   }),
 ).pipe(Layer.provide(BrowserRouter.layer({ routes: AppRoute })));
@@ -350,6 +356,7 @@ export declare const handler: (
   request: Request,
   context?: Context.Context<never>,
 ) => Promise<Response>;
+
 export declare const dispose: () => Promise<void>;
 `;
 
@@ -412,6 +419,7 @@ describe('App', () => {
       const scene = yield* HtmlScene.make(App, {
         route: AppRoute.NotFound({ params: { '*': 'nope' } }),
       });
+
       scene
         .expect(HtmlLocator.role('heading', { name: 'Not found' }))
         .toExist();
@@ -473,6 +481,7 @@ export const hasEffectUiWorker = (ctx: GenContext, app: App) =>
 
 const sources = (ctx: GenContext, app: App) => {
   const dir = appDir(app);
+
   return renderingOf(app) === 'ssr'
     ? [
         owned(`${dir}/vite.config.ts`, ssrViteConfig(app)),
@@ -502,18 +511,24 @@ const sources = (ctx: GenContext, app: App) => {
 export const effectUiApp = (ctx: GenContext, app: App): Contribution => {
   const dir = appDir(app);
   const ssr = renderingOf(app) === 'ssr';
+
+  const pkg: WorkspacePackage = {
+    dir,
+    name: app.name,
+    scripts: { dev: 'vite', build: 'vite build', start: 'vite preview' },
+    dependencies,
+    devDependencies,
+    workspaceDependencies: themeDependency(ctx),
+  };
+
   return {
     files: [
-      workspacePackageJson(ctx, {
-        dir,
-        name: app.name,
-        scripts: { dev: 'vite', build: 'vite build', start: 'vite preview' },
-        dependencies,
-        devDependencies,
-        workspaceDependencies: themeDependency(ctx),
-        // Typed from src/ before a build, loaded from the build after one.
-        ...(ssr
+      workspacePackageJson(
+        ctx,
+        ssr
           ? {
+              ...pkg,
+              // Typed from src/ before a build, loaded from the build after one.
               extra: {
                 imports: {
                   '#server': {
@@ -523,8 +538,8 @@ export const effectUiApp = (ctx: GenContext, app: App): Contribution => {
                 },
               },
             }
-          : {}),
-      }),
+          : pkg,
+      ),
       packageTsconfig(dir, {
         compilerOptions: {
           lib: ['ES2024', 'DOM', 'DOM.Iterable'],

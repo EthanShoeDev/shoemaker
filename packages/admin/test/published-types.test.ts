@@ -37,10 +37,12 @@ const run = Effect.fnUntraced(function* (
   cwd: string,
 ) {
   const handle = yield* ChildProcess.make('bun', ['run', ...args], { cwd });
+
   const [output, code] = yield* Effect.all(
     [handle.all.pipe(Stream.decodeText, Stream.mkString), handle.exitCode],
     { concurrency: 2 },
   );
+
   assert.strictEqual(Number(code), 0, output);
 });
 
@@ -61,6 +63,7 @@ it.layer(NodeServices.layer)('the published declarations', (it) => {
           PACKAGE,
         );
         yield* fs.writeFileString(path.join(root, 'consumer.ts'), CONSUMER);
+
         const tsconfig = yield* Schema.encodeEffect(Json)({
           extends: path.resolve(
             PACKAGE,
@@ -74,6 +77,7 @@ it.layer(NodeServices.layer)('the published declarations', (it) => {
           },
           include: ['consumer.ts'],
         });
+
         yield* fs.writeFileString(path.join(root, 'tsconfig.json'), tsconfig);
         yield* run(['tsc', '-p', root], PACKAGE);
       }).pipe(Effect.scoped),

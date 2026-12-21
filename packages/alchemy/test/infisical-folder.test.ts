@@ -76,18 +76,22 @@ const makeInfisical = () => {
     body,
   }: Request) {
     const id = Str.split(path, '/')[4];
+
     if (method === 'POST') {
       const create = yield* Schema.decodeUnknownEffect(CreateBody)(body);
       const parent = create.path ?? '/';
+
       const here = Arr.filter(
         live(),
         (folder) =>
           folder.projectId === create.projectId &&
           folder.environment === create.environment,
       );
+
       if (parent !== '/' && !Arr.some(here, (f) => fullPath(f) === parent)) {
         return notFound('Parent folder not found');
       }
+
       if (
         Arr.some(here, (f) => f.parent === parent && f.name === create.name)
       ) {
@@ -96,7 +100,9 @@ const makeInfisical = () => {
           { status: 400 },
         );
       }
+
       next += 1;
+
       const folder: Stored = {
         id: `folder-${next}`,
         projectId: create.projectId,
@@ -106,9 +112,12 @@ const makeInfisical = () => {
         description: create.description ?? '',
         deleted: false,
       };
+
       folders.set(folder.id, folder);
+
       return Response.json({ folder: wire(folder) });
     }
+
     if (id === undefined) {
       return Response.json({
         folders: Arr.map(
@@ -123,10 +132,13 @@ const makeInfisical = () => {
         ),
       });
     }
+
     const folder = folders.get(id);
+
     if (folder === undefined || folder.deleted) {
       return notFound('Folder not found');
     }
+
     if (method === 'GET') {
       return Response.json({
         folder: {
@@ -140,18 +152,23 @@ const makeInfisical = () => {
         },
       });
     }
+
     if (method === 'PATCH') {
       const update = yield* Schema.decodeUnknownEffect(UpdateBody)(body);
       folder.name = update.name;
       folder.description = update.description ?? '';
+
       return Response.json({ folder: wire(folder) });
     }
+
     folder.deleted = true;
+
     return Response.json({ folder: wire(folder) });
   });
 
   const api = fakeApi(route);
   const layer = FolderProvider().pipe(Layer.provideMerge(api.layer));
+
   return { folders, sent: api.sent, layer };
 };
 
@@ -168,6 +185,7 @@ const PROPS: FolderProps = {
 const create = (news: FolderProps) =>
   Effect.gen(function* () {
     const folders = yield* provider;
+
     return yield* folders.reconcile({
       ...lifecycle,
       news,
@@ -179,6 +197,7 @@ const create = (news: FolderProps) =>
 describe('Infisical.Folder', () => {
   it.effect('creates the folder at the root, for secrets at its path', () => {
     const fake = makeInfisical();
+
     return Effect.gen(function* () {
       const output = yield* create(PROPS);
       assert.deepStrictEqual(output, {
@@ -208,6 +227,7 @@ describe('Infisical.Folder', () => {
 
   it.effect('nests a folder in the folder at its path', () => {
     const fake = makeInfisical();
+
     return Effect.gen(function* () {
       const parent = yield* create({ ...PROPS, name: 'app' });
       const child = yield* create({ ...PROPS, path: parent.secretPath });
@@ -217,9 +237,11 @@ describe('Infisical.Folder', () => {
 
   it.effect('sends nothing when the folder already matches', () => {
     const fake = makeInfisical();
+
     return Effect.gen(function* () {
       const folders = yield* provider;
       const output = yield* create(PROPS);
+
       const diff = yield* folders.diff({
         ...lifecycle,
         olds: PROPS,
@@ -228,6 +250,7 @@ describe('Infisical.Folder', () => {
         newBindings: [],
         output,
       });
+
       assert.isUndefined(diff);
       yield* folders.reconcile({
         ...lifecycle,
@@ -241,14 +264,17 @@ describe('Infisical.Folder', () => {
 
   it.effect('renames it and changes its description in place', () => {
     const fake = makeInfisical();
+
     return Effect.gen(function* () {
       const folders = yield* provider;
       const output = yield* create(PROPS);
+
       const news: FolderProps = {
         ...PROPS,
         name: 'deploy',
         description: 'What CI reads',
       };
+
       const diff = yield* folders.diff({
         ...lifecycle,
         olds: PROPS,
@@ -257,13 +283,16 @@ describe('Infisical.Folder', () => {
         newBindings: [],
         output,
       });
+
       assert.deepStrictEqual(diff, { action: 'update' });
+
       const updated = yield* folders.reconcile({
         ...lifecycle,
         news,
         olds: PROPS,
         output,
       });
+
       assert.deepInclude(updated, {
         id: output.id,
         name: 'deploy',
@@ -276,9 +305,11 @@ describe('Infisical.Folder', () => {
 
   it.effect('replaces it in another project, environment or path', () => {
     const fake = makeInfisical();
+
     return Effect.gen(function* () {
       const folders = yield* provider;
       const output = yield* create(PROPS);
+
       for (const news of [
         { ...PROPS, project: 'project-2' },
         { ...PROPS, environment: 'dev' },
@@ -292,6 +323,7 @@ describe('Infisical.Folder', () => {
           newBindings: [],
           output,
         });
+
         assert.deepStrictEqual(diff, { action: 'replace' });
       }
     }).pipe(Effect.provide(fake.layer));
@@ -299,27 +331,34 @@ describe('Infisical.Folder', () => {
 
   it.effect('reports a folder at the path it did not make as unowned', () => {
     const fake = makeInfisical();
+
     return Effect.gen(function* () {
       const folders = yield* provider;
+
       const absent = yield* folders.read({
         ...lifecycle,
         olds: PROPS,
         output: undefined,
       });
+
       assert.isUndefined(absent);
       const output = yield* create(PROPS);
+
       const found = yield* folders.read({
         ...lifecycle,
         olds: PROPS,
         output: undefined,
       });
+
       assert.isTrue(Unowned.is(found));
+
       const replacing = yield* folders.read({
         ...lifecycle,
         olds: PROPS,
         output: undefined,
         previous: output,
       });
+
       assert.isFalse(Unowned.is(replacing));
       assert.deepStrictEqual(replacing, output);
     }).pipe(Effect.provide(fake.layer));
@@ -327,6 +366,7 @@ describe('Infisical.Folder', () => {
 
   it.effect('is gone once deleted, and deleting again succeeds', () => {
     const fake = makeInfisical();
+
     return Effect.gen(function* () {
       const folders = yield* provider;
       const output = yield* create(PROPS);
@@ -334,10 +374,12 @@ describe('Infisical.Folder', () => {
       const read = yield* folders.read({ ...lifecycle, olds: PROPS, output });
       assert.isUndefined(read);
       yield* folders.delete({ ...lifecycle, olds: PROPS, output });
+
       const deletes = Arr.filter(
         fake.sent,
         ({ method }) => method === 'DELETE',
       );
+
       assert.deepStrictEqual(deletes[0], {
         method: 'DELETE',
         path: '/api/v2/folders/folder-1',

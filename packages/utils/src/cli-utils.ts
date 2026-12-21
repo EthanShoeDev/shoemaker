@@ -45,18 +45,21 @@ const withLog = <A, E, R>(
     yield* Effect.logDebug(
       `Running: '${describeCommand(command)}' in ${first?.options.cwd ?? '.'}`,
     );
+
     return yield* runner(command);
   });
 
 const runCommandInherit = (command: ChildProcess.Command) =>
   Effect.gen(function* () {
     const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
     // Outputs to the terminal; inside a pipe only the last stdout is inherited.
-    const inherited = mapOptions(command, (options, isLast) => ({
-      ...options,
-      ...(isLast ? { stdout: 'inherit' as const } : {}),
-      stderr: 'inherit',
-    }));
+    const inherited = mapOptions(command, (options, isLast) =>
+      isLast
+        ? { ...options, stdout: 'inherit' as const, stderr: 'inherit' as const }
+        : { ...options, stderr: 'inherit' as const },
+    );
+
     return yield* spawner.exitCode(inherited);
   });
 
@@ -71,6 +74,7 @@ export const CommandUtils = {
     Effect.gen(function* () {
       const path = yield* Path.Path;
       const absoluteCwd = path.resolve(cwd);
+
       return (command: ChildProcess.Command) =>
         mapOptions(command, (options) => ({
           ...options,

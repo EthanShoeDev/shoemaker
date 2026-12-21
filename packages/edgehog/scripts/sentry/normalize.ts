@@ -9,20 +9,27 @@ const fixed = new Set(FIXED);
 // its recording.
 export const normalizer = () => {
   const seen = new Map<string, string>();
+
   const replaced = (id: string) => {
     if (fixed.has(id)) return id;
     const known = seen.get(id);
+
     if (known !== undefined) return known;
+
     const next = String.padStart(
       id.length,
       '0',
     )(globalThis.String(seen.size + 1));
+
     seen.set(id, next);
+
     return next;
   };
+
   const withIds = (text: string) =>
     // oxlint-disable-next-line effecttsgo/prefer-effect-string -- each id has its own replacement, which globalThis.String.replaceAll cannot do
     text.replaceAll(/\b(?:[0-9a-f]{32}|[0-9a-f]{16})\b/gu, replaced);
+
   return (text: string) =>
     pipe(
       text,

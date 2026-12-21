@@ -45,8 +45,10 @@ describe.skipIf(!available)(
           () =>
             Effect.gen(function* () {
               const postgres = yield* Postgres;
+
               for (const _round of ROUNDS) {
                 const database = yield* postgres.database;
+
                 // Each deploy opens its own connections.
                 const applied = yield* Effect.all(
                   Array.makeBy(DEPLOYS, () =>
@@ -56,14 +58,18 @@ describe.skipIf(!available)(
                   ),
                   { concurrency: 'unbounded' },
                 );
+
                 const names = Array.map(
                   adminMigrations.migrations,
                   (m) => m.name,
                 );
+
                 assert.sameMembers(Array.flatten(applied), names);
+
                 const recorded = yield* SqlClient.SqlClient.use(
                   (sql) => sql`SELECT name FROM admin_migrations ORDER BY name`,
                 ).pipe(Effect.provide(database));
+
                 assert.deepStrictEqual(
                   recorded,
                   Array.map(names, (name) => ({ name })),
@@ -79,6 +85,7 @@ describe.skipIf(!available)(
             Effect.gen(function* () {
               const postgres = yield* Postgres;
               const database = yield* postgres.database;
+
               const product = {
                 product: 'probe',
                 migrations: [
@@ -91,15 +98,18 @@ describe.skipIf(!available)(
                   },
                 ],
               };
+
               yield* Effect.all(
                 Array.makeBy(DEPLOYS, () =>
                   runMigrations(product).pipe(Effect.provide(database)),
                 ),
                 { concurrency: 'unbounded' },
               );
+
               const rows = yield* SqlClient.SqlClient.use(
                 (sql) => sql`SELECT id FROM probe_a`,
               ).pipe(Effect.provide(database));
+
               assert.deepStrictEqual(rows, [{ id: 'x' }]);
             }),
           TIMED_OUT,
@@ -111,6 +121,7 @@ describe.skipIf(!available)(
             Effect.gen(function* () {
               const postgres = yield* Postgres;
               const database = yield* postgres.database;
+
               const product = {
                 product: 'probe',
                 migrations: [
@@ -129,12 +140,14 @@ describe.skipIf(!available)(
                   },
                 ],
               };
+
               const applied = yield* Effect.all(
                 Array.makeBy(2, () =>
                   runMigrations(product).pipe(Effect.provide(database)),
                 ),
                 { concurrency: 'unbounded' },
               );
+
               assert.sameMembers(Array.flatten(applied), ['1', '2']);
             }),
           TIMED_OUT,
@@ -157,9 +170,11 @@ describe.skipIf(!available)(
                 ),
                 { concurrency: 'unbounded' },
               );
+
               const rows = yield* SqlClient.SqlClient.use(
                 (sql) => sql`SELECT role FROM ${sql('user')}`,
               ).pipe(Effect.provide(database));
+
               assert.deepStrictEqual(rows, [{ role: 'host,admin' }]);
             }),
           TIMED_OUT,
@@ -173,6 +188,7 @@ describe.skipIf(!available)(
             Effect.gen(function* () {
               const postgres = yield* Postgres;
               const database = yield* postgres.database;
+
               const product = {
                 product: 'probe',
                 migrations: [
@@ -193,9 +209,11 @@ describe.skipIf(!available)(
                   },
                 ],
               };
+
               const deploy = runMigrations(product).pipe(
                 Effect.provide(database),
               );
+
               const error = yield* Effect.flip(deploy);
               assert.deepInclude(error, { migration: '2' });
               yield* SqlClient.SqlClient.use((sql) =>

@@ -3,13 +3,14 @@ import { Schema } from 'effect';
 const HTTP_NOT_FOUND = 404;
 const HTTP_CONFLICT = 409;
 const HTTP_UNPROCESSABLE = 422;
+const HTTP_UNAVAILABLE = 503;
 
 // A project the host did not declare.
 export class FlagProjectNotFound extends Schema.TaggedError<
   FlagProjectNotFound,
   { readonly brand: unique symbol }
 >()(
-  'FlagProjectNotFound',
+  'shoemaker-edgehog/core/flag-errors/FlagProjectNotFound',
   { projectId: Schema.Int },
   { httpApiStatus: HTTP_NOT_FOUND },
 ) {}
@@ -17,25 +18,37 @@ export class FlagProjectNotFound extends Schema.TaggedError<
 export class FlagNotFound extends Schema.TaggedError<
   FlagNotFound,
   { readonly brand: unique symbol }
->()('FlagNotFound', { id: Schema.String }, { httpApiStatus: HTTP_NOT_FOUND }) {}
+>()(
+  'shoemaker-edgehog/core/flag-errors/FlagNotFound',
+  { id: Schema.String },
+  { httpApiStatus: HTTP_NOT_FOUND },
+) {}
 
 export class FlagKeyTaken extends Schema.TaggedError<
   FlagKeyTaken,
   { readonly brand: unique symbol }
->()('FlagKeyTaken', { key: Schema.String }, { httpApiStatus: HTTP_CONFLICT }) {}
+>()(
+  'shoemaker-edgehog/core/flag-errors/FlagKeyTaken',
+  { key: Schema.String },
+  { httpApiStatus: HTTP_CONFLICT },
+) {}
 
 // Somebody changed the flag after the caller read it.
 export class FlagChanged extends Schema.TaggedError<
   FlagChanged,
   { readonly brand: unique symbol }
->()('FlagChanged', { id: Schema.String }, { httpApiStatus: HTTP_CONFLICT }) {}
+>()(
+  'shoemaker-edgehog/core/flag-errors/FlagChanged',
+  { id: Schema.String },
+  { httpApiStatus: HTTP_CONFLICT },
+) {}
 
 // A row this version cannot read, so it would not know what it replaced.
 export class FlagUnreadable extends Schema.TaggedError<
   FlagUnreadable,
   { readonly brand: unique symbol }
 >()(
-  'FlagUnreadable',
+  'shoemaker-edgehog/core/flag-errors/FlagUnreadable',
   { id: Schema.String },
   { httpApiStatus: HTTP_CONFLICT },
 ) {}
@@ -45,7 +58,7 @@ export class FlagTypeFixed extends Schema.TaggedError<
   FlagTypeFixed,
   { readonly brand: unique symbol }
 >()(
-  'FlagTypeFixed',
+  'shoemaker-edgehog/core/flag-errors/FlagTypeFixed',
   { id: Schema.String },
   { httpApiStatus: HTTP_UNPROCESSABLE },
 ) {}
@@ -54,7 +67,7 @@ export class FlagLimitReached extends Schema.TaggedError<
   FlagLimitReached,
   { readonly brand: unique symbol }
 >()(
-  'FlagLimitReached',
+  'shoemaker-edgehog/core/flag-errors/FlagLimitReached',
   { limit: Schema.Literals(['flags', 'bytes']), maximum: Schema.Int },
   { httpApiStatus: HTTP_UNPROCESSABLE },
 ) {}
@@ -63,4 +76,17 @@ export class FlagLimitReached extends Schema.TaggedError<
 export class FlagsUnavailable extends Schema.TaggedError<
   FlagsUnavailable,
   { readonly brand: unique symbol }
->()('FlagsUnavailable', { cause: Schema.Defect() }) {}
+>()('shoemaker-edgehog/core/flag-errors/FlagsUnavailable', {
+  cause: Schema.Defect(),
+}) {}
+
+// What an admin is told when storage could not answer: the cause, which can
+// name tables and hosts, stays in the server's log.
+export class FlagStoreUnavailable extends Schema.TaggedError<
+  FlagStoreUnavailable,
+  { readonly brand: unique symbol }
+>()(
+  'shoemaker-edgehog/core/flag-errors/FlagStoreUnavailable',
+  {},
+  { httpApiStatus: HTTP_UNAVAILABLE },
+) {}

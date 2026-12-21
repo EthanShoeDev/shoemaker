@@ -20,6 +20,7 @@ import {
 
 const channel = ChannelId.make('engine-gaps');
 const threadId = ThreadId.make('gap-geometry-curved-wall');
+
 const start = {
   threadId,
   channel,
@@ -55,6 +56,7 @@ const overUrl = (token: string) =>
 const deployTimeOnly = <A, E, R>(
   layer: Layer.Layer<A, E, R>,
 ): Layer.Layer<A, E, Exclude<R, BoardWorker | Cloudflare.Providers>> =>
+  // SAFETY: the layer needs BoardWorker and the Cloudflare providers only while deploying; in process nothing yields them.
   // oxlint-disable-next-line effecttsgo/unsafe-effect-type-assertion -- drops only the two deploy-time requirements named in the type
   layer as Layer.Layer<A, E, Exclude<R, BoardWorker | Cloudflare.Providers>>;
 
@@ -105,12 +107,14 @@ describe('a host acting on the board', () => {
     Effect.gen(function* () {
       const board = yield* BoardApi.Client;
       yield* board.StartThread(start, { consistency: 'strong' });
+
       const refused = yield* Effect.flip(
         board.PostMessage({
           threadId,
           text: String.repeat(LIMITS.text + 1)('x'),
         }),
       );
+
       expect(refused._tag).toBe('LimitReached');
     }).pipe(Effect.provide(overBinding)),
   );
@@ -128,7 +132,9 @@ describe('a host acting on the board', () => {
     Effect.gen(function* () {
       const board = yield* BoardApi.Client;
       const refused = yield* Effect.flip(board.StartThread(start));
-      expect(refused._tag).toBe('Unauthorized');
+      expect(refused._tag).toBe(
+        'shoemaker-board/domain/src/session.middleware/Unauthorized',
+      );
     }).pipe(Effect.provide(overUrl('another-stage'))),
   );
 });

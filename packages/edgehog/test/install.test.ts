@@ -25,6 +25,7 @@ it.layer(NodeServices.layer)('installing the package', (it) => {
             '@openfeature/server-sdk',
           ],
         });
+
         assert.includeMembers(names, [
           'shoemaker-edgehog',
           'shoemaker-admin',
@@ -46,6 +47,7 @@ it.layer(NodeServices.layer)('installing the package', (it) => {
           manifests: MANIFESTS,
           beside: ['effect'],
         });
+
         assert.include(names, 'shoemaker-edgehog');
         assert.deepStrictEqual(
           Array.filter(names, (name) =>

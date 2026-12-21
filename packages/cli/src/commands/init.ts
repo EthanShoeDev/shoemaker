@@ -79,21 +79,26 @@ const DEPLOY_TARGETS: ReadonlyArray<DeployTarget> = [
   'aws',
   'none',
 ];
+
 const STATE_STORES: ReadonlyArray<StateStore> = [
   'local',
   'cloudflare',
   'aws',
   'postgres',
 ];
+
 const EXTRAS = ['changesets', 'agents', 'vscode', 'openspec'] as const;
 const KEBAB = /^[a-z][a-z0-9-]*$/u;
 
 const isAppKind = (value: string): value is AppKind =>
   Array.some(APP_KINDS, (kind) => kind === value);
+
 const isDeployTarget = (value: string): value is DeployTarget =>
   Array.some(DEPLOY_TARGETS, (target) => target === value);
+
 const isStateStore = (value: string): value is StateStore =>
   Array.some(STATE_STORES, (store) => store === value);
+
 const isProvider = (value: string): value is AlchemyProvider =>
   Array.some(PROVIDERS, (provider) => provider === value);
 
@@ -111,10 +116,12 @@ const splitList = (value: string) =>
 const unused = (base: string, used: ReadonlySet<string>) => {
   let candidate = base;
   let n = 2;
+
   while (used.has(candidate)) {
     candidate = `${base}-${n}`;
     n += 1;
   }
+
   return candidate;
 };
 
@@ -124,10 +131,12 @@ export const nameApps = (
   taken: ReadonlyArray<string> = [],
 ): ReadonlyArray<App> => {
   const used = new Set(taken);
+
   return Array.map(requested, ({ kind, name }) => {
     // An explicit name is kept as is; a clash is reported by the caller.
     const candidate = name ?? unused(DEFAULT_APP_NAME[kind], used);
     used.add(candidate);
+
     return { kind, name: candidate };
   });
 };
@@ -137,6 +146,7 @@ export const nameApps = (
 const firstSiteAndApi = (apps: ReadonlyArray<App>) => {
   const site = Array.findFirst(apps, (app) => app.kind === 'tanstack-start');
   const api = Array.findFirst(apps, (app) => app.kind === 'effect-api');
+
   return Option.isSome(site) && Option.isSome(api)
     ? { site: site.value, api: api.value }
     : undefined;
@@ -144,6 +154,7 @@ const firstSiteAndApi = (apps: ReadonlyArray<App>) => {
 
 const serveApi = (apps: ReadonlyArray<App>, serve: boolean) => {
   const pair = firstSiteAndApi(apps);
+
   return Array.map(apps, ({ api: _served, ...app }): App =>
     serve && pair !== undefined && app.name === pair.site.name
       ? { ...app, api: pair.api.name }
@@ -199,6 +210,7 @@ const parseApps = (value: string) =>
     splitList(value),
     (entry) => {
       const [kind, name] = String.split(entry, ':');
+
       return isAppKind(kind) && (name === undefined || KEBAB.test(name))
         ? Effect.succeed(name === undefined ? { kind } : { kind, name })
         : Effect.fail(
@@ -222,6 +234,7 @@ const toPackages = (names: ReadonlyArray<string>): ReadonlyArray<Package> =>
 
 const parseLibraries = (value: string) => {
   const names = splitList(value);
+
   return Option.match(
     Array.findFirst(names, (name) => !KEBAB.test(name)),
     {
@@ -241,7 +254,9 @@ const parseInfra = (value: string) => {
     value,
     ':',
   );
+
   if (value === 'none') return Effect.succeed<Infra>({ kind: 'none' });
+
   return kind === 'alchemy' &&
     rest.length === 0 &&
     isDeployTarget(deploy) &&
@@ -253,6 +268,7 @@ const parseInfra = (value: string) => {
 // `--alchemy-providers github` or `cloudflare,github`; `none` for an empty list.
 const parseProviders = (value: string) => {
   const names = Array.filter(splitList(value), (name) => name !== 'none');
+
   return Option.match(
     Array.findFirst(names, (name) => !isProvider(name)),
     {
@@ -281,6 +297,7 @@ const toFeatures = (extras: ReadonlyArray<string>): Features => ({
 
 const parseExtras = (value: string) => {
   const extras = splitList(value);
+
   return Option.match(
     Array.findFirst(extras, (extra) => !Array.some(EXTRAS, (e) => e === extra)),
     {
@@ -299,6 +316,7 @@ const frontendPrompt = (apps: ReadonlyArray<App>) => {
     apps,
     (app) => app.kind === 'tanstack-start' && app.api !== undefined,
   );
+
   return Option.match(site, {
     onNone: () => Prompt.succeed<AppsAnswer>({ apps, frontend: false }),
     onSome: (served) =>
@@ -312,6 +330,7 @@ const frontendPrompt = (apps: ReadonlyArray<App>) => {
 // Asked only when there is a site and an API to pair.
 const servePrompt = (apps: ReadonlyArray<App>) => {
   const pair = firstSiteAndApi(apps);
+
   return pair === undefined
     ? Prompt.succeed<AppsAnswer>({ apps, frontend: false })
     : Prompt.Confirm({
@@ -388,9 +407,11 @@ const DEPLOY_CHOICES = [
 // when there is one.
 const alchemyPrompt = (picked: ReadonlyArray<AlchemyProvider>) => {
   const providers = Array.filter(PROVIDERS, (p) => picked.includes(p));
+
   const clouds = Array.filter(DEPLOY_CHOICES, (choice) =>
     providers.includes(choice.value),
   );
+
   return Prompt.all([
     clouds.length === 0
       ? Prompt.succeed<DeployTarget>('none')
@@ -448,7 +469,9 @@ const alchemyPrompt = (picked: ReadonlyArray<AlchemyProvider>) => {
 const ask = <A>(option: string, prompt: Prompt.Prompt<A>) =>
   Effect.gen(function* () {
     const { canPrompt } = yield* TerminalCapabilities.TerminalCapabilities;
+
     if (!canPrompt) return yield* CliError.MissingOption.make({ option });
+
     return prompt;
   });
 
@@ -695,6 +718,7 @@ const withCiDeploy = Effect.fnUntraced(function* (
   root: string,
 ) {
   const answer = yield* ciDeployAnswer(input, infra, ci, secrets, root);
+
   return answer === undefined || infra.kind !== 'alchemy'
     ? infra
     : { ...infra, ci: answer };
@@ -709,13 +733,16 @@ const withSecretsAnswer = Effect.fnUntraced(function* (
   infra: Infra,
 ) {
   if (Option.isSome(input.secrets)) return input.secrets.value;
+
   if (!stateAllowsInfisical(infra)) return 'none' as const;
   const { canPrompt } = yield* TerminalCapabilities.TerminalCapabilities;
+
   if (!canPrompt) {
     return infra.kind === 'alchemy' && infra.state === 'local'
       ? ('none' as const)
       : ('infisical' as const);
   }
+
   return yield* Prompt.run(
     Prompt.Select({
       message: 'Secrets',
@@ -742,6 +769,7 @@ const withAlchemyProfile = Effect.fnUntraced(function* (
   if (infra.kind !== 'alchemy') return infra;
   const flagged = Option.map(input.alchemyProfile, String.trim);
   const { canPrompt } = yield* TerminalCapabilities.TerminalCapabilities;
+
   const prompted =
     Option.isNone(flagged) && canPrompt
       ? yield* Prompt.run(
@@ -752,7 +780,9 @@ const withAlchemyProfile = Effect.fnUntraced(function* (
           }),
         ).pipe(Effect.catchTag('QuitError', () => fail('Cancelled')))
       : DEFAULT_PROFILE;
+
   const answer = Option.getOrElse(flagged, () => String.trim(prompted));
+
   return answer === '' ? infra : { ...infra, profile: answer };
 });
 
@@ -768,6 +798,7 @@ const withInfisicalProject = Effect.fnUntraced(function* (
   if (infra.kind !== 'alchemy' || secrets !== 'infisical') return infra;
   const flagged = Option.map(input.infisicalProject, String.trim);
   const { canPrompt } = yield* TerminalCapabilities.TerminalCapabilities;
+
   const prompted =
     Option.isNone(flagged) && canPrompt
       ? yield* Prompt.run(
@@ -778,7 +809,9 @@ const withInfisicalProject = Effect.fnUntraced(function* (
           }),
         ).pipe(Effect.catchTag('QuitError', () => fail('Cancelled')))
       : '';
+
   const answer = Option.getOrElse(flagged, () => String.trim(prompted));
+
   return answer === '' ? infra : { ...infra, infisicalProject: answer };
 });
 
@@ -792,11 +825,13 @@ const NO_DEPLOY = {
   value: 'none' as const,
   description: 'deploy from a workstation',
 };
+
 const GITHUB_DEPLOY = {
   title: 'GitHub Actions',
   value: 'github' as const,
   description: 'alchemy CI: credentials stack + deploy workflow',
 };
+
 const GITEA_DEPLOY = {
   title: 'Gitea Actions',
   value: 'gitea' as const,
@@ -806,10 +841,12 @@ const GITEA_DEPLOY = {
 // The first choice is the likeliest: the remote's host, else the CI answer.
 export const deployChoices = (remote: string, ci: Ci) => {
   const host = GIT_REMOTE.exec(String.trim(remote))?.[1];
+
   if (host === undefined)
     return ci === 'github'
       ? [GITHUB_DEPLOY, GITEA_DEPLOY, NO_DEPLOY]
       : [NO_DEPLOY, GITHUB_DEPLOY, GITEA_DEPLOY];
+
   return host === 'github.com'
     ? [GITHUB_DEPLOY, NO_DEPLOY, GITEA_DEPLOY]
     : [GITEA_DEPLOY, NO_DEPLOY, GITHUB_DEPLOY];
@@ -826,10 +863,12 @@ const ciDeployPrompt = (remote: string, ci: Ci) =>
     Prompt.flatMap((forge) => {
       if (forge === 'none')
         return Prompt.succeed<InfraCi | undefined>(undefined);
+
       const repository = Prompt.String({
         message: `${forge === 'gitea' ? 'Gitea' : 'GitHub'} repository (owner/name)`,
         default: remoteRepository(remote),
       });
+
       return forge === 'gitea'
         ? repository.pipe(
             Prompt.map((repo): InfraCi | undefined => ({
@@ -844,10 +883,13 @@ const ciDeployPrompt = (remote: string, ci: Ci) =>
               initial: true,
             }),
           ]).pipe(
-            Prompt.map(([repo, previews]): InfraCi | undefined => ({
-              repository: String.trim(repo),
-              ...(previews ? {} : { previews: false }),
-            })),
+            Prompt.map(([repo, previews]): InfraCi | undefined => {
+              const repository = String.trim(repo);
+
+              return previews
+                ? { repository }
+                : { repository, previews: false };
+            }),
           );
     }),
   );
@@ -862,27 +904,34 @@ const ciDeployAnswer = Effect.fnUntraced(function* (
   root: string,
 ) {
   const flagged = Option.map(input.ciDeploy, String.trim);
+
   if (Option.isSome(flagged)) {
     if (flagged.value === 'none') return undefined;
+
     if (infra.kind !== 'alchemy')
       return yield* fail('--ci-deploy needs --infra alchemy');
+
     if (input.ciForge === 'gitea')
       return { forge: input.ciForge, repository: flagged.value };
-    return {
-      repository: flagged.value,
-      ...(input.previews ? {} : { previews: false }),
-    };
+
+    return input.previews
+      ? { repository: flagged.value }
+      : { repository: flagged.value, previews: false };
   }
+
   if (input.ciForge === 'gitea')
     return yield* fail('--ci-forge gitea needs --ci-deploy owner/name');
   const { canPrompt } = yield* TerminalCapabilities.TerminalCapabilities;
+
   if (!canPrompt || ciDeployProblem(infra, secrets) !== undefined)
     return undefined;
+
   const { code, stdout } = yield* runCapture(
     'git',
     ['remote', 'get-url', 'origin'],
     root,
   );
+
   return yield* Prompt.run(ciDeployPrompt(code === 0 ? stdout : '', ci)).pipe(
     Effect.catchTag('QuitError', () => fail('Cancelled')),
   );
@@ -897,6 +946,7 @@ export const runInit = Effect.fnUntraced(function* (input: InitInput) {
   if ((yield* fs.exists(root)) && !input.force) {
     const rootEntries = yield* fs.readDirectory(root);
     const entries = Array.filter(rootEntries, (entry) => entry !== '.git');
+
     if (entries.length > 0) {
       return yield* fail(
         `${root} is not empty. Use \`shoemaker adopt\` for an existing repo, or pass --force.`,
@@ -908,20 +958,25 @@ export const runInit = Effect.fnUntraced(function* (input: InitInput) {
     blankToNone,
     Option.getOrElse(() => toKebab(path.basename(root))),
   );
+
   const answer = Option.getOrElse(input.apps, (): AppsAnswer => ({
     apps: defaults.apps,
     frontend: false,
   }));
+
   const apps = input.serveApi ? answer.apps : serveApi(answer.apps, false);
   const libraries = Option.getOrElse(input.libraries, () => defaults.packages);
+
   const chosen = yield* withProviders(
     Option.getOrElse(input.infra, () => defaults.infra),
     input.alchemyProviders,
   );
+
   const infra = yield* withAlchemyProfile(input, chosen);
   const ci = Option.getOrElse(input.ci, () => defaults.ci);
   const secrets = yield* withSecretsAnswer(input, infra);
   const withProject = yield* withInfisicalProject(input, infra, secrets, name);
+
   const draft = {
     name,
     scope: input.scope.pipe(
@@ -948,6 +1003,7 @@ export const runInit = Effect.fnUntraced(function* (input: InitInput) {
     ),
     unmanaged: Option.getOrElse(input.unmanaged, () => defaults.unmanaged),
   };
+
   const shoemakerConfig = yield* Schema.decodeEffect(ShoemakerConfig)(
     draft,
   ).pipe(Effect.catch((error) => fail(`Invalid answers:\n${error.message}`)));
@@ -955,10 +1011,12 @@ export const runInit = Effect.fnUntraced(function* (input: InitInput) {
   const files = yield* renderFiles(shoemakerConfig);
   yield* fs.makeDirectory(root, { recursive: true });
   const repo = yield* makeRepo(root);
+
   const plan = yield* makePlan(repo, files, undefined, {
     force: input.force ? ['**'] : [],
     apps: appKinds(shoemakerConfig),
   });
+
   yield* applyPlan(root, plan);
   yield* writeFile(root, CONFIG_PATH, renderConfigFile(shoemakerConfig));
   const lock = yield* nextLock(undefined, plan, cliVersion);
@@ -968,16 +1026,19 @@ export const runInit = Effect.fnUntraced(function* (input: InitInput) {
 
   if (input.git && !(yield* fs.exists(path.join(root, '.git')))) {
     const code = yield* runInherit('git', ['init', '-q'], root);
+
     if (code !== 0) yield* Console.error(s.yellow('git init failed; skipped'));
     else {
       // One commit of exactly what shoemaker generated, so later diffs show
       // what changed since. Nix flakes also only see git-tracked files.
       yield* runInherit('git', ['add', '-A'], root);
+
       const committed = yield* runInherit(
         'git',
         ['commit', '-q', '-m', 'init via shoemaker'],
         root,
       );
+
       if (committed !== 0) {
         yield* Console.error(
           s.yellow(

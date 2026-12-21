@@ -50,10 +50,11 @@ const program = Effect.gen(function* () {
 // Run with trace visualization
 traceVisualize(program, {
   serviceName: 'my-app',
-  // Called when the user presses 'e' to export
-  onExport: (data) => {
-    lastExport = data;
-  },
+  // Run when the user presses 'e' to export
+  onExport: (data) =>
+    Effect.sync(() => {
+      lastExport = data;
+    }),
 }).pipe(BunRuntime.runMain);
 ```
 
@@ -103,7 +104,7 @@ const traceVisualize: <A, E, R>(
 
 type TraceVisualizeOptions = {
   readonly serviceName: string;
-  readonly onExport?: (data: TraceExport) => void;
+  readonly onExport?: (data: TraceExport) => Effect.Effect<void>;
 };
 ```
 
@@ -132,7 +133,7 @@ Replays a previously exported trace in the TUI.
 ```typescript
 const replayVisualize: (
   data: TraceExport,
-  options?: { readonly onExport?: (data: TraceExport) => void },
+  options?: { readonly onExport?: (data: TraceExport) => Effect.Effect<void> },
 ) => Effect.Effect<void>;
 ```
 

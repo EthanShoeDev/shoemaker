@@ -28,6 +28,7 @@ export default Alchemy.Stack(
       slug: INFISICAL_PROJECT,
       deleteProtection: true,
     });
+
     return { project: project.id };
   }),
 );

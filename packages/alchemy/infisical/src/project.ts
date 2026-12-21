@@ -97,28 +97,35 @@ export const ProjectProvider = () =>
     read: Effect.fn(function* ({ olds, output, previous }) {
       if (output) {
         const live = yield* getProject(output.id);
+
         return live ? attributes(live) : undefined;
       }
+
       // Nothing records who made a project, so one found at the declared
       // slug is this stack's only when it is the generation being replaced.
       const live = yield* infisical
         .getProjectBySlug({ slug: olds.slug })
         .pipe(Effect.catchTag('NotFound', () => Effect.undefined));
+
       return live
         ? unownedUnlessPrevious(attributes(live), previous, 'id')
         : undefined;
     }),
     diff: Effect.fn(function* ({ news, output }) {
       if (!output) return undefined;
+
       if (!isSameType(news, output)) return { action: 'replace' } as const;
+
       if (!isResolved<ProjectProps>(news)) return { action: 'update' } as const;
       const live = yield* getProject(output.id);
+
       return live && isCurrent(attributes(live), news)
         ? undefined
         : ({ action: 'update' } as const);
     }),
     reconcile: Effect.fn(function* ({ news, output }) {
       const observed = output ? yield* getProject(output.id) : undefined;
+
       if (!observed) {
         const { project } = yield* (
           infisical
@@ -133,10 +140,14 @@ export const ProjectProvider = () =>
             // A retried create can fail on the slug the first attempt took.
             .pipe(infisical.Retry.none)
         );
+
         return attributes(project);
       }
+
       const live = attributes(observed);
+
       if (isCurrent(live, news)) return live;
+
       const { project } = yield* infisical.updateProject({
         projectId: live.id,
         name: nameOf(news),
@@ -144,6 +155,7 @@ export const ProjectProvider = () =>
         slug: news.slug,
         hasDeleteProtection: news.deleteProtection ?? false,
       });
+
       return attributes(project);
     }),
     delete: Effect.fn(function* ({ output }) {
@@ -159,6 +171,7 @@ const nameOf = (props: ProjectProps) => props.name ?? props.slug;
 /** The declared type is resolved and is the project's. */
 const isSameType = (news: Input<ProjectProps>, output: ProjectAttributes) => {
   const type = Predicate.hasProperty(news, 'type') ? news.type : undefined;
+
   return isResolved(type) && (type ?? 'secret-manager') === output.type;
 };
 

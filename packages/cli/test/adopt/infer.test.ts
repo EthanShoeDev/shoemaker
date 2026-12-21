@@ -93,9 +93,11 @@ describe('inferConfig', () => {
   it.effect('infers name, scope, apps, libraries and repo features', () =>
     Effect.gen(function* () {
       const files = yield* repo;
+
       const config = yield* inferConfig(
         makeMemoryRepo(files, '/home/me/acme-app'),
       );
+
       yield* Schema.decodeEffect(ShoemakerConfig)(config);
       assert.strictEqual(config.name, 'acme');
       assert.strictEqual(config.scope, 'acme');
@@ -139,8 +141,10 @@ describe('inferConfig', () => {
   it.effect('keeps how each app renders and runs on disk', () =>
     Effect.gen(function* () {
       const files = yield* repo;
+
       const appOf = (config: ShoemakerConfig, name: string) =>
         Array.findFirst(config.apps, (app) => app.name === name);
+
       const spa = yield* inferConfig(makeMemoryRepo(files));
       assert.deepStrictEqual(Option.getOrUndefined(appOf(spa, 'docs')), {
         name: 'docs',
@@ -152,6 +156,7 @@ describe('inferConfig', () => {
         name: 'pocket',
         kind: 'effect-ui-native',
       });
+
       const rendered = yield* inferConfig(
         makeMemoryRepo({
           ...files,
@@ -159,6 +164,7 @@ describe('inferConfig', () => {
           'apps/api/src/worker.ts': 'export {};\n',
         }),
       );
+
       yield* Schema.decodeEffect(ShoemakerConfig)(rendered);
       assert.deepStrictEqual(Option.getOrUndefined(appOf(rendered, 'docs')), {
         name: 'docs',
@@ -180,6 +186,7 @@ describe('inferConfig', () => {
           'package.json': { name: 'My_Project', workspaces: ['apps/*'] },
           'apps/web/package.json': { name: '@mp/web' },
         });
+
         const noAlchemy = yield* inferConfig(
           makeMemoryRepo({
             ...manifests,
@@ -188,6 +195,7 @@ describe('inferConfig', () => {
             '.vscode/settings.json': '{}',
           }),
         );
+
         assert.strictEqual(noAlchemy.name, 'my-project');
         assert.strictEqual(noAlchemy.scope, 'mp');
         assert.strictEqual(noAlchemy.taskRunner, 'nx');
@@ -205,6 +213,7 @@ describe('inferConfig', () => {
               "import * as Infisical from '@alchemy.run/infisical';\nexport const stageSecrets = () => [Infisical.Secrets({ project: 'p', environment: 'dev' })];\n",
           }),
         );
+
         yield* Schema.decodeEffect(ShoemakerConfig)(fromModule);
         assert.strictEqual(fromModule.secrets, 'infisical');
 
@@ -218,6 +227,7 @@ describe('inferConfig', () => {
               "import * as Infisical from '@alchemy.run/infisical';\nexport const stageSecrets = () => [Infisical.Secrets({ project: 'p', environment: 'dev' })];\n",
           }),
         );
+
         yield* Schema.decodeEffect(ShoemakerConfig)(secretsOnly);
         assert.include(secretsOnly.infra, {
           kind: 'alchemy',
@@ -233,6 +243,7 @@ describe('inferConfig', () => {
       const manifests = yield* compactJsonFiles({
         'package.json': { name: 'pg-state' },
       });
+
       const config = yield* inferConfig(
         makeMemoryRepo({
           ...manifests,
@@ -242,6 +253,7 @@ describe('inferConfig', () => {
             "import * as Infisical from '@alchemy.run/infisical';\nexport const stageSecrets = () => [Infisical.Secrets({ project: 'p', environment: 'dev' })];\n",
         }),
       );
+
       yield* Schema.decodeEffect(ShoemakerConfig)(config);
       assert.include(config.infra, { kind: 'alchemy', state: 'postgres' });
       assert.strictEqual(config.secrets, 'infisical');
@@ -255,6 +267,7 @@ describe('inferConfig', () => {
         const manifests = yield* compactJsonFiles({
           'package.json': { name: 'pg-plain' },
         });
+
         const config = yield* inferConfig(
           makeMemoryRepo({
             ...manifests,
@@ -264,6 +277,7 @@ describe('inferConfig', () => {
               "const owner = 'acme';\nconst repository = 'pg-plain';\n",
           }),
         );
+
         yield* Schema.decodeEffect(ShoemakerConfig)(config);
         assert.strictEqual(config.secrets, 'none');
         assert.deepStrictEqual(config.infra, {
@@ -279,6 +293,7 @@ describe('inferConfig', () => {
       const manifests = yield* compactJsonFiles({
         'package.json': { name: 'gh-only' },
       });
+
       const config = yield* inferConfig(
         makeMemoryRepo({
           ...manifests,
@@ -286,6 +301,7 @@ describe('inferConfig', () => {
             "import * as GitHub from '@alchemy.run/github';\nexport default Alchemy.Stack('x', { providers: GitHub.providers() });\n",
         }),
       );
+
       yield* Schema.decodeEffect(ShoemakerConfig)(config);
       assert.deepStrictEqual(config.infra, {
         kind: 'alchemy',
@@ -303,8 +319,10 @@ describe('inferConfig', () => {
         const manifests = yield* compactJsonFiles({
           'package.json': { name: 'deployed' },
         });
+
         const stack =
           "import * as Cloudflare from '@alchemy.run/cloudflare';\nexport default Alchemy.Stack('x', { providers: Cloudflare.providers(), state: Cloudflare.state() });\n";
+
         const files = {
           ...manifests,
           'alchemy.run.ts': stack,
@@ -312,6 +330,7 @@ describe('inferConfig', () => {
             "const owner = 'EthanShoeDev';\nconst repository = 'deployed';\n",
           '.github/workflows/deploy.yml': 'on:\n  workflow_run:\n',
         };
+
         const config = yield* inferConfig(makeMemoryRepo(files));
         yield* Schema.decodeEffect(ShoemakerConfig)(config);
         assert.deepStrictEqual(
@@ -319,14 +338,17 @@ describe('inferConfig', () => {
           { repository: 'EthanShoeDev/deployed', previews: false },
         );
         const { 'infra/github.run.ts': credentials, ...rest } = files;
+
         const gitea = yield* inferConfig(
           makeMemoryRepo({ ...rest, 'infra/gitea.run.ts': credentials }),
         );
+
         yield* Schema.decodeEffect(ShoemakerConfig)(gitea);
         assert.deepStrictEqual(
           gitea.infra.kind === 'alchemy' ? gitea.infra.ci : undefined,
           { forge: 'gitea', repository: 'EthanShoeDev/deployed' },
         );
+
         const local = yield* inferConfig(
           makeMemoryRepo({
             ...files,
@@ -336,6 +358,7 @@ describe('inferConfig', () => {
             )(stack),
           }),
         );
+
         assert.isUndefined(
           local.infra.kind === 'alchemy' ? local.infra.ci : undefined,
         );
@@ -361,6 +384,7 @@ describe('inferConfig', () => {
           },
         },
       });
+
       const config = yield* inferConfig(
         makeMemoryRepo({
           ...manifests,
@@ -368,6 +392,7 @@ describe('inferConfig', () => {
           'apps/api/src/handlers.ts': 'HttpApiBuilder.group(Api)',
         }),
       );
+
       yield* Schema.decodeEffect(ShoemakerConfig)(config);
       assert.deepStrictEqual(config.apps, [
         { name: 'api', kind: 'effect-api' },
@@ -393,6 +418,7 @@ describe('inferConfig', () => {
           exports: { '.': './src/index.ts' },
         },
       });
+
       const config = yield* inferConfig(
         makeMemoryRepo({
           ...manifests,
@@ -400,6 +426,7 @@ describe('inferConfig', () => {
           'packages/api-contract/src/index.ts': 'HttpApi.make("api")',
         }),
       );
+
       yield* Schema.decodeEffect(ShoemakerConfig)(config);
       assert.deepStrictEqual(config.apps, [
         { name: 'api', kind: 'effect-api' },

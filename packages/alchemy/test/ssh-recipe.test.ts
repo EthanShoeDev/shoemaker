@@ -11,6 +11,7 @@ import * as Ssh from '../ssh/src/index.ts';
 import { fakeClient } from './fake-ssh.ts';
 
 const Json = Schema.fromJsonString(Schema.Unknown);
+
 /** A step over an in-memory flag: diverged until `apply` sets it. */
 const flag = (
   name: string,
@@ -23,23 +24,29 @@ const flag = (
 ) => {
   const state = options.state ?? { set: false };
   const calls = { check: 0, apply: 0 };
+
   const step: Ssh.Step<boolean> = {
     kind: 'flag',
     name,
     notify: options.notify,
     check: Effect.gen(function* () {
       calls.check++;
+
       if (options.check) yield* options.check;
+
       return state.set
         ? Ssh.converged(true)
         : Ssh.diverged({ set: false }, { set: true });
     }),
     apply: Effect.sync(() => {
       calls.apply++;
+
       if (options.sticks !== false) state.set = true;
+
       return Ssh.applied(true);
     }),
   };
+
   return { step, calls, state };
 };
 
@@ -50,6 +57,7 @@ describe('Ssh.run', () => {
       const b = flag('b', { state: { set: true } });
       const restarted: string[] = [];
       const fake = fakeClient(() => Ssh.Testing.ok());
+
       const summary = yield* fake.run(
         () =>
           Effect.gen(function* () {
@@ -76,6 +84,7 @@ describe('Ssh.run', () => {
     Effect.gen(function* () {
       const order: string[] = [];
       const fake = fakeClient(() => Ssh.Testing.ok());
+
       const summary = yield* fake.run(
         () =>
           Effect.gen(function* () {
@@ -100,11 +109,17 @@ describe('Ssh.run', () => {
   it.effect('fails a step whose apply does not converge', () =>
     Effect.gen(function* () {
       const fake = fakeClient(() => Ssh.Testing.ok());
+
       const error = yield* Effect.flip(
         fake.run(() => Ssh.execute(flag('a', { sticks: false }).step)),
       );
 
-      assert.isTrue(Predicate.isTagged(error, 'Ssh.StepFailed'));
+      assert.isTrue(
+        Predicate.isTagged(
+          error,
+          'shoemaker-alchemy/ssh/src/recipe/StepFailed',
+        ),
+      );
       expect(error.message).toContain('flag[a] still diverges after apply');
     }),
   );
@@ -112,16 +127,20 @@ describe('Ssh.run', () => {
   it.effect('retries a lost session during check, never during apply', () =>
     Effect.gen(function* () {
       let drops = 1;
+
       const retried = flag('check', {
         check: Effect.suspend(() =>
           drops-- > 0 ? Effect.fail(Ssh.Testing.lost()) : Effect.void,
         ),
       });
+
       const fake = fakeClient(() => Ssh.Testing.ok());
+
       // The retry backs off on the clock; move the test clock past it.
       const fiber = yield* Effect.forkChild(
         fake.run(() => Ssh.execute(retried.step)),
       );
+
       yield* TestClock.adjust('1 minute');
       yield* Fiber.join(fiber);
       expect(retried.calls.check).toBe(3);
@@ -132,23 +151,29 @@ describe('Ssh.run', () => {
         check: Effect.succeed(Ssh.diverged({}, { set: true })),
         apply: Effect.fail(Ssh.Testing.lost()),
       };
+
       const error = yield* Effect.flip(fake.run(() => Ssh.execute(applyLost)));
-      expect(error._tag).toBe('Ssh.ConnectionLost');
+      expect(error._tag).toBe(
+        'shoemaker-alchemy/ssh/src/errors/ConnectionLost',
+      );
     }),
   );
 
   it.effect('redacts step names and diffs', () =>
     Effect.gen(function* () {
       const secret = 'hunter2-sentinel';
+
       const fake = fakeClient(() => Ssh.Testing.ok(), {
         redact: (value) => Str.replaceAll(secret, '[REDACTED]')(value),
       });
+
       const leaky: Ssh.Step<void> = {
         kind: 'exec',
         name: `curl -H 'token: ${secret}'`,
         check: Effect.succeed(Ssh.diverged({}, { token: secret })),
         apply: Effect.succeed(Ssh.applied(undefined)),
       };
+
       const summary = yield* fake.run(() => Ssh.execute(leaky), 'check');
 
       const stored = yield* Schema.encodeEffect(Json)(summary);
@@ -160,11 +185,14 @@ describe('Ssh.run', () => {
   it.effect('fails on a handler the recipe does not declare', () =>
     Effect.gen(function* () {
       const fake = fakeClient(() => Ssh.Testing.ok());
+
       const error = yield* Effect.flip(
         fake.run(() => Ssh.execute(flag('a', { notify: ['missing'] }).step)),
       );
 
-      expect(error._tag).toBe('Ssh.HandlerUnknown');
+      expect(error._tag).toBe(
+        'shoemaker-alchemy/ssh/src/recipe/HandlerUnknown',
+      );
     }),
   );
 
@@ -176,11 +204,12 @@ describe('Ssh.run', () => {
         vars: Schema.Struct({ port: Schema.Int }),
         run: () => Effect.void,
       });
+
       const error = yield* Effect.flip(
         Ssh.Testing.host().run(recipe, { vars: { port: 80.5 } }),
       );
 
-      expect(error._tag).toBe('Ssh.VarsInvalid');
+      expect(error._tag).toBe('shoemaker-alchemy/ssh/src/recipe/VarsInvalid');
     }),
   );
 
@@ -189,6 +218,7 @@ describe('Ssh.run', () => {
       const fake = fakeClient(() => Ssh.Testing.ok(), {
         facts: { pkgManager: 'dnf' },
       });
+
       const managers: Array<string | undefined> = [];
       yield* fake.run(() =>
         Effect.gen(function* () {

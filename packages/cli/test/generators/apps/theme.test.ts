@@ -55,6 +55,7 @@ describe('shared theme', () => {
         'workspace:*',
       );
     }
+
     assert.strictEqual(
       text('apps/mobile/global.css'),
       "@import 'tailwindcss';\n@import 'uniwind';\n@import '@sample/theme/tokens.css';\n",
@@ -64,9 +65,11 @@ describe('shared theme', () => {
 
   it('opts the CSS-only package out of the shared commands', () => {
     const tasks = record(json('packages/theme/turbo.jsonc').tasks);
+
     for (const name of ['typecheck', 'test', 'oxlint:check', 'oxlint:fix']) {
       assert.isNull(record(tasks[name]).command, name);
     }
+
     assert.notInclude(text('vitest.config.ts'), 'packages/theme');
   });
 
@@ -76,10 +79,12 @@ describe('shared theme', () => {
   ] as const)('leaves %s without a theme package', (_name, app) => {
     const single = render(only(app));
     assert.isFalse(single.byPath.has('packages/theme/package.json'));
+
     const sheet =
       app.kind === 'expo'
         ? 'apps/mobile/global.css'
         : 'apps/web/src/styles.css';
+
     assert.notInclude(single.text(sheet), '@sample/theme');
   });
 });

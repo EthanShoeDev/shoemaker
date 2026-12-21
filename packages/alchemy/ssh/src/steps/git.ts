@@ -46,10 +46,12 @@ export const makeGitStep = (input: GitInput): Step<GitOutput> => {
       `if [ -d ${dest}/.git ]; then git -C ${dest} rev-parse HEAD; echo "${target}"; git -C ${dest} remote get-url origin; else echo MISSING; fi`,
       options,
     );
+
     const [head, resolved = '', origin = ''] = Str.split(
       Str.trim(stdout),
       '\n',
     );
+
     return head === 'MISSING' || head === undefined
       ? undefined
       : { head, target: resolved || undefined, origin };
@@ -61,15 +63,18 @@ export const makeGitStep = (input: GitInput): Step<GitOutput> => {
     policy: input.policy,
     check: Effect.gen(function* () {
       const current = yield* state;
+
       if (current === undefined) {
         return diverged(
           { state: 'absent' },
           { repo: input.repo, version: input.version },
         );
       }
+
       if (current.origin !== input.repo) {
         return diverged({ repo: current.origin }, { repo: input.repo });
       }
+
       return current.target !== undefined && current.head === current.target
         ? converged({ before: current.head, after: current.head })
         : diverged({ head: current.head }, { version: input.version });
@@ -94,6 +99,7 @@ export const makeGitStep = (input: GitInput): Step<GitOutput> => {
         options,
       );
       const after = yield* state;
+
       return applied({ before: before?.head, after: after?.head ?? '' });
     }),
   };

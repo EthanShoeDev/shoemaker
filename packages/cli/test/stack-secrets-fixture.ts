@@ -17,7 +17,7 @@ const STAGE_CHECK = `import { BunRuntime } from '@effect/platform-bun';
 import { Effect, Redacted } from 'effect';
 import { StackSecrets } from 'shoemaker-alchemy/stack-secrets';
 
-import { PackageRegistryToken } from './secrets.ts';
+import { PackageRegistryToken } from '../secrets.ts';
 
 const release = Effect.gen(function* () {
   const token = yield* PackageRegistryToken;
@@ -33,9 +33,11 @@ BunRuntime.runMain(
 );
 `;
 
-// Root files, which the root knip entry (\`*.ts\`) and tsconfig already cover.
+// Root files, which the root knip entries (`*.ts`, `scripts/**/*.ts`) and
+// tsconfig already cover. The script runs its Effect, so it sits where entry
+// points do (effect-edges/effect-run-at-edges).
 export const writeStackSecretsFixture = (dir: string) =>
   Effect.gen(function* () {
     yield* writeText(dir, 'secrets.ts', ROOT_SECRETS);
-    yield* writeText(dir, 'stage-check.ts', STAGE_CHECK);
+    yield* writeText(dir, 'scripts/stage-check.ts', STAGE_CHECK);
   });

@@ -10,7 +10,7 @@ import { makeStyle } from '../engine/report.ts';
 export class CommandFailed extends Schema.TaggedError<
   CommandFailed,
   { readonly brand: unique symbol }
->()('CommandFailed', { message: Schema.String }) {
+>()('shoemaker/commands/shared/CommandFailed', { message: Schema.String }) {
   override readonly [Runtime.errorReported]: boolean = false;
 }
 
@@ -19,6 +19,7 @@ export const fail = (message: string) =>
 
 export const style = Effect.gen(function* () {
   const { canColor } = yield* TerminalCapabilities.TerminalCapabilities;
+
   return makeStyle(canColor);
 });
 
@@ -29,6 +30,7 @@ export const cwdFlag = Flag.Directory('cwd').pipe(
 
 export const resolveRoot = Effect.fnUntraced(function* (dir: string) {
   const path = yield* Path.Path;
+
   return path.resolve(dir);
 });
 
@@ -37,13 +39,18 @@ export const applyChanges = Effect.fnUntraced(function* (
   changes: ReadonlyArray<FileChange>,
 ) {
   const s = yield* style;
-  for (const change of changes) {
-    if (change.content === undefined) {
-      yield* removeFile(root, change.path);
-      yield* Console.log(`  ${s.red('delete')} ${change.path}`);
-    } else {
-      yield* writeFile(root, change.path, change.content);
-      yield* Console.log(`  ${s.green('write ')} ${change.path}`);
-    }
-  }
+
+  yield* Effect.forEach(
+    changes,
+    Effect.fnUntraced(function* (change) {
+      if (change.content === undefined) {
+        yield* removeFile(root, change.path);
+        yield* Console.log(`  ${s.red('delete')} ${change.path}`);
+      } else {
+        yield* writeFile(root, change.path, change.content);
+        yield* Console.log(`  ${s.green('write ')} ${change.path}`);
+      }
+    }),
+    { concurrency: 1, discard: true },
+  );
 });

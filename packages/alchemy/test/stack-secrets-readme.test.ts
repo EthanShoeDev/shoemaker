@@ -18,8 +18,10 @@ describe('README examples', () => {
     const release = Effect.gen(function* () {
       const token = yield* PackageRegistryToken;
       const p12 = yield* MacSigningP12;
+
       return [Redacted.value(token).length, Redacted.value(p12).length];
     });
+
     const program = release.pipe(
       Effect.provide(
         StackSecrets.layer({
@@ -35,6 +37,7 @@ describe('README examples', () => {
     const copy = Effect.gen(function* () {
       const from = yield* DatabaseUrl.pipe(StackSecrets.at('prod'));
       const to = yield* DatabaseUrl.pipe(StackSecrets.at('staging'));
+
       return [from, to];
     }).pipe(Effect.provide(StackSecrets.loader()));
 

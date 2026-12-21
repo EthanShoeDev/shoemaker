@@ -1,4 +1,4 @@
-import { Array, Effect, Option, Record, String } from 'effect';
+import { Array, Effect, Option, Record, Schema, String } from 'effect';
 
 import { formatContent, formatFiles } from './format.ts';
 import { matchesAny } from './glob.ts';
@@ -13,7 +13,7 @@ import {
   ownedProjection,
   parseJsonObject,
   renderJson,
-  shapeOf,
+  ownedTree,
 } from './json.ts';
 import { LOCK_PATH, type Lock, type LockEntry } from './lock.ts';
 import {
@@ -94,6 +94,7 @@ const kindChangesOf = (
 ): ReadonlyArray<KindChange> =>
   Array.flatMap(Record.toEntries(apps ?? {}), ([app, to]) => {
     const from = lock?.apps?.[app];
+
     return from === undefined || from === to ? [] : [{ app, from, to }];
   });
 
@@ -131,9 +132,11 @@ export const ownedSet = (file: RenderedFile) => {
     case 'seed': {
       return undefined;
     }
+
     case 'managed': {
       return regionIds(toLf(file.content), regionOptions(file.path));
     }
+
     case 'json-merge': {
       return ownedPointers(file.json);
     }
@@ -147,8 +150,9 @@ export type Scope =
   | { readonly generated: RenderedFile };
 
 // The owned-key tree a json-merge fingerprint projects the file onto.
-const shapeOfScope = (scope: Scope) => {
-  if ('owned' in scope) return shapeOf(scope.owned);
+const ownedTreeOf = (scope: Scope) => {
+  if ('owned' in scope) return ownedTree(scope.owned);
+
   return GeneratedFile.$is('Merge')(scope.generated)
     ? scope.generated.json
     : {};
@@ -168,29 +172,38 @@ export const fingerprint = Effect.fnUntraced(function* (
   versions: 'masked' | 'dependencies' | 'exact' = 'masked',
 ) {
   const text = toLf(content);
+
   switch (strategy) {
     case 'owned':
     case 'seed': {
       return sha256(text);
     }
+
     case 'managed': {
       const bodies = regionBodies(text, regionOptions(path));
+
       const ids =
         'owned' in scope ? scope.owned : (ownedSet(scope.generated) ?? []);
+
       const canonical = yield* canonicalJson(
         Array.map(ids, (id) => [id, bodies.get(id) ?? null]),
       );
+
       return sha256(canonical);
     }
+
     case 'json-merge': {
       const existing = parseJsonObject(text);
+
       if (existing === undefined) return sha256(text);
-      const projection = ownedProjection(existing, shapeOfScope(scope));
+      const projection = ownedProjection(existing, ownedTreeOf(scope));
+
       const canonical = yield* canonicalJson(
         versions === 'exact'
           ? projection
           : maskVersions(projection, { own: versions === 'masked' }),
       );
+
       return sha256(canonical);
     }
   }
@@ -202,14 +215,14 @@ export const lockEntry = Effect.fnUntraced(function* (
   written: string,
 ) {
   const owned = ownedSet(file);
+
   const sha = yield* fingerprint(file.strategy, file.path, written, {
     owned: owned ?? [],
   });
-  return {
-    strategy: file.strategy,
-    sha256: sha,
-    ...(owned === undefined ? {} : { owned }),
-  } satisfies LockEntry;
+
+  return owned === undefined
+    ? ({ strategy: file.strategy, sha256: sha } satisfies LockEntry)
+    : ({ strategy: file.strategy, sha256: sha, owned } satisfies LockEntry);
 });
 
 interface Desired {
@@ -220,9 +233,10 @@ interface Desired {
 
 const renderFormatted = Effect.fnUntraced(function* (
   path: string,
-  value: unknown,
+  value: Schema.Json,
 ) {
   const text = yield* renderJson(value);
+
   return yield* formatContent(path, text);
 });
 
@@ -235,22 +249,29 @@ const desired = Effect.fnUntraced(function* (
     if (file.strategy !== 'json-merge') {
       return { after: file.content } satisfies Desired;
     }
+
     const after = yield* renderFormatted(file.path, file.json);
+
     return { after } satisfies Desired;
   }
+
   const crlf = usesCrlf(disk);
+
   switch (file.strategy) {
     case 'owned':
     case 'seed': {
       return { after: withEol(file.content, crlf) } satisfies Desired;
     }
+
     case 'managed': {
       const options = regionOptions(file.path);
+
       const { content, missing, duplicates } = replaceRegions(
         toLf(disk),
         file.content,
         options,
       );
+
       // Text outside regions is the user's, so even --force only adds the
       // missing regions. A region the baseline had was removed by hand (a
       // conflict); one it lacked is new in this version and simply added.
@@ -258,18 +279,22 @@ const desired = Effect.fnUntraced(function* (
         insertRegions(content, file.content, missing, options),
         crlf,
       );
+
       const known =
         baseline?.strategy === 'managed' ? baseline.owned : undefined;
+
       const lost = Array.filter(
         missing,
         (id) => known === undefined || known.includes(id),
       );
+
       if (duplicates.length > 0) {
         return {
           after,
           problem: `shoemaker region(s) appear more than once: ${Array.join(duplicates, ', ')}; keep one copy of each`,
         } satisfies Desired;
       }
+
       return lost.length === 0
         ? ({ after } satisfies Desired)
         : ({
@@ -277,16 +302,21 @@ const desired = Effect.fnUntraced(function* (
             problem: `missing shoemaker region(s): ${Array.join(lost, ', ')}`,
           } satisfies Desired);
     }
+
     case 'json-merge': {
       const existing = parseJsonObject(disk);
+
       if (existing === undefined) {
         const after = yield* renderFormatted(file.path, file.json);
+
         return { after, problem: 'not a JSON object' } satisfies Desired;
       }
+
       const merged = yield* renderFormatted(
         file.path,
         mergeJson(existing, keepRaisedVersions(file.json, existing)),
       );
+
       return { after: withEol(merged, crlf) } satisfies Desired;
     }
   }
@@ -303,18 +333,21 @@ const blocker = (
   if (problem !== undefined) {
     return { action: 'conflict', reason: problem } as const;
   }
+
   if (baseline === undefined) {
     return {
       action: 'untracked',
       reason: 'exists but shoemaker has no baseline for it',
     } as const;
   }
+
   if (!current.includes(baseline.sha256)) {
     return {
       action: 'conflict',
       reason: 'edited since the last sync',
     } as const;
   }
+
   return undefined;
 };
 
@@ -332,6 +365,7 @@ const droppedByAdoption = (
   if (baseline !== undefined || file.strategy !== 'json-merge') return [];
   const before = parseJsonObject(toLf(disk));
   const next = parseJsonObject(toLf(after));
+
   return before === undefined || next === undefined
     ? []
     : droppedEntries(before, next);
@@ -340,7 +374,10 @@ const droppedByAdoption = (
 const SHOWN = 3;
 
 const droppedReason = Effect.fnUntraced(function* (
-  dropped: ReadonlyArray<{ readonly pointer: string; readonly entry: unknown }>,
+  dropped: ReadonlyArray<{
+    readonly pointer: string;
+    readonly entry: Schema.Json;
+  }>,
 ) {
   const shown = yield* Effect.forEach(
     dropped.slice(0, SHOWN),
@@ -348,8 +385,10 @@ const droppedReason = Effect.fnUntraced(function* (
       Effect.map(canonicalJson(entry), (text) => `${pointer}: ${text}`),
     { concurrency: 1 },
   );
+
   const more =
     dropped.length > SHOWN ? ` and ${dropped.length - SHOWN} more` : '';
+
   return `would drop list entries shoemaker did not write (${Array.join(shown, ', ')}${more}); --force never drops them, so remove them by hand first`;
 });
 
@@ -364,14 +403,17 @@ const withMovedSeeds = (
 ): Lock | undefined => {
   if (lock === undefined) return undefined;
   const files: Record<string, LockEntry> = { ...lock.files };
+
   for (const file of generated) {
     for (const former of formerPathsOf(file)) {
       const entry = files[former];
+
       if (entry === undefined) continue;
       files[file.path] ??= entry;
       Reflect.deleteProperty(files, former);
     }
   }
+
   return { ...lock, files };
 };
 
@@ -384,6 +426,7 @@ const classify = Effect.fnUntraced(function* (
 ) {
   const disk = yield* repo.read(file.path);
   const baseline = lock?.files[file.path];
+
   const base = {
     path: file.path,
     strategy: file.strategy,
@@ -391,31 +434,43 @@ const classify = Effect.fnUntraced(function* (
     executable: GeneratedFile.$is('Text')(file) && file.executable === true,
     generated: file,
   };
+
   const { after, problem } = yield* desired(file, disk, baseline);
-  if (disk === undefined) {
-    for (const former of formerPathsOf(file)) {
-      if ((yield* repo.read(former)) === undefined) continue;
-      return {
-        ...base,
-        after,
-        action: 'conflict',
-        reason: `moved: run \`git mv ${former} ${file.path}\`, then sync again; --force never writes a second copy`,
-      } satisfies PlannedFile;
-    }
+
+  // The first former path still on disk decides.
+  const moved =
+    disk === undefined
+      ? yield* Effect.findFirst(formerPathsOf(file), (former) =>
+          Effect.map(repo.read(former), (source) => source !== undefined),
+        )
+      : Option.none<string>();
+
+  if (Option.isSome(moved)) {
+    return {
+      ...base,
+      after,
+      action: 'conflict',
+      reason: `moved: run \`git mv ${moved.value} ${file.path}\`, then sync again; --force never writes a second copy`,
+    } satisfies PlannedFile;
   }
+
   const change = Option.getOrUndefined(kindChangeAt(file.path, changes));
+
   // The app changed kind, so its starter files are the new kind's: replace
   // the ones nobody edited, even ones the user deleted.
   if (file.strategy === 'seed' && change !== undefined) {
     if (disk === undefined) {
       return { ...base, after, action: 'create' } satisfies PlannedFile;
     }
+
     if (after === disk) {
       return { ...base, after, action: 'unchanged' } satisfies PlannedFile;
     }
+
     const current = yield* fingerprint('seed', file.path, disk, {
       generated: file,
     });
+
     if (current === baseline?.sha256) {
       return {
         ...base,
@@ -424,15 +479,21 @@ const classify = Effect.fnUntraced(function* (
         reason: describeChange(change),
       } satisfies PlannedFile;
     }
+
     const forced = matchesAny(file.path, options.force ?? []);
-    return {
+
+    const conflict = {
       ...base,
       after,
-      action: forced ? 'update' : 'conflict',
+      action: 'conflict',
       reason: `edited, and ${describeChange(change)}: --force to take the new kind's version`,
-      ...(forced ? { forced } : {}),
     } satisfies PlannedFile;
+
+    return forced
+      ? ({ ...conflict, action: 'update', forced } satisfies PlannedFile)
+      : conflict;
   }
+
   if (disk === undefined) {
     // shoemaker wrote this seed before, so its absence is the user's choice.
     if (file.strategy === 'seed' && baseline?.strategy === 'seed') {
@@ -443,6 +504,7 @@ const classify = Effect.fnUntraced(function* (
         reason: 'deleted by user',
       } satisfies PlannedFile;
     }
+
     // Any other file shoemaker wrote and the user deleted: re-creating it
     // silently would undo the deletion on every sync.
     if (baseline !== undefined && !matchesAny(file.path, options.force ?? [])) {
@@ -454,19 +516,24 @@ const classify = Effect.fnUntraced(function* (
           'deleted by user: add it to `unmanaged` in shoemaker.config.ts to keep it deleted, or --force to restore it',
       } satisfies PlannedFile;
     }
+
     return { ...base, after, action: 'create' } satisfies PlannedFile;
   }
+
   if (file.strategy === 'seed') {
     return { ...base, after: disk, action: 'skip' } satisfies PlannedFile;
   }
+
   if (problem === undefined && after === disk) {
     return { ...base, after, action: 'unchanged' } satisfies PlannedFile;
   }
+
   // shoemaker owned the whole file last time and owns only regions now. Its
   // unmarked copy is no region, so merging would report every region missing
   // and keep the old body beside the new one: replace the file instead.
   if (file.strategy === 'managed' && baseline?.strategy === 'owned') {
     const managed = withEol(file.content, usesCrlf(disk));
+
     if (sha256(toLf(disk)) === baseline.sha256) {
       return {
         ...base,
@@ -475,19 +542,27 @@ const classify = Effect.fnUntraced(function* (
         reason: 'shoemaker now manages only its regions',
       } satisfies PlannedFile;
     }
+
     const forced = matchesAny(file.path, options.force ?? []);
-    return {
+
+    const conflict = {
       ...base,
       after: managed,
-      action: forced ? 'update' : 'conflict',
+      action: 'conflict',
       reason:
         'edited since the last sync, and shoemaker now manages only its regions: --force to write the new file, then add your lines back outside the regions',
-      ...(forced ? { forced } : {}),
     } satisfies PlannedFile;
+
+    return forced
+      ? ({ ...conflict, action: 'update', forced } satisfies PlannedFile)
+      : conflict;
   }
+
   const dropped = droppedByAdoption(file, disk, after, baseline);
+
   if (dropped.length > 0) {
     const reason = yield* droppedReason(dropped);
+
     return {
       ...base,
       after,
@@ -495,10 +570,12 @@ const classify = Effect.fnUntraced(function* (
       reason,
     } satisfies PlannedFile;
   }
+
   const scope =
     baseline?.owned !== undefined && baseline.strategy === file.strategy
       ? { owned: baseline.owned }
       : { generated: file };
+
   // Locks written before versions were masked hashed them exactly, and
   // before the package version was masked, hashed it exactly.
   const current = yield* Effect.forEach(
@@ -508,18 +585,25 @@ const classify = Effect.fnUntraced(function* (
     (versions) => fingerprint(file.strategy, file.path, disk, scope, versions),
     { concurrency: 1 },
   );
+
   const blocked = blocker(problem, baseline, current);
+
   if (blocked === undefined) {
     return { ...base, after, action: 'update' } satisfies PlannedFile;
   }
+
   const forced = matchesAny(file.path, options.force ?? []);
-  return {
+
+  const held = {
     ...base,
     after,
-    action: forced ? 'update' : blocked.action,
+    action: blocked.action,
     reason: blocked.reason,
-    ...(forced ? { forced } : {}),
   } satisfies PlannedFile;
+
+  return forced
+    ? ({ ...held, action: 'update', forced } satisfies PlannedFile)
+    : held;
 });
 
 export const makePlan = Effect.fnUntraced(function* (
@@ -531,34 +615,44 @@ export const makePlan = Effect.fnUntraced(function* (
   const lock = withMovedSeeds(previous, generated);
   const formatted = yield* formatFiles(generated);
   const kindChanges = kindChangesOf(lock, options.apps);
+
   const files: ReadonlyArray<PlannedFile> = yield* Effect.forEach(
     formatted,
     (file) => classify(file, repo, lock, options, kindChanges),
     { concurrency: 16 },
   );
+
   const paths = new Set(Array.map(files, (f) => f.path));
   const orphans: Array<string> = [];
   const removed: Array<string> = [];
-  for (const path of Record.keys(lock?.files ?? {})) {
-    if (paths.has(path) || path === LOCK_PATH) continue;
-    const entry = lock?.files[path];
-    const whole = entry?.strategy === 'seed' || entry?.strategy === 'owned';
-    if (whole && Option.isSome(kindChangeAt(path, kindChanges))) {
-      const disk = yield* repo.read(path);
-      if (disk !== undefined && sha256(toLf(disk)) === entry.sha256) {
-        removed.push(path);
-        continue;
+
+  yield* Effect.forEach(
+    Record.keys(lock?.files ?? {}),
+    Effect.fnUntraced(function* (path) {
+      if (paths.has(path) || path === LOCK_PATH) return;
+      const entry = lock?.files[path];
+      const whole = entry?.strategy === 'seed' || entry?.strategy === 'owned';
+
+      if (whole && Option.isSome(kindChangeAt(path, kindChanges))) {
+        const disk = yield* repo.read(path);
+
+        if (disk !== undefined && sha256(toLf(disk)) === entry.sha256) {
+          removed.push(path);
+
+          return;
+        }
       }
-    }
-    orphans.push(path);
-  }
-  return {
-    files,
-    orphans,
-    removed,
-    kindChanges,
-    ...(options.apps === undefined ? {} : { apps: options.apps }),
-  } satisfies Plan;
+
+      orphans.push(path);
+    }),
+    { concurrency: 1, discard: true },
+  );
+
+  const plan = { files, orphans, removed, kindChanges } satisfies Plan;
+
+  return options.apps === undefined
+    ? plan
+    : ({ ...plan, apps: options.apps } satisfies Plan);
 });
 
 export const isWrite = (file: PlannedFile) =>
@@ -581,24 +675,36 @@ export const nextLock = Effect.fnUntraced(function* (
   cliVersion: string,
 ) {
   const files: Record<string, LockEntry> = {};
+
   const lock = withMovedSeeds(
     previous,
     Array.map(plan.files, (file) => file.generated),
   );
-  for (const file of plan.files) {
-    const old = lock?.files[file.path];
-    if (file.action === 'skip') {
-      if (old !== undefined) {
-        files[file.path] = { sha256: old.sha256, strategy: 'seed' };
+
+  yield* Effect.forEach(
+    plan.files,
+    Effect.fnUntraced(function* (file) {
+      const old = lock?.files[file.path];
+
+      if (file.action === 'skip') {
+        if (old !== undefined) {
+          files[file.path] = { sha256: old.sha256, strategy: 'seed' };
+        }
+
+        return;
       }
-      continue;
-    }
-    if (isBlocked(file)) {
-      if (old !== undefined) files[file.path] = old;
-      continue;
-    }
-    files[file.path] = yield* lockEntry(file.generated, file.after);
-  }
+
+      if (isBlocked(file)) {
+        if (old !== undefined) files[file.path] = old;
+
+        return;
+      }
+
+      files[file.path] = yield* lockEntry(file.generated, file.after);
+    }),
+    { concurrency: 1, discard: true },
+  );
+
   return {
     cliVersion,
     ...lockedApps(previous, plan),
@@ -611,13 +717,16 @@ export const nextLock = Effect.fnUntraced(function* (
 // the change and reports the file again.
 const lockedApps = (previous: Lock | undefined, plan: Plan) => {
   const apps = plan.apps ?? previous?.apps;
+
   if (apps === undefined) return {};
+
   const pending = Array.filter(plan.kindChanges, ({ app }) =>
     Array.some(
       plan.files,
       (file) => isBlocked(file) && String.startsWith(`apps/${app}/`)(file.path),
     ),
   );
+
   return {
     apps: {
       ...apps,

@@ -4,4 +4,5 @@ import { Schema } from 'effect';
 export const ThreadId = Schema.String.pipe(Schema.brand('ThreadId')).annotate({
   description: "The thread's id, chosen by whoever starts it",
 });
+
 export type ThreadId = typeof ThreadId.Type;

@@ -17,6 +17,7 @@ import { run } from './run.ts';
 
 const MODULE = 'packages/cli/src/generators/openspec/skills.gen.ts';
 const PACKAGE = '@fission-ai/openspec';
+
 // The root catalog's pin: this repo runs the CLI whose skills it holds.
 const CATALOG_PIN = new globalThis.RegExp(
   `("${RegExp.escape(PACKAGE)}": ")\\d[^"]*"`,
@@ -63,12 +64,14 @@ const renderSkills = Effect.fnUntraced(function* (version: string) {
   );
   const skills = path.join(at('repo'), '.agents/skills');
   const found = yield* fs.glob('*/**/*', { root: skills });
+
   const files = yield* Effect.filter(found, (file) =>
     Effect.map(
       fs.stat(path.join(skills, file)),
       (info) => info.type === 'File',
     ),
   );
+
   return yield* Effect.forEach(
     Array.sort(files, Order.String),
     (file) =>
@@ -89,20 +92,25 @@ const renderModule = Effect.fnUntraced(function* (
     skills,
     Effect.fnUntraced(function* ([file, text]) {
       const key = yield* Schema.encodeEffect(Line)(file);
+
       const lines = yield* Effect.forEach(
         String.split(text, '\n'),
         (line) => Schema.encodeEffect(Line)(line),
         { concurrency: 1 },
       );
+
       const body = Array.join(
         Array.map(lines, (line) => `    ${line},`),
         '\n',
       );
+
       return `  ${key}: [\n${body}\n  ],`;
     }),
     { concurrency: 1 },
   );
+
   const pinned = yield* Schema.encodeEffect(Line)(version);
+
   return `// Written by scripts/update-openspec-skills.ts; do not edit.
 // The agent skills @fission-ai/openspec installs (MIT, Fission AI Inc), by
 // path inside a skills folder.
@@ -123,14 +131,24 @@ export const vendorOpenspecSkills = Effect.fnUntraced(function* (
   const skills = yield* renderSkills(version);
   const module = yield* renderModule(version, skills);
   yield* fs.writeFileString(path.join(root, MODULE), module);
+
   // This repo has no shoemaker.config.ts for `sync` to render it from.
-  for (const skillRoot of SKILL_ROOTS) {
-    for (const [file, text] of skills) {
-      const target = path.join(root, skillRoot, file);
-      yield* fs.makeDirectory(path.dirname(target), { recursive: true });
-      yield* fs.writeFileString(target, text);
-    }
-  }
+  yield* Effect.forEach(
+    SKILL_ROOTS,
+    Effect.fnUntraced(function* (skillRoot) {
+      yield* Effect.forEach(
+        skills,
+        Effect.fnUntraced(function* ([file, text]) {
+          const target = path.join(root, skillRoot, file);
+          yield* fs.makeDirectory(path.dirname(target), { recursive: true });
+          yield* fs.writeFileString(target, text);
+        }),
+        { concurrency: 1, discard: true },
+      );
+    }),
+    { concurrency: 1, discard: true },
+  );
+
   const manifest = path.join(root, 'package.json');
   const text = yield* fs.readFileString(manifest);
   yield* fs.writeFileString(

@@ -5,6 +5,7 @@ import type { ScopedConfigItem } from 'oxlint-flat-config';
 import {
   declarationFiles,
   e2eFiles,
+  entryFiles,
   routeFiles,
   testFiles,
   testingLibraryFiles,
@@ -12,6 +13,7 @@ import {
   vendoredFiles,
 } from './globs.ts';
 import { everyRuleOf } from './helpers.ts';
+import type { OxlintRules } from './helpers.ts';
 
 /** Ambient declaration files are scripts by design. */
 export const declarationOverride = (
@@ -26,6 +28,55 @@ export const declarationOverride = (
   },
 });
 
+/** The test-file offs every repo gets. */
+const testRules: OxlintRules = {
+  // Mock callbacks are often empty.
+  'no-empty-function': 'off',
+  // `await import()` after vi.mock is the standard load; the reason is always the same.
+  'dynamic-import/no-unexplained-dynamic-import': 'off',
+  // Unique fixture ids are not the behaviour under test.
+  'effecttsgo/crypto-random-uuid': 'off',
+  // Same as crypto-random-uuid.
+  'effecttsgo/crypto-random-uuid-in-effect': 'off',
+  // Same as crypto-random-uuid.
+  'effecttsgo/global-random': 'off',
+  // Playwright specs and canaries talk to the server directly.
+  'effecttsgo/global-fetch': 'off',
+  // Shared suites take any layer and fixtures mint arbitrary-error effects.
+  'effecttsgo/any-unknown-in-error-context': 'off',
+  // Harness, perf and spec output goes to the runner's console.
+  'effecttsgo/global-console': 'off',
+  // Fixtures are literal dates; timing assertions read the wall clock.
+  'effecttsgo/global-date-in-effect': 'off',
+  // Each case provides its own layers.
+  'effecttsgo/strict-effect-provide': 'off',
+  // Fixtures spell out tagged records and third-party error shapes structurally.
+  'anti-slop-effect/no-manual-tagged-construction': 'off',
+  // A test is an entry point: the runner runs its Effects.
+  'effect-edges/effect-run-at-edges': 'off',
+  // A fixture that cannot fail has nothing to type, and a broken one should
+  // stop the test as a defect.
+  'effect-failures/no-effect-die': 'off',
+  // Same as no-effect-die.
+  'effect-failures/no-effect-or-die': 'off',
+  // Doubles throw what the code under test must survive.
+  'effect-failures/no-throw-in-effect': 'off',
+  // Assertions on what a call throws.
+  'effect-failures/no-try-catch': 'off',
+  // Steps a test takes in order, one assertion after another.
+  'effect-loops/no-yield-in-loop': 'off',
+};
+
+/** The test-file offs of a React repo. */
+const reactTestRules: OxlintRules = {
+  // Playwright's `use()` and other non-hook `use*` helpers.
+  'react/rules-of-hooks': 'off',
+  // Test doubles record what they render into module-level probes.
+  'react/globals': 'off',
+  // Same as react/globals.
+  'react/immutability': 'off',
+};
+
 /** Test files: fixtures, doubles and harness output. */
 export const testOverride = ({
   files = testFiles,
@@ -33,39 +84,18 @@ export const testOverride = ({
 }: { files?: Array<string>; react?: boolean } = {}): ScopedConfigItem => ({
   name: 'shoemaker/tests',
   files,
+  rules: react ? { ...testRules, ...reactTestRules } : testRules,
+});
+
+/** Entry points: the only files that run an Effect; see entryFiles. */
+export const entryOverride = (
+  files: Array<string> = entryFiles,
+): ScopedConfigItem => ({
+  name: 'shoemaker/entry-points',
+  files,
   rules: {
-    // Mock callbacks are often empty.
-    'no-empty-function': 'off',
-    // `await import()` after vi.mock is the standard load; the reason is always the same.
-    'dynamic-import/no-unexplained-dynamic-import': 'off',
-    // Unique fixture ids are not the behaviour under test.
-    'effecttsgo/crypto-random-uuid': 'off',
-    // Same as crypto-random-uuid.
-    'effecttsgo/crypto-random-uuid-in-effect': 'off',
-    // Same as crypto-random-uuid.
-    'effecttsgo/global-random': 'off',
-    // Playwright specs and canaries talk to the server directly.
-    'effecttsgo/global-fetch': 'off',
-    // Shared suites take any layer and fixtures mint arbitrary-error effects.
-    'effecttsgo/any-unknown-in-error-context': 'off',
-    // Harness, perf and spec output goes to the runner's console.
-    'effecttsgo/global-console': 'off',
-    // Fixtures are literal dates; timing assertions read the wall clock.
-    'effecttsgo/global-date-in-effect': 'off',
-    // Each case provides its own layers.
-    'effecttsgo/strict-effect-provide': 'off',
-    // Fixtures spell out tagged records and third-party error shapes structurally.
-    'anti-slop-effect/no-manual-tagged-construction': 'off',
-    ...(react
-      ? {
-          // Playwright's `use()` and other non-hook `use*` helpers.
-          'react/rules-of-hooks': 'off',
-          // Test doubles record what they render into module-level probes.
-          'react/globals': 'off',
-          // Same as react/globals.
-          'react/immutability': 'off',
-        }
-      : {}),
+    // Where the program starts, so where its Effect runs.
+    'effect-edges/effect-run-at-edges': 'off',
   },
 });
 
@@ -90,6 +120,9 @@ export const toolingOverride = (
     'dynamic-import/no-unexplained-dynamic-import': 'off',
     // Report rows are ad-hoc tagged literals.
     'anti-slop-effect/no-manual-tagged-construction': 'off',
+    // Tooling has no Effect runtime to fail into; oxlint and vite call it
+    // synchronously.
+    'effect-failures/no-try-catch': 'off',
   },
 });
 
@@ -148,6 +181,23 @@ export const vendoredOverride = (
     'indirection/no-needless-indirection': 'off',
     // Upstream decides where it leaves its Effect.
     'detached-run/no-detached-effect-run': 'off',
+    // Upstream's blank lines are its own; an autofix would make every refresh
+    // a whitespace diff.
+    'anti-slop/require-readable-spacing': 'off',
+    // Upstream decides how it runs, fails and loops, and names its errors.
+    'effect-edges/effect-run-at-edges': 'off',
+    // Same as effect-run-at-edges.
+    'effect-failures/no-effect-die': 'off',
+    // Same as effect-run-at-edges.
+    'effect-failures/no-effect-or-die': 'off',
+    // Same as effect-run-at-edges.
+    'effect-failures/no-throw-in-effect': 'off',
+    // Same as effect-run-at-edges.
+    'effect-failures/no-try-catch': 'off',
+    // Same as effect-run-at-edges.
+    'effect-loops/no-yield-in-loop': 'off',
+    // Same as effect-run-at-edges.
+    'error-tags/deterministic-error-tag': 'off',
   },
 });
 

@@ -18,9 +18,11 @@ export default class Flags extends Cloudflare.Worker<Flags>()(
   { main: import.meta.url },
   Effect.gen(function* () {
     const db = yield* Cloudflare.D1.QueryDatabase(AppDb);
+
     const services = yield* Layer.build(
       flagStoreLayer.pipe(instrument, Layer.provideMerge(SQL.D1Layer(db))),
     );
+
     const run = Effect.runPromiseWith(services);
     OpenFeature.setProvider(
       edgehogProvider({
@@ -30,14 +32,17 @@ export default class Flags extends Cloudflare.Worker<Flags>()(
         run: (effect) => {
           const running = effect.pipe(shifted, Effect.scoped, run);
           waitUntil(running);
+
           return running;
         },
       }),
     );
+
     return {
       fetch: Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest;
         const body = yield* answer(new URL(request.url, 'http://worker.test'));
+
         return yield* HttpServerResponse.json(body ?? null);
       }).pipe(Effect.provide(services), Effect.orDie),
     };

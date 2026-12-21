@@ -26,6 +26,7 @@ export const sampleConfig = (
 export const contribute = (generator: Generator, config: ShoemakerConfig) => {
   const contribution = generator(makeContext(config));
   const files = contribution.files ?? [];
+
   return { contribution, files, ...lookup(files) };
 };
 
@@ -42,9 +43,11 @@ export const assertStrategies = (
 // contribution's catalog, and every catalog name has a pinned version.
 export const assertCatalogComplete = (contribution: Contribution) => {
   const catalog = new Set(contribution.catalog);
+
   for (const file of contribution.files ?? []) {
     if (!String.endsWith('package.json')(file.path)) continue;
     const manifest = record(jsonOf(file));
+
     for (const field of ['dependencies', 'devDependencies']) {
       for (const [name, spec] of Record.toEntries(record(manifest[field]))) {
         if (spec !== 'catalog:') continue;
@@ -55,6 +58,7 @@ export const assertCatalogComplete = (contribution: Contribution) => {
       }
     }
   }
+
   for (const name of catalog) assert.isString(versionOf(name));
 };
 

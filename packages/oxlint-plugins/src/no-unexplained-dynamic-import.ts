@@ -32,13 +32,16 @@ const rule = defineRule({
     return {
       ImportExpression(node) {
         let statement: ESTree.Node = node;
+
         while (
           statement.type !== 'Program' &&
           !STATEMENT.test(statement.type)
         ) {
           statement = statement.parent;
         }
+
         const { start } = statement.loc;
+
         const explained = comments.some(
           (comment) =>
             reasonMarker.test(comment.value) &&
@@ -47,6 +50,7 @@ const rule = defineRule({
               (comment.loc.start.line <= node.loc.end.line &&
                 comment.loc.end.line >= node.loc.start.line)),
         );
+
         if (explained) return;
         context.report({ node, messageId: 'missingReason' });
       },

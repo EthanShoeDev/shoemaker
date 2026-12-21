@@ -13,7 +13,9 @@ const D1_PARAMETERS = 100;
 class TooManyParameters extends Schema.TaggedError<
   TooManyParameters,
   { readonly brand: unique symbol }
->()('TooManyParameters', { sql: Schema.String }) {}
+>()('shoemaker-admin/test/better-auth-support/sqlite/TooManyParameters', {
+  sql: Schema.String,
+}) {}
 
 // SQLite with D1's limit.
 class LimitedDatabase extends DatabaseSync {
@@ -21,6 +23,7 @@ class LimitedDatabase extends DatabaseSync {
     if (String.split(sql, '?').length - 1 > D1_PARAMETERS) {
       throw TooManyParameters.make({ sql });
     }
+
     return super.prepare(sql);
   }
 }
@@ -29,6 +32,7 @@ class LimitedDatabase extends DatabaseSync {
 export const openSqlite = Effect.acquireRelease(
   Effect.promise(() => {
     const db = new LimitedDatabase(':memory:');
+
     return getMigrations({
       ...options,
       database: db,

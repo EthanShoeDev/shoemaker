@@ -40,7 +40,7 @@ const grant = access.requires({ billing: ['grant'] });
 class Broke extends Schema.TaggedError<
   Broke,
   { readonly brand: unique symbol }
->()('Broke', {}, { httpApiStatus: 409 }) {}
+>()('shoemaker-admin/test/audit.test/Broke', {}, { httpApiStatus: 409 }) {}
 
 const Payload = Schema.Struct({ credit: Schema.Int });
 
@@ -146,6 +146,7 @@ const trail = <A>(use: (trail: AuditTrail['Service']) => Effect.Effect<A>) =>
 const setup = Effect.gen(function* () {
   const calls = yield* Ref.make(0);
   const called = Ref.update(calls, Number.increment);
+
   const ProjectHandlers = HttpApiBuilder.group(
     ProjectApi,
     'project',
@@ -175,15 +176,19 @@ const setup = Effect.gen(function* () {
         .handle('unencodable', () => Effect.as(called, 1.5))
         .handle('undeclared', () => called),
   );
+
   const InheritsHandlers = HttpApiBuilder.group(
     ProjectApi,
     'inherits',
     (handlers) => handlers.handle('read', () => called),
   );
+
   const logs = yield* captureLogs;
+
   const services = yield* Layer.build(
     AccessLive.pipe(Layer.provideMerge(MemoryUsers)),
   );
+
   const send = yield* serve(
     HttpRouter.toWebHandler(
       mountAt('/admin')(
@@ -202,16 +207,21 @@ const setup = Effect.gen(function* () {
       { disableLogger: true },
     ),
   );
+
   const accounts = Context.get(services, Accounts);
+
   const ada = yield* accounts.create({
     email: 'ada@example.com',
     roles: 'admin',
   });
+
   const cookie = yield* accounts.signIn(ada.id);
+
   const entries = Effect.map(
     Context.get(services, AuditLog).list({ limit: 100 }),
     (page) => page.items,
   );
+
   return {
     ada,
     accounts,
@@ -231,10 +241,12 @@ describe('Every admin write is recorded', () => {
   it.effect('Project action', () =>
     Effect.gen(function* () {
       const { ada, asAda, entries } = yield* setup;
+
       const response = yield* asAda(
         '/customers/u%201/credit',
         post({ credit: 5 }),
       );
+
       assert.strictEqual(response.status, 204);
       const all = yield* entries;
       assert.strictEqual(all.length, 1);
@@ -285,6 +297,7 @@ describe('Every admin write is recorded', () => {
       const { accounts, asAda, cookie, entries, logged, send } = yield* setup;
       const bob = yield* accounts.create({ email: 'bob@example.com' });
       const bobCookie = yield* accounts.signIn(bob.id);
+
       const statuses = yield* Effect.forEach(
         [
           asAda('/fails', post()),
@@ -304,6 +317,7 @@ describe('Every admin write is recorded', () => {
         (sent) => Effect.map(sent, (response) => response.status),
         { concurrency: 1 },
       );
+
       assert.deepStrictEqual(statuses, [409, 422, 400, 415, 403, 403, 401]);
       const lines = yield* logged;
       assert.deepStrictEqual(lines, []);
@@ -380,10 +394,12 @@ describe('A missing audit entry is never silent', () => {
     Effect.gen(function* () {
       const { ada, asAda, calls, entries, logged, outage } = yield* setup;
       yield* Ref.set(outage, true);
+
       const response = yield* asAda(
         '/customers/u1/credit',
         post({ credit: 5 }),
       );
+
       assert.strictEqual(response.status, 500);
       const put = yield* asAda('/flags/a', { method: 'PUT' });
       assert.strictEqual(put.status, 500);
@@ -393,9 +409,11 @@ describe('A missing audit entry is never silent', () => {
       assert.deepStrictEqual(recorded, []);
       const lines = yield* logged;
       const parts = [ada.id, 'ada@example.com', 'billing.grant', 'user:u1'];
+
       for (const part of [...parts, '5 credits', 'without an audit entry']) {
         assert.include(lines[0], part);
       }
+
       assert.include(lines[1], 'flag:a');
       assert.strictEqual(lines.length, 2);
     }),
@@ -404,10 +422,12 @@ describe('A missing audit entry is never silent', () => {
   it.effect('an action that broke may have happened', () =>
     Effect.gen(function* () {
       const { ada, asAda, calls, entries, logged } = yield* setup;
+
       for (const path of ['/breaks/a', '/unencodable/a']) {
         const response = yield* asAda(path, post());
         assert.strictEqual(response.status, 500, path);
       }
+
       const ran = yield* calls;
       assert.strictEqual(ran, 2);
       const recorded = yield* entries;
@@ -415,9 +435,11 @@ describe('A missing audit entry is never silent', () => {
       const lines = yield* logged;
       const about = Array.filter(lines, String.includes('outcome is unknown'));
       assert.strictEqual(about.length, 2);
+
       for (const part of [ada.id, 'action=breaks', 'flag:a', 'detail=half']) {
         assert.include(about[0], part);
       }
+
       assert.include(about[1], 'action=unencodable');
     }),
   );
@@ -429,6 +451,7 @@ describe('The log can be read page by page', () => {
       const { asAda } = yield* setup;
       yield* asAda('/flags/a', { method: 'PUT' });
       yield* asAda('/flags/b', { method: 'PUT' });
+
       const read = (path: string) =>
         Effect.flatMap(asAda(path), (response) =>
           Effect.promise(() => response.json()),
@@ -442,10 +465,13 @@ describe('The log can be read page by page', () => {
             ),
           ),
         );
+
       const first = yield* read('/audit?limit=1');
+
       const second = yield* read(
         `/audit?limit=1&cursor=${encodeURIComponent(first.nextCursor ?? '')}`,
       );
+
       assert.deepStrictEqual(
         Array.map([...first.items, ...second.items], (entry) => entry.targetId),
         ['b', 'a'],
@@ -471,6 +497,7 @@ describe('The log can be read page by page', () => {
           }),
         { concurrency: 1, discard: true },
       );
+
       for (const [query, size] of [
         ['', 50],
         ['?limit=200', 200],
@@ -478,9 +505,11 @@ describe('The log can be read page by page', () => {
         ['?limit=0', 1],
       ]) {
         const response = yield* asAda(`/audit${query}`);
+
         const page = yield* Effect.promise(() => response.json()).pipe(
           Effect.flatMap(Schema.decodeUnknownEffect(AuditPage)),
         );
+
         assert.strictEqual(page.items.length, size, globalThis.String(query));
       }
     }),
@@ -489,10 +518,12 @@ describe('The log can be read page by page', () => {
   it.effect('Without permission', () =>
     Effect.gen(function* () {
       const { accounts, send } = yield* setup;
+
       const bob = yield* accounts.create({
         email: 'bob@example.com',
         roles: 'lister',
       });
+
       const cookie = yield* accounts.signIn(bob.id);
       const response = yield* send('/admin/audit', as(cookie));
       assert.strictEqual(response.status, 403);

@@ -23,7 +23,7 @@ import type { LoadedStackSecrets, StoreServices } from './load.ts';
 export class SecretDefinitionsError extends Schema.TaggedError<
   SecretDefinitionsError,
   { readonly brand: unique symbol }
->()('SecretDefinitionsError', {
+>()('shoemaker-alchemy/shell/src/definitions/SecretDefinitionsError', {
   message: Schema.String,
 }) {
   readonly [UserFacingError] = true;
@@ -51,12 +51,15 @@ export const rejectDuplicates = (collection: Collection<unknown>) =>
 export const requireDefinitions = Effect.fn('alchemyShell.requireDefinitions')(
   function* (secrets: LoadedStackSecrets, entrypoint: string) {
     const collection = secrets.definitions;
+
     if (collection === undefined) {
       return yield* fail(
         `${entrypoint} defines no secrets. Export them from it: export const secretDefinitions = Secret.all([...], { store }) (shoemaker-alchemy/secrets).`,
       );
     }
+
     yield* rejectDuplicates(collection);
+
     return collection;
   },
 );
@@ -76,6 +79,7 @@ export const undefinedNames = (
   const defined = new Set(
     Arr.map(collection.definitions, (definition) => definition.name),
   );
+
   return Arr.sort(
     Arr.filter(
       Record.keys(values),
@@ -102,7 +106,9 @@ export const checkDefinitions = Effect.fn('alchemyShell.checkDefinitions')(
         : Arr.filter(collection.definitions, (definition) =>
             Arr.contains(names, definition.name),
           );
+
     const findings = yield* checkAll(definitions, values, stage);
+
     return { findings, failures: Arr.filter(findings, isFailure) };
   },
 );
@@ -124,11 +130,14 @@ export const formatReport = (
     target === undefined
       ? `Secrets for stage ${stage}:`
       : `Secrets for stage ${stage} (${target}):`;
+
   const failed = Arr.filter(findings, isFailure).length;
+
   const summary =
     failed === 0
       ? `All ${findings.length} defined values for stage ${stage} are present.`
       : `${failed} of ${findings.length} defined values for stage ${stage} are missing, empty or invalid.`;
+
   return `${Arr.join(
     [header, ...Arr.map(findings, formatFinding), ...extra, summary],
     '\n',
@@ -170,48 +179,60 @@ export const setSecret = Effect.fn('alchemyShell.setSecret')(function* (
   options: SetOptions,
 ) {
   const { stage } = secrets;
+
   const found = Arr.findFirst(
     collection.definitions,
     (candidate) => candidate.name === options.name,
   );
+
   if (Option.isNone(found)) {
     return yield* fail(
       `${options.name} has no definition. Define it with Secret.redacted or Secret.string in a module secretDefinitions collects, then set it.`,
     );
   }
+
   const definition = found.value;
+
   if (definition.filledBy === 'stack') {
     return yield* fail(
       `The stack writes ${options.name} (filledBy: 'stack'); deploy that stack instead of setting it by hand.`,
     );
   }
+
   if (!appliesTo(definition, stage)) {
     return yield* fail(
       `${options.name} is defined for stage ${Arr.join(definition.stages ?? [], ', ')} only, not ${stage}. Pass --stage.`,
     );
   }
+
   const store = collection.store;
+
   if (store === undefined) {
     return yield* fail(
       'secretDefinitions names no store to write to: pass { store } to Secret.all in the stack entrypoint.',
     );
   }
+
   if (options.value === '') {
     return yield* fail(
       `No value given for ${options.name}: pipe it on standard input.`,
     );
   }
+
   const [finding] = yield* checkAll(
     [definition],
     { [options.name]: options.value },
     stage,
   );
+
   if (finding !== undefined && isFailure(finding)) {
     return yield* fail(
       `The value for ${options.name} is ${finding.status}${finding.reason === undefined ? '' : `: ${finding.reason}`}. Nothing was written.`,
     );
   }
+
   const target = yield* withStoreServices(secrets, store.target(stage));
+
   if (
     !options.replace &&
     (yield* withStoreServices(secrets, store.exists(options.name, stage)))
@@ -220,6 +241,7 @@ export const setSecret = Effect.fn('alchemyShell.setSecret')(function* (
       `${options.name} already has a value in ${target}. Pass --replace to overwrite it.`,
     );
   }
+
   yield* withStoreServices(
     secrets,
     store.write({

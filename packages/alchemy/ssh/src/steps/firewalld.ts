@@ -52,15 +52,19 @@ const sameSet = (a: ReadonlyArray<string>, b: ReadonlyArray<string>) =>
 /** The `key=value` lines of the status script. */
 export const parseFirewalldStatus = (stdout: string): FirewalldStatus => {
   const fields = new Map<string, string>();
+
   for (const line of Str.split(stdout, '\n')) {
     const at = Option.getOrElse(Str.indexOf('=')(line), () => -1);
+
     if (at > 0) {
       fields.set(Str.slice(0, at)(line), Str.trim(Str.slice(at + 1)(line)));
     }
   }
+
   const active = fields.get('active') === 'active';
   const services = words(fields.get('services'));
   const ports = words(fields.get('ports'));
+
   return {
     installed: fields.get('installed') === 'yes',
     active,
@@ -119,11 +123,14 @@ export const makeFirewalldStep = (
     const cmd = current.active
       ? 'firewall-cmd --permanent'
       : 'firewall-offline-cmd';
+
     const zone = `--zone=${quote(current.zone)}`;
+
     const missing = (
       wanted: ReadonlyArray<string>,
       have: ReadonlyArray<string>,
     ) => Arr.filter(wanted, (item) => !have.includes(item));
+
     const edits = [
       ...Arr.map(
         missing(services, current.services),
@@ -146,6 +153,7 @@ export const makeFirewalldStep = (
           ]
         : []),
     ];
+
     return [
       ...edits,
       // A reload drops runtime-only rules someone added by hand.
@@ -164,10 +172,13 @@ export const makeFirewalldStep = (
     policy: input.policy,
     check: Effect.gen(function* () {
       const current = yield* status;
+
       if (!current.installed) {
         return diverged({ installed: false }, { installed: true });
       }
+
       if (plan(current).length === 0) return converged(current);
+
       return diverged(
         {
           active: current.active,
@@ -193,6 +204,7 @@ export const makeFirewalldStep = (
     }),
     apply: Effect.gen(function* () {
       const current = yield* status;
+
       if (!current.installed) {
         return yield* StepFailed.make({
           message: `firewalld[${step.name}]: not installed; install the firewalld package first`,
@@ -200,10 +212,15 @@ export const makeFirewalldStep = (
           step: step.name,
         });
       }
-      for (const command of plan(current)) {
-        yield* runOrFail(step, command, root);
-      }
+
+      yield* Effect.forEach(
+        plan(current),
+        (command) => runOrFail(step, command, root),
+        { concurrency: 1, discard: true },
+      );
+
       const after = yield* status;
+
       return applied(after);
     }),
   };

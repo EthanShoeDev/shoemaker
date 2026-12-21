@@ -159,7 +159,22 @@ const page = yield* users.users.list({ query: { search: 'ada' } });
 | `audit.list` | query `limit?` (50, at most 200), `cursor?` (a page's `nextCursor`) | `audit:list` |
 
 Errors are `Unauthorized`, `Forbidden`, `UserNotFound`, `InvalidCursor`,
-`UnknownRole`, `EmailTaken`, `OperationUnsupported` and `LinkNotSent`.
+`UnknownRole`, `EmailTaken`, `OperationUnsupported` and `LinkNotSent`, and
+these, which answer 500:
+
+- `AdminSetupError`: the host or Better Auth is wired so that it must not
+  serve, such as an `adminPlugin()` missing or a link that could never work.
+- `MalformedRecord`: Better Auth or the database answered with a record this
+  package cannot read. It names the record, never its values.
+- `AccountStoreFailed`: Better Auth or its database failed, or left undone
+  part of a change, such as sessions a project hook kept. The response says
+  what was being done; the cause goes to the server's log only.
+- `ActionUnaudited`: the action happened and its audit entry could not be
+  written; the server's log holds the entry.
+- `AuditReadFailed`: the audit log could not be read.
+
+Each error's `_tag` is its class's module path, such as
+`shoemaker-admin/core/errors/Forbidden`.
 
 ### Optional operations
 
@@ -258,7 +273,9 @@ export const AdminHandlers = HttpApiBuilder.group(
 
 A project's public endpoints learn of an impersonation from `impersonatedBy` of
 `/server`: an Effect of the admin's id as an `Option`, which needs the request
-and `sessionsLayer(auth)`.
+and `sessionsLayer(auth)`. It fails with `AdminSetupError`, `MalformedRecord`
+or `AccountStoreFailed` where the session cannot be read, so an endpoint that
+uses it declares all three.
 
 ## 5. Tables and the first admins
 

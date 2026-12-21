@@ -19,13 +19,16 @@ describe('doctor on shoemaker itself', () => {
     () =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
+
         const repo = yield* makeRepo(
           path.resolve(import.meta.dirname, '../../../..'),
         );
+
         const checks = Array.filter(
           doctorChecks,
           (c) => !Array.contains(ACCEPTED, c.id),
         );
+
         const found = yield* Effect.forEach(
           checks,
           (check) =>
@@ -37,6 +40,7 @@ describe('doctor on shoemaker itself', () => {
             ),
           { concurrency: 1 },
         );
+
         assert.deepStrictEqual(Array.flatten(found), []);
       }).pipe(Effect.provide(BunServices.layer)),
     30_000,

@@ -11,5 +11,6 @@ export const parseRoles = (stored: string | null | undefined) => {
     Array.map(String.split(stored ?? '', ','), String.trim),
     String.isNonEmpty,
   );
+
   return Array.isReadonlyArrayNonEmpty(roles) ? roles : [DEFAULT_ROLE];
 };

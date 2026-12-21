@@ -41,9 +41,11 @@ export interface FileOutput {
 export const makeFileStep = (input: FileInput): Step<FileOutput> => {
   const step = { kind: 'file', name: input.path };
   const options = { sudo: input.sudo };
+
   const content = Predicate.isString(input.content)
     ? new TextEncoder().encode(input.content)
     : input.content;
+
   const absent = { path: input.path, checksum: '' };
 
   return {
@@ -55,6 +57,7 @@ export const makeFileStep = (input: FileInput): Step<FileOutput> => {
         ...options,
         checksum: true,
       });
+
       if (actual !== undefined && actual.type !== 'file') {
         return yield* StepFailed.make({
           message: `file[${input.path}]: exists and is not a regular file`,
@@ -62,11 +65,13 @@ export const makeFileStep = (input: FileInput): Step<FileOutput> => {
           step: step.name,
         });
       }
+
       if (input.state === 'absent') {
         return actual === undefined
           ? converged(absent)
           : diverged({ state: 'present' }, { state: 'absent' });
       }
+
       if (content === undefined) {
         return yield* StepFailed.make({
           message: `file[${input.path}]: content is required`,
@@ -74,31 +79,37 @@ export const makeFileStep = (input: FileInput): Step<FileOutput> => {
           step: step.name,
         });
       }
+
       const checksum = yield* sha256(content);
+
       if (actual === undefined) {
         return diverged(
           { state: 'absent' },
           { state: 'present', checksum, ...declaredOwnership(input) },
         );
       }
+
       const ownership = ownershipDiff(input, actual);
       const same = actual.checksum === checksum;
+
       if (same && !ownership.differs) {
         return converged({ path: input.path, checksum });
       }
-      return diverged(
-        {
-          ...(same ? {} : { checksum: actual.checksum }),
-          ...ownership.current,
-        },
-        { ...(same ? {} : { checksum }), ...ownership.desired },
-      );
+
+      return same
+        ? diverged(ownership.current, ownership.desired)
+        : diverged(
+            { checksum: actual.checksum, ...ownership.current },
+            { checksum, ...ownership.desired },
+          );
     }),
     apply: Effect.gen(function* () {
       if (input.state === 'absent') {
         yield* runOrFail(step, `rm -f ${quote(input.path)}`, options);
+
         return applied(absent);
       }
+
       if (content === undefined) {
         return yield* StepFailed.make({
           message: `file[${input.path}]: content is required`,
@@ -106,11 +117,13 @@ export const makeFileStep = (input: FileInput): Step<FileOutput> => {
           step: step.name,
         });
       }
+
       yield* runOrFail(step, writeScript(input.path, input), {
         ...options,
         stdin: content,
       });
       const checksum = yield* sha256(content);
+
       return applied({ path: input.path, checksum });
     }),
   };

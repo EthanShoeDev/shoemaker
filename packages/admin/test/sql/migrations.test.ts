@@ -51,14 +51,17 @@ describe('a role that changes while admin is granted', () => {
   const granting = <E>(between: (grant: number) => Effect.Effect<unknown, E>) =>
     Effect.gen(function* () {
       const grants = yield* Ref.make(0);
+
       return yield* promoteAdmins(['ada@example.com']).pipe(
         Effect.provideService(Statement.CurrentTransformer, (statement) =>
           Effect.gen(function* () {
             const [text] = statement.compile();
+
             if (String.startsWith('UPDATE')(text)) {
               const grant = yield* Ref.updateAndGet(grants, Number.increment);
               yield* Effect.orDie(between(grant));
             }
+
             return statement;
           }).pipe(
             Effect.provideService(Statement.CurrentTransformer, undefined),
@@ -71,6 +74,7 @@ describe('a role that changes while admin is granted', () => {
     const sql = yield* SqlClient.SqlClient;
     yield* sql`CREATE TABLE ${sql('user')} (email TEXT, role TEXT)`;
     yield* sql`INSERT INTO ${sql('user')} VALUES ('ada@example.com', 'user')`;
+
     return sql;
   });
 
@@ -91,12 +95,17 @@ describe('a role that changes while admin is granted', () => {
   it.effect('gives up after a few tries', () =>
     Effect.gen(function* () {
       const sql = yield* setup;
+
       const error = yield* Effect.flip(
         granting(
           (grant) => sql`UPDATE ${sql('user')} SET role = ${`role-${grant}`}`,
         ),
       );
-      assert.strictEqual(error._tag, 'AdminRoleContended');
+
+      assert.strictEqual(
+        error._tag,
+        'shoemaker-admin/sql/promote-admins/AdminRoleContended',
+      );
     }).pipe(Effect.provide(sqlite)),
   );
 });

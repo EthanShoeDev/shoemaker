@@ -23,8 +23,10 @@ interface PatchTarget {
 export const parsePatch = (contents: string) => {
   const targets: Array<PatchTarget> = [];
   let current: PatchTarget | undefined;
+
   for (const line of String.split(contents, '\n')) {
     const header = /^diff --git a\/.+ b\/(.+)$/u.exec(line);
+
     if (header?.[1] !== undefined) {
       current = { file: header[1], addedLines: [] };
       targets.push(current);
@@ -34,10 +36,12 @@ export const parsePatch = (contents: string) => {
       !String.startsWith('+++')(line)
     ) {
       const added = pipe(line, String.slice(1), String.trim);
+
       if (added.length >= MIN_SIGNIFICANT_LINE_LENGTH)
         current.addedLines.push(added);
     }
   }
+
   return targets;
 };
 
@@ -58,8 +62,10 @@ const checkPatch = Effect.fnUntraced(function* (
     Option.map(Number.increment),
     Option.getOrElse(() => -1),
   );
+
   const pkgName = String.slice(0, at)(key);
   const keyedVersion = String.slice(at + 1)(key);
+
   const error = (message: string): Array<Problem> => [
     { level: 'error', message },
   ];
@@ -69,20 +75,26 @@ const checkPatch = Effect.fnUntraced(function* (
       `patchedDependencies key "${key}" is not in \`name@version\` form.`,
     );
   }
+
   const patch = yield* repo.read(patchPath);
+
   if (patch === undefined)
     return error(`${key}: patch file "${patchPath}" does not exist.`);
 
   const pkgDir = `node_modules/${pkgName}`;
   const installed = yield* readManifest(repo, `${pkgDir}/package.json`);
+
   if (installed === undefined) {
     return error(
       `${key}: not installed at ${pkgDir}. Either the dependency was removed (delete the patch and its patchedDependencies entry) or it is nested rather than hoisted, in which case the patch may not be applying. (Run \`bun install\` first if node_modules is missing.)`,
     );
   }
+
   const rekey = `Re-key it: \`bun patch ${pkgName}\`, re-apply and re-validate the changes, \`bun patch --commit 'node_modules/${pkgName}'\`, then pin the dep to an exact version.`;
+
   if (URL_VERSION.test(keyedVersion)) {
     const resolved = resolutions.get(pkgName);
+
     if (resolved !== `${pkgName}@${keyedVersion}`) {
       return error(
         `${key}: bun.lock resolves ${pkgName} to ${resolved ?? 'nothing'}, so bun is SILENTLY SKIPPING this patch. ${rekey}`,
@@ -95,6 +107,7 @@ const checkPatch = Effect.fnUntraced(function* (
   }
 
   const targets = parsePatch(patch);
+
   if (targets.length === 0) {
     return [
       {
@@ -103,41 +116,50 @@ const checkPatch = Effect.fnUntraced(function* (
       },
     ];
   }
+
   const problems: Array<Problem> = [];
-  for (const target of targets) {
-    const contents = yield* repo.read(`${pkgDir}/${target.file}`);
-    if (contents === undefined) {
-      problems.push({
-        level: 'error',
-        message: `${key}: patched file "${target.file}" is missing from ${pkgDir}.`,
-      });
-    } else if (target.addedLines.length === 0) {
-      // Deletion-only hunks leave nothing to search for; say so rather than
-      // reporting "applied".
-      problems.push({
-        level: 'warn',
-        message: `${key}: "${target.file}" has no distinctive added lines to verify, so only the version key was checked for it.`,
-      });
-    } else {
-      const missing = Array.filter(
-        target.addedLines,
-        (line) => !String.includes(line)(contents),
-      );
-      if (missing.length > 0) {
+
+  yield* Effect.forEach(
+    targets,
+    Effect.fnUntraced(function* (target) {
+      const contents = yield* repo.read(`${pkgDir}/${target.file}`);
+
+      if (contents === undefined) {
         problems.push({
           level: 'error',
-          message: Array.join(
-            [
-              `${key}: "${target.file}" in node_modules does not contain ${missing.length} of the ${target.addedLines.length} line(s) this patch adds: the patch is NOT applied.`,
-              ...Array.map(missing.slice(0, 3), (line) => `      + ${line}`),
-              '      Try `bun install` first; if that does not fix it, regenerate the patch.',
-            ],
-            '\n',
-          ),
+          message: `${key}: patched file "${target.file}" is missing from ${pkgDir}.`,
         });
+      } else if (target.addedLines.length === 0) {
+        // Deletion-only hunks leave nothing to search for; say so rather than
+        // reporting "applied".
+        problems.push({
+          level: 'warn',
+          message: `${key}: "${target.file}" has no distinctive added lines to verify, so only the version key was checked for it.`,
+        });
+      } else {
+        const missing = Array.filter(
+          target.addedLines,
+          (line) => !String.includes(line)(contents),
+        );
+
+        if (missing.length > 0) {
+          problems.push({
+            level: 'error',
+            message: Array.join(
+              [
+                `${key}: "${target.file}" in node_modules does not contain ${missing.length} of the ${target.addedLines.length} line(s) this patch adds: the patch is NOT applied.`,
+                ...Array.map(missing.slice(0, 3), (line) => `      + ${line}`),
+                '      Try `bun install` first; if that does not fix it, regenerate the patch.',
+              ],
+              '\n',
+            ),
+          });
+        }
       }
-    }
-  }
+    }),
+    { concurrency: 1, discard: true },
+  );
+
   return problems;
 });
 
@@ -149,16 +171,20 @@ const runPatches = Effect.fnUntraced(function* (repo: Repo) {
 
   const resolutions =
     (yield* readLockResolutions(repo)) ?? new Map<string, string>();
-  const problems: Array<Problem> = [];
-  for (const [key, patchPath] of entries) {
-    problems.push(...(yield* checkPatch(repo, key, patchPath, resolutions)));
-  }
+
+  const problems: Array<Problem> = yield* Effect.forEach(
+    entries,
+    ([key, patchPath]) => checkPatch(repo, key, patchPath, resolutions),
+    { concurrency: 1 },
+  ).pipe(Effect.map(Array.flatten));
+
   // Orphans: bun ignores patch files not wired into patchedDependencies.
   const referenced = new Set(
     Array.map(Record.values(patched), (path) =>
       String.replace(/^\.\//u, '')(path),
     ),
   );
+
   for (const file of patchFiles) {
     if (!referenced.has(file)) {
       problems.push({
@@ -175,12 +201,15 @@ const runPatches = Effect.fnUntraced(function* (repo: Repo) {
       fixes: [],
     };
   }
+
   const errors = Array.filter(problems, (p) => p.level === 'error');
   const warnings = Array.filter(problems, (p) => p.level === 'warn');
+
   const summary =
     errors.length > 0
       ? `${errors.length} patch(es) are not taking effect.`
       : `All ${entries.length} patches are applied.${warnings.length > 0 ? ` ${warnings.length} warning(s) above.` : ''}`;
+
   return {
     ok: errors.length === 0,
     report: Array.join(

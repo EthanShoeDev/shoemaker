@@ -23,12 +23,14 @@ type McpServer = {
 // The project MCP servers coding agents get, keyed by server name.
 export const mcpServers = (config: ShoemakerConfig) => {
   const servers: Record<string, McpServer> = {};
+
   if (alchemyProviders(config).includes('cloudflare')) {
     servers['cloudflare-observability'] = {
       type: 'http',
       url: CLOUDFLARE_OBSERVABILITY_MCP,
     };
   }
+
   return servers;
 };
 
@@ -37,6 +39,7 @@ export const mcpServers = (config: ShoemakerConfig) => {
 // and Rulesync writes .mcp.json; the file is left on disk for import.
 export const mcpConfig: Generator = (ctx) => {
   const servers = mcpServers(ctx.config);
+
   return ctx.config.features.agents &&
     !hasAgentToolingSync(ctx.config) &&
     !Record.isEmptyRecord(servers)

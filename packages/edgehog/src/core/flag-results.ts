@@ -10,6 +10,7 @@ export const EvaluatedFlag = Schema.Struct({
 });
 
 export const EvaluatedFlags = Schema.Record(Schema.String, EvaluatedFlag);
+
 export type EvaluatedFlags = typeof EvaluatedFlags.Type;
 
 type Widened<A> = A extends boolean
@@ -20,9 +21,11 @@ type Widened<A> = A extends boolean
       ? string
       : A;
 
-const typeOf = (value: unknown) => {
+const typeOf = (value: Schema.Json) => {
   if (Predicate.isBoolean(value)) return 'boolean';
+
   if (Predicate.isNumber(value)) return 'number';
+
   return Predicate.isString(value) ? 'string' : 'object';
 };
 
@@ -34,6 +37,9 @@ export const readFlag = <A extends Schema.Json>(
   fallback: A,
 ): Widened<A> => {
   const value = Record.has(flags, key) ? flags[key]?.value : undefined;
+
+  // SAFETY: a value is used only where its runtime type is the fallback's,
+  // which is what Widened<A> names.
   return (
     value !== undefined && typeOf(value) === typeOf(fallback) ? value : fallback
   ) as Widened<A>;

@@ -49,7 +49,9 @@ export const makeStampStep = (input: StampInput): Step<StampOutput> => {
           sudo: input.sudo,
         },
       );
+
       const recorded = Str.trim(stdout);
+
       return recorded === value
         ? converged({ value, result: undefined })
         : diverged({ stamp: recorded }, { stamp: value });
@@ -62,11 +64,13 @@ export const makeStampStep = (input: StampInput): Step<StampOutput> => {
         timeout: input.timeout,
         shell: input.shell,
       });
+
       yield* runOrFail(
         step,
         `mkdir -p ${quote(parentOf(input.path))} && printf '%s\\n' ${quote(value)} > ${path}`,
         { sudo: input.sudo },
       );
+
       return applied({ value, result });
     }),
   };

@@ -101,10 +101,12 @@ export const workloads: ReadonlyArray<Workload> = [
 // What each detail can cost at most, as if nothing were refused or counted.
 const mostRows = (work: Workload) => {
   const issues = Number.min(work.fingerprints, work.limits.newIssuesPerHour);
+
   const details = Number.min(
     work.occurrences,
     work.fingerprints * work.limits.detailsPerIssuePerHour,
   );
+
   return (
     details * work.sends * detailRows +
     // Written as new by as many as arrive before the first is stored.
@@ -117,6 +119,19 @@ const MILLION = 1_000_000;
 const GB_SECONDS_PER_SECOND = 0.128;
 const SETUP_ROWS = 100;
 
+// A run that could cost more than a bench allows, refused before it starts.
+export class TooCostly extends Schema.TaggedError<
+  TooCostly,
+  { readonly brand: unique symbol }
+>()('shoemaker-edgehog/bench/workload/TooCostly', {
+  dollars: Schema.Finite,
+  most: Schema.Finite,
+}) {
+  override get message() {
+    return `It may cost ${this.dollars.toFixed(4)} dollars, more than ${this.most}.`;
+  }
+}
+
 // In dollars, at the prices past what is included, for as long as the deadline.
 export const ownCost = (options: {
   readonly works: ReadonlyArray<Workload>;
@@ -124,14 +139,17 @@ export const ownCost = (options: {
   readonly deadlineSeconds: number;
 }) => {
   const { perMillion } = prices;
+
   const rows =
     SETUP_ROWS +
     options.rounds * Number.sumAll(Array.map(options.works, mostRows));
+
   const requests =
     options.rounds *
     Number.sumAll(
       Array.map(options.works, (work) => work.occurrences * work.sends + 10),
     );
+
   const dollars =
     (rows * perMillion.d1RowsWritten +
       // Generous: ten rows read for each written.
@@ -143,6 +161,7 @@ export const ownCost = (options: {
         GB_SECONDS_PER_SECOND *
         perMillion.durableObjectGbSeconds) /
     MILLION;
+
   return { rows, requests, dollars };
 };
 
@@ -171,14 +190,17 @@ export const runWorkload = Effect.fnUntraced(function* (
   const random = yield* SecureRandom.SecureRandom;
   const store = yield* makeStore;
   const run = yield* random.uuidV4();
+
   const collector = yield* makeCollector({
     project,
     run,
     limits: work.limits,
     store,
   });
+
   const ids = yield* Effect.replicateEffect(random.uuidV4(), work.occurrences);
   const now = yield* DateTime.now;
+
   const singles: ReadonlyArray<Occurrence> = Array.map(ids, (id, index) => ({
     project,
     id,
@@ -191,6 +213,7 @@ export const runWorkload = Effect.fnUntraced(function* (
     receivedAt: now,
     properties,
   }));
+
   const events = Array.flatMap(singles, (event) =>
     Array.replicate(event, work.sends),
   );
@@ -205,31 +228,43 @@ export const runWorkload = Effect.fnUntraced(function* (
       const from = yield* Clock.currentTimeNanos;
       const exit = yield* Effect.exit(collector.collect(event));
       const to = yield* Clock.currentTimeNanos;
+
       if (Exit.isFailure(exit)) {
         failed += 1;
+
         return;
       }
+
       decisions[exit.value] += 1;
+
       if (exit.value === 'detail') details.push(millis(from, to));
     }),
     { concurrency: work.concurrency, discard: true },
   );
   const collected = yield* Clock.currentTimeNanos;
-  const flushes: Array<number> = [];
-  for (let index = 0; index < work.flushes; index += 1) {
-    // Moves each total, so the next write sets it again.
-    if (index > 0) {
-      yield* Effect.forEach(
-        Array.take(singles, work.fingerprints),
-        (event) => collector.collect({ ...event, id: `${event.id}-${index}` }),
-        { concurrency: 1, discard: true },
-      );
-    }
-    const from = yield* Clock.currentTimeNanos;
-    yield* collector.flush();
-    const to = yield* Clock.currentTimeNanos;
-    flushes.push(millis(from, to));
-  }
+
+  const flushes = yield* Effect.forEach(
+    globalThis.Array.from({ length: work.flushes }, (_, index) => index),
+    Effect.fnUntraced(function* (index) {
+      // Moves each total, so the next write sets it again.
+      if (index > 0) {
+        yield* Effect.forEach(
+          Array.take(singles, work.fingerprints),
+          (event) =>
+            collector.collect({ ...event, id: `${event.id}-${index}` }),
+          { concurrency: 1, discard: true },
+        );
+      }
+
+      const from = yield* Clock.currentTimeNanos;
+      yield* collector.flush();
+      const to = yield* Clock.currentTimeNanos;
+
+      return millis(from, to);
+    }),
+    { concurrency: 1 },
+  );
+
   // Each event once, and one issue and one alert for each fingerprint kept.
   const [stored] = yield* sql`SELECT
       CAST((SELECT COUNT(*) FROM edgehog_event
@@ -243,11 +278,12 @@ export const runWorkload = Effect.fnUntraced(function* (
       CAST((SELECT COALESCE(SUM(total), 0) FROM edgehog_counted
         WHERE project = ${project}) AS INTEGER) AS counted`.pipe(
     Effect.flatMap(Schema.decodeUnknownEffect(StoredCounts)),
-    Effect.orDie,
   );
+
   const { rowsToday } = yield* collector.usage;
   const sorted = Array.sort(details, Order.Number);
   const elapsed = millis(started, collected);
+
   return {
     name: work.name,
     sent: events.length,

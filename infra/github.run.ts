@@ -25,14 +25,19 @@ export default Alchemy.Stack(
     secrets: stackSecrets,
   },
   Effect.gen(function* () {
-    for (const name of ACTIONS_SECRETS) {
-      yield* GitHub.Secret(name, {
-        owner,
-        repository,
-        name,
-        value: yield* Config.Redacted(name),
-      });
-    }
+    yield* Effect.forEach(
+      ACTIONS_SECRETS,
+      Effect.fnUntraced(function* (name) {
+        yield* GitHub.Secret(name, {
+          owner,
+          repository,
+          name,
+          value: yield* Config.Redacted(name),
+        });
+      }),
+      { concurrency: 1, discard: true },
+    );
+
     // The preview workflow runs only once the registry is deployed, which
     // this stack's deploy follows.
     yield* GitHub.Variable('PkgRegistryReady', {

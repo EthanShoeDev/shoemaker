@@ -22,6 +22,7 @@ export class AtomicWrites extends Context.Service<
   static readonly make = Effect.gen(function* () {
     const sql = yield* SqlClient.SqlClient;
     const isD1 = Predicate.hasProperty(sql, D1_CLIENT);
+
     const run = isD1
       ? (statements: ReadonlyArray<AnyStatement>) =>
           Effect.asVoid(sql.batch(statements))
@@ -32,6 +33,7 @@ export class AtomicWrites extends Context.Service<
               discard: true,
             }),
           );
+
     return AtomicWrites.of({ run });
   });
 }

@@ -1,4 +1,5 @@
 import * as Effect from 'effect/Effect';
+import * as Option from 'effect/Option';
 import * as Str from 'effect/String';
 
 import type { ExecOptions, ExecResult } from '../client.ts';
@@ -61,7 +62,9 @@ export const makeExecStep = (
     (input.command.length > NAME_LIMIT
       ? `${Str.slice(input.command, 0, NAME_LIMIT - 1)}…`
       : input.command);
+
   const step = { kind: 'exec', name };
+
   const options: ExecOptions = {
     sudo: input.sudo,
     cwd: input.cwd,
@@ -69,6 +72,7 @@ export const makeExecStep = (
     timeout: input.timeout,
     shell: input.shell,
   };
+
   const guards = skipConditions(input);
 
   return {
@@ -78,22 +82,27 @@ export const makeExecStep = (
     verify: false,
     check: Effect.gen(function* () {
       const run = yield* clientExec;
-      for (const guard of guards) {
-        if ((yield* run(guard, options)).code === 0) {
-          return converged(undefined);
-        }
-      }
+
+      const met = yield* Effect.findFirst(guards, (guard) =>
+        Effect.map(run(guard, options), (result) => result.code === 0),
+      );
+
+      if (Option.isSome(met)) return converged(undefined);
+
       return diverged({ executed: false }, { command: input.command });
     }),
     apply: Effect.gen(function* () {
       const run = yield* clientExec;
+
       const result = yield* run(input.command, {
         ...options,
         stdin: input.stdin,
       });
+
       if (input.failOnNonZero !== false) {
         yield* succeeded(step, input.command, result);
       }
+
       return input.changed === undefined || input.changed(result)
         ? applied(result)
         : skipped(result);

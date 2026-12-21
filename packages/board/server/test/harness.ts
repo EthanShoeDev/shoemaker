@@ -30,7 +30,9 @@ const RpcResponse = Schema.Struct({ result: Schema.optional(Schema.Unknown) });
 class McpRequestFailed extends Schema.TaggedError<
   McpRequestFailed,
   { readonly brand: unique symbol }
->()('McpRequestFailed', { cause: Schema.Defect() }) {}
+>()('shoemaker-board/server/test/harness/McpRequestFailed', {
+  cause: Schema.Defect(),
+}) {}
 
 /**
  * A sessionless MCP client for the board's `/mcp` endpoint: one JSON-RPC
@@ -62,43 +64,54 @@ export const mcpClient = (
         ...tool,
       },
     });
+
+    const sent = new Headers({
+      'content-type': 'application/json',
+      accept: 'application/json, text/event-stream',
+      'mcp-protocol-version': '2026-07-28',
+      'mcp-method': method,
+      ...headers,
+    });
+
+    if (tool !== undefined) sent.set('mcp-name', tool.name);
+
     const response = yield* Effect.tryPromise({
       try: () =>
         fetch(`${url}/mcp`, {
           method: 'POST',
           signal: AbortSignal.timeout(30_000),
-          headers: {
-            'content-type': 'application/json',
-            accept: 'application/json, text/event-stream',
-            'mcp-protocol-version': '2026-07-28',
-            'mcp-method': method,
-            ...(tool === undefined ? {} : { 'mcp-name': tool.name }),
-            ...headers,
-          },
+          headers: sent,
           body,
         }),
       catch: (cause) => McpRequestFailed.make({ cause }),
     });
+
     const text = yield* Effect.tryPromise({
       try: () => response.text(),
       catch: (cause) => McpRequestFailed.make({ cause }),
     });
+
     const { result } = yield* Schema.decodeEffect(
       Schema.fromJsonString(RpcResponse),
     )(text);
+
     return result;
   });
+
   return {
     tools: request('tools/list', {}),
-    call: (actor: string | undefined, name: string, args: unknown) =>
+    call: (actor: string | undefined, name: string, args: Schema.Json) =>
       request(
         'tools/call',
         actor === undefined ? {} : sessionHeaders(token, actor),
         { name, arguments: args },
       ),
     /** Call a tool with exactly these headers, such as a browser's cookies. */
-    callWith: (headers: Record<string, string>, name: string, args: unknown) =>
-      request('tools/call', headers, { name, arguments: args }),
+    callWith: (
+      headers: Record<string, string>,
+      name: string,
+      args: Schema.Json,
+    ) => request('tools/call', headers, { name, arguments: args }),
   };
 };
 
@@ -136,6 +149,7 @@ export const runCli = (
   Effect.fn(function* (actor: string, args: ReadonlyArray<string>) {
     const stdout: Array<string> = [];
     const stderr: Array<string> = [];
+
     const console: Console.Console = {
       ...globalThis.console,
       log: (...line: ReadonlyArray<unknown>) =>
@@ -143,6 +157,7 @@ export const runCli = (
       error: (...line: ReadonlyArray<unknown>) =>
         void stderr.push(Array.join(Array.map(line, String), ' ')),
     };
+
     yield* Command.runWith(board, { version: '1.0.0' })(args).pipe(
       Effect.provide([
         Domain.protocolHttp(`${url}/api`).pipe(
@@ -163,6 +178,7 @@ export const runCli = (
       Effect.exit,
     );
     const out = Array.join(stdout, '\n');
+
     return {
       stdout: out === '' ? undefined : yield* Schema.decodeEffect(Json)(out),
       stderr: Array.join(stderr, '\n'),

@@ -15,6 +15,7 @@ const secretsLine = (config: ShoemakerConfig) => {
     case 'infisical': {
       return '- Secrets: Alchemy + Infisical (`infra/infisical.ts`), read via Effect `Config`. An Effect script loads a stage in-process with `StackSecrets.layer`; other commands run with `bun run shell --stage <stage> -- <command>`\n';
     }
+
     case 'none': {
       return '';
     }
@@ -26,10 +27,12 @@ const secretsLine = (config: ShoemakerConfig) => {
 // repo's choice, and what it exposes is spelled out here.
 const devShellSecrets = (config: ShoemakerConfig) => {
   if (config.secrets !== 'infisical') return '';
+
   const profileFlag =
     config.infra.kind === 'alchemy' && config.infra.profile !== undefined
       ? ` --profile ${config.infra.profile}`
       : '';
+
   return `
 ## Secrets in the dev shell (optional)
 

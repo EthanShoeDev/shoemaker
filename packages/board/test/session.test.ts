@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@effect/vitest';
-import { Array, Effect, Layer, Option, Schema, String } from 'effect';
+import { Array, Effect, flow, Layer, Option, Schema, String } from 'effect';
 import { Headers } from 'effect/http';
 
 import { ActorName } from '../domain/src/actor.ts';
@@ -29,48 +29,62 @@ const start = {
 const Refusal = Schema.Struct({ _tag: Schema.String });
 
 /** The text of a tool call's first block, parsed. */
-const refusalOf = Effect.fnUntraced(function* (answer: unknown) {
-  const result = yield* Schema.decodeUnknownEffect(ToolResult)(answer);
-  const text = Array.head(result.content).pipe(
-    Option.map((block) => block.text),
-    Option.getOrElse(() => ''),
-  );
-  const json = yield* Schema.decodeEffect(Json)(text);
-  return {
-    isError: result.isError,
-    refusal: yield* Schema.decodeUnknownEffect(Refusal)(json),
-  };
-});
+const refusalOf = flow(
+  Schema.decodeUnknownEffect(ToolResult),
+  Effect.flatMap((result) =>
+    Effect.gen(function* () {
+      const text = Array.head(result.content).pipe(
+        Option.map((block) => block.text),
+        Option.getOrElse(() => ''),
+      );
 
-const toolNames = Effect.fnUntraced(function* (listed: unknown) {
-  const { tools } = yield* Schema.decodeUnknownEffect(ToolList)(listed);
-  return Array.sort(
-    Array.map(tools, (tool) => tool.name),
-    String.Order,
-  );
-});
+      const json = yield* Schema.decodeEffect(Json)(text);
+
+      return {
+        isError: result.isError,
+        refusal: yield* Schema.decodeUnknownEffect(Refusal)(json),
+      };
+    }),
+  ),
+);
+
+const toolNames = flow(
+  Schema.decodeUnknownEffect(ToolList),
+  Effect.map(({ tools }) =>
+    Array.sort(
+      Array.map(tools, (tool) => tool.name),
+      String.Order,
+    ),
+  ),
+);
 
 describe('a request that names no one is refused before the board', () => {
   it.live('a refused start reaches no thread', () =>
     Effect.gen(function* () {
       const fetch = yield* servedWith(SharedSession);
       const mcp = mcpOver(TOKEN, fetch);
+
       const anonymous = yield* mcp.callAs(
         undefined,
         'BoardApi_StartThread_send',
         start,
       );
+
       const refused = yield* refusalOf(anonymous);
       expect(refused).toEqual({
         isError: true,
-        refusal: { _tag: 'Unauthorized' },
+        refusal: {
+          _tag: 'shoemaker-board/domain/src/session.middleware/Unauthorized',
+        },
       });
+
       // Had it reached the thread, starting it now would be refused.
       const started = yield* mcp.callAs(
         'sam',
         'BoardApi_StartThread_send',
         start,
       );
+
       const answer = yield* Schema.decodeUnknownEffect(ToolResult)(started);
       expect(answer.isError).toBe(false);
     }).pipe(Effect.scoped),
@@ -80,13 +94,17 @@ describe('a request that names no one is refused before the board', () => {
     Effect.gen(function* () {
       const fetch = yield* servedWith(SharedSession);
       const otherStage = mcpOver('other-stage-token', fetch);
+
       const answer = yield* otherStage.callAs(
         'sam',
         'BoardApi_StartThread_send',
         start,
       );
+
       const refused = yield* refusalOf(answer);
-      expect(refused.refusal._tag).toBe('Unauthorized');
+      expect(refused.refusal._tag).toBe(
+        'shoemaker-board/domain/src/session.middleware/Unauthorized',
+      );
     }).pipe(Effect.scoped),
   );
 });
@@ -118,15 +136,20 @@ describe("a host's own identity check", () => {
         expect(gatewayTools).toEqual(sharedTools);
 
         const mcp = mcpOver('unused', gateway);
+
         const answer = yield* mcp.callAs(
           undefined,
           'BoardApi_StartThread_send',
           start,
         );
+
         const anonymous = yield* refusalOf(answer);
-        expect(anonymous.refusal._tag).toBe('Unauthorized');
+        expect(anonymous.refusal._tag).toBe(
+          'shoemaker-board/domain/src/session.middleware/Unauthorized',
+        );
 
         const run = runCli(URL, 'unused', gateway);
+
         const created = yield* run('gatekeeper', [
           'create-task',
           '--thread-id',
@@ -138,12 +161,15 @@ describe("a host's own identity check", () => {
           '--text',
           'POST /checkout fails for EU carts',
         ]);
+
         expect(created.stderr).toBe('');
+
         const claimed = yield* run('fixer', [
           'claim-task',
           '--thread-id',
           't-1',
         ]);
+
         expect(claimed.stderr).toBe('');
       }).pipe(Effect.scoped),
   );

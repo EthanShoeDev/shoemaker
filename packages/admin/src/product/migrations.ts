@@ -1,6 +1,8 @@
 import { Array, DateTime, Effect, Predicate, Schema } from 'effect';
 import { SqlClient } from 'effect/sql';
 
+import { AdminSetupError } from '../core/errors.ts';
+import { decodeRecord } from '../core/records.ts';
 import { AtomicWrites } from './atomic.ts';
 
 // One statement, with no parameters: the same on every database, or by dialect.
@@ -24,7 +26,7 @@ export interface ProductMigrations {
 export class MigrationFailed extends Schema.TaggedError<
   MigrationFailed,
   { readonly brand: unique symbol }
->()('MigrationFailed', {
+>()('shoemaker-admin/product/migrations/MigrationFailed', {
   product: Schema.String,
   migration: Schema.String,
   cause: Schema.Defect(),
@@ -49,10 +51,13 @@ export const migrationNames = (product: ProductMigrations) =>
 
 const checkNames = (product: ProductMigrations) => {
   const names = migrationNames(product);
+
   return Array.dedupe(names).length === names.length
     ? Effect.void
-    : Effect.die(
-        new Error(`Two migrations of ${product.product} share one name.`),
+    : Effect.fail(
+        AdminSetupError.make({
+          message: `Two migrations of ${product.product} share one name.`,
+        }),
       );
 };
 
@@ -64,9 +69,15 @@ export const runMigrations = Effect.fn('runMigrations')(function* (
 ) {
   const sql = yield* SqlClient.SqlClient;
   const atomic = yield* AtomicWrites.make;
-  const name = yield* Effect.orDie(
-    Schema.decodeEffect(ProductName)(product.product),
+
+  const name = yield* Schema.decodeEffect(ProductName)(product.product).pipe(
+    Effect.mapError(() =>
+      AdminSetupError.make({
+        message: `"${product.product}" is no product name: lower case letters, digits and _, at most ${MAX_PRODUCT_LENGTH}.`,
+      }),
+    ),
   );
+
   yield* checkNames(product);
   const history = sql(`${name}_migrations`);
 
@@ -75,9 +86,12 @@ export const runMigrations = Effect.fn('runMigrations')(function* (
 
   const recorded = Effect.gen(function* () {
     const rows = yield* sql`SELECT name FROM ${history}`;
-    const decoded = yield* Effect.orDie(
-      Schema.decodeUnknownEffect(Names)(rows),
-    );
+
+    const decoded = yield* decodeRecord(
+      Names,
+      `the history of ${name} migrations`,
+    )(rows);
+
     return new Set(Array.map(decoded, (row) => row.name));
   });
 
@@ -105,6 +119,7 @@ export const runMigrations = Effect.fn('runMigrations')(function* (
 
   const apply = Effect.fnUntraced(function* (migration: Migration) {
     const now = yield* DateTime.now;
+
     return yield* atomic
       .run([
         ...takeTurns,
@@ -142,26 +157,30 @@ export const runMigrations = Effect.fn('runMigrations')(function* (
 
   yield* sql.onDialectOrElse({
     orElse: () =>
-      Effect.die(
-        new Error(
-          `${name} supports SQLite, D1 and Postgres, not this database.`,
-        ),
+      Effect.fail(
+        AdminSetupError.make({
+          message: `${name} supports SQLite, D1 and Postgres, not this database.`,
+        }),
       ),
     sqlite: () => Effect.void,
     pg: () => Effect.void,
   });
   yield* create;
   const done = yield* Effect.mapError(recorded, failed(`${name}_migrations`));
+
   const pending = Array.filter(
     product.migrations,
     (migration) => !done.has(migration.name),
   );
+
   const applied = yield* Effect.filter(pending, apply, { concurrency: 1 });
   const names = Array.map(applied, (migration) => migration.name);
+
   if (Array.isReadonlyArrayNonEmpty(names)) {
     yield* Effect.logInfo(
       `Applied ${name} migrations: ${Array.join(names, ', ')}`,
     );
   }
+
   return names;
 });

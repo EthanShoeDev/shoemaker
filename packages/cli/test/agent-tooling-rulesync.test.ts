@@ -5,18 +5,21 @@ import {
   Config,
   Effect,
   FileSystem,
+  Option,
   Path,
-  Predicate,
   Record,
   Result,
+  Schema,
   Stream,
   String,
 } from 'effect';
-import { Json5, Toml } from 'effect/encoding';
+import { Toml } from 'effect/encoding';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 
 import { renderConfigFile } from '../src/config/render.ts';
 import { defaultConfig, type ShoemakerConfig } from '../src/config/schema.ts';
+import { isJsonRecord, parseJsonc } from '../src/engine/json.ts';
+import type { JsonRecord } from '../src/engine/json.ts';
 import { MCP_SOURCE } from '../src/generators/root/agent-tooling.ts';
 import { CLOUDFLARE_OBSERVABILITY_MCP } from '../src/generators/root/mcp.ts';
 import {
@@ -53,6 +56,7 @@ const exec = (sandbox: Sandbox, args: ReadonlyArray<string>, cwd?: string) =>
     Effect.gen(function* () {
       const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
       const [command = 'bun', ...rest] = args;
+
       const handle = yield* spawner.spawn(
         ChildProcess.make(command, rest, {
           cwd: cwd ?? sandbox.dir,
@@ -60,6 +64,7 @@ const exec = (sandbox: Sandbox, args: ReadonlyArray<string>, cwd?: string) =>
           extendEnv: true,
         }),
       );
+
       const [stdout, stderr, code] = yield* Effect.all(
         [
           handle.stdout.pipe(Stream.decodeText, Stream.mkString),
@@ -68,6 +73,7 @@ const exec = (sandbox: Sandbox, args: ReadonlyArray<string>, cwd?: string) =>
         ],
         { concurrency: 3 },
       );
+
       return { code: Number(code), output: `${stdout}${stderr}` };
     }),
   );
@@ -81,12 +87,14 @@ const snapshot = (dir: string) =>
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const entries = yield* fs.readDirectory(dir, { recursive: true });
+
     const files = yield* Effect.filter(entries, (entry) =>
       Effect.map(
         fs.stat(path.join(dir, entry)),
         (info) => info.type === 'File',
       ),
     );
+
     const contents = yield* Effect.forEach(
       Array.sort(files, String.Order),
       (file) =>
@@ -96,6 +104,7 @@ const snapshot = (dir: string) =>
         ),
       { concurrency: 16 },
     );
+
     return Record.fromEntries(contents);
   });
 
@@ -126,12 +135,18 @@ const searchPath = (...first: ReadonlyArray<string>) =>
     Array.join([...first, inherited], ':'),
   );
 
-const servers = (value: unknown, key = 'mcpServers') => {
-  const map = Predicate.isObject(value) ? value[key] : undefined;
-  return Predicate.isObject(map) ? map : {};
+// The table at `key` of a harness file Rulesync wrote.
+const servers = (
+  value: Schema.Json | undefined,
+  key = 'mcpServers',
+): JsonRecord => {
+  const map = isJsonRecord(value) ? value[key] : undefined;
+
+  return isJsonRecord(map) ? map : {};
 };
+
 const jsonServers = (text: string | undefined) =>
-  servers(Json5.parse(text ?? '').pipe(Result.getOrUndefined));
+  servers(parseJsonc(text ?? ''));
 
 const setup = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
@@ -148,12 +163,15 @@ const setup = Effect.gen(function* () {
     `#!/bin/sh\nexec bun ${path.join(CLI, 'src/bin.ts')} "$@"\n`,
   );
   yield* fs.chmod(path.join(bin, 'shoemaker'), 0o755);
+
   const sandbox: Sandbox = {
     dir,
     home,
     path: yield* searchPath(bin, path.join(CLI, 'node_modules/.bin')),
   };
+
   yield* writeAgentToolingFixture(dir);
+
   return sandbox;
 });
 
@@ -175,11 +193,14 @@ describe('the agents:* scripts with the pinned Rulesync', () => {
         const synced = yield* bunRun(sandbox, 'agents:sync');
         assert.strictEqual(synced.code, 0, synced.output);
         const after = yield* snapshot(sandbox.dir);
+
         const written = Array.filter(
           Array.dedupe([...Record.keys(before), ...Record.keys(after)]),
           (file) => before[file] !== after[file],
         );
+
         assert.isNotEmpty(written);
+
         for (const file of written) assert.match(file, IS_GENERATED, file);
         yield* expectFiles(sandbox.home, {});
 
@@ -199,10 +220,15 @@ describe('the agents:* scripts with the pinned Rulesync', () => {
           command: 'bun',
           args: ['run', 'scripts/mcp.ts'],
         });
-        const codex =
-          Result.getOrUndefined(
-            Toml.parse(after['.codex/config.toml'] ?? ''),
-          ) ?? {};
+
+        const codex = Result.getSuccess(
+          Toml.parse(after['.codex/config.toml'] ?? ''),
+        ).pipe(
+          Option.flatMap(Schema.decodeUnknownOption(Schema.Json)),
+          Option.filter(isJsonRecord),
+          Option.getOrElse((): JsonRecord => ({})),
+        );
+
         assert.strictEqual(codex.model, 'gpt-5');
         assert.deepStrictEqual(servers(codex, 'profiles').fast, {
           model: 'o4',
@@ -244,6 +270,7 @@ describe('the agents:* scripts with the pinned Rulesync', () => {
         const sandbox = yield* setup;
         yield* expectScript(sandbox, true, 'agents:sync');
         const clean = yield* snapshot(sandbox.dir);
+
         const drifts = [
           // A stale definition.
           [
@@ -259,6 +286,7 @@ describe('the agents:* scripts with the pinned Rulesync', () => {
             `${clean['.codex/config.toml'] ?? ''}\n[mcp_servers.native-only]\ncommand = "x"\n`,
           ],
         ] as const;
+
         for (const [file, content] of drifts) {
           yield* writeText(sandbox.dir, file, content);
           const drifted = yield* snapshot(sandbox.dir);
@@ -302,6 +330,7 @@ describe('the agents:* scripts with the pinned Rulesync', () => {
 
         // AGENTS.md's import steps.
         const scratchDir = yield* fs.makeTempDirectoryScoped();
+
         const imported = yield* exec(
           sandbox,
           [
@@ -316,10 +345,13 @@ describe('the agents:* scripts with the pinned Rulesync', () => {
           ],
           scratchDir,
         );
+
         assert.strictEqual(imported.code, 0, imported.output);
+
         const importedSource = yield* fs.readFileString(
           path.join(scratchDir, MCP_SOURCE),
         );
+
         const candidate = jsonServers(importedSource);
         assert.deepStrictEqual(candidate.added, {
           command: 'bunx',
@@ -354,11 +386,13 @@ describe('the agents:* scripts with the pinned Rulesync', () => {
         const path = yield* Path.Path;
         const dir = yield* scratch();
         const home = yield* fs.makeTempDirectoryScoped();
+
         const sandbox: Sandbox = {
           dir,
           home,
           path: yield* searchPath(path.join(CLI, 'node_modules/.bin')),
         };
+
         const { agentToolingSync: _on, ...older } = config.features;
         yield* writeText(
           dir,
@@ -366,6 +400,7 @@ describe('the agents:* scripts with the pinned Rulesync', () => {
           renderConfigFile({ ...config, features: older }),
         );
         yield* run(['sync', '--allow-dirty', '--cwd', dir], []);
+
         // A repo from before the feature: each harness has its own servers,
         // `shared` differs between them, and each skill root its own skill.
         const nativeJson = yield* jsonFiles({
@@ -386,6 +421,7 @@ describe('the agents:* scripts with the pinned Rulesync', () => {
             },
           },
         });
+
         const native = {
           ...nativeJson,
           '.codex/config.toml':
@@ -395,6 +431,7 @@ describe('the agents:* scripts with the pinned Rulesync', () => {
           '.agents/skills/agents-skill/SKILL.md':
             '---\nname: agents-skill\ndescription: From Codex.\n---\n\nBody.\n',
         };
+
         for (const [file, content] of Record.toEntries(native)) {
           yield* writeText(dir, file, content);
         }
@@ -402,14 +439,17 @@ describe('the agents:* scripts with the pinned Rulesync', () => {
         yield* writeText(dir, 'shoemaker.config.ts', renderConfigFile(config));
         yield* run(['sync', '--allow-dirty', '--cwd', dir], []);
         const adopted = yield* snapshot(dir);
+
         for (const [file, content] of Record.toEntries(native)) {
           assert.strictEqual(adopted[file], content, file);
         }
 
         const rulesync = path.join(CLI, 'node_modules/.bin/rulesync');
+
         const importInto = (target: string, features: string) =>
           Effect.gen(function* () {
             const into = yield* fs.makeTempDirectoryScoped();
+
             const result = yield* exec(
               sandbox,
               [
@@ -424,15 +464,19 @@ describe('the agents:* scripts with the pinned Rulesync', () => {
               ],
               into,
             );
+
             assert.strictEqual(result.code, 0, result.output);
+
             return yield* snapshot(path.join(into, '.rulesync'));
           });
+
         const claude = yield* importInto('claudecode', 'mcp,skills');
         const antigravity = yield* importInto('antigravity-cli', 'mcp');
         const codex = yield* importInto('codexcli', 'mcp,skills');
 
         const ids = (imported: Readonly<Record<string, string>>) =>
           Record.keys(jsonServers(imported['mcp.jsonc']));
+
         assert.includeMembers(ids(claude), ['claude-only', 'shared']);
         assert.notInclude(ids(claude), 'codex-only');
         assert.includeMembers(ids(antigravity), ['antigravity-only', 'shared']);

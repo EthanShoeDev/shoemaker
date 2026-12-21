@@ -18,29 +18,39 @@ export const androidRelease: DoctorCheck = {
     'Expo apps that ship Android releases wrap app.config.ts in withAndroidRelease and get changesets tags',
   run: Effect.fnUntraced(function* (repo) {
     const helpers = yield* repo.glob('apps/*/android-release.ts');
+
     if (helpers.length === 0) return [];
     const findings: Array<Finding> = [];
-    for (const helper of helpers) {
-      const dir = String.replace(/\/android-release\.ts$/u, '')(helper);
-      const configPath = `${dir}/app.config.ts`;
-      const appConfig = yield* repo.read(configPath);
-      if (
-        appConfig === undefined ||
-        !String.includes('withAndroidRelease(')(appConfig)
-      ) {
-        findings.push(
-          fail(`${configPath} does not use withAndroidRelease`, {
-            path: configPath,
-            fix: `import { withAndroidRelease } from './android-release.ts', drop the config's \`version\`, and \`export default withAndroidRelease(config)\``,
-          }),
-        );
-      }
-    }
+
+    yield* Effect.forEach(
+      helpers,
+      Effect.fnUntraced(function* (helper) {
+        const dir = String.replace(/\/android-release\.ts$/u, '')(helper);
+        const configPath = `${dir}/app.config.ts`;
+        const appConfig = yield* repo.read(configPath);
+
+        if (
+          appConfig === undefined ||
+          !String.includes('withAndroidRelease(')(appConfig)
+        ) {
+          findings.push(
+            fail(`${configPath} does not use withAndroidRelease`, {
+              path: configPath,
+              fix: `import { withAndroidRelease } from './android-release.ts', drop the config's \`version\`, and \`export default withAndroidRelease(config)\``,
+            }),
+          );
+        }
+      }),
+      { concurrency: 1, discard: true },
+    );
+
     const changesetSource = yield* repo.read('.changeset/config.json');
+
     const tagged = Option.match(decodeJsonc(ChangesetConfig, changesetSource), {
       onNone: () => false,
       onSome: (config) => config.privatePackages?.tag === true,
     });
+
     if (!tagged) {
       findings.push(
         fail(
@@ -52,6 +62,7 @@ export const androidRelease: DoctorCheck = {
         ),
       );
     }
+
     return findings.length > 0
       ? findings
       : [
@@ -76,6 +87,7 @@ export const androidDevShell: DoctorCheck = {
   run: Effect.fnUntraced(function* (repo) {
     if (!(yield* repo.exists('nix/android.nix'))) return [];
     const flake = (yield* repo.read('flake.nix')) ?? '';
+
     return String.includes('./nix/android.nix')(flake) &&
       String.includes('android-nixpkgs.overlays.default')(flake)
       ? [pass('flake.nix has the android dev shell')]

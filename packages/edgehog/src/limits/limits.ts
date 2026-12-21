@@ -1,4 +1,4 @@
-import { Effect, Predicate, Record, Schema } from 'effect';
+import { Array, Effect, Option, Predicate, Record, Schema } from 'effect';
 
 // What one project may use. Each is finite, has a default, and can be changed
 // but not turned off.
@@ -48,7 +48,10 @@ const known: ReadonlySet<string> = new Set(limitNames);
 export class InvalidLimit extends Schema.TaggedError<
   InvalidLimit,
   { readonly brand: unique symbol }
->()('InvalidLimit', { limit: Schema.String, value: Schema.Unknown }) {
+>()('shoemaker-edgehog/limits/limits/InvalidLimit', {
+  limit: Schema.String,
+  value: Schema.Unknown,
+}) {
   override get message() {
     return known.has(this.limit)
       ? `The limit ${this.limit} must be a whole number above zero, and is ${String(this.value)}.`
@@ -62,21 +65,27 @@ export class InvalidLimit extends Schema.TaggedError<
 export const resolveLimits = Effect.fnUntraced(function* (
   configured: Readonly<Record<string, unknown>> | Partial<Limits> = {},
 ) {
-  for (const [limit, value] of Record.toEntries<string, unknown>({
-    ...configured,
-  })) {
-    const isLimit =
-      Predicate.isNumber(value) && Number.isSafeInteger(value) && value > 0;
-    if (!known.has(limit) || !isLimit) {
-      return yield* InvalidLimit.make({ limit, value });
-    }
+  const invalid = Array.findFirst(
+    Record.toEntries<string, unknown>({ ...configured }),
+    ([limit, value]) =>
+      !known.has(limit) ||
+      !(Predicate.isNumber(value) && Number.isSafeInteger(value) && value > 0),
+  );
+
+  if (Option.isSome(invalid)) {
+    const [limit, value] = invalid.value;
+
+    return yield* InvalidLimit.make({ limit, value });
   }
+
   const limits: Limits = { ...defaultLimits, ...configured };
+
   if (limits.cleanupRowsPerDay < limits.ingestRowsPerDay) {
     return yield* InvalidLimit.make({
       limit: 'cleanupRowsPerDay',
       value: limits.cleanupRowsPerDay,
     });
   }
+
   return limits;
 });

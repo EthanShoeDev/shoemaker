@@ -27,9 +27,7 @@ import { lifecycleFor, providerOf } from './fake-infisical.ts';
 const GROUP = 'prometheus.datasource.grafana.app';
 const COLLECTION = `/apis/${GROUP}/v0alpha1/namespaces/default/datasources`;
 
-const Body = Schema.fromJsonString(
-  Schema.Record(Schema.String, Schema.Unknown),
-);
+const Body = Schema.fromJsonString(Schema.JsonObject);
 
 const StringMap = Schema.Record(Schema.String, Schema.String);
 
@@ -46,16 +44,16 @@ type Stored = typeof AppObject.Type & { readonly resourceVersion: string };
 
 interface Sent {
   readonly method: string;
-  readonly body: Readonly<Record<string, unknown>>;
+  readonly body: Readonly<Record<string, Schema.Json>>;
 }
 
 const makeGrafana = () => {
-  const classic = new Map<string, Readonly<Record<string, unknown>>>();
+  const classic = new Map<string, Readonly<Record<string, Schema.Json>>>();
   const app = new Map<string, Stored>();
   const sent: Array<Sent> = [];
   let version = 0;
 
-  const classicWire = (stored: Readonly<Record<string, unknown>>) => ({
+  const classicWire = (stored: Readonly<Record<string, Schema.Json>>) => ({
     ...Rec.remove(stored, 'secureJsonData'),
     readOnly: false,
     secureJsonFields: {},
@@ -71,18 +69,22 @@ const makeGrafana = () => {
   const route = Effect.fnUntraced(function* (
     method: string,
     path: string,
-    body: Readonly<Record<string, unknown>>,
+    body: Readonly<Record<string, Schema.Json>>,
   ) {
     if (Str.startsWith(COLLECTION)(path)) {
       const name = Str.split(path, '/')[7];
+
       if (method === 'POST') {
         const object = yield* Schema.decodeUnknownEffect(AppObject)(body);
         version += 1;
         const stored = { ...object, resourceVersion: String(version) };
         app.set(object.metadata.name, stored);
+
         return Response.json(appWire(stored));
       }
+
       const live = name === undefined ? undefined : app.get(name);
+
       if (live === undefined) {
         return Response.json(
           {
@@ -94,38 +96,46 @@ const makeGrafana = () => {
           { status: 404 },
         );
       }
+
       if (method === 'GET') return Response.json(appWire(live));
       const object = yield* Schema.decodeUnknownEffect(AppObject)(body);
       version += 1;
       const stored = { ...object, resourceVersion: String(version) };
       app.set(live.metadata.name, stored);
+
       return Response.json(appWire(stored));
     }
+
     if (method === 'POST') {
       version += 1;
       const stored = { ...body, version };
-      classic.set(String(body.uid), stored);
+      classic.set(Predicate.isString(body.uid) ? body.uid : '', stored);
+
       return Response.json({
         datasource: classicWire(stored),
         id: 1,
         message: 'Datasource added',
-        name: String(body.name),
+        name: Predicate.isString(body.name) ? body.name : '',
       });
     }
+
     const uid = Str.split(path, '/')[4] ?? '';
     const live = classic.get(uid);
+
     if (live === undefined) {
       return Response.json({ message: 'not found' }, { status: 404 });
     }
+
     if (method === 'GET') return Response.json(classicWire(live));
     version += 1;
     const stored = { ...body, uid, version };
     classic.set(uid, stored);
+
     return Response.json({
       datasource: classicWire(stored),
       id: 1,
       message: 'Datasource updated',
-      name: String(body.name),
+      name: Predicate.isString(body.name) ? body.name : '',
     });
   });
 
@@ -134,9 +144,11 @@ const makeGrafana = () => {
       const text = Predicate.isTagged(request.body, 'Uint8Array')
         ? new TextDecoder().decode(request.body.body)
         : '';
+
       const body = yield* Schema.decodeEffect(Body)(text === '' ? '{}' : text);
       sent.push({ method: request.method, body });
       const response = yield* route(request.method, url.pathname, body);
+
       return HttpClientResponse.fromWeb(request, response);
     }).pipe(Effect.orDie),
   );
@@ -154,6 +166,7 @@ const makeGrafana = () => {
         ),
       ),
     );
+
   return { classic, app, sent, layer };
 };
 
@@ -183,6 +196,7 @@ const moved = (props: DataSourceProps): DataSourceProps => ({
 const reconcile = (news: DataSourceProps, olds?: DataSourceProps) =>
   Effect.gen(function* () {
     const dataSources = yield* provider;
+
     return yield* dataSources.reconcile({
       ...lifecycle,
       news,
@@ -194,6 +208,7 @@ const reconcile = (news: DataSourceProps, olds?: DataSourceProps) =>
 describe('Grafana.DataSource isDefault, through the classic API', () => {
   it.live('creates it as declared, and not the default when absent', () => {
     const fake = makeGrafana();
+
     return Effect.gen(function* () {
       yield* reconcile(PROPS);
       yield* reconcile({ ...PROPS, uid: 'mimir', isDefault: true });
@@ -208,6 +223,7 @@ describe('Grafana.DataSource isDefault, through the classic API', () => {
     "keeps Grafana's default when absent, and writes a declared one",
     () => {
       const fake = makeGrafana();
+
       return Effect.gen(function* () {
         yield* reconcile({ ...PROPS, isDefault: true });
         yield* reconcile(moved(PROPS), PROPS);
@@ -220,6 +236,7 @@ describe('Grafana.DataSource isDefault, through the classic API', () => {
 
   it.live('writes only for a declared default that differs', () => {
     const fake = makeGrafana();
+
     return Effect.gen(function* () {
       yield* reconcile({ ...PROPS, isDefault: true });
       yield* reconcile(PROPS, PROPS);
@@ -233,25 +250,26 @@ describe('Grafana.DataSource isDefault, through the classic API', () => {
 });
 
 describe('Grafana.DataSource isDefault, through the app-platform API', () => {
-  const seed = (fake: ReturnType<typeof makeGrafana>, isDefault: boolean) =>
-    fake.app.set('prometheus', {
+  const seed = (fake: ReturnType<typeof makeGrafana>, isDefault: boolean) => {
+    const internalId = { 'grafana.app/deprecatedInternalID': '7' };
+
+    return fake.app.set('prometheus', {
       metadata: {
         name: 'prometheus',
-        labels: {
-          'grafana.app/deprecatedInternalID': '7',
-          ...(isDefault ? { default: 'true' } : {}),
-        },
+        labels: isDefault ? { ...internalId, default: 'true' } : internalId,
         annotations: { 'grafana.app/updatedBy': 'user:1' },
       },
       spec: { ...PROPS.spec, readOnly: true },
       resourceVersion: '1',
     });
+  };
 
   const labels = (fake: ReturnType<typeof makeGrafana>) =>
     fake.app.get('prometheus')?.metadata.labels;
 
   it.live('creates it with the default label only when declared', () => {
     const fake = makeGrafana();
+
     return Effect.gen(function* () {
       yield* reconcile(PROPS);
       yield* reconcile({ ...PROPS, uid: 'mimir', isDefault: true });
@@ -267,6 +285,7 @@ describe('Grafana.DataSource isDefault, through the app-platform API', () => {
     () => {
       const fake = makeGrafana();
       seed(fake, true);
+
       return Effect.gen(function* () {
         yield* reconcile(moved(PROPS), PROPS);
         assert.lengthOf(writes(fake.sent), 1);
@@ -282,6 +301,7 @@ describe('Grafana.DataSource isDefault, through the app-platform API', () => {
   it.live('sets and unsets the default label as declared', () => {
     const fake = makeGrafana();
     seed(fake, false);
+
     return Effect.gen(function* () {
       yield* reconcile(PROPS, PROPS);
       assert.lengthOf(writes(fake.sent), 0);
@@ -303,6 +323,7 @@ describe('Grafana.DataSource isDefault, through the app-platform API', () => {
   it.live('is no replace: a changed default is written in place', () =>
     Effect.gen(function* () {
       const dataSources = yield* provider;
+
       const diff = yield* dataSources.diff({
         ...lifecycle,
         olds: PROPS,
@@ -311,6 +332,7 @@ describe('Grafana.DataSource isDefault, through the app-platform API', () => {
         newBindings: [],
         output: undefined,
       });
+
       assert.isUndefined(diff);
     }).pipe(Effect.provide(makeGrafana().layer('app-platform'))),
   );

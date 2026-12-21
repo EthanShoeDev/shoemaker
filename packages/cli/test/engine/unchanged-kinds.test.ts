@@ -18,16 +18,19 @@ const rendered = Effect.fnUntraced(function* (
   const files = yield* formatFiles(
     Array.filter(generate(config).files, (f) => scope(f.path)),
   );
+
   const entries = yield* Effect.forEach(
     files,
     Effect.fnUntraced(function* (file) {
       const content = GeneratedFile.$is('Merge')(file)
         ? yield* renderJson(file.json)
         : file.content;
+
       return [file.path, { strategy: file.strategy, content }] as const;
     }),
     { concurrency: 1 },
   );
+
   return Record.fromEntries(entries);
 });
 
@@ -44,9 +47,11 @@ const Fixture = Schema.fromJsonString(
 const fixture = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+
   const text = yield* fs.readFileString(
     path.join(import.meta.dirname, '../fixtures/unchanged.json'),
   );
+
   return yield* Schema.decodeEffect(Fixture)(text);
 }).pipe(Effect.provide(BunServices.layer));
 

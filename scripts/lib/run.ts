@@ -7,13 +7,14 @@ import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 export class CommandFailed extends Schema.TaggedError<
   CommandFailed,
   { readonly brand: unique symbol }
->()('CommandFailed', {
+>()('shoemaker-monorepo/scripts/lib/run/CommandFailed', {
   command: Schema.String,
   code: Schema.Finite,
   output: Schema.String,
 }) {
   override get message() {
     const tail = Array.join(String.split(this.output, '\n').slice(-40), '\n');
+
     return `\`${this.command}\` exited ${this.code}\n${tail}`;
   }
 }
@@ -30,6 +31,7 @@ export const capture = Effect.fnUntraced(function* (
   options: RunOptions = {},
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
   return yield* Effect.scoped(
     Effect.gen(function* () {
       const handle = yield* spawner.spawn(
@@ -39,10 +41,12 @@ export const capture = Effect.fnUntraced(function* (
           extendEnv: true,
         }),
       );
+
       const [output, code] = yield* Effect.all(
         [handle.all.pipe(Stream.decodeText, Stream.mkString), handle.exitCode],
         { concurrency: 2 },
       );
+
       return { code: Number(code), output };
     }),
   );
@@ -55,6 +59,7 @@ export const run = Effect.fnUntraced(function* (
   options: RunOptions = {},
 ) {
   const result = yield* capture(command, args, options);
+
   if (result.code !== 0) {
     return yield* CommandFailed.make({
       command: Array.join([command, ...args], ' '),
@@ -62,6 +67,7 @@ export const run = Effect.fnUntraced(function* (
       output: result.output,
     });
   }
+
   return result.output;
 });
 
@@ -72,6 +78,7 @@ export const runInherit = Effect.fnUntraced(function* (
   options: RunOptions = {},
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
   const exitCode = yield* spawner.exitCode(
     ChildProcess.make(command, args, {
       cwd: options.cwd,
@@ -82,7 +89,9 @@ export const runInherit = Effect.fnUntraced(function* (
       stderr: 'inherit',
     }),
   );
+
   const code = Number(exitCode);
+
   if (code !== 0) {
     return yield* CommandFailed.make({
       command: Array.join([command, ...args], ' '),

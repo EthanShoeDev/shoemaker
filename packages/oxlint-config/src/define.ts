@@ -30,6 +30,7 @@ const anyDepthGlob = (pattern: string) =>
 const anyDepthIgnore = (pattern: string) => {
   const negation = pattern.startsWith('!') ? '!' : '';
   const body = pattern.slice(negation.length);
+
   return body.replace(/\/$/u, '').includes('/')
     ? pattern
     : `${negation}**/${body}`;
@@ -50,17 +51,25 @@ const toFlatItem = (
   // `plugins` has no flat counterpart: flat config enables every built-in
   // plugin, and categories are already expanded into explicit rules.
   const { files, excludeFiles, env, globals, jsPlugins, rules } = override;
-  return {
+
+  const item: FlatConfigItem = {
     name: `project/overrides[${index}]`,
     files: files.map(anyDepthGlob),
-    ...(excludeFiles === undefined
-      ? {}
-      : { ignores: excludeFiles.map(anyDepthGlob) }),
-    ...(env === undefined ? {} : { env }),
-    ...(globals === undefined ? {} : { globals }),
-    ...(jsPlugins === undefined || jsPlugins === null ? {} : { jsPlugins }),
-    ...(rules === undefined ? {} : { rules }),
   };
+
+  if (excludeFiles !== undefined) {
+    item.ignores = excludeFiles.map(anyDepthGlob);
+  }
+
+  if (env !== undefined) item.env = env;
+
+  if (globals !== undefined) item.globals = globals;
+
+  if (jsPlugins !== undefined && jsPlugins !== null) item.jsPlugins = jsPlugins;
+
+  if (rules !== undefined) item.rules = rules;
+
+  return item;
 };
 
 /**

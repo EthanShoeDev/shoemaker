@@ -28,24 +28,29 @@ export interface SyncOptions {
 export const runSync = Effect.fnUntraced(function* (options: SyncOptions) {
   const s = yield* style;
   const config = options.config ?? (yield* loadConfig(options.root));
+
   const { repo, lock, plan } = yield* planRepo(options.root, config, {
     force: options.force,
   });
+
   const verbose = options.verbose === true ? { verbose: true } : {};
   yield* Console.log(renderSummary(plan, s, verbose));
   const blocked = Array.filter(plan.files, isBlocked);
 
   if (options.dryRun || options.check === true) {
     const diffs = renderDiffs(plan, s, verbose);
+
     if (diffs !== '') yield* Console.log(`\n${diffs}`);
   } else {
     if (changesDisk(plan) && !options.allowDirty) {
       yield* ensureCleanTree(options.root);
     }
+
     yield* applyPlan(options.root, plan);
     const next = yield* nextLock(lock, plan, cliVersion);
     const rendered = yield* renderLock(next);
     const onDisk = yield* repo.read(LOCK_PATH);
+
     if (onDisk !== rendered) yield* writeLock(options.root, next);
   }
 
@@ -55,13 +60,16 @@ export const runSync = Effect.fnUntraced(function* (options: SyncOptions) {
         `\n${blocked.length} file(s) not synced. Merge them by hand, or take the generated version with --force '<glob>'.`,
       ),
     );
+
     return yield* fail('unresolved conflicts');
   }
+
   if (options.check === true && changesDisk(plan)) {
     return yield* fail(
       'repo has drifted from shoemaker.config.ts; run `shoemaker sync`',
     );
   }
+
   return plan;
 });
 

@@ -54,13 +54,14 @@ const toDetails = <T>(
   switch (resolution.kind) {
     case 'value': {
       return {
-        // The evaluator has checked it against the type asked for.
+        // SAFETY: the evaluator has checked it against the type asked for.
         value: resolution.value as FlagValue & T,
         variant: resolution.variant,
         reason: resolution.reason,
         flagMetadata: { ...resolution.flagMetadata },
       };
     }
+
     case 'disabled': {
       return {
         value: fallback,
@@ -68,6 +69,7 @@ const toDetails = <T>(
         flagMetadata: { ...resolution.flagMetadata },
       };
     }
+
     case 'error': {
       return {
         value: fallback,
@@ -124,9 +126,11 @@ export const edgehogProvider = (options: EdgehogProviderOptions): Provider => {
   const read = (context: EvaluationContext & Pinned) => {
     const pin = context[PIN];
     const pinned = pin?.get(cache);
+
     if (pinned !== undefined) return pinned;
     const reading = options.run(cache.read);
     pin?.set(cache, reading);
+
     return reading;
   };
 
@@ -144,6 +148,7 @@ export const edgehogProvider = (options: EdgehogProviderOptions): Provider => {
 
   const initialize = () => {
     initializing = true;
+
     return options
       .run(cache.read)
       .then((definitions) => {
@@ -154,11 +159,10 @@ export const edgehogProvider = (options: EdgehogProviderOptions): Provider => {
       });
   };
 
-  return {
+  const provider: Provider = {
     metadata: { name: 'edgehog' },
     runsOn: 'server',
     events,
-    ...(options.lazy === true ? {} : { initialize }),
     onClose: () => options.run(cache.reset),
     resolveBooleanEvaluation: resolve<boolean>('boolean'),
     resolveStringEvaluation: resolve<string>('string'),
@@ -169,4 +173,8 @@ export const edgehogProvider = (options: EdgehogProviderOptions): Provider => {
       context: EvaluationContext,
     ) => resolve<T>('object')(key, fallback, context),
   };
+
+  if (options.lazy !== true) provider.initialize = initialize;
+
+  return provider;
 };

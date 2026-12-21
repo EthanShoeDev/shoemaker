@@ -2,7 +2,8 @@ import { Schema } from 'effect';
 import { HttpApi, HttpApiEndpoint, HttpApiGroup } from 'effect/http-api';
 
 import { RequiredPermissions } from '../core/annotations.ts';
-import { AuditPage, InvalidCursor } from '../core/audit.ts';
+import { AuditPage, AuditReadFailed, InvalidCursor } from '../core/audit.ts';
+import { MalformedRecord } from '../core/errors.ts';
 import { AdminAuth } from './admin-auth.ts';
 
 const AuditGroup = HttpApiGroup.make('audit').add(
@@ -13,7 +14,7 @@ const AuditGroup = HttpApiGroup.make('audit').add(
       cursor: Schema.optional(Schema.String),
     },
     success: AuditPage,
-    error: InvalidCursor,
+    error: [InvalidCursor, MalformedRecord, AuditReadFailed],
   }).annotate(RequiredPermissions, { audit: ['list'] }),
 );
 

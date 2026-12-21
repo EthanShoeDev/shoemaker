@@ -43,12 +43,14 @@ export const makeStreamMasker = (
   values: ReadonlyArray<string>,
 ): StreamMasker => {
   const ordered = longestFirst(values);
+
   if (!Arr.isReadonlyArrayNonEmpty(ordered)) {
     return {
       push: (chunk) => chunk,
       flush: () => '',
     };
   }
+
   const maxLen = Arr.headNonEmpty(ordered).length;
   let buffer = '';
 
@@ -58,9 +60,11 @@ export const makeStreamMasker = (
     // Where the run of text no secret matched began, copied out in one slice.
     let plain = 0;
     let i = 0;
+
     while (i < text.length) {
       if (!final && text.length - i < maxLen) {
         const tail = Str.slice(i)(text);
+
         // Hold back only when the remaining tail could still complete a longer
         // secret in the next chunk, so ordinary lines (e.g. "ready\n") flush
         // immediately without waiting for `maxLen` bytes.
@@ -74,10 +78,13 @@ export const makeStreamMasker = (
           break;
         }
       }
+
       const at = i;
+
       const matched = Arr.findFirst(ordered, (secret) =>
         Str.startsWith(secret, at)(text),
       );
+
       if (Option.isSome(matched)) {
         out += `${Str.slice(plain, i)(text)}${REDACTED}`;
         i += matched.value.length;
@@ -86,14 +93,17 @@ export const makeStreamMasker = (
         i += 1;
       }
     }
+
     out += Str.slice(plain, i)(text);
     buffer = final ? '' : Str.slice(i)(text);
+
     return out;
   };
 
   return {
     push: (chunk) => {
       buffer += chunk;
+
       return drain(false);
     },
     flush: () => drain(true),
@@ -107,6 +117,7 @@ export const maskByteStream = <E, R>(
 ): Stream.Stream<string, E, R> =>
   Stream.suspend(() => {
     const masker = makeStreamMasker(values);
+
     return stream.pipe(
       Stream.decodeText(),
       Stream.map((chunk) => masker.push(chunk)),

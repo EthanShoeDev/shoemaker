@@ -95,7 +95,7 @@ Blocks, in order:
 | `shoemaker/web` | global | `web` only |
 | `shoemaker/effect` | global | `effectTsgoRules` and the rejected Effect rules |
 | `shoemaker/effect-ui` | global | `effectUi` only |
-| `shoemaker/custom` | global | The custom plugin rules (`disable-comments`, `import-boundaries`, `dynamic-import`, `indirection`, `detached-run`) |
+| `shoemaker/custom` | global | The custom plugin rules (`disable-comments`, `import-boundaries`, `dynamic-import`, `indirection`, `detached-run`, `effect-imports`, `effect-edges`, `effect-failures`, `effect-loops`, `error-tags`) |
 | `shoemaker/anti-slop` | global | Every anti-slop rule at `error`, minus the rejected ones |
 | `shoemaker/banned-imports` | global | `no-restricted-imports` for `effectReplacements` and `bannedImports` |
 | `shoemaker/tanstack-query` | global | `tanstackQuery` only |
@@ -104,6 +104,7 @@ Blocks, in order:
 | `shoemaker/routes` | scoped | `routeFiles`, `react` + `tanstackRouter` only |
 | `shoemaker/playwright` | scoped | `playwright` only |
 | `shoemaker/testing-library` | scoped | `testingLibrary` only |
+| `shoemaker/entry-points` | scoped | `entryFiles`: `bin.ts`, `src/main.{ts,tsx}`, `src/worker.ts`, `entry.ts`, `entry.*.ts`, `*.runtime.ts`, `*.run.ts`, `scripts/**`, `bench/**`, the only files that run an Effect |
 | `shoemaker/node-tooling` | scoped | `toolingFiles`: config files, vite and oxlint plugins (scripts are linted as Effect code) |
 | `shoemaker/vendored` | scoped | `vendoredFiles` |
 
@@ -117,8 +118,8 @@ Order matters as in ESLint: a later block wins. A rule added with `.append()` th
 - `restrictedImports(bans)`: the `no-restricted-imports` rule for `bannedImports` entries, for an override that sets it.
 - `effectVitestTestBlocks`: `it.effect`, `it.live`, … with modifiers, for `vitest/no-standalone-expect`.
 - `resolvedPlugin(name, specifier)`: a `{ name, specifier }` jsPlugins entry resolved to an absolute path.
-- Block builders: `testOverride`, `toolingOverride`, `vendoredOverride`, `declarationOverride`, `playwrightOverride`, `testingLibraryOverride`, `routesOverride`. Each returns the named scoped block and takes the files it applies to.
-- Globs: `testFiles`, `e2eFiles`, `testingLibraryFiles`, `toolingFiles`, `vendoredFiles`, `declarationFiles`, `routeFiles`, `sharedIgnorePatterns`, `reactIgnorePatterns`.
+- Block builders: `testOverride`, `entryOverride`, `toolingOverride`, `vendoredOverride`, `declarationOverride`, `playwrightOverride`, `testingLibraryOverride`, `routesOverride`. Each returns the named scoped block and takes the files it applies to.
+- Globs: `testFiles`, `e2eFiles`, `entryFiles`, `testingLibraryFiles`, `toolingFiles`, `vendoredFiles`, `declarationFiles`, `routeFiles`, `sharedIgnorePatterns`, `reactIgnorePatterns`.
 - From oxlint-flat-config: `composer`, `defineFlatConfig`, `category`, `globalIgnores` and the `FlatConfigItem` type.
 
 ## Strictness model

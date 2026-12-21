@@ -27,12 +27,15 @@ export const ignoredSourceDirs = Effect.fnUntraced(function* (repo: Repo) {
     '--exclude-standard',
     '--directory',
   ]);
+
   // Outside a git repo, or without git, nothing is ignored.
   if (listed.code !== 0) return undefined;
+
   const listedDirs = Array.map(
     Array.filter(lines(listed.stdout), String.endsWith('/')),
     String.slice(0, -1),
   );
+
   // An untracked folder holding only ignored ones is listed too: name the
   // ignored folder, not its parent.
   const dirs = Array.filter(
@@ -44,6 +47,7 @@ export const ignoredSourceDirs = Effect.fnUntraced(function* (repo: Repo) {
       ) &&
       !Array.some(listedDirs, (other) => String.startsWith(`${dir}/`)(other)),
   );
+
   return yield* Effect.filter(
     dirs,
     Effect.fnUntraced(function* (dir) {
@@ -55,6 +59,7 @@ export const ignoredSourceDirs = Effect.fnUntraced(function* (repo: Repo) {
         '--',
         ...Array.map(TS_PATHSPECS, (ext) => `:(glob)${dir}/**/*.${ext}`),
       ]);
+
       return sources.code === 0 && lines(sources.stdout).length > 0;
     }),
     { concurrency: 4 },
@@ -69,10 +74,13 @@ export const ignoredSources: DoctorCheck = {
   description: 'Gitignored TypeScript lives in .external/',
   run: Effect.fnUntraced(function* (repo) {
     const dirs = yield* ignoredSourceDirs(repo);
+
     if (dirs === undefined) return [];
+
     if (dirs.length === 0) {
       return [pass('no gitignored TypeScript outside .external/')];
     }
+
     return Array.map(dirs, (dir) =>
       fail(
         `${dir} is gitignored and holds TypeScript the root typecheck and lint read on this machine only`,

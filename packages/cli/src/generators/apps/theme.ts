@@ -132,6 +132,7 @@ const OPT_OUT = ['typecheck', 'test', 'oxlint:check', 'oxlint:fix'] as const;
 export const themeGenerator: Generator = (ctx) => {
   if (!hasTheme(ctx.config)) return {};
   const dir = `packages/${THEME_PACKAGE}`;
+
   return {
     files: [
       workspacePackageJson(ctx, {

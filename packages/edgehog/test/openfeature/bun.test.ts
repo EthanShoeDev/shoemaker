@@ -11,6 +11,7 @@ it.layer(NodeServices.layer)('Bun and Postgres', (it) => {
     () =>
       Effect.gen(function* () {
         const handle = yield* ChildProcess.make('bun', [SMOKE]);
+
         const [output, code] = yield* Effect.all(
           [
             handle.all.pipe(Stream.decodeText, Stream.mkString),
@@ -18,6 +19,7 @@ it.layer(NodeServices.layer)('Bun and Postgres', (it) => {
           ],
           { concurrency: 2 },
         );
+
         assert.strictEqual(Number(code), 0, output);
         assert.include(output, 'bun true true');
       }),

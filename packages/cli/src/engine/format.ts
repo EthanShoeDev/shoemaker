@@ -45,12 +45,16 @@ const asText = (
   file: Data.TaggedEnum.Value<GeneratedFile, 'Json' | 'Jsonc'>,
   content: string,
 ) =>
-  GeneratedFile.Text({
-    path: file.path,
-    strategy: file.strategy,
-    content,
-    ...(file.verbatim === undefined ? {} : { verbatim: file.verbatim }),
-  });
+  GeneratedFile.Text(
+    file.verbatim === undefined
+      ? { path: file.path, strategy: file.strategy, content }
+      : {
+          path: file.path,
+          strategy: file.strategy,
+          content,
+          verbatim: file.verbatim,
+        },
+  );
 
 // Whole JSON files become text here, inside Effect, so a value the codec
 // cannot encode fails the plan instead of throwing in a generator.
@@ -73,10 +77,13 @@ export const formatFiles = (files: ReadonlyArray<GeneratedFile>) =>
     files,
     Effect.fnUntraced(function* (file) {
       const rendered = yield* renderFile(file);
+
       if (GeneratedFile.$is('Merge')(rendered) || rendered.verbatim === true) {
         return rendered;
       }
+
       const content = yield* formatContent(rendered.path, rendered.content);
+
       return GeneratedFile.Text({ ...rendered, content });
     }),
     { concurrency: 16 },

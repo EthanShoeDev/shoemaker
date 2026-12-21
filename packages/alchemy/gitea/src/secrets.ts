@@ -46,6 +46,9 @@ export const Secrets = ({ owner, repository, secrets }: SecretsProps) =>
 
 // From @alchemy.run/github's Secrets: a lazy value is redacted once the engine
 // resolves it, since `Redacted.make(input)` would hide the input from the plan.
+// SAFETY: an Input of `string | Redacted` that is an Output carries that value
+// type, which Output.isOutput narrows away; with Config, Effect and Output ruled
+// out, what remains is the plain value.
 const liftValue = (
   value: Input<string | Redacted.Redacted>,
 ): Input<Redacted.Redacted> =>

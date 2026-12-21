@@ -11,6 +11,7 @@ import { failures, runCheck } from './helpers.ts';
 const generated = () => {
   const config = preset('web');
   const { text } = render(config);
+
   return {
     'shoemaker.config.ts': renderConfigFile(config),
     'alchemy.run.ts': text('alchemy.run.ts'),
@@ -37,6 +38,7 @@ describe('alchemy-secrets doctor check', () => {
         'infra/infisical.ts':
           'export const INFISICAL_PROJECT: string | undefined = undefined;\n',
       });
+
       assert.deepStrictEqual(
         Array.map(found, (f) => f.path),
         ['shoemaker.config.ts'],
@@ -55,6 +57,7 @@ describe('alchemy-secrets doctor check', () => {
           'infra/github.run.ts':
             "const names = ['INFISICAL_CLIENT_ID', 'INFISICAL_CLIENT_SECRET'];\n",
         });
+
         assert.deepStrictEqual(
           Array.map(found, (f) => f.path),
           ['alchemy.run.ts', 'infra/github.run.ts'],
@@ -69,10 +72,12 @@ describe('alchemy-secrets doctor check', () => {
         const noAlchemy = yield* runCheck(alchemySecrets, {
           'shoemaker.config.ts': "export default { secrets: 'infisical' };\n",
         });
+
         const noInfisical = yield* runCheck(alchemySecrets, {
           'shoemaker.config.ts': "export default { secrets: 'none' };\n",
           'alchemy.run.ts': 'export default stack;\n',
         });
+
         assert.deepStrictEqual(noAlchemy, []);
         assert.deepStrictEqual(noInfisical, []);
       }),

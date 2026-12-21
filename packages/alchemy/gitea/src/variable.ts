@@ -65,8 +65,10 @@ export const VariableProvider = () =>
     list: () => Effect.succeed([]),
     read: Effect.fn(function* ({ olds, output }) {
       const live = yield* getVariable(olds);
+
       if (live === undefined) return undefined;
       const attributes = { ...locationOf(olds), value: live.data };
+
       return output ? attributes : Unowned(attributes);
     }),
     diff: ({ news, olds }) =>
@@ -77,6 +79,7 @@ export const VariableProvider = () =>
       ),
     reconcile: Effect.fn(function* ({ news, olds }) {
       const live = yield* getVariable(news);
+
       if (live === undefined) {
         yield* createRepoVariable({ ...request(news), value: news.value }).pipe(
           // A retried create finds the variable its first attempt made.
@@ -85,10 +88,12 @@ export const VariableProvider = () =>
       } else if (live.data !== news.value) {
         yield* updateVariable(news);
       }
+
       // A move is normally a replacement. One whose new location was unknown
       // while planning arrives here instead.
       if (olds !== undefined && !isSameLocation(news, olds))
         yield* deleteVariable(olds);
+
       return { ...locationOf(news), value: news.value };
     }),
     delete: Effect.fn(function* ({ olds }) {

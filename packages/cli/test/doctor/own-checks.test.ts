@@ -24,6 +24,7 @@ describe('own-checks', () => {
           scripts: { 'nix:deadnix:check': 'deadnix --fail .' },
         },
       });
+
       const findings = yield* ownCheckFindings(makeMemoryRepo(files), config);
       assert.deepStrictEqual(
         Array.map(
@@ -44,6 +45,7 @@ describe('own-checks', () => {
         makeMemoryRepo({}),
         defaultConfig('demo'),
       );
+
       assert.lengthOf(findings, 0);
     }).pipe(Effect.provide(BunServices.layer)),
   );

@@ -20,15 +20,20 @@ const serverIds = (
   if (text === undefined) return Result.succeed([]);
   const toml = String.endsWith('.toml')(path);
   const parsed = toml ? Toml.parse(text) : Json5.parse(text);
+
   if (Result.isFailure(parsed))
     return Result.fail(`${path} is not valid ${toml ? 'TOML' : 'JSONC'}`);
   const document = parsed.success;
+
   if (!Predicate.isObject(document))
     return Result.fail(`${path} is not an object`);
   const servers = document[key];
+
   if (servers === undefined) return Result.succeed([]);
+
   if (!Predicate.isObject(servers))
     return Result.fail(`${path}: \`${key}\` is not a map of servers`);
+
   return Result.succeed(
     Array.filter(Record.keys(servers), (id) => id !== NOT_A_SERVER),
   );
@@ -45,9 +50,11 @@ export const agentMcpCheck: RepoCheck = {
   run: Effect.fnUntraced(function* (repo) {
     const sourceText = yield* repo.read(MCP_SOURCE);
     const source = serverIds(MCP_SOURCE, sourceText, 'mcpServers');
+
     if (Result.isFailure(source))
       return { ok: false, report: source.failure, fixes: [] };
     const shared = source.success;
+
     const problems = yield* Effect.forEach(
       NATIVE_MCP_MAPS,
       ({ path, key }) =>
@@ -57,6 +64,7 @@ export const agentMcpCheck: RepoCheck = {
             onSuccess: (ids) => {
               const missing = Array.difference(shared, ids);
               const extra = Array.difference(ids, shared);
+
               return Array.map(
                 [
                   ...(missing.length > 0 ? [`missing ${list(missing)}`] : []),
@@ -71,7 +79,9 @@ export const agentMcpCheck: RepoCheck = {
         ),
       { concurrency: NATIVE_MCP_MAPS.length },
     );
+
     const found = Array.flatten(problems);
+
     if (found.length === 0) {
       return {
         ok: true,
@@ -79,6 +89,7 @@ export const agentMcpCheck: RepoCheck = {
         fixes: [],
       };
     }
+
     return {
       ok: false,
       report: Array.join(

@@ -7,7 +7,7 @@ import {
   type JsonValue,
   StandardResolutionReasons,
 } from '@openfeature/server-sdk';
-import { Effect, Predicate, Record } from 'effect';
+import { Effect, Predicate, Record, type Types } from 'effect';
 
 import type { EvaluatedFlag, EvaluatedFlags } from '../core/flag-results.ts';
 import { PIN, type Pin } from './pin.ts';
@@ -21,9 +21,11 @@ const evaluate = (
   if (Predicate.isBoolean(fallback)) {
     return client.getBooleanDetails(key, fallback, context);
   }
+
   if (Predicate.isNumber(fallback)) {
     return client.getNumberDetails(key, fallback, context);
   }
+
   return Predicate.isString(fallback)
     ? client.getStringDetails(key, fallback, context)
     : client.getObjectDetails(key, fallback, context);
@@ -31,12 +33,19 @@ const evaluate = (
 
 const toResult = (
   details: EvaluationDetails<JsonValue>,
-): typeof EvaluatedFlag.Type => ({
-  value: details.value,
-  ...(details.variant === undefined ? {} : { variant: details.variant }),
-  ...(details.reason === undefined ? {} : { reason: details.reason }),
-  ...(details.errorCode === undefined ? {} : { errorCode: details.errorCode }),
-});
+): typeof EvaluatedFlag.Type => {
+  const result: Types.Mutable<typeof EvaluatedFlag.Type> = {
+    value: details.value,
+  };
+
+  if (details.variant !== undefined) result.variant = details.variant;
+
+  if (details.reason !== undefined) result.reason = details.reason;
+
+  if (details.errorCode !== undefined) result.errorCode = details.errorCode;
+
+  return result;
+};
 
 type Fallback = JsonObject | boolean | number | string;
 
@@ -50,6 +59,7 @@ export const handOver = Effect.fn('handOver')(function* (
   context: EvaluationContext,
 ) {
   const pin: Pin = new Map();
+
   const answer = (fallback: Fallback, key: string) =>
     // The SDK answers the default where a provider fails, and throws where
     // reading the context does.
@@ -63,8 +73,10 @@ export const handOver = Effect.fn('handOver')(function* (
           errorCode: ErrorCode.GENERAL,
         })),
     );
+
   const results: EvaluatedFlags = yield* Effect.all(Record.map(flags, answer), {
     concurrency: 'unbounded',
   });
+
   return results;
 });

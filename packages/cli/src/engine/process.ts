@@ -8,6 +8,7 @@ export const runInherit = Effect.fnUntraced(function* (
   cwd: string,
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
   return yield* spawner.exitCode(
     ChildProcess.make(command, args, {
       cwd,
@@ -26,6 +27,7 @@ export const runCapture = Effect.fnUntraced(function* (
   cwd: string,
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
   return yield* Effect.scoped(
     Effect.gen(function* () {
       const handle = yield* spawner.spawn(
@@ -35,6 +37,7 @@ export const runCapture = Effect.fnUntraced(function* (
           extendEnv: true,
         }),
       );
+
       const [stdout, stderr, code] = yield* Effect.all(
         [
           handle.stdout.pipe(Stream.decodeText, Stream.mkString),
@@ -43,6 +46,7 @@ export const runCapture = Effect.fnUntraced(function* (
         ],
         { concurrency: 3 },
       );
+
       return { code: Number(code), stdout, stderr };
     }),
   ).pipe(

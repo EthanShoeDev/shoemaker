@@ -31,5 +31,6 @@ export const providers = () =>
     Layer.provideMerge(GiteaAuth),
     Layer.provideMerge(ProfileStoreLive),
     Layer.provideMerge(CredentialsStoreLive),
+    // oxlint-disable-next-line effect-failures/no-effect-or-die -- Alchemy's Stack takes providers that cannot fail, and the profile stores fail reading from disk.
     Layer.orDie,
   );

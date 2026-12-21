@@ -2,7 +2,7 @@ import { assert, describe, it } from '@effect/vitest';
 import { Record } from 'effect';
 
 import type { ShoemakerConfig } from '../../../src/config/schema.ts';
-import { record } from '../files.ts';
+import { record, stringsOf } from '../files.ts';
 import { preset, render } from './fixtures.ts';
 
 // The options a repo adopted from elsewhere sets: one with tests already on
@@ -52,6 +52,7 @@ describe('an adopted repo', () => {
       ]);
       assert.isFalse(byPath.has('vitest.config.ts'));
       assert.isFalse(byPath.has('packages/core/vitest.config.ts'));
+
       for (const name of ['vitest', 'vite', '@effect/vitest'])
         assert.notProperty(catalog, name);
       const core = json('packages/core/package.json');
@@ -71,8 +72,7 @@ describe('an adopted repo', () => {
       assert.include(agents, 'Tests use `bun:test`: a test returns its Effect');
       assert.notInclude(agents, 'Do not use `bun test`');
       assert.notInclude(
-        record(json('.vscode/extensions.json'))
-          .recommendations as Array<string>,
+        stringsOf(record(json('.vscode/extensions.json')).recommendations),
         'vitest.explorer',
       );
     });
@@ -81,11 +81,11 @@ describe('an adopted repo', () => {
   it('runs its own checks in the lint aggregates, cached by their inputs', () => {
     const check = record(tasks['//#lint:check:root']).dependsOn;
     const fix = record(tasks['//#lint:root']).dependsOn;
-    assert.includeMembers(check as Array<string>, [
+    assert.includeMembers(stringsOf(check), [
       '//#nix:deadnix:check',
       '//#node:check',
     ]);
-    assert.includeMembers(fix as Array<string>, [
+    assert.includeMembers(stringsOf(fix), [
       '//#nix:deadnix:fix',
       '//#node:check',
     ]);
@@ -101,10 +101,7 @@ describe('an adopted repo', () => {
   it('keeps its ignored paths out of every linter and formatter', () => {
     for (const path of ['oxlint.config.ts', 'oxfmt.config.ts', 'knip.ts'])
       assert.include(text(path), "'nix/**'", path);
-    assert.include(
-      record(json('.jscpd.json')).ignore as Array<string>,
-      '**/nix/**',
-    );
+    assert.include(stringsOf(record(json('.jscpd.json')).ignore), '**/nix/**');
   });
 
   it('pins a package where the config says', () => {

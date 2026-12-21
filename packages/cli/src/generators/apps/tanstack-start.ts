@@ -131,6 +131,7 @@ export const getRouter = () => {
   const registry = makeRegistry({
     initialValues: [withApiTransport(pageApiTransport())],
   });
+
   const router = createRouter({
     routeTree,
     context: { atoms: Loader.make(registry) },
@@ -139,7 +140,9 @@ export const getRouter = () => {
     // The registry is the cache: loaders always run and ask it.
     defaultPreloadStaleTime: 0,
   });
+
   setupRouterAtoms({ registry, router });
+
   return router;
 };
 
@@ -226,7 +229,7 @@ export const Route = createFileRoute('/')({ component: Home });
 // server renders, over fetch to /api when the browser navigates.
 const servedIndexRouteSource = `import { createFileRoute } from '@tanstack/react-router';
 
-import { callApi } from '../api-client.ts';
+import { callApi } from '../api.runtime.ts';
 import { Welcome } from '../components/welcome.tsx';
 
 const Home = () => <Welcome message={Route.useLoaderData().message} />;
@@ -253,6 +256,7 @@ import { Welcome } from '../components/welcome.tsx';
 
 const Home = () => {
   const result = useAtomResult(greeting, Route.useLoaderData());
+
   return <Welcome message={result.value.message} />;
 };
 
@@ -278,7 +282,7 @@ const welcomeSource = `export const Welcome = ({ message }: { readonly message: 
 const apiServerSource = (
   apiPackage: string,
 ) => `import { getRequestHeaders } from '@tanstack/react-start/server';
-import { Layer } from 'effect';
+import { Layer, Option } from 'effect';
 import { HttpRouter, HttpServer } from 'effect/http';
 
 import { ApiLive } from '${apiPackage}/handlers';
@@ -290,22 +294,22 @@ export const { handler: apiHandler } = HttpRouter.toWebHandler(
 // The handler routes by path, so the origin is a placeholder.
 export const inProcessOrigin = 'http://in-process';
 
-// Outside a page request (tests, prerendering) there is no cookie to forward.
-const pageCookie = () => {
-  try {
-    return getRequestHeaders().get('cookie');
-  } catch {
-    return null;
-  }
-};
+// Outside a page request (tests, prerendering) getRequestHeaders throws, and
+// there is no cookie to forward.
+const requestHeaders = Option.liftThrowable(getRequestHeaders);
 
 // Server rendering calls the API in this process: no network hop, and no need
 // to know the page's own origin. The page request's cookie goes along, so the
 // API sees the same session as the browser's own requests.
 export const inProcessFetch: typeof fetch = (input, init) => {
   const request = new Request(input, init);
-  const cookie = pageCookie();
-  if (cookie !== null) request.headers.set('cookie', cookie);
+
+  const cookie = Option.flatMapNullishOr(requestHeaders(), (headers) =>
+    headers.get('cookie'),
+  );
+
+  if (Option.isSome(cookie)) request.headers.set('cookie', cookie.value);
+
   return apiHandler(request);
 };
 `;
@@ -404,10 +408,12 @@ describe('pageApiTransport', () => {
       const registry = AtomRegistry.make({
         initialValues: [withApiTransport(pageApiTransport())],
       });
+
       const { message } = yield* AtomRegistry.getResult(
         registry,
         greeting('Ada'),
       );
+
       assert.strictEqual(message, 'Hello, Ada!');
     }),
   );
@@ -417,7 +423,7 @@ describe('pageApiTransport', () => {
 const apiClientTestSource = `import { assert, describe, it } from '@effect/vitest';
 import { Effect } from 'effect';
 
-import { callApi } from '../src/api-client.ts';
+import { callApi } from '../src/api.runtime.ts';
 
 describe('callApi', () => {
   it.effect('reaches the API in-process outside the browser', () =>
@@ -425,6 +431,7 @@ describe('callApi', () => {
       const greeting = yield* Effect.promise(() =>
         callApi((api) => api.greetings.greet({ params: { name: 'Ada' } })),
       );
+
       assert.strictEqual(greeting.message, 'Hello, Ada!');
     }),
   );
@@ -618,8 +625,8 @@ const servedFiles = (
   seed(`${dir}/src/routes/api.$.ts`, apiRouteSource),
   ...(frontendPackage === undefined
     ? [
-        seed(`${dir}/src/api-client.ts`, apiClientSource(contract)),
-        seed(`${dir}/test/api-client.test.ts`, apiClientTestSource),
+        seed(`${dir}/src/api.runtime.ts`, apiClientSource(contract)),
+        seed(`${dir}/test/api.runtime.test.ts`, apiClientTestSource),
       ]
     : [
         seed(
@@ -640,10 +647,12 @@ const readme = (
   frontendPackage: string | undefined,
 ) => {
   const start = `# ${ctx.pkg(app.name)}\n\nTanStack Start app. \`bun run dev\` to develop, \`bun run build && bun run start\` to preview the production build.\n`;
+
   if (apiPackage === undefined) return start;
   const served = `\nIt serves \`${apiPackage}\` at \`/api\` (\`src/routes/api.$.ts\`) and deploys it. `;
+
   return frontendPackage === undefined
-    ? `${start}${served}Loaders and components call it through \`callApi\` (\`src/api-client.ts\`): in-process while the server renders, over \`fetch\` in the browser.\n`
+    ? `${start}${served}Loaders and components call it through \`callApi\` (\`src/api.runtime.ts\`): in-process while the server renders, over \`fetch\` in the browser.\n`
     : `${start}${served}Pages read it through \`${frontendPackage}\`'s atoms: a route's loader starts them (\`context.atoms.ensure\` or \`prefetch\`, from [raf-effect-atom](https://raf-effect-atom.katt.dev)) and its component reads them with \`useAtomResult\`. The server's results stream into the browser's registry, so the browser doesn't request them again. Requests go in-process while the server renders and over \`fetch\` in the browser (\`src/api-transport.ts\`).\n`;
 };
 
@@ -652,8 +661,10 @@ export const tanstackStart = (ctx: GenContext, app: App): Contribution => {
   const api = servedApi(ctx.config, app);
   const apiPackage = api === undefined ? undefined : ctx.pkg(api.name);
   const frontend = api === undefined ? undefined : frontendFor(ctx.config, api);
+
   const frontendPackage =
     frontend === undefined ? undefined : ctx.pkg(frontend.name);
+
   const dependencies = [
     ...baseDependencies,
     ...(api === undefined ? [] : ['effect']),
@@ -661,22 +672,26 @@ export const tanstackStart = (ctx: GenContext, app: App): Contribution => {
       ? []
       : ['@effect/atom-react', 'raf-effect-atom']),
   ];
+
   const devDependencies = [
     ...baseDevDependencies,
     ...(api === undefined ? [] : ['@effect/vitest']),
   ];
+
   const workspaceDependencies = [
     ...(api === undefined
       ? []
       : [api.name, frontend === undefined ? contractName(api) : frontend.name]),
     ...themeDependency(ctx),
   ];
+
   // On Cloudflare, `alchemy dev` binds values directly; off Cloudflare,
   // alchemy-shell loads the stack's secrets for `vite dev`.
   const devScript =
     deployTarget(ctx.config) === 'cloudflare'
       ? 'vite dev'
       : withSecrets(ctx.config, 'vite dev', { root: '../..' });
+
   return {
     files: [
       workspacePackageJson(ctx, {

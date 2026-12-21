@@ -19,28 +19,36 @@ export const nixFmtCheck: RepoCheck = {
     if (!(yield* repo.exists(FLAKE))) {
       return { ok: true, report: `no ${FLAKE}; skipped`, fixes: [] };
     }
+
     const listed = yield* runCapture(
       'git',
       ['ls-files', '--cached', '--others', '--exclude-standard', '--', '*.nix'],
       repo.root,
     );
+
     // Outside a git checkout, fall back to the flake alone. `--cached` still
     // lists a file deleted from the working tree, which nix fmt can't open.
     const tracked =
       listed.code === 0
         ? Array.filter(String.split(listed.stdout, '\n'), String.isNonEmpty)
         : [FLAKE];
+
     const files = yield* Effect.filter(tracked, (file: string) =>
       repo.exists(file),
     );
+
     // `-c` is alejandra's check mode; everything after `--` goes to it.
     const args = fix ? ['fmt', '--', ...files] : ['fmt', '--', '-c', ...files];
     const { code, stdout, stderr } = yield* runCapture('nix', args, repo.root);
+
     if (code === -1) {
       return { ok: true, report: 'nix not installed; skipped', fixes: [] };
     }
+
     const output = String.trim(`${stdout}\n${stderr}`);
+
     if (code === 0) return { ok: true, report: output, fixes: [] };
+
     return {
       ok: false,
       report: fix ? output : `${output}\nFix: shoemaker check nix-fmt --fix`,

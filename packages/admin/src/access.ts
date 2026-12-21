@@ -53,7 +53,7 @@ const own = (record: Partials | undefined): Permissions =>
 export class InvalidRoleName extends Schema.TaggedError<
   InvalidRoleName,
   { readonly brand: unique symbol }
->()('InvalidRoleName', { role: Schema.String }) {
+>()('shoemaker-admin/access/InvalidRoleName', { role: Schema.String }) {
   override get message() {
     return `"${this.role}" cannot be a role: it is empty, holds a comma, or starts or ends with a space.`;
   }
@@ -85,6 +85,7 @@ export const defineAccess = <
     ...Array.map(options.products ?? [], (product) => product.statements),
     options.statements ?? {},
   ];
+
   const merged = Array.reduce(
     sources,
     Record.empty<string, ReadonlyArray<string>>(),
@@ -93,19 +94,25 @@ export const defineAccess = <
         Array.dedupe([...left, ...right]),
       ),
   );
+
   // Named, so the published declaration says `AccessControl<...>`: written
   // out as an object type, a consumer's TypeScript can't match it to Better
   // Auth's `AdminOptions['ac']` (its generic `newRole` fails structurally).
+  // SAFETY: `merged` unions every source `Merged` is computed from
+  // (`defaultStatements`, each product's and the project's statements), so it
+  // holds every resource and action `Merged` names.
   const ac: AccessControl<Merged & typeof merged> = createAccessControl(
     merged as Merged & typeof merged,
   );
 
   const declared: Readonly<Record<string, Partials>> = options.roles ?? {};
+
   const everything = Record.map(merged, (actions, resource) =>
     resource === 'user'
       ? Array.filter(actions, (action) => action !== 'impersonate-admins')
       : actions,
   );
+
   const granted: Readonly<Record<string, Partials>> = {
     [DEFAULT_ROLE]: {},
     ...declared,
@@ -131,11 +138,13 @@ export const defineAccess = <
         new Set(actions),
       ]),
     );
+
   const covers = (
     grants: ReadonlyMap<string, ReadonlySet<string>>,
     permissions: Permissions,
   ) => {
     const needed = Record.toEntries(own(permissions));
+
     return (
       Array.isReadonlyArrayNonEmpty(needed) &&
       Array.every(
@@ -152,12 +161,14 @@ export const defineAccess = <
 
   const defined = index(merged);
   const publicGrants = index(options.publicStatements ?? {});
+
   const roleGrants = new Map(
     Array.map(Record.toEntries(granted), ([name, grants]) => [
       name,
       index(grants),
     ]),
   );
+
   const adminRoles = Array.filter(Record.keys(granted), (name) =>
     Array.some(Record.toEntries(own(granted[name])), ([resource, actions]) =>
       Array.some(
@@ -166,6 +177,7 @@ export const defineAccess = <
       ),
     ),
   );
+
   const adminRoleNames = new Set(adminRoles);
 
   const rules: Access = {
@@ -173,6 +185,7 @@ export const defineAccess = <
     can: (roles, permissions) =>
       Array.some(roles, (name) => {
         const grants = roleGrants.get(name);
+
         return grants !== undefined && covers(grants, permissions);
       }),
     isAdmin: (roles) => Array.some(roles, (name) => adminRoleNames.has(name)),
@@ -187,6 +200,8 @@ export const defineAccess = <
     isPublic: (permissions) => covers(publicGrants, permissions),
   };
 
+  // SAFETY: `granted` holds `DEFAULT_ROLE` ('user'), `admin` and every key of
+  // `options.roles` (typed `RoleName`), and each role is built by `ac.newRole`.
   const roles = Record.map(granted, (grants) =>
     ac.newRole(own(grants)),
   ) as Readonly<

@@ -11,6 +11,7 @@ import type * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Path from 'effect/Path';
+import * as Predicate from 'effect/Predicate';
 import * as Rec from 'effect/Record';
 import * as Redacted from 'effect/Redacted';
 import * as Schema from 'effect/Schema';
@@ -24,6 +25,33 @@ import {
   type StepReport,
   type VarsSchema,
 } from './recipe.ts';
+
+/** A single value in a recipe's `vars`: JSON's scalars, or a secret. */
+export type VarScalar =
+  | string
+  | number
+  | boolean
+  | null
+  | undefined
+  | Redacted.Redacted;
+
+/**
+ * A value in a recipe's `vars`, before its schema decodes it: a scalar, or a
+ * list or record of values, to any depth.
+ */
+export type VarValue = VarScalar | VarList | VarRecord;
+
+// Interfaces, not aliases: alchemy's Input<> maps a recursive alias until
+// TypeScript gives up (TS2589), and stops at an interface.
+/** A list in a recipe's `vars`. */
+export interface VarList extends ReadonlyArray<VarValue> {
+  readonly [index: number]: VarValue;
+}
+
+/** A record in a recipe's `vars`. */
+export interface VarRecord {
+  readonly [key: string]: VarValue;
+}
 
 export interface ProvisionProps {
   /** Address of the host, typically another resource's output. */
@@ -53,7 +81,7 @@ export interface ProvisionProps {
    * resources resolve before the recipe runs, a changed value re-runs it, and
    * `Redacted` values are kept out of logs, errors and state.
    */
-  vars: Record<string, unknown>;
+  vars: Readonly<Record<string, VarValue>>;
   /**
    * Which files decide whether the recipe re-runs, relative to the recipe
    * module's directory. By default every non-gitignored file there is hashed.
@@ -181,7 +209,8 @@ export const Provision = Resource<Provision>('Ssh.Provision');
  * as Alchemy's `StackModuleLoader` is swapped.
  */
 export interface RecipeLoader {
-  readonly import: (url: string) => Promise<Record<string, unknown>>;
+  /** Resolves to the module's namespace object. */
+  readonly import: (url: string) => Promise<object>;
 }
 
 export const RecipeLoader = Context.Reference<RecipeLoader>(
@@ -196,7 +225,7 @@ export const RecipeLoader = Context.Reference<RecipeLoader>(
 export class RecipeNotFound extends Schema.TaggedError<
   RecipeNotFound,
   { readonly brand: unique symbol }
->()('Ssh.RecipeNotFound', {
+>()('shoemaker-alchemy/ssh/src/provision/RecipeNotFound', {
   message: Schema.String,
   path: Schema.String,
 }) {
@@ -213,6 +242,7 @@ export const ProvisionProvider = () =>
       /** Where the recipe lives, relative to the working directory. */
       const locate = Effect.fn(function* (recipe: Recipe<VarsSchema>) {
         const file = yield* path.fromFileUrl(new URL(recipe.main));
+
         return { name: recipe.name, path: path.relative(initialCwd, file) };
       });
 
@@ -234,6 +264,7 @@ export const ProvisionProvider = () =>
         const file = path.resolve(initialCwd, location.path);
         const url = yield* path.toFileUrl(file);
         const loader = yield* RecipeLoader;
+
         const module = yield* Effect.tryPromise({
           try: () => loader.import(url.href),
           catch: (cause) =>
@@ -242,17 +273,20 @@ export const ProvisionProvider = () =>
               path: file,
             }),
         });
+
         const recipe = Arr.findFirst(
-          Rec.values(module),
+          Predicate.isObject(module) ? Rec.values(module) : [],
           (value): value is Recipe<VarsSchema> =>
             isRecipe(value) && value.name === location.name,
         );
+
         if (Option.isNone(recipe)) {
           return yield* RecipeNotFound.make({
             message: `The module "${file}" does not export a recipe named "${location.name}".`,
             path: file,
           });
         }
+
         return recipe.value;
       });
 
@@ -291,6 +325,7 @@ export const ProvisionProvider = () =>
             Redacted.make(secret),
           ),
         });
+
         if (mode === 'apply') {
           yield* waitForSsh(client, {
             timeout: props.readyTimeout ?? '5 minutes',
@@ -298,6 +333,7 @@ export const ProvisionProvider = () =>
         } else {
           yield* client.ping;
         }
+
         return yield* run(recipe, {
           client,
           mode,
@@ -315,17 +351,22 @@ export const ProvisionProvider = () =>
         list: () => Effect.succeed([]),
         diff: Effect.fn(function* ({ olds, news, output }) {
           if (!output || !isResolved(news)) return undefined;
+
           if (news.memo === false || output.hash === undefined)
             return { action: 'update' };
+
           if (havePropsChanged(olds, news)) return { action: 'update' };
           const location = yield* locate(news.recipe);
+
           if (
             location.name !== output.recipe.name ||
             location.path !== output.recipe.path
           ) {
             return { action: 'update' };
           }
+
           const hash = yield* hashOf(location, news.memo);
+
           return { action: hash === output.hash ? 'noop' : 'update' };
         }),
         // A dry run: `pending` lists what an apply would change, which
@@ -336,18 +377,23 @@ export const ProvisionProvider = () =>
           // fails this row's check; drift reports it and checks the rest.
           // Returning nothing would read as a deleted host and recreate it.
           const recipe = yield* resolveRecipe(olds.recipe, output);
+
           const summary = yield* provision(olds, recipe, 'check').pipe(
             Effect.scoped,
           );
+
           return { ...output, pending: [...summary.pending] };
         }),
         reconcile: Effect.fn(function* ({ news, output, session }) {
           const recipe = yield* resolveRecipe(news.recipe, output);
+
           const summary = yield* provision(news, recipe, 'apply', (line) =>
             session.note(line, { kind: 'output' }),
           ).pipe(Effect.scoped);
+
           yield* session.note(`${summary.ok} ok, ${summary.changed} changed`);
           const location = yield* locate(recipe);
+
           return {
             recipe: location,
             hash: yield* hashOf(location, news.memo),

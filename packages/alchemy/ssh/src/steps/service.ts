@@ -46,6 +46,7 @@ export const parseSystemctlShow = (stdout: string): Record<string, string> =>
       Arr.filter(Str.split(stdout, '\n'), (line) => Str.includes('=')(line)),
       (line) => {
         const eq = Option.getOrElse(Str.indexOf('=')(line), () => -1);
+
         return [Str.slice(0, eq)(line), Str.slice(eq + 1)(line)] as const;
       },
     ),
@@ -63,6 +64,7 @@ export const makeServiceStep = (input: ServiceInput): Step<ServiceOutput> => {
     ),
     (result) => {
       const props = parseSystemctlShow(result.stdout);
+
       return {
         loadState: props.LoadState ?? '',
         activeState: props.ActiveState ?? '',
@@ -92,28 +94,35 @@ export const makeServiceStep = (input: ServiceInput): Step<ServiceOutput> => {
     check: Effect.gen(function* () {
       const current = yield* show;
       const todo = plan(current);
+
       if (!Arr.some(Rec.values(todo), (flag) => flag)) {
         return converged({
           activeState: current.activeState,
           unitFileState: current.unitFileState,
         });
       }
+
+      const live = {
+        loadState: current.loadState,
+        activeState: current.activeState,
+        unitFileState: current.unitFileState,
+      };
+
+      const wanted: Pick<ServiceInput, 'enabled' | 'state'> = {};
+
+      if (input.enabled !== undefined) wanted.enabled = input.enabled;
+
+      if (input.state !== undefined) wanted.state = input.state;
+
       return diverged(
-        {
-          loadState: current.loadState,
-          activeState: current.activeState,
-          unitFileState: current.unitFileState,
-          ...(todo.daemonReload ? { needDaemonReload: true } : {}),
-        },
-        {
-          ...(input.enabled === undefined ? {} : { enabled: input.enabled }),
-          ...(input.state === undefined ? {} : { state: input.state }),
-        },
+        todo.daemonReload ? { ...live, needDaemonReload: true } : live,
+        wanted,
       );
     }),
     apply: Effect.gen(function* () {
       const current = yield* show;
       const todo = plan(current);
+
       const commands = [
         ...(todo.daemonReload ? ['systemctl daemon-reload'] : []),
         ...(todo.enable
@@ -126,10 +135,15 @@ export const makeServiceStep = (input: ServiceInput): Step<ServiceOutput> => {
         ...(todo.restart ? [`systemctl restart ${unit}`] : []),
         ...(todo.reload ? [`systemctl reload ${unit}`] : []),
       ];
-      for (const command of commands) {
-        yield* runOrFail(step, command, root);
-      }
+
+      yield* Effect.forEach(
+        commands,
+        (command) => runOrFail(step, command, root),
+        { concurrency: 1, discard: true },
+      );
+
       const after = yield* show;
+
       return applied({
         activeState: after.activeState,
         unitFileState: after.unitFileState,

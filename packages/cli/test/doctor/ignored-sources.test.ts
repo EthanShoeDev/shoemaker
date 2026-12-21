@@ -37,12 +37,15 @@ describe('ignored-sources', () => {
           const outside = yield* makeRepo(dir).pipe(
             Effect.flatMap(ignoredSources.run),
           );
+
           assert.deepStrictEqual(outside, []);
 
           yield* git(dir, 'init', '-q');
+
           const inside = yield* makeRepo(dir).pipe(
             Effect.flatMap(ignoredSources.run),
           );
+
           assert.deepStrictEqual(
             Array.map(
               Array.filter(inside, (f) => !f.ok),
@@ -61,9 +64,11 @@ describe('ignored-sources', () => {
         yield* writeText(dir, '.gitignore', '.external/\n');
         yield* writeText(dir, '.external/clone/a.ts', 'export {};\n');
         yield* git(dir, 'init', '-q');
+
         const findings = yield* makeRepo(dir).pipe(
           Effect.flatMap(ignoredSources.run),
         );
+
         assert.deepStrictEqual(
           Array.map(findings, (f) => f.ok),
           [true],

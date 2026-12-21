@@ -21,6 +21,7 @@ export const infraFolder: DoctorCheck = {
     if (!(yield* repo.exists('alchemy.run.ts'))) return [];
     const findings: Array<Finding> = [];
     const leftover = yield* globAll(repo, ['stacks/**']);
+
     if (leftover.length > 0) {
       findings.push(
         fail(`stacks/ still holds ${listSome(leftover, 5)}`, {
@@ -29,17 +30,26 @@ export const infraFolder: DoctorCheck = {
         }),
       );
     }
-    for (const path of yield* globAll(repo, ['infra/**/*.ts'])) {
-      if (String.endsWith('.run.ts')(path)) continue;
-      if (!STACK_EXPORT.test((yield* repo.read(path)) ?? '')) continue;
-      const renamed = String.replace(/\.ts$/u, '.run.ts')(path);
-      findings.push(
-        fail(`${path} is a stack, but its name does not end in .run.ts`, {
-          path,
-          fix: `run \`git mv ${path} ${renamed}\`, update the scripts that pass it to --config, then run \`bun run shoemaker:sync\``,
-        }),
-      );
-    }
+
+    const sources = yield* globAll(repo, ['infra/**/*.ts']);
+
+    yield* Effect.forEach(
+      sources,
+      Effect.fnUntraced(function* (path) {
+        if (String.endsWith('.run.ts')(path)) return;
+
+        if (!STACK_EXPORT.test((yield* repo.read(path)) ?? '')) return;
+        const renamed = String.replace(/\.ts$/u, '.run.ts')(path);
+        findings.push(
+          fail(`${path} is a stack, but its name does not end in .run.ts`, {
+            path,
+            fix: `run \`git mv ${path} ${renamed}\`, update the scripts that pass it to --config, then run \`bun run shoemaker:sync\``,
+          }),
+        );
+      }),
+      { concurrency: 1, discard: true },
+    );
+
     return Array.isReadonlyArrayNonEmpty(findings)
       ? findings
       : [pass('stacks are alchemy.run.ts and infra/**/*.run.ts')];

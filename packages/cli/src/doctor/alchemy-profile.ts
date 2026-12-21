@@ -12,10 +12,10 @@ const STACKS = ['alchemy.run.ts', 'infra/**/*.run.ts'];
 
 const UNSET_PROFILE = 'alchemyProfile: string | undefined = undefined';
 
-const GUARD_CALL = 'refuseOtherProfiles()';
+const GUARD_CALL = 'Effect.runSync(refuseOtherProfiles)';
 
 const STEPS =
-  "follow the shoemaker changeset's steps: import { refuseOtherProfiles } from infra/profile.ts, call it before the Stack, and delete any hand-written profile guard";
+  "follow the shoemaker changeset's steps: import { refuseOtherProfiles } from infra/profile.ts, run it with Effect.runSync(refuseOtherProfiles) before the Stack, and delete any hand-written profile guard";
 
 export const alchemyProfile: DoctorCheck = {
   id: 'alchemy-profile',
@@ -28,8 +28,10 @@ export const alchemyProfile: DoctorCheck = {
     ) {
       return [];
     }
+
     const findings: Array<Finding> = [];
     const module = yield* repo.read('infra/profile.ts');
+
     if (module === undefined || String.includes(UNSET_PROFILE)(module)) {
       findings.push(
         fail(
@@ -41,18 +43,27 @@ export const alchemyProfile: DoctorCheck = {
         ),
       );
     }
-    for (const stack of yield* globAll(repo, STACKS)) {
-      const source = yield* repo.read(stack);
-      if (source === undefined) continue;
-      findings.push(
-        String.includes(GUARD_CALL)(source)
-          ? pass(`${stack} refuses other alchemy profiles`, stack)
-          : fail(`${stack} does not refuse other alchemy profiles`, {
-              path: stack,
-              fix: STEPS,
-            }),
-      );
-    }
+
+    const stacks = yield* globAll(repo, STACKS);
+
+    yield* Effect.forEach(
+      stacks,
+      Effect.fnUntraced(function* (stack) {
+        const source = yield* repo.read(stack);
+
+        if (source === undefined) return;
+        findings.push(
+          String.includes(GUARD_CALL)(source)
+            ? pass(`${stack} refuses other alchemy profiles`, stack)
+            : fail(`${stack} does not refuse other alchemy profiles`, {
+                path: stack,
+                fix: STEPS,
+              }),
+        );
+      }),
+      { concurrency: 1, discard: true },
+    );
+
     return findings;
   }),
 };

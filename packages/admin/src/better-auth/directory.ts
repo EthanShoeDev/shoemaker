@@ -4,14 +4,23 @@ import {
   DateTime,
   Effect,
   Layer,
+  Option,
   Predicate,
   Schema,
+  Stream,
   String,
+  Tuple,
 } from 'effect';
 import { Cookies } from 'effect/http';
 
-import { EmailTaken, Forbidden, UserNotFound } from '../core/errors.ts';
+import {
+  AccountStoreFailed,
+  EmailTaken,
+  Forbidden,
+  UserNotFound,
+} from '../core/errors.ts';
 import { isBanActive, UserDirectory } from '../core/ports.ts';
+import { decodeRecord } from '../core/records.ts';
 import { parseRoles } from '../core/roles.ts';
 import {
   type AnyAuth,
@@ -24,14 +33,17 @@ import {
   toWebHeaders,
 } from './instance.ts';
 import { toBan } from './sessions.ts';
+import { storeCall } from './store.ts';
 
 const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
 const SCAN_PAGE = 500;
+
 // D1 binds at most 100 parameters.
 const SESSION_BATCH = 50;
 
 type Context = Awaited<AnyAuth['$context']>;
+
 type Where = NonNullable<
   Parameters<Context['internalAdapter']['listUsers']>[3]
 >;
@@ -42,6 +54,7 @@ const toAdminUser = Effect.fnUntraced(function* (user: StoredUser) {
   const ban = toBan(user);
   const now = yield* DateTime.now;
   const banned = isBanActive(ban, now);
+
   return {
     id: user.id,
     email: user.email,
@@ -61,7 +74,7 @@ const fetchUsers = (
     readonly where: Where;
   },
 ) =>
-  Effect.promise(() =>
+  storeCall('list users', () =>
     context.internalAdapter.listUsers(
       options.limit,
       options.offset,
@@ -83,29 +96,27 @@ const containing = (segments: ReadonlyArray<string>): Where =>
 
 // Every user whose email really contains the term. The database narrows by the
 // parts that hold no wildcard.
-const scan = Effect.fnUntraced(function* (context: Context, term: string) {
+const scan = (context: Context, term: string) => {
   const where = containing(
     Array.filter(String.split(term, WILDCARDS), String.isNonEmpty),
   );
-  const found: Array<StoredUser> = [];
-  let offset = 0;
-  let last = SCAN_PAGE;
-  while (last === SCAN_PAGE) {
-    const page = yield* fetchUsers(context, {
-      limit: SCAN_PAGE,
-      offset,
-      where,
-    });
-    found.push(
-      ...Array.filter(page, (user) =>
-        String.includes(term)(String.toLowerCase(user.email)),
+
+  // Pages until a short one.
+  return Stream.paginate(0, (offset) =>
+    fetchUsers(context, { limit: SCAN_PAGE, offset, where }).pipe(
+      Effect.map((page) =>
+        Tuple.make(
+          Array.filter(page, (user) =>
+            String.includes(term)(String.toLowerCase(user.email)),
+          ),
+          page.length === SCAN_PAGE
+            ? Option.some(offset + SCAN_PAGE)
+            : Option.none(),
+        ),
       ),
-    );
-    last = page.length;
-    offset += SCAN_PAGE;
-  }
-  return found;
-});
+    ),
+  ).pipe(Stream.runCollect);
+};
 
 const list = Effect.fn('UserDirectory.list')(function* (
   instance: AuthInstance<AnyAuth>,
@@ -117,15 +128,19 @@ const list = Effect.fn('UserDirectory.list')(function* (
 ) {
   const { context } = yield* openAuth(instance);
   const term = String.toLowerCase(options.search ?? '');
+
   if (WILDCARDS.test(term)) {
     const found = yield* scan(context, term);
     const page = Array.take(Array.drop(found, options.offset), options.limit);
+
     return {
       items: yield* Effect.forEach(page, toAdminUser, { concurrency: 1 }),
       total: found.length,
     };
   }
+
   const where = term === '' ? [] : containing([term]);
+
   const [rows, total] = yield* Effect.all(
     [
       fetchUsers(context, {
@@ -133,10 +148,13 @@ const list = Effect.fn('UserDirectory.list')(function* (
         offset: options.offset,
         where,
       }),
-      Effect.promise(() => context.internalAdapter.countTotalUsers([...where])),
+      storeCall('count users', () =>
+        context.internalAdapter.countTotalUsers([...where]),
+      ),
     ],
     { concurrency: 2 },
   );
+
   return {
     items: yield* Effect.forEach(rows, toAdminUser, { concurrency: 1 }),
     total,
@@ -147,10 +165,12 @@ export const findUser = Effect.fnUntraced(function* (
   context: Context,
   id: string,
 ) {
-  const row = yield* Effect.promise(() =>
+  const row = yield* storeCall('find the user', () =>
     context.internalAdapter.findUserById(id),
   );
+
   if (row === null) return yield* UserNotFound.make({ id });
+
   return yield* toStoredUser(row);
 });
 
@@ -160,6 +180,7 @@ const get = Effect.fn('UserDirectory.get')(function* (
 ) {
   const { context } = yield* openAuth(instance);
   const user = yield* findUser(context, id);
+
   return yield* toAdminUser(user);
 });
 
@@ -168,13 +189,17 @@ const get = Effect.fn('UserDirectory.get')(function* (
 const updateUser = Effect.fnUntraced(function* (
   context: Context,
   id: string,
-  data: Record<string, unknown>,
+  data: Parameters<Context['internalAdapter']['updateUser']>[1],
 ) {
-  const updated = yield* Effect.promise(() =>
+  const updated = yield* storeCall('update the user', () =>
     context.internalAdapter.updateUser(id, data),
   );
+
+  // Deleted since it was found, or a hook of the project refused.
   if (Predicate.isNullish(updated)) {
-    return yield* Effect.die(`Better Auth did not update user ${id}.`);
+    return yield* AccountStoreFailed.make({
+      message: `Better Auth did not update user ${id}.`,
+    });
   }
 });
 
@@ -194,6 +219,7 @@ type Owned =
 
 const whereOwned = (owned: Owned) => {
   if ('by' in owned) return [{ field: 'impersonatedBy', value: owned.by }];
+
   return 'of' in owned
     ? [{ field: 'userId', value: owned.of }]
     : [
@@ -208,10 +234,9 @@ const liveSessions = Effect.fnUntraced(function* (
   owned: Owned,
 ) {
   const now = yield* DateTime.now;
-  // Not every adapter tells a missing impersonator from none, so a page of
-  // ordinary sessions may come before the impersonations.
-  for (let offset = 0; ; offset += SESSION_BATCH) {
-    const rows = yield* Effect.promise(() =>
+
+  const page = (offset: number) =>
+    storeCall('list sessions', () =>
       context.adapter.findMany({
         model: 'session',
         where: [
@@ -226,18 +251,31 @@ const liveSessions = Effect.fnUntraced(function* (
         offset,
       }),
     ).pipe(
-      Effect.flatMap(Schema.decodeUnknownEffect(SessionTokens)),
-      Effect.orDie,
+      Effect.flatMap(decodeRecord(SessionTokens, 'Better Auth sessions')),
+      Effect.map((rows) => {
+        const tokens = Array.map(
+          Array.filter(
+            rows,
+            (row) => !('as' in owned) || Predicate.isString(row.impersonatedBy),
+          ),
+          (row) => row.token,
+        );
+
+        const done = tokens.length > 0 || rows.length < SESSION_BATCH;
+
+        return Tuple.make(
+          [tokens],
+          done ? Option.none() : Option.some(offset + SESSION_BATCH),
+        );
+      }),
     );
-    const tokens = Array.map(
-      Array.filter(
-        rows,
-        (row) => !('as' in owned) || Predicate.isString(row.impersonatedBy),
-      ),
-      (row) => row.token,
-    );
-    if (tokens.length > 0 || rows.length < SESSION_BATCH) return tokens;
-  }
+
+  // Not every adapter tells a missing impersonator from none, so a page of
+  // ordinary sessions may come before the impersonations. The first page that
+  // holds a live one, or the last page, answers.
+  const last = yield* Stream.runLast(Stream.paginate(0, page));
+
+  return Option.getOrElse(last, () => []);
 });
 
 // Every batch must end something, so this ends too, also where a hook of the
@@ -248,17 +286,30 @@ const endSessions = Effect.fnUntraced(function* (
 ) {
   const tried = new Set<string>();
   let tokens = yield* liveSessions(context, owned);
-  while (Array.isReadonlyArrayNonEmpty(tokens)) {
-    const batch = tokens;
-    if (Array.every(batch, (token) => tried.has(token))) {
-      return yield* Effect.die('Better Auth does not end these sessions.');
-    }
-    for (const token of batch) tried.add(token);
-    yield* Effect.promise(() =>
-      context.internalAdapter.deleteSessions([...batch]),
-    );
-    tokens = yield* liveSessions(context, owned);
-  }
+
+  yield* Effect.whileLoop({
+    while: () => Array.isReadonlyArrayNonEmpty(tokens),
+    body: () =>
+      Effect.gen(function* () {
+        const batch = tokens;
+
+        if (Array.every(batch, (token) => tried.has(token))) {
+          return yield* AccountStoreFailed.make({
+            message: 'Better Auth does not end these sessions.',
+          });
+        }
+
+        for (const token of batch) tried.add(token);
+        yield* storeCall('end sessions', () =>
+          context.internalAdapter.deleteSessions([...batch]),
+        );
+
+        return yield* liveSessions(context, owned);
+      }),
+    step: (next) => {
+      tokens = next;
+    },
+  });
 });
 
 // Better Auth leaves those they started running, as somebody else.
@@ -284,7 +335,9 @@ const ban = Effect.fn('UserDirectory.ban')(function* (
     banReason: reason,
     banExpires: null,
   });
-  yield* Effect.promise(() => context.internalAdapter.deleteUserSessions(id));
+  yield* storeCall("end the user's sessions", () =>
+    context.internalAdapter.deleteUserSessions(id),
+  );
   yield* endAllSessions(context, id);
 }, Effect.uninterruptible);
 
@@ -316,13 +369,15 @@ const setRoles = Effect.fn('UserDirectory.setRoles')(function* (
 class CreationFailed extends Schema.TaggedError<
   CreationFailed,
   { readonly brand: unique symbol }
->()('CreationFailed', { cause: Schema.Defect() }) {}
+>()('shoemaker-admin/better-auth/directory/CreationFailed', {
+  cause: Schema.Defect(),
+}) {}
 
 const findByEmail = Effect.fnUntraced(function* (
   context: Context,
   email: string,
 ) {
-  return yield* Effect.promise(() =>
+  return yield* storeCall('find the user by email', () =>
     context.internalAdapter.findUserByEmail(email),
   );
 });
@@ -330,14 +385,16 @@ const findByEmail = Effect.fnUntraced(function* (
 // How the databases say a value is already there.
 const DUPLICATE = /unique|duplicate/iu;
 
-const saysDuplicate = (error: unknown): boolean =>
-  Predicate.isError(error) &&
-  (DUPLICATE.test(error.message) || saysDuplicate(error.cause));
+// A rejection from the database driver, and the errors it nests as causes.
+const saysDuplicate = (error: Error): boolean =>
+  DUPLICATE.test(error.message) ||
+  (Predicate.isError(error.cause) && saysDuplicate(error.cause));
 
 // Another request may have taken the email since it was looked for.
 const creationRefusal = (context: Context, email: string) =>
   Effect.fnUntraced(function* ({ cause }: CreationFailed) {
     const taken = yield* findByEmail(context, email);
+
     if (isAPIErrorLike(cause) && cause.statusCode < HTTP_SERVER_ERROR) {
       return yield* taken === null
         ? Forbidden.make({
@@ -345,9 +402,17 @@ const creationRefusal = (context: Context, email: string) =>
           })
         : EmailTaken.make({ email });
     }
-    return yield* taken !== null && saysDuplicate(cause)
-      ? EmailTaken.make({ email })
-      : Effect.die(cause);
+
+    if (taken !== null && Predicate.isError(cause) && saysDuplicate(cause)) {
+      return yield* EmailTaken.make({ email });
+    }
+
+    // The response says only that it failed; the log keeps why.
+    yield* Effect.logError('Better Auth could not create the account.', cause);
+
+    return yield* AccountStoreFailed.make({
+      message: 'Better Auth could not create the account.',
+    });
   });
 
 const Created = Schema.Struct({ user: Schema.Struct({ id: Schema.String }) });
@@ -362,9 +427,11 @@ const create = Effect.fn('UserDirectory.create')(function* (
 ) {
   const { auth, context } = yield* openAuth(instance);
   const { email, name, roles } = account;
+
   if ((yield* findByEmail(context, email)) !== null) {
     return yield* EmailTaken.make({ email });
   }
+
   // Better Auth's endpoint and not its adapter, so the project's rules on who
   // may have an account still hold. It creates no password.
   const result = yield* Effect.tryPromise({
@@ -374,10 +441,22 @@ const create = Effect.fn('UserDirectory.create')(function* (
       }),
     catch: (cause) => CreationFailed.make({ cause }),
   }).pipe(Effect.catch(creationRefusal(context, email)));
-  const { user } = yield* Effect.orDie(
-    Schema.decodeUnknownEffect(Created)(result),
+
+  const { user } = yield* decodeRecord(
+    Created,
+    'the user Better Auth created',
+  )(result);
+
+  const stored = yield* findUser(context, user.id).pipe(
+    Effect.catchTag('shoemaker-admin/core/errors/UserNotFound', () =>
+      Effect.fail(
+        AccountStoreFailed.make({
+          message: `Better Auth created user ${user.id} and does not find it.`,
+        }),
+      ),
+    ),
   );
-  const stored = yield* Effect.orDie(findUser(context, user.id));
+
   return yield* toAdminUser(stored);
 });
 
@@ -388,10 +467,9 @@ const Accounts = Schema.Array(
 );
 
 const accountsOf = (context: Context, id: string) =>
-  Effect.promise(() => context.internalAdapter.findAccounts(id)).pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(Accounts)),
-    Effect.orDie,
-  );
+  storeCall("read the user's accounts", () =>
+    context.internalAdapter.findAccounts(id),
+  ).pipe(Effect.flatMap(decodeRecord(Accounts, 'Better Auth accounts')));
 
 // Better Auth deletes what a user signs in with before the user, whom a hook
 // of the project or a foreign key may then keep. D1 has no transaction to undo
@@ -402,14 +480,16 @@ const restoreAccounts = Effect.fnUntraced(function* (
   before: typeof Accounts.Type,
 ) {
   const left = yield* accountsOf(context, id);
+
   const lost = Array.filter(
     before,
     (account) => !Array.some(left, (kept) => kept.id === account.id),
   );
+
   yield* Effect.forEach(
     lost,
     (account) =>
-      Effect.promise(() =>
+      storeCall('restore an account', () =>
         context.adapter.create({
           model: 'account',
           data: { ...account },
@@ -427,18 +507,27 @@ const remove = Effect.fn('UserDirectory.delete')(function* (
   const { context } = yield* openAuth(instance);
   yield* findUser(context, id);
   const accounts = yield* accountsOf(context, id);
-  yield* Effect.promise(() => context.internalAdapter.deleteUserSessions(id));
-  const deletion = yield* Effect.exit(
-    Effect.promise(() => context.internalAdapter.deleteUser(id)),
+  yield* storeCall("end the user's sessions", () =>
+    context.internalAdapter.deleteUserSessions(id),
   );
-  const left = yield* Effect.promise(() =>
+
+  const deletion = yield* Effect.exit(
+    storeCall('delete the user', () => context.internalAdapter.deleteUser(id)),
+  );
+
+  const left = yield* storeCall('find the user', () =>
     context.internalAdapter.findUserById(id),
   );
+
   if (left !== null) {
     yield* restoreAccounts(context, id, accounts);
     yield* deletion;
-    return yield* Effect.die(`Better Auth did not delete user ${id}.`);
+
+    return yield* AccountStoreFailed.make({
+      message: `Better Auth did not delete user ${id}.`,
+    });
   }
+
   // Last: without the account they can start no more.
   yield* endAllSessions(context, id);
   // A hook of the project may have failed after the user was gone.
@@ -455,22 +544,31 @@ const WithHeaders = Schema.Struct({
 class ImpersonationFailed extends Schema.TaggedError<
   ImpersonationFailed,
   { readonly brand: unique symbol }
->()('ImpersonationFailed', { cause: Schema.Defect() }) {}
+>()('shoemaker-admin/better-auth/directory/ImpersonationFailed', {
+  cause: Schema.Defect(),
+}) {}
 
-const refusal = (id: string) => (failure: ImpersonationFailed) => {
-  const error = failure.cause;
-  if (!isAPIErrorLike(error) || error.statusCode >= HTTP_SERVER_ERROR) {
-    return Effect.die(error);
-  }
-  return Effect.fail(
-    error.statusCode === HTTP_NOT_FOUND
+const refusal = (id: string) =>
+  Effect.fnUntraced(function* ({ cause }: ImpersonationFailed) {
+    if (!isAPIErrorLike(cause) || cause.statusCode >= HTTP_SERVER_ERROR) {
+      // The response says only that it failed; the log keeps why.
+      yield* Effect.logError(
+        'Better Auth could not start the impersonation.',
+        cause,
+      );
+
+      return yield* AccountStoreFailed.make({
+        message: 'Better Auth could not start the impersonation.',
+      });
+    }
+
+    return yield* cause.statusCode === HTTP_NOT_FOUND
       ? UserNotFound.make({ id })
       : Forbidden.make({
           message:
-            error.body?.message ?? 'Better Auth refused the impersonation.',
-        }),
-  );
-};
+            cause.body?.message ?? 'Better Auth refused the impersonation.',
+        });
+  });
 
 const impersonate = Effect.fn('UserDirectory.impersonate')(function* (
   instance: AuthInstance<AnyAuth>,
@@ -478,6 +576,7 @@ const impersonate = Effect.fn('UserDirectory.impersonate')(function* (
   headers: Headers,
 ) {
   const { auth, context } = yield* openAuth(instance);
+
   const result = yield* Effect.tryPromise({
     try: () =>
       auth.api.impersonateUser({
@@ -487,15 +586,21 @@ const impersonate = Effect.fn('UserDirectory.impersonate')(function* (
       }),
     catch: (cause) => ImpersonationFailed.make({ cause }),
   }).pipe(Effect.catch(refusal(id)));
-  const { headers: sent, response } = yield* Effect.orDie(
-    Schema.decodeUnknownEffect(WithHeaders)(result),
-  );
+
+  const { headers: sent, response } = yield* decodeRecord(
+    WithHeaders,
+    'the impersonation Better Auth started',
+  )(result);
+
   const { token } = response.session;
+
   return {
     // Better Auth deletes the session cookie and sets it again. Of two with one
     // name the last is kept.
     cookies: Cookies.fromSetCookie(sent.getSetCookie()),
-    undo: Effect.promise(() => context.internalAdapter.deleteSession(token)),
+    undo: storeCall('end the impersonation', () =>
+      context.internalAdapter.deleteSession(token),
+    ),
   };
 });
 

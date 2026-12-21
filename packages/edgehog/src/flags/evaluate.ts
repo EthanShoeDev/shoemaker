@@ -1,4 +1,4 @@
-import { Array, Match, Predicate, Record, String } from 'effect';
+import { Array, Match, Option, Predicate, Record, String } from 'effect';
 
 import type {
   FlagCondition,
@@ -56,19 +56,23 @@ const compareNumber = (
 
 const matches = (condition: FlagCondition, context: FlagContext): boolean => {
   const actual = own(context, condition.property);
+
   switch (condition.operator) {
     case 'in': {
       return Array.some(condition.values, (value) => value === actual);
     }
+
     case 'not_in': {
       const isScalar =
         Predicate.isString(actual) ||
         Predicate.isNumber(actual) ||
         Predicate.isBoolean(actual);
+
       return (
         isScalar && !Array.some(condition.values, (value) => value === actual)
       );
     }
+
     case 'contains':
     case 'starts_with':
     case 'ends_with': {
@@ -77,6 +81,7 @@ const matches = (condition: FlagCondition, context: FlagContext): boolean => {
         compareText(condition.operator, actual, condition.value)
       );
     }
+
     case 'gt':
     case 'gte':
     case 'lt':
@@ -86,9 +91,11 @@ const matches = (condition: FlagCondition, context: FlagContext): boolean => {
         compareNumber(condition.operator, actual, condition.value)
       );
     }
+
     case 'exists': {
       return Predicate.isNotNullish(actual);
     }
+
     case 'missing': {
       return Predicate.isNullish(actual);
     }
@@ -106,6 +113,7 @@ const serve = (
 ): FlagResolution => {
   const variants: Readonly<Record<string, FlagValue>> = config.variants;
   const value = Record.has(variants, variant) ? variants[variant] : undefined;
+
   return value === undefined
     ? failed('PARSE_ERROR', `The flag has no variant ${variant}.`)
     : {
@@ -118,13 +126,17 @@ const serve = (
       };
 };
 
-const checkTargetingKey = (key: unknown): FlagResolution | string => {
+// The caller's targeting key, checked before it is used.
+const checkTargetingKey = (context: FlagContext): FlagResolution | string => {
+  const key = own(context, TARGETING_KEY);
+
   if (!Predicate.isString(key) || key === '') {
     return failed(
       'TARGETING_KEY_MISSING',
       'The flag is rolled out to a share of targeting keys.',
     );
   }
+
   return key.length > MAX_TARGETING_KEY
     ? failed(
         'INVALID_CONTEXT',
@@ -140,24 +152,32 @@ const evaluate = (
 ): FlagResolution => {
   // Every share of a flag looks at one position, so it is worked out once.
   let position: number | undefined;
+
   for (const { conditions, share, variant } of config.rules) {
     if (!Array.every(conditions, (condition) => matches(condition, context))) {
       continue;
     }
+
     if (share === undefined) {
       const reason = conditions.length === 0 ? 'STATIC' : 'TARGETING_MATCH';
+
       return serve(flag, config, variant, reason);
     }
+
     if (needsAssignment(share) && position === undefined) {
-      const key = checkTargetingKey(own(context, TARGETING_KEY));
+      const key = checkTargetingKey(context);
+
       if (!Predicate.isString(key)) return key;
       position = assignment(flag.key, key);
     }
+
     const at = position ?? 1;
+
     if (isWithin(share, () => at)) {
       return serve(flag, config, variant, 'SPLIT');
     }
   }
+
   return serve(flag, config, config.defaultVariant, 'STATIC');
 };
 
@@ -169,9 +189,11 @@ export const evaluateFlag = (
   context: FlagContext,
 ): FlagResolution => {
   const { config } = flag;
+
   if (config === null) {
     return failed('PARSE_ERROR', 'The stored definition cannot be read.');
   }
+
   if (!config.enabled) {
     return {
       kind: 'disabled',
@@ -179,11 +201,11 @@ export const evaluateFlag = (
       flagMetadata: { version: flag.version },
     };
   }
-  try {
-    return evaluate(flag, config, context);
-  } catch {
-    return failed('GENERAL', 'The evaluation context cannot be read.');
-  }
+
+  return Option.getOrElse(
+    Option.liftThrowable(evaluate)(flag, config, context),
+    () => failed('GENERAL', 'The evaluation context cannot be read.'),
+  );
 };
 
 // The answer to an application asking for a flag by key and type. A flag that
@@ -195,9 +217,11 @@ export const resolveFlag = (
   context: FlagContext,
 ): FlagResolution => {
   const flag = definitions.get(key);
+
   if (flag === undefined) {
     return failed('FLAG_NOT_FOUND', `There is no flag ${key}.`);
   }
+
   if (
     flag.config !== null &&
     flag.config.enabled &&
@@ -208,5 +232,6 @@ export const resolveFlag = (
       `The flag is a ${flag.config.type}, not a ${type}.`,
     );
   }
+
   return evaluateFlag(flag, context);
 };

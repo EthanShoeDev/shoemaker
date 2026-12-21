@@ -18,6 +18,7 @@ import { contractName } from './mount.ts';
 // same atoms through its own bindings; a frontend's UI stays in its app.
 
 const dependencies = ['effect'];
+
 // No bun-types: this code runs in browsers and React Native, not Bun.
 const devDependencies = [...toolchainDevDependencies, '@effect/vitest'];
 
@@ -26,7 +27,12 @@ const apiClientSource = (
   pkg: Package,
   contract: string,
 ) => `import { Effect, Layer } from 'effect';
-import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http';
+import {
+  FetchHttpClient,
+  HttpClient,
+  HttpClientError,
+  HttpClientRequest,
+} from 'effect/http';
 import { Atom, AtomHttpApi } from 'effect/reactivity';
 
 import { Api } from '${contract}';
@@ -59,13 +65,21 @@ export const apiTransport = (options: {
 
 // Each app seeds its atom registry with its own transport
 // (\`withApiTransport\`): a web app per request and per tab, a mobile app once.
-const apiTransportAtom = Atom.make(
-  Layer.effect(
-    HttpClient.HttpClient,
-    Effect.die(
-      'The atom registry has no API transport: seed it with withApiTransport.',
-    ),
+// Until one does, every request fails with a transport error saying so.
+const unseeded = HttpClient.make((request) =>
+  Effect.fail(
+    new HttpClientError.HttpClientError({
+      reason: new HttpClientError.TransportError({
+        request,
+        description:
+          'The atom registry has no API transport: seed it with withApiTransport.',
+      }),
+    }),
   ),
+);
+
+const apiTransportAtom = Atom.make(
+  Layer.succeed(HttpClient.HttpClient, unseeded),
 ).pipe(Atom.keepAlive);
 
 export const withApiTransport = (
@@ -107,6 +121,7 @@ import { greeting } from '../src/greetings.ts';
 // Answers like the API would, so the atoms run without a server.
 const fakeApi = (request: Request) => {
   const name = String.replace('/api/greetings/', '')(new URL(request.url).pathname);
+
   return Promise.resolve(
     Response.json({ message: \`Hello, \${decodeURIComponent(name)}!\` }),
   );
@@ -121,10 +136,12 @@ it.effect('reads a greeting through the API client', () =>
         ),
       ],
     });
+
     const { message } = yield* AtomRegistry.getResult(
       registry,
       greeting('Ada'),
     );
+
     assert.strictEqual(message, 'Hello, Ada!');
   }),
 );
@@ -143,15 +160,18 @@ Each module is imported by path: \`${ctx.pkg(pkg.name)}/greetings\`.
 
 export const frontend = (ctx: GenContext, pkg: Package): Contribution => {
   const dir = packageDir(pkg);
+
   const api = Option.getOrUndefined(
     Array.findFirst(
       ctx.config.apps,
       (app) => app.kind === 'effect-api' && app.name === pkg.api,
     ),
   );
+
   // The config schema guarantees the API exists.
   if (api === undefined) return {};
   const contract = ctx.pkg(contractName(api));
+
   return {
     files: [
       workspacePackageJson(ctx, {

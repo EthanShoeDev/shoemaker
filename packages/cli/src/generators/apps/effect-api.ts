@@ -55,6 +55,7 @@ export class Api extends HttpApi.make('${app.name}')
 
 const contractTestSource = (served: boolean) => {
   const prefix = served ? '/api' : '';
+
   return `import { assert, it } from '@effect/vitest';
 import { Record } from 'effect';
 import { OpenApi } from 'effect/http-api';
@@ -121,6 +122,7 @@ Layer.launch(ServerLive).pipe(BunRuntime.runMain);
 // Worker's entry wherever alchemy runs from.
 const workerSource = (app: App) => {
   const name = pascalCase(app.name);
+
   return `import * as Cloudflare from '@alchemy.run/cloudflare';
 import { Effect, Layer } from 'effect';
 import { HttpRouter, HttpServer } from 'effect/http';
@@ -140,7 +142,10 @@ export default class ${name} extends Cloudflare.Worker<${name}>()(
 `;
 };
 
+// The suite is named for its app: a repo with two APIs then reports which one
+// failed, and their seeded tests are no jscpd clone of each other.
 const testSource = (
+  app: App,
   contract: string,
 ) => `import { assert, layer } from '@effect/vitest';
 import { Effect, Layer } from 'effect';
@@ -154,7 +159,7 @@ import { GreetingsLive, HealthLive } from '../src/handlers.ts';
 const makeClient = HttpApiTest.groups(Api, ['health', 'greetings']);
 
 layer(Layer.mergeAll(HealthLive, GreetingsLive, HttpServer.layerServices))(
-  'Api',
+  '${app.name}',
   (it) => {
     it.effect('reports healthy', () =>
       Effect.gen(function* () {
@@ -167,9 +172,11 @@ layer(Layer.mergeAll(HealthLive, GreetingsLive, HttpServer.layerServices))(
     it.effect('greets by name', () =>
       Effect.gen(function* () {
         const client = yield* makeClient;
+
         const greeting = yield* client.greetings.greet({
           params: { name: 'Ada' },
         });
+
         assert.strictEqual(greeting.message, 'Hello, Ada!');
       }),
     );
@@ -194,10 +201,13 @@ const readme = (
   bun: boolean,
 ) => {
   const title = `# ${ctx.pkg(app.name)}\n\n`;
+
   if (served)
     return `${title}Implements the Effect HttpApi in \`${contract}\`, served at \`/api\` by the site that mounts it and deployed with it. \`bun run dev\` also serves it alone on \`$PORT\` (default 3000); try \`/api/health\` and \`/api/greetings/Ada\`.\n`;
+
   if (!bun)
     return `${title}Effect HttpApi for \`${contract}\`, deployed as a Cloudflare Worker by the root \`alchemy.run.ts\`. \`bun run infra:dev\` runs it locally; try \`/health\` and \`/greetings/Ada\`.\n`;
+
   return `${title}Effect HttpApi server for \`${contract}\`. \`bun run dev\` serves it on \`$PORT\` (default 3000); try \`/health\` and \`/greetings/Ada\`.\n`;
 };
 
@@ -207,25 +217,31 @@ export const effectApi = (ctx: GenContext, app: App): Contribution => {
   const contract = ctx.pkg(contractName(app));
   const served = isServed(ctx.config, app);
   const { bun, worker } = apiRuntimes(ctx.config, app);
+
   const dependencies = [
     ...(bun ? bunDependencies : []),
     'effect',
     ...(worker ? workerDependencies : []),
   ];
+
   const devDependencies = [
     ...effectTestDevDependencies,
     ...(bun ? bunDevDependencies : []),
   ];
+
+  // Server-only: the site that serves the API mounts these.
+  const exports: Record<string, string> = {};
+
+  if (served) exports['./handlers'] = './src/handlers.ts';
+
+  if (worker) exports['./worker'] = './src/worker.ts';
+
   return {
     files: [
       workspacePackageJson(ctx, {
         dir,
         name: app.name,
-        exports: {
-          // Server-only: the site that serves the API mounts these.
-          ...(served ? { './handlers': './src/handlers.ts' } : {}),
-          ...(worker ? { './worker': './src/worker.ts' } : {}),
-        },
+        exports,
         // `dev` runs Bun directly, so alchemy-shell loads the root stack's
         // secrets into its environment.
         scripts: bun
@@ -251,7 +267,7 @@ export const effectApi = (ctx: GenContext, app: App): Contribution => {
         : []),
       seed(`${dir}/src/handlers.ts`, handlersSource(contract)),
       ...(worker ? [seed(`${dir}/src/worker.ts`, workerSource(app))] : []),
-      seed(`${dir}/test/api.test.ts`, testSource(contract)),
+      seed(`${dir}/test/api.test.ts`, testSource(app, contract)),
       seed(`${dir}/README.md`, readme(ctx, app, contract, served, bun)),
       workspacePackageJson(ctx, {
         dir: contractDir,

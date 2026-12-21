@@ -2,7 +2,7 @@ import { defaultConfig, type ShoemakerConfig } from '../src/config/schema.ts';
 
 // Sample configs e2e.test.ts generates, installs and checks. Together they
 // cover every wizard option at least once.
-export const presets: Readonly<Record<string, ShoemakerConfig>> = {
+export const presets = {
   minimal: {
     ...defaultConfig('sample-minimal'),
     packages: [{ name: 'core', kind: 'library' }],
@@ -85,7 +85,8 @@ export const presets: Readonly<Record<string, ShoemakerConfig>> = {
   full: {
     ...defaultConfig('sample-full'),
     apps: [
-      { name: 'web', kind: 'tanstack-start' },
+      // Served with no frontend package: the app's own src/api.runtime.ts.
+      { name: 'web', kind: 'tanstack-start', api: 'api' },
       { name: 'site', kind: 'effect-ui', domain: 'sample.dev' },
       {
         name: 'mobile',
@@ -114,4 +115,4 @@ export const presets: Readonly<Record<string, ShoemakerConfig>> = {
     // .mcp.json shoemaker merges into.
     features: { changesets: true, agents: true, vscode: true },
   },
-};
+} satisfies Readonly<Record<string, ShoemakerConfig>>;

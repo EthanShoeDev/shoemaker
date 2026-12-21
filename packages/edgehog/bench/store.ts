@@ -25,14 +25,17 @@ export interface Counted {
 }
 
 const UsageRows = Schema.Array(Schema.Struct({ rows: Schema.Finite }));
+
 const FoundRows = Schema.Array(
   Schema.Struct({ issue: Schema.String, stored: Schema.Finite }),
 );
 
 const DAY_LENGTH = 10;
 const HOUR_LENGTH = 13;
+
 export const dayOf = (time: DateTime.Utc) =>
   time.pipe(DateTime.formatIso, String.slice(0, DAY_LENGTH));
+
 export const hourOf = (time: DateTime.Utc) =>
   time.pipe(DateTime.formatIso, String.slice(0, HOUR_LENGTH));
 
@@ -58,10 +61,12 @@ export const makeStore = Effect.gen(function* () {
     const thisAttempt = sql`EXISTS (
       SELECT 1 FROM edgehog_event
       WHERE project = ${project} AND id = ${id} AND attempt = ${attempt})`;
+
     const issueOfFingerprint = sql`(
       SELECT issue FROM edgehog_fingerprint
       WHERE project = ${project} AND fingerprint = ${fingerprint}
         AND rules = ${rules})`;
+
     const isNewIssue = sql`${thisAttempt}
       AND ${issueOfFingerprint} = ${issue}`;
 
@@ -83,6 +88,7 @@ export const makeStore = Effect.gen(function* () {
             WHERE ${isNewIssue}
             ON CONFLICT DO NOTHING`,
         ];
+
     const rows = detailRows + (known ? 0 : newIssueRows);
 
     yield* atomic.run([
@@ -110,6 +116,7 @@ export const makeStore = Effect.gen(function* () {
           row_count = edgehog_usage.row_count + excluded.row_count,
           stored_bytes = edgehog_usage.stored_bytes + excluded.stored_bytes`,
     ]);
+
     return { attempt, rows };
   });
 
@@ -127,9 +134,9 @@ export const makeStore = Effect.gen(function* () {
       FROM edgehog_fingerprint f
       WHERE f.project = ${event.project}
         AND f.fingerprint = ${event.fingerprint} AND f.rules = ${event.rules}`;
-    const decoded = yield* Effect.orDie(
-      Schema.decodeUnknownEffect(FoundRows)(found),
-    );
+
+    const decoded = yield* Schema.decodeUnknownEffect(FoundRows)(found);
+
     return Array.head(decoded);
   });
 
@@ -160,6 +167,7 @@ export const makeStore = Effect.gen(function* () {
         ON CONFLICT (project, day) DO UPDATE SET
           row_count = edgehog_usage.row_count + excluded.row_count`,
     ]);
+
     return { rows };
   });
 
@@ -169,9 +177,9 @@ export const makeStore = Effect.gen(function* () {
   ) {
     const found = yield* sql`SELECT row_count AS "rows" FROM edgehog_usage
       WHERE project = ${project} AND day = ${day}`;
-    const decoded = yield* Effect.orDie(
-      Schema.decodeUnknownEffect(UsageRows)(found),
-    );
+
+    const decoded = yield* Schema.decodeUnknownEffect(UsageRows)(found);
+
     return decoded[0]?.rows ?? 0;
   });
 

@@ -57,9 +57,11 @@ export const findDirectives = (file: string, source: string) =>
   Array.flatMap(String.split(source, '\n'), (line, index) => {
     for (const directive of DIRECTIVES) {
       const match = directive.regex.exec(line);
+
       if (match !== null) {
         // `*/` closes a block comment; it is not a description.
         const rest = String.replace(/\*\/.*$/u, '')(match[1] ?? '');
+
         const found: Directive = {
           file,
           line: index + 1,
@@ -67,20 +69,28 @@ export const findDirectives = (file: string, source: string) =>
           described: directive.reason.test(rest),
           text: String.trim(line),
         };
+
         return [found];
       }
     }
+
     return [];
   });
 
 const runLintIgnores = Effect.fnUntraced(function* (repo: Repo) {
   const files = yield* sourceFiles(repo);
-  const directives: Array<Directive> = [];
-  for (const file of files) {
-    const source = yield* repo.read(file);
-    if (source !== undefined) directives.push(...findDirectives(file, source));
-  }
+
+  const directives = yield* Effect.forEach(
+    files,
+    (file) =>
+      Effect.map(repo.read(file), (source) =>
+        source === undefined ? [] : findDirectives(file, source),
+      ),
+    { concurrency: 1 },
+  ).pipe(Effect.map(Array.flatten));
+
   const undescribed = Array.filter(directives, (d) => !d.described);
+
   const count = (key: (d: Directive) => string) =>
     countsOf(Array.map(directives, key));
 
@@ -92,6 +102,7 @@ const runLintIgnores = Effect.fnUntraced(function* (repo: Repo) {
     `- Without a description: ${undescribed.length}`,
     `- Files with directives: ${new Set(Array.map(directives, (d) => d.file)).size}`,
   ];
+
   if (directives.length > 0) {
     lines.push(
       '',
@@ -131,6 +142,7 @@ const runLintIgnores = Effect.fnUntraced(function* (repo: Repo) {
       'otherwise fix the code or give each ignore a reason (`-- why` for oxlint/eslint, `: why` for biome).',
     );
   }
+
   return {
     ok: undescribed.length === 0,
     report: Array.join(lines, '\n'),

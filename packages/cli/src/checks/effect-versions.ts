@@ -35,12 +35,16 @@ const isLockstep = (name: string) =>
 
 const effectFamily = Effect.fnUntraced(function* (repo: Repo) {
   const resolutions = yield* readLockResolutions(repo);
+
   if (resolutions === undefined) {
     return { ok: true, report: 'No bun.lock: nothing to verify.', fixes: [] };
   }
+
   const resolved = new Map<string, Set<string>>();
+
   for (const entry of resolutions.values()) {
     const parsed = splitResolved(entry);
+
     if (parsed === undefined || !isLockstep(parsed.name)) continue;
     const versions = resolved.get(parsed.name) ?? new Set<string>();
     versions.add(parsed.version);
@@ -52,9 +56,11 @@ const effectFamily = Effect.fnUntraced(function* (repo: Repo) {
   // island: its @effect/* packages version independently, so it is only noted.
   const hoisted = resolutions.get('effect');
   const effectVersions = [...(resolved.get('effect') ?? [])];
+
   const expected =
     (hoisted === undefined ? undefined : splitResolved(hoisted)?.version) ??
     (effectVersions.length === 1 ? effectVersions[0] : undefined);
+
   if (expected === undefined) {
     return effectVersions.length === 0
       ? {
@@ -68,7 +74,9 @@ const effectFamily = Effect.fnUntraced(function* (repo: Repo) {
           fixes: [],
         };
   }
+
   const line = majorOf(expected);
+
   const otherMajor = Array.flatMap([...resolved], ([name, versions]) =>
     pipe(
       [...versions],
@@ -76,12 +84,15 @@ const effectFamily = Effect.fnUntraced(function* (repo: Repo) {
       Array.map((v) => `${name}@${v}`),
     ),
   );
+
   for (const versions of resolved.values()) {
     for (const version of versions)
       if (majorOf(version) !== line) versions.delete(version);
   }
+
   for (const [name, versions] of resolved)
     if (versions.size === 0) resolved.delete(name);
+
   const notes =
     otherMajor.length === 0
       ? []
@@ -93,6 +104,7 @@ const effectFamily = Effect.fnUntraced(function* (repo: Repo) {
     Order.String,
     ([name]: readonly [string, Set<string>]) => name,
   );
+
   const problems = Array.flatMap(
     Array.sort([...resolved], byName),
     ([name, versions]: readonly [string, Set<string>]) =>
@@ -153,25 +165,33 @@ type LockPackage = NonNullable<
 const alchemyPins = Effect.fnUntraced(function* (repo: Repo) {
   const packages = (yield* readLockPackages(repo)) ?? [];
   const hoisted = (yield* readLockResolutions(repo))?.get('alchemy');
+
   const alchemy =
     hoisted === undefined ? undefined : splitResolved(hoisted)?.version;
+
   if (alchemy === undefined)
     return { packages, alchemy, pins: () => undefined };
+
   const onTrain = (pkg: LockPackage) =>
     pkg.name === 'alchemy' ||
     (isAlchemyScoped(pkg.name) && pkg.dependencies.alchemy !== undefined);
+
   // Exact versions the train at alchemy's version asks for, by name; a name
   // asked for at two versions gets no claim.
   const asked = new Map<string, Set<string>>();
+
   for (const pkg of packages) {
     if (!onTrain(pkg) || pkg.version !== alchemy) continue;
+
     for (const [name, spec] of Record.toEntries(pkg.dependencies)) {
       if (!EXACT.test(spec)) continue;
       asked.set(name, (asked.get(name) ?? new Set()).add(spec));
     }
   }
+
   const only = (specs: Set<string> | undefined) =>
     specs?.size === 1 ? [...specs][0] : undefined;
+
   const distilled = only(
     new Set(
       Array.flatMap([...asked], ([name, specs]) =>
@@ -179,12 +199,15 @@ const alchemyPins = Effect.fnUntraced(function* (repo: Repo) {
       ),
     ),
   );
+
   const train = new Set(
     Array.map(Array.filter(packages, onTrain), (pkg) => pkg.name),
   );
+
   const pins: Pins = (name) =>
     only(asked.get(name)) ??
     (train.has(name) ? alchemy : isDistilled(name) ? distilled : undefined);
+
   return { packages, alchemy, pins };
 });
 
@@ -194,11 +217,14 @@ const pinProblems = (packages: ReadonlyArray<LockPackage>, pins: Pins) => {
       isAlchemyScoped(pkg.name) ||
       isDistilled(pkg.name) ||
       pkg.name === 'alchemy';
+
     const expected = claimed ? pins(pkg.name) : undefined;
+
     return expected === undefined || pkg.version === expected
       ? []
       : [`  ERROR ${pkg.name}@${pkg.version} (alchemy pins ${expected})`];
   });
+
   return Array.sort(Array.dedupe(problems), Order.String);
 };
 
@@ -206,27 +232,33 @@ const pinProblems = (packages: ReadonlyArray<LockPackage>, pins: Pins) => {
 // moves them, and the next `bun install` resolves the family once.
 const catalogFixes = Effect.fnUntraced(function* (repo: Repo, pins: Pins) {
   const workspace = yield* readWorkspace(repo);
+
   if (workspace === undefined) return { fixes: [], log: [] };
   const editor = makeEditor([workspace.root]);
   const at = catalogPath(workspace.root.pkg);
   const log: Array<string> = [];
+
   for (const [name, pinned] of Array.sort(
     Record.toEntries(workspace.catalog),
     Order.mapInput(Order.String, ([name]: readonly [string, string]) => name),
   )) {
     const expected = pins(name);
+
     if (expected === undefined) continue;
+
     // A pin on another major is a package kept there on purpose (an Effect 3
     // island), and a range that already admits the version needs no edit.
     const isBehind =
       majorOf(pinned) === majorOf(expected) &&
       (EXACT.test(pinned) ? pinned !== expected : !admits(pinned, expected));
+
     if (!isBehind) continue;
     editor.update(workspace.root.path, (text) =>
       editJson(text, [...at, name], expected),
     );
     log.push(`  catalog "${name}": "${pinned}" -> "${expected}"`);
   }
+
   return { fixes: editor.changes(), log };
 });
 
@@ -235,13 +267,16 @@ const runEffectVersions = Effect.fnUntraced(function* (repo: Repo) {
   const { packages, alchemy, pins } = yield* alchemyPins(repo);
   const problems = pinProblems(packages, pins);
   const hoistedEffect = (yield* readLockResolutions(repo))?.get('effect');
+
   const effectVersion =
     hoistedEffect === undefined
       ? undefined
       : splitResolved(hoistedEffect)?.version;
+
   const { fixes, log } = yield* catalogFixes(repo, (name) =>
     isLockstep(name) ? effectVersion : pins(name),
   );
+
   const alchemyReport =
     alchemy === undefined
       ? []
@@ -253,6 +288,7 @@ const runEffectVersions = Effect.fnUntraced(function* (repo: Repo) {
             '',
             `${problems.length} package(s) drifted from what alchemy@${alchemy} pins. Mixed versions duplicate its providers and SDKs.`,
           ];
+
   const catalogReport =
     log.length === 0
       ? []
@@ -261,6 +297,7 @@ const runEffectVersions = Effect.fnUntraced(function* (repo: Repo) {
           'Catalog pins behind their family (--fix moves them, then run bun install):',
           ...log,
         ];
+
   return {
     ok: effect.ok && problems.length === 0 && fixes.length === 0,
     report: Array.join(

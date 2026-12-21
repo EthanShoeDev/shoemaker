@@ -28,10 +28,12 @@ const board = Effect.fnUntraced(function* (
   args: ReadonlyArray<string>,
 ) {
   const url = yield* HttpServer.addressFormattedWith(Effect.succeed);
+
   const handle = yield* ChildProcess.make('bun', [BIN, ...args], {
     env: { BOARD_URL: url, BOARD_TOKEN: TOKEN, BOARD_ACTOR: actor },
     extendEnv: true,
   });
+
   const [stdout, stderr, code] = yield* Effect.all(
     [
       handle.stdout.pipe(Stream.decodeText, Stream.mkString),
@@ -40,6 +42,7 @@ const board = Effect.fnUntraced(function* (
     ],
     { concurrency: 'unbounded' },
   );
+
   return { stdout, stderr, code: Number(code) };
 }, Effect.scoped);
 
@@ -60,6 +63,7 @@ describe('the board bin', () => {
             '--text',
             'POST /checkout fails for EU carts',
           ]);
+
           expect(created.code, created.stderr).toBe(0);
 
           const claimed = yield* board('fixer', [
@@ -67,6 +71,7 @@ describe('the board bin', () => {
             '--thread-id',
             't-1',
           ]);
+
           expect(claimed.code, claimed.stderr).toBe(0);
           const answer = yield* Schema.decodeEffect(Json)(claimed.stdout);
           const claim = yield* Schema.decodeUnknownEffect(Claimed)(answer);
@@ -77,6 +82,7 @@ describe('the board bin', () => {
             '--thread-id',
             't-1',
           ]);
+
           expect(lost.code).toBe(1);
           expect(lost.stdout).toBe('');
           const refusal = yield* Schema.decodeEffect(Json)(lost.stderr);

@@ -42,6 +42,7 @@ const SOURCES = '/etc/apt/sources.list /etc/apt/sources.list.d';
 /** `name[:arch][=version]` into the name dpkg reports and the pinned version. */
 export const parseAptSpec = (spec: string) => {
   const [qualified, version] = Str.split(spec, '=');
+
   return { name: Str.split(qualified, ':')[0], version };
 };
 
@@ -52,8 +53,10 @@ export const parseAptSpec = (spec: string) => {
  */
 export const parseDpkgQuery = (stdout: string) => {
   const installed: Record<string, string> = {};
+
   for (const line of Str.split(stdout, '\n')) {
     const [pkg, status, version] = Str.split(line, '\t');
+
     if (
       pkg !== '' &&
       version !== undefined &&
@@ -64,6 +67,7 @@ export const parseDpkgQuery = (stdout: string) => {
       installed[pkg] = version;
     }
   }
+
   return installed;
 };
 
@@ -71,6 +75,7 @@ export const parseDpkgQuery = (stdout: string) => {
 export const parseAptCachePolicy = (stdout: string) => {
   const policies: Record<string, { installed: string; candidate: string }> = {};
   let current: { installed: string; candidate: string } | undefined;
+
   for (const line of Str.split(stdout, '\n')) {
     if (
       line.length > 0 &&
@@ -81,10 +86,13 @@ export const parseAptCachePolicy = (stdout: string) => {
       policies[Str.slice(line, 0, -1)] = current;
     } else if (current !== undefined) {
       const [key, value = ''] = Str.split(Str.trim(line), ': ');
+
       if (key === 'Installed') current.installed = value;
+
       if (key === 'Candidate') current.candidate = value;
     }
   }
+
   return policies;
 };
 
@@ -92,6 +100,7 @@ export const makeAptStep = (input: AptInput): Step<AptOutput> => {
   const specs = Predicate.isString(input.packages)
     ? [input.packages]
     : [...input.packages];
+
   const parsed = Arr.map(specs, parseAptSpec);
   const step = { kind: 'apt', name: Arr.join(specs, ' ') };
   const state = input.state ?? 'present';
@@ -99,6 +108,7 @@ export const makeAptStep = (input: AptInput): Step<AptOutput> => {
   // Keep locally modified conffiles without prompting, and wait for the lock
   // held by unattended-upgrades instead of failing.
   const aptGet = `apt-get -y -qq -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold -o DPkg::Lock::Timeout=${input.lockTimeout ?? 60}`;
+
   const names = Arr.join(
     Arr.map(parsed, (spec) => quote(spec.name)),
     ' ',
@@ -114,11 +124,14 @@ export const makeAptStep = (input: AptInput): Step<AptOutput> => {
 
   const indexStale = Effect.gen(function* () {
     if (input.update !== true) return false;
+
     const { stdout } = yield* runOrFail(
       step,
       `if [ -n "$(find ${SOURCES} -newer ${LISTS_DIR} 2>/dev/null)" ]; then echo stale; else echo $(( $(date +%s) - $(stat -c %Y ${LISTS_DIR} 2>/dev/null || echo 0) )); fi`,
     );
+
     const age = Number.parseInt(stdout, 10);
+
     return (
       Number.isNaN(age) ||
       age > Duration.toSeconds(input.cacheValidTime ?? '1 hour')
@@ -131,8 +144,10 @@ export const makeAptStep = (input: AptInput): Step<AptOutput> => {
     policy: input.policy,
     check: Effect.gen(function* () {
       const installed = yield* query;
+
       if (state === 'absent') {
         const present = Arr.filter(parsed, (spec) => spec.name in installed);
+
         return present.length === 0
           ? converged({ installed })
           : diverged(
@@ -140,12 +155,14 @@ export const makeAptStep = (input: AptInput): Step<AptOutput> => {
               { absent: Arr.map(present, (spec) => spec.name) },
             );
       }
+
       const missing = Arr.filter(
         parsed,
         (spec) =>
           !(spec.name in installed) ||
           (spec.version !== undefined && installed[spec.name] !== spec.version),
       );
+
       if (missing.length > 0) {
         return diverged(
           {
@@ -161,15 +178,18 @@ export const makeAptStep = (input: AptInput): Step<AptOutput> => {
           },
         );
       }
+
       if (state === 'latest') {
         const { stdout } = yield* runOrFail(step, `apt-cache policy ${names}`);
         const policy = parseAptCachePolicy(stdout);
+
         const outdated = Arr.filter(
           parsed,
           ({ name }) =>
             policy[name] !== undefined &&
             policy[name].installed !== policy[name].candidate,
         );
+
         if (outdated.length > 0) {
           return diverged(
             {
@@ -191,12 +211,14 @@ export const makeAptStep = (input: AptInput): Step<AptOutput> => {
           );
         }
       }
+
       return converged({ installed });
     }),
     apply: Effect.gen(function* () {
       if (state !== 'absent' && (yield* indexStale)) {
         yield* runOrFail(step, `${aptGet} update`, root);
       }
+
       yield* runOrFail(
         step,
         state === 'absent'
@@ -204,6 +226,7 @@ export const makeAptStep = (input: AptInput): Step<AptOutput> => {
           : `${aptGet} install ${Arr.join(Arr.map(specs, quote), ' ')}`,
         root,
       );
+
       return applied({ installed: yield* query });
     }),
   };

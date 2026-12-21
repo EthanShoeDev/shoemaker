@@ -51,6 +51,7 @@ describe('Ssh.Steps.apt', () => {
       const fake = fakeClient(() =>
         Ssh.Testing.ok('nginx\tinstall ok installed\t1.24.0-2ubuntu7\n'),
       );
+
       const summary = yield* fake.run(
         () => Ssh.Steps.apt({ packages: ['nginx=1.26.0-1'] }),
         'check',
@@ -89,6 +90,7 @@ describe('Ssh.Steps.dnf', () => {
           { code: 100, stdout: 'nginx.x86_64  2:1.28.0-1.fc42  updates\n' },
         ]),
       );
+
       const summary = yield* fake.run(
         () => Ssh.Steps.dnf({ packages: 'nginx', state: 'latest' }),
         'check',
@@ -102,14 +104,17 @@ describe('Ssh.Steps.dnf', () => {
   it.effect('installs only what is missing, so present never upgrades', () =>
     Effect.gen(function* () {
       let installed = 'firewalld\t0.9.3-13.el8\n';
+
       const fake = fakeClient((command) => {
         if (Str.startsWith('dnf -y -q install')(command)) {
           installed += 'dnf-automatic\t4.7.0-21.el8\n';
         }
+
         return Str.startsWith('rpm -q')(command)
           ? Ssh.Testing.ok(installed)
           : Ssh.Testing.ok();
       });
+
       const summary = yield* fake.run(() =>
         Ssh.Steps.dnf({ packages: ['dnf-automatic', 'firewalld'] }),
       );
@@ -135,6 +140,7 @@ describe('Ssh.Steps.firewalld', () => {
     runtimeServices: 'cockpit dhcpv6-client ssh',
     runtimePorts: '1666/tcp',
   };
+
   const status = (fields: Record<string, string>) =>
     Ssh.Testing.ok(
       Arr.join(
@@ -142,7 +148,9 @@ describe('Ssh.Steps.firewalld', () => {
         '\n',
       ),
     );
+
   const isStatus = Str.startsWith('if ! command -v firewall-cmd');
+
   /** The mutating commands an apply sent, in order. */
   const edits = (issued: ReadonlyArray<Ssh.Testing.Issued>) =>
     Arr.filter(
@@ -172,6 +180,7 @@ describe('Ssh.Steps.firewalld', () => {
   it.effect('is converged when the zone already allows what is declared', () =>
     Effect.gen(function* () {
       const fake = fakeClient(() => status(running));
+
       const summary = yield* fake.run(
         () => Ssh.Steps.firewalld({ services: ['ssh'], ports: ['1666/tcp'] }),
         'check',
@@ -186,13 +195,17 @@ describe('Ssh.Steps.firewalld', () => {
   it.effect('adds before it removes, then reloads', () =>
     Effect.gen(function* () {
       let current = { ...running, ports: '', runtimePorts: '' };
+
       const fake = fakeClient((command) => {
         if (isStatus(command)) return status(current);
+
         if (command === 'firewall-cmd --reload') {
           current = { ...running, services: 'ssh', runtimeServices: 'ssh' };
         }
+
         return Ssh.Testing.ok();
       });
+
       yield* fake.run(() =>
         Ssh.Steps.firewalld({
           services: ['ssh'],
@@ -215,6 +228,7 @@ describe('Ssh.Steps.firewalld', () => {
       const fake = fakeClient(() =>
         status({ ...running, runtimePorts: '1666/tcp 8080/tcp' }),
       );
+
       const summary = yield* fake.run(
         () => Ssh.Steps.firewalld({ ports: ['1666/tcp'] }),
         'check',
@@ -226,7 +240,7 @@ describe('Ssh.Steps.firewalld', () => {
 
   it.effect('writes offline and starts the daemon last when stopped', () =>
     Effect.gen(function* () {
-      let current: Record<string, string> = {
+      let current: Parameters<typeof status>[0] = {
         installed: 'yes',
         active: 'inactive',
         enabled: 'disabled',
@@ -234,8 +248,10 @@ describe('Ssh.Steps.firewalld', () => {
         services: 'dhcpv6-client',
         ports: '',
       };
+
       const fake = fakeClient((command) => {
         if (isStatus(command)) return status(current);
+
         if (command === 'systemctl enable --now firewalld') {
           current = {
             ...running,
@@ -245,8 +261,10 @@ describe('Ssh.Steps.firewalld', () => {
             runtimePorts: '',
           };
         }
+
         return Ssh.Testing.ok();
       });
+
       yield* fake.run(() => Ssh.Steps.firewalld({ services: ['ssh'] }));
 
       expect(edits(fake.issued)).toEqual([
@@ -261,6 +279,7 @@ describe('Ssh.Steps.exec', () => {
   it.effect('skips the command when `creates` exists', () =>
     Effect.gen(function* () {
       const fake = fakeClient(() => Ssh.Testing.ok());
+
       const summary = yield* fake.run(() =>
         Ssh.Steps.exec({
           command: 'make install',
@@ -292,6 +311,7 @@ describe('Ssh.Steps.exec', () => {
   it.effect('reports no change when `changed` says so', () =>
     Effect.gen(function* () {
       const fake = fakeClient(() => Ssh.Testing.ok('already up to date'));
+
       const summary = yield* fake.run(() =>
         Ssh.Steps.exec({
           command: 'app migrate',
@@ -307,6 +327,7 @@ describe('Ssh.Steps.exec', () => {
   it.effect('fails on a non-zero exit', () =>
     Effect.gen(function* () {
       const fake = fakeClient(() => ({ code: 2, stderr: 'boom' }));
+
       const error = yield* Effect.flip(
         fake.run(() => Ssh.Steps.exec({ command: 'false' })),
       );
@@ -320,9 +341,11 @@ describe('Ssh.Steps.file', () => {
   it.effect('converges when content and mode match', () =>
     Effect.gen(function* () {
       const checksum = yield* sha256('hello\n');
+
       const fake = fakeClient(() =>
         Ssh.Testing.ok(`regular file|644 root root\n${checksum}\n`),
       );
+
       const summary = yield* fake.run(
         () =>
           Ssh.Steps.file({
@@ -340,9 +363,11 @@ describe('Ssh.Steps.file', () => {
   it.effect('reports only what differs', () =>
     Effect.gen(function* () {
       const checksum = yield* sha256('hello\n');
+
       const fake = fakeClient(() =>
         Ssh.Testing.ok(`regular file|600 root root\n${checksum}\n`),
       );
+
       const summary = yield* fake.run(
         () =>
           Ssh.Steps.file({
@@ -366,6 +391,7 @@ describe('Ssh.Steps.file', () => {
         code: 1,
         stderr: "stat: cannot statx '/root/secret': Permission denied",
       }));
+
       const error = yield* Effect.flip(
         fake.run(
           () => Ssh.Steps.file({ path: '/root/secret', state: 'absent' }),
@@ -373,7 +399,7 @@ describe('Ssh.Steps.file', () => {
         ),
       );
 
-      expect(error._tag).toBe('Ssh.StepFailed');
+      expect(error._tag).toBe('shoemaker-alchemy/ssh/src/recipe/StepFailed');
       expect(error.message).toContain('Permission denied');
     }),
   );
@@ -416,12 +442,14 @@ describe('Ssh.Steps.managedBlock', () => {
       const error = yield* Effect.flip(
         fakeClient(missing).run(() => Ssh.Steps.managedBlock(step), 'check'),
       );
+
       expect(error.message).toContain('/etc/app.conf does not exist');
 
       const summary = yield* fakeClient(missing).run(
         () => Ssh.Steps.managedBlock({ ...step, create: true }),
         'check',
       );
+
       expect(summary.pending).toEqual(['managedBlock[/etc/app.conf#alchemy]']);
     }),
   );
@@ -437,10 +465,12 @@ describe('Ssh.Steps.package', () => {
         const fake = fakeClient(() => Ssh.Testing.ok(), {
           facts: { pkgManager },
         });
+
         const summary = yield* fake.run(
           () => Ssh.Steps.package({ packages: 'git' }),
           'check',
         );
+
         expect(summary.pending).toEqual([`${kind}[git]`]);
       }
     }),
@@ -451,6 +481,7 @@ describe('Ssh.Steps.package', () => {
       const fake = fakeClient(() => Ssh.Testing.ok(), {
         facts: { distroId: 'alpine', pkgManager: undefined },
       });
+
       const error = yield* Effect.flip(
         fake.run(() => Ssh.Steps.package({ packages: 'git' }), 'check'),
       );
@@ -483,6 +514,7 @@ describe('Ssh.Steps.service', () => {
   it.effect('counts a static unit as enabled', () =>
     Effect.gen(function* () {
       const fake = fakeClient(() => show({ UnitFileState: 'static' }));
+
       const summary = yield* fake.run(
         () =>
           Ssh.Steps.service({
@@ -500,6 +532,7 @@ describe('Ssh.Steps.service', () => {
   it.effect('leaves a static unit alone when asked to disable it', () =>
     Effect.gen(function* () {
       const fake = fakeClient(() => show({ UnitFileState: 'static' }));
+
       const summary = yield* fake.run(() =>
         Ssh.Steps.service({ name: 'nginx', enabled: false }),
       );
@@ -511,12 +544,15 @@ describe('Ssh.Steps.service', () => {
   it.effect('reloads systemd when a unit file changed on disk', () =>
     Effect.gen(function* () {
       let reloaded = false;
+
       const fake = fakeClient((command) => {
         if (command === 'systemctl daemon-reload') reloaded = true;
+
         return Str.startsWith('systemctl show')(command)
           ? show({ NeedDaemonReload: reloaded ? 'no' : 'yes' })
           : Ssh.Testing.ok();
       });
+
       const summary = yield* fake.run(() =>
         Ssh.Steps.service({ name: 'nginx', daemonReload: true }),
       );
@@ -531,6 +567,7 @@ describe('Ssh.Steps.service', () => {
       const fake = fakeClient((command) =>
         Str.startsWith('systemctl show')(command) ? show({}) : Ssh.Testing.ok(),
       );
+
       const summary = yield* fake.run(() =>
         Ssh.Steps.service({ name: 'nginx', state: 'restarted' }),
       );
@@ -578,6 +615,7 @@ describe('Ssh.Steps.ufw', () => {
   it.effect('adds only the missing rules, then enables', () =>
     Effect.gen(function* () {
       let enabled = false;
+
       const fake = fakeClient((command) => {
         if (Str.includes('--dry-run')(command)) {
           return Ssh.Testing.ok(
@@ -593,9 +631,12 @@ describe('Ssh.Steps.ufw', () => {
             ),
           );
         }
+
         if (command === 'ufw --force enable') enabled = true;
+
         return Ssh.Testing.ok();
       });
+
       yield* fake.run(() =>
         Ssh.Steps.ufw({ defaults: { incoming: 'deny' }, rules }),
       );
@@ -624,6 +665,7 @@ describe('Ssh.Steps.ufw', () => {
 
 const inventory = (lines: ReadonlyArray<string>) =>
   Ssh.Testing.ok(`web\nworker\n__containers__\n${Arr.join(lines, '\n')}\n`);
+
 const dryRun = (lines: ReadonlyArray<string>) =>
   Ssh.Testing.ok(
     Arr.join(
@@ -657,6 +699,7 @@ describe('Ssh.Steps.compose', () => {
             dryRun(['app-web-1 Running', 'app-worker-1 Running']),
           ]),
         );
+
         const summary = yield* fake.run(
           () => Ssh.Steps.compose({ dir: '/opt/app' }),
           'check',
@@ -695,6 +738,7 @@ describe('Ssh.Steps.compose', () => {
             dryRun(['custom-web Running', 'app-worker-1 Running']),
           ]),
         );
+
         const summary = yield* fake.run(() =>
           Ssh.Steps.compose({
             dir: '/opt/app',
@@ -718,6 +762,7 @@ describe('Ssh.Steps.compose', () => {
         const fake = fakeClient(() =>
           inventory(['worker app-worker-1 exited']),
         );
+
         const summary = yield* fake.run(
           () => Ssh.Steps.compose({ dir: '/opt/app' }),
           'check',
@@ -745,6 +790,7 @@ describe('Ssh.Steps.compose', () => {
             ]),
           ]),
         );
+
         const summary = yield* fake.run(
           () => Ssh.Steps.compose({ dir: '/opt/app', oneShot: ['worker'] }),
           'check',

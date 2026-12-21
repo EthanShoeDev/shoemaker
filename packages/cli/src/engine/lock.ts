@@ -16,6 +16,7 @@ export const LockEntry = Schema.Struct({
   // lack it; their fingerprints cover the current generator's set instead.
   owned: Schema.String.pipe(Schema.Array, Schema.optional),
 });
+
 export type LockEntry = typeof LockEntry.Type;
 
 export const Lock = Schema.Struct({
@@ -25,21 +26,24 @@ export const Lock = Schema.Struct({
   apps: Schema.optionalKey(Schema.Record(Schema.String, Schema.String)),
   files: Schema.Record(Schema.String, LockEntry),
 });
+
 export type Lock = typeof Lock.Type;
 
 export class LockParseError extends Schema.TaggedError<
   LockParseError,
   { readonly brand: unique symbol }
->()('LockParseError', { message: Schema.String }) {}
+>()('shoemaker/engine/lock/LockParseError', { message: Schema.String }) {}
 
 export const parseLock = Effect.fnUntraced(function* (text: string) {
   // Json5 for its trailing commas; Effect's Jsonc rejects them.
   const parsed = Json5.parse(text);
+
   if (Result.isFailure(parsed)) {
     return yield* LockParseError.make({
       message: `${LOCK_PATH} is not valid JSONC`,
     });
   }
+
   return yield* Schema.decodeUnknownEffect(Lock)(parsed.success).pipe(
     Effect.mapError((issue) =>
       LockParseError.make({ message: `${LOCK_PATH}: ${issue.message}` }),
@@ -60,15 +64,20 @@ const sorted = <A>(record: Readonly<Record<string, A>>) =>
 // Apps and files sorted by name so the lock diffs cleanly.
 export const renderLock = (lock: Lock) =>
   Effect.map(
-    Schema.encodeEffect(LockText)({
-      cliVersion: lock.cliVersion,
-      ...(lock.apps === undefined ? {} : { apps: sorted(lock.apps) }),
-      files: sorted(lock.files),
-    }),
+    Schema.encodeEffect(LockText)(
+      lock.apps === undefined
+        ? { cliVersion: lock.cliVersion, files: sorted(lock.files) }
+        : {
+            cliVersion: lock.cliVersion,
+            apps: sorted(lock.apps),
+            files: sorted(lock.files),
+          },
+    ),
     (text) => `${text}\n`,
   );
 
 export const readLock = Effect.fnUntraced(function* (repo: Repo) {
   const text = yield* repo.read(LOCK_PATH);
+
   return text === undefined ? undefined : yield* parseLock(text);
 });

@@ -24,8 +24,10 @@ const Lockfile = Schema.Struct({
 
 export const readLockResolutions = Effect.fnUntraced(function* (repo: Repo) {
   const text = yield* repo.read('bun.lock');
+
   if (text === undefined) return undefined;
   const lock = decodeJsonc(Lockfile, text);
+
   return Option.isNone(lock)
     ? new Map<string, string>()
     : new Map(
@@ -60,15 +62,21 @@ const LockDependencies = Schema.Struct({
 // (bun.lock keeps them in the entry's third element).
 export const readLockPackages = Effect.fnUntraced(function* (repo: Repo) {
   const text = yield* repo.read('bun.lock');
+
   if (text === undefined) return undefined;
   const lock = decodeJsonc(Lockfile, text);
+
   if (Option.isNone(lock)) return [];
+
   return Array.flatMap(Record.values(lock.value.packages), (entry) => {
     const parsed = splitResolved(entry[0]);
+
     if (parsed === undefined) return [];
+
     const meta = Option.getOrUndefined(
       Schema.decodeUnknownOption(LockDependencies)(entry[2]),
     );
+
     return [
       {
         ...parsed,

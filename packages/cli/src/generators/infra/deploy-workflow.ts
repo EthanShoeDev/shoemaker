@@ -26,12 +26,14 @@ const RUN_STAGE = `${IS_PR} && format('pr-{0}', ${PR_NUMBER}) || '${PROD_STAGE}'
 // loads the Cloudflare credentials from there (infra/infisical.ts).
 const credentialsEnv = (config: ShoemakerConfig, deploy: CiDeploy) => {
   const infisical = readsInfisical(config);
+
   const keys = [
     ...(deploy.cloud === 'cloudflare' && !infisical
       ? ['CLOUDFLARE_API_TOKEN', 'CLOUDFLARE_ACCOUNT_ID']
       : []),
     ...(infisical ? ['INFISICAL_API_URL', 'INFISICAL_IDENTITY_ID'] : []),
   ];
+
   return Array.join(
     [
       '        env:',
@@ -82,13 +84,16 @@ const binPath = (
 
 const deployJob = (config: ShoemakerConfig, deploy: CiDeploy) => {
   const previews = previewsOn(deploy.ci);
+
   // A workflow_run job holds the repository's secrets, so only CI runs on
   // this repository's own commits deploy: never a fork's.
   const trigger = previews
     ? `(${IS_PR} && ${PR_NUMBER}) ||
       (${RUN}.event == 'push' && ${RUN}.head_branch == github.event.repository.default_branch)`
     : `${RUN}.event == 'push' && ${RUN}.head_branch == github.event.repository.default_branch`;
+
   const env = credentialsEnv(config, deploy);
+
   const open = previews
     ? `      # A pull request closed while its CI ran was already cleaned up.
       - name: Pull request still open
@@ -102,20 +107,24 @@ const deployJob = (config: ShoemakerConfig, deploy: CiDeploy) => {
           echo "PULL_REQUEST=\${{ ${PR_NUMBER} }}" >> "$GITHUB_ENV"
 `
     : '';
+
   const gate = previews ? "\n        if: steps.pr.outputs.open != 'false'" : '';
   const stage = previews ? `\${{ ${RUN_STAGE} }}` : PROD_STAGE;
+
   // \`check-env\` sees only the job's environment, not the Stack's secrets, so
   // with Infisical it checks what opens it (and GitHub's, and AWS's from the
   // role step), not the Cloudflare credentials Infisical holds.
   const preflight = readsInfisical(config)
     ? `alchemy provider check-env Infisical GitHub${deploy.cloud === 'aws' ? ' AWS' : ''}`
     : 'alchemy provider check-env';
+
   // The job's STAGE: prod, or a preview's pr-<n>. The Stack picks each stage's
   // Infisical environment itself.
   const deployCommand = alchemyCommand(
     'deploy --yes',
     previews ? '"$STAGE"' : PROD_STAGE,
   );
+
   return `  deploy:
     if: >-
       github.event_name == 'workflow_run' &&
@@ -178,6 +187,7 @@ ${credentialsEnv(config, deploy)}
 
 const deployWorkflow = (config: ShoemakerConfig, deploy: CiDeploy) => {
   const previews = previewsOn(deploy.ci);
+
   return `name: Deploy
 
 # Deploys the app Stack once CI passes: a push to the default branch deploys
@@ -210,6 +220,7 @@ ${deployJob(config, deploy)}${previews ? cleanupJob(config, deploy) : ''}`;
 // deploys from its own workflow, with what infra/github.run.ts writes.
 export const deployWorkflowGenerator = (ctx: GenContext): Contribution => {
   const deploy = ciDeploy(ctx.config);
+
   return deploy === undefined || ctx.config.ci !== 'github'
     ? {}
     : {

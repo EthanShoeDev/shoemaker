@@ -15,6 +15,7 @@ export const serve = (keep: (running: Promise<unknown>) => void) => {
       Layer.provideMerge(D1Client.layer({ db: env.DB })),
     ),
   );
+
   OpenFeature.setProvider(
     edgehogProvider({
       projectId: 1,
@@ -22,10 +23,12 @@ export const serve = (keep: (running: Promise<unknown>) => void) => {
       run: (effect) => {
         const running = effect.pipe(shifted, runtime.runPromise);
         keep(running);
+
         return running;
       },
     }),
   );
+
   return {
     fetch: (request: Request) =>
       runtime.runPromise(

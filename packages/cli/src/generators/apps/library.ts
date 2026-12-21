@@ -15,6 +15,7 @@ const dependencies = ['effect'];
 
 const indexSource = (ctx: GenContext, pkg: Package) => {
   const service = `${pascalCase(pkg.name)}Greeter`;
+
   return `import { Context, Effect, Layer } from 'effect';
 
 // A starter service: swap the shape and layer for the package's real API.
@@ -31,6 +32,7 @@ export const ${service}Live = Layer.succeed(${service}, {
 
 const bunTestSource = (pkg: Package) => {
   const service = `${pascalCase(pkg.name)}Greeter`;
+
   return `import { expect, test } from 'bun:test';
 import { Effect } from 'effect';
 
@@ -48,6 +50,7 @@ test('greets by name', () =>
 const testSource = (config: ShoemakerConfig, pkg: Package) => {
   if (config.testRunner === 'bun') return bunTestSource(pkg);
   const service = `${pascalCase(pkg.name)}Greeter`;
+
   return `import { assert, it } from '@effect/vitest';
 import { Effect } from 'effect';
 
@@ -65,10 +68,12 @@ it.effect('greets by name', () =>
 
 export const library = (ctx: GenContext, pkg: Package): Contribution => {
   const dir = packageDir(pkg);
+
   const devDependencies =
     ctx.config.testRunner === 'bun'
       ? bunTestDevDependencies
       : effectTestDevDependencies;
+
   return {
     files: [
       workspacePackageJson(ctx, {

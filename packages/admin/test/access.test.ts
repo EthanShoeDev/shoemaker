@@ -15,6 +15,7 @@ describe('defineAccess', () => {
     assert.isTrue(access.can('host, admin', { user: ['ban'] }));
     assert.isTrue(access.can(['host', 'admin'], { user: ['ban'] }));
     assert.isFalse(access.can('host', { user: ['ban'] }));
+
     for (const none of ['', ' , ', null, undefined, 'nobody', 'Admin']) {
       assert.isFalse(access.can(none, { user: ['ban'] }), String(none));
     }
@@ -25,6 +26,7 @@ describe('defineAccess', () => {
       products: [usersProduct],
       roles: { user: { user: ['list'] } },
     });
+
     for (const none of ['', ' , ', null, undefined]) {
       assert.isTrue(granted.can(none, { user: ['list'] }), String(none));
     }
@@ -55,6 +57,7 @@ describe('defineAccess', () => {
     const plain = defineAccess({
       products: [usersProduct, auditProduct, flags],
     });
+
     assert.isTrue(plain.can('admin', { flag: ['read', 'write'] }));
     assert.isTrue(plain.can('admin', { audit: ['list'] }));
     // Merged into Better Auth's resource of the same name.
@@ -72,6 +75,7 @@ describe('defineAccess', () => {
         editor: { flag: ['read', 'write'] },
       },
     });
+
     assert.isFalse(narrowed.can('admin', { flag: ['write'] }));
     assert.isTrue(narrowed.can('admin', { flag: ['read'] }));
     assert.isTrue(narrowed.can('admin', { user: ['ban'] }));
@@ -107,6 +111,7 @@ describe('defineAccess', () => {
     for (const role of ['user', 'admin', 'host', 'owner']) {
       assert.isTrue(access.rules.isRole(role), role);
     }
+
     for (const role of [
       '',
       'Admin',

@@ -36,6 +36,7 @@ export const BoardTokenLive = Layer.effect(
   BoardToken,
   Effect.gen(function* () {
     const token = yield* Alchemy.Random('BoardToken');
+
     return yield* token.text;
   }),
 );
@@ -44,12 +45,14 @@ export const BoardTokenLive = Layer.effect(
 const sameToken = (a: string, b: string) => {
   // oxlint-disable-next-line no-bitwise -- XOR folds every difference in without a branch, which keeps the comparison constant-time
   let diff = a.length ^ b.length;
+
   for (let i = 0; i < Math.max(a.length, b.length); i++) {
     const unitA = Option.getOrElse(String.codePointAt(a, i), () => 0);
     const unitB = Option.getOrElse(String.codePointAt(b, i), () => 0);
     // oxlint-disable-next-line no-bitwise -- as above
     diff |= unitA ^ unitB;
   }
+
   return diff === 0;
 };
 
@@ -85,6 +88,7 @@ const actorName = (name: string) =>
 const signedIn = Effect.fn(function* (headers: Headers.Headers) {
   const stageToken = yield* yield* BoardToken;
   const token = tokenOf(headers);
+
   return Option.isSome(token) &&
     sameToken(token.value, Redacted.value(stageToken))
     ? // Who a request says it is: `x-board-actor`, or its cookie.
@@ -106,6 +110,7 @@ export const SessionLive = Layer.effect(
   Session,
   Effect.gen(function* () {
     const token = yield* BoardToken;
+
     return (effect, { headers }) =>
       signedIn(headers).pipe(
         Effect.provideService(BoardToken, token),
@@ -135,19 +140,23 @@ export const SignIn = Schema.Struct({
  */
 export const sessionRoute = Effect.gen(function* () {
   const request = yield* HttpServerRequest.HttpServerRequest;
+
   const options = {
     httpOnly: true,
     secure: true,
     sameSite: 'strict',
     path: '/',
   } as const;
+
   if (request.method === 'GET') {
     const actor = yield* signedIn(request.headers);
+
     return Option.match(actor, {
       onNone: () => HttpServerResponse.empty({ status: 401 }),
       onSome: (actor) => HttpServerResponse.jsonUnsafe({ actor }),
     });
   }
+
   if (request.method === 'DELETE') {
     return HttpServerResponse.empty({ status: 204 }).pipe(
       HttpServerResponse.setCookieUnsafe(TOKEN_COOKIE, '', {
@@ -160,25 +169,31 @@ export const sessionRoute = Effect.gen(function* () {
       }),
     );
   }
+
   if (request.method !== 'POST')
     return HttpServerResponse.empty({ status: 405 });
+
   const body = yield* request.json.pipe(
     Effect.flatMap(Schema.decodeUnknownEffect(SignIn)),
     Effect.option,
   );
+
   if (Option.isNone(body)) {
     return HttpServerResponse.text('Expected { token, actor }', {
       status: 400,
     });
   }
+
   const { token, actor } = body.value;
   const stageToken = yield* yield* BoardToken;
+
   if (
     !sameToken(token, Redacted.value(stageToken)) ||
     Option.isNone(actorName(actor))
   ) {
     return HttpServerResponse.empty({ status: 401 });
   }
+
   return HttpServerResponse.jsonUnsafe({ actor }).pipe(
     HttpServerResponse.setCookieUnsafe(TOKEN_COOKIE, token, {
       ...options,

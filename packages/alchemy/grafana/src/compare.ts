@@ -12,8 +12,9 @@ import * as Rec from 'effect/Record';
  * alert rule, resetting its evaluation. A value Grafana leaves out counts as
  * the default the declaration states. Arrays compare in order and length.
  */
-export const subsetEqual = (declared: unknown, live: unknown): boolean => {
+export const subsetEqual = <A>(declared: A, live: A | undefined): boolean => {
   if (Predicate.isNullish(declared) || live === undefined) return true;
+
   if (Arr.isArray(declared)) {
     return (
       Arr.isArray(live) &&
@@ -21,7 +22,9 @@ export const subsetEqual = (declared: unknown, live: unknown): boolean => {
       Arr.every(declared, (item, index) => subsetEqual(item, live[index]))
     );
   }
+
   if (!Predicate.isObject(declared)) return declared === live;
+
   return (
     Predicate.isObject(live) &&
     Arr.every(Rec.keys(declared), (key) =>

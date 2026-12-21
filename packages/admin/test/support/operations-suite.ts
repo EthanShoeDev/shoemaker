@@ -45,13 +45,16 @@ const invitation = { email: 'New@Example.com', name: 'New' };
 const captureSpans = Effect.gen(function* () {
   const spans = yield* Ref.make(Array.empty<Tracer.NativeSpan>());
   const context = yield* Effect.context();
+
   const tracer = Tracer.make({
     span: (options) => {
       const span = new Tracer.NativeSpan(options);
       spans.pipe(Ref.update(Array.append(span)), Effect.runSyncWith(context));
+
       return span;
     },
   });
+
   return {
     layer: Layer.succeed(Tracer.Tracer, tracer),
     text: spans.pipe(
@@ -85,25 +88,32 @@ export const operationsSuite = <E>(
     const host = yield* makeHost(backend, users, environment);
     const accounts = Context.get(host.services, Accounts);
     const sessions = Context.get(host.services, AdminSessions);
+
     const ada = yield* accounts.create({
       email: 'ada@example.com',
       name: 'Ada',
       roles: 'admin',
     });
+
     const customer = yield* accounts.create({ email: 'customer@example.com' });
     const cookie = yield* accounts.signIn(ada.id);
+
     const asAda = (path: string, init?: RequestInit) =>
       host.send(`/admin${path}`, as(cookie, init));
+
     // Somebody else with these roles.
     const asHolder = Effect.fnUntraced(function* (roles: string) {
       const holder = yield* accounts.create({
         email: 'holder@example.com',
         roles,
       });
+
       const held = yield* accounts.signIn(holder.id);
+
       return (path: string, init?: RequestInit) =>
         host.send(`/admin${path}`, as(held, init));
     });
+
     return {
       ...host,
       accounts,
@@ -135,11 +145,13 @@ export const operationsSuite = <E>(
       it.effect('Several roles', () =>
         Effect.gen(function* () {
           const { ada, customer, entries, rolesOf, setRoles } = yield* setup();
+
           const response = yield* setRoles(customer.id, [
             'host',
             'admin',
             'host',
           ]);
+
           assert.strictEqual(response.status, 204);
           const roles = yield* rolesOf(customer.id);
           assert.deepStrictEqual(roles, ['host', 'admin']);
@@ -184,23 +196,30 @@ export const operationsSuite = <E>(
             sessionOf,
             setRoles,
           } = yield* setup();
+
           const own = yield* accounts.signIn(customer.id);
           const send = yield* asHolder('admin');
           const [holder] = yield* found('holder@');
           const path = `/users/${customer.id}/impersonate`;
+
           const live = (held: string) =>
             Effect.map(sessionOf(held), Option.isSome);
+
           const as1 = yield* Effect.map(send(path, post()), cookieFrom);
           const as2 = yield* Effect.map(asAda(path, post()), cookieFrom);
           yield* setRoles(holder?.id ?? '', ['host']);
+
           const afterBy = yield* Effect.forEach([as1, as2, own], live, {
             concurrency: 1,
           });
+
           assert.deepStrictEqual(afterBy, [false, true, true]);
           yield* setRoles(customer.id, ['admin']);
+
           const afterAs = yield* Effect.forEach([as2, own], live, {
             concurrency: 1,
           });
+
           assert.deepStrictEqual(afterAs, [false, true]);
         }),
       );
@@ -220,6 +239,7 @@ export const operationsSuite = <E>(
         Effect.gen(function* () {
           const { customer, entries, rolesOf, setRoles } = yield* setup();
           yield* setRoles(customer.id, ['host']);
+
           for (const role of [
             'nobody',
             'constructor',
@@ -231,6 +251,7 @@ export const operationsSuite = <E>(
             const response = yield* setRoles(customer.id, ['host', role]);
             assert.strictEqual(response.status, 400, role);
           }
+
           const roles = yield* rolesOf(customer.id);
           assert.deepStrictEqual(roles, ['host']);
           const recorded = yield* entries;
@@ -241,10 +262,12 @@ export const operationsSuite = <E>(
       it.effect('Own roles', () =>
         Effect.gen(function* () {
           const { ada, entries, rolesOf, setRoles } = yield* setup();
+
           for (const roles of [['admin', 'host'], ['admin'], []]) {
             const response = yield* setRoles(ada.id, roles);
             assert.strictEqual(response.status, 403);
           }
+
           const roles = yield* rolesOf(ada.id);
           assert.deepStrictEqual(roles, ['admin']);
           const recorded = yield* entries;
@@ -256,10 +279,12 @@ export const operationsSuite = <E>(
         Effect.gen(function* () {
           const { asHolder, customer, setRoles } = yield* setup();
           const send = yield* asHolder('lister,inviter');
+
           const refused = yield* send(
             `/users/${customer.id}/roles`,
             post({ roles: ['host'] }, 'PUT'),
           );
+
           assert.strictEqual(refused.status, 403);
           const missing = yield* setRoles('nobody', ['host']);
           assert.strictEqual(missing.status, 404);
@@ -281,10 +306,12 @@ export const operationsSuite = <E>(
             roles: ['user'],
             banned: false,
           });
+
           for (const password of ['', 'correct horse battery']) {
             const session = yield* accounts.signInWith(user.email, password);
             assert.isTrue(Option.isNone(session));
           }
+
           const mail = yield* accounts.mail;
           assert.strictEqual(mail.length, 1);
           assert.deepInclude(mail[0], {
@@ -309,10 +336,12 @@ export const operationsSuite = <E>(
           const [link] = yield* accounts.mail;
           const password = 'a password they chose';
           yield* accounts.choosePassword(link?.token ?? '', password);
+
           const cookie = yield* accounts.signInWith(
             'new@example.com',
             password,
           );
+
           const session = yield* sessionOf(Option.getOrThrow(cookie));
           const { user } = Option.getOrThrow(session);
           assert.deepStrictEqual(user.roles, ['host']);
@@ -325,26 +354,33 @@ export const operationsSuite = <E>(
         Effect.gen(function* () {
           const { asHolder, entries, found } = yield* setup();
           const send = yield* asHolder('inviter');
+
           for (const roles of [['admin'], ['user', 'host']]) {
             const response = yield* send(
               '/users',
               post({ ...invitation, roles }),
             );
+
             assert.strictEqual(response.status, 403);
           }
+
           const none = yield* found('new@');
           assert.deepStrictEqual(none, []);
+
           for (const roles of [undefined, [], ['user']]) {
             const plain = yield* send(
               '/users',
-              post({
-                email: `p${roles?.length}@example.com`,
-                name: 'P',
-                roles,
-              }),
+              // An absent key, as JSON leaves an undefined one.
+              post(
+                roles === undefined
+                  ? { email: 'pundefined@example.com', name: 'P' }
+                  : { email: `p${roles.length}@example.com`, name: 'P', roles },
+              ),
             );
+
             assert.strictEqual(plain.status, 200);
           }
+
           const recorded = yield* entries;
           assert.strictEqual(recorded.length, 3);
         }),
@@ -369,10 +405,12 @@ export const operationsSuite = <E>(
       it.effect('Unknown role', () =>
         Effect.gen(function* () {
           const { accounts, asAda, entries, found } = yield* setup();
+
           const response = yield* asAda(
             '/users',
             post({ ...invitation, roles: ['toString'] }),
           );
+
           assert.strictEqual(response.status, 400);
           const none = yield* found('new@');
           assert.deepStrictEqual(none, []);
@@ -386,6 +424,7 @@ export const operationsSuite = <E>(
       it.effect('Email already registered', () =>
         Effect.gen(function* () {
           const { accounts, asAda, entries } = yield* setup();
+
           for (const email of [
             'customer@example.com',
             'Customer@EXAMPLE.com',
@@ -393,6 +432,7 @@ export const operationsSuite = <E>(
             const response = yield* asAda('/users', post({ email, name: 'C' }));
             assert.strictEqual(response.status, 409, email);
           }
+
           const mail = yield* accounts.mail;
           assert.deepStrictEqual(mail, []);
           const recorded = yield* entries;
@@ -403,6 +443,7 @@ export const operationsSuite = <E>(
       it.effect('an email or a name that cannot be one', () =>
         Effect.gen(function* () {
           const { asAda, entries } = yield* setup();
+
           for (const email of [
             '',
             'new',
@@ -421,13 +462,16 @@ export const operationsSuite = <E>(
               String.takeLeft(20)(email),
             );
           }
+
           for (const bad of ['', ' ', ' N']) {
             const response = yield* asAda(
               '/users',
               post({ ...invitation, name: bad }),
             );
+
             assert.strictEqual(response.status, 400, bad);
           }
+
           const recorded = yield* entries;
           assert.deepStrictEqual(recorded, []);
         }),
@@ -436,10 +480,12 @@ export const operationsSuite = <E>(
       it.effect('an account whose link was not sent is recorded and said', () =>
         Effect.gen(function* () {
           const logs = yield* captureLogs;
+
           const { accounts, asAda, entries } = yield* setup(
             undefined,
             logs.layer,
           );
+
           yield* accounts.breakMail;
           const response = yield* asAda('/users', post(invitation));
           assert.strictEqual(response.status, 200);
@@ -451,10 +497,12 @@ export const operationsSuite = <E>(
             [['user.invite', user.id]],
           );
           const lines = yield* logs.lines;
+
           const said = Array.filter(
             lines,
             String.includes('An invited user was sent no link'),
           );
+
           assert.lengthOf(said, 1);
         }),
       );
@@ -464,10 +512,12 @@ export const operationsSuite = <E>(
       it.effect('Link sent', () =>
         Effect.gen(function* () {
           const { accounts, ada, asAda, customer, entries } = yield* setup();
+
           const response = yield* asAda(
             `/users/${customer.id}/password-link`,
             post(),
           );
+
           assert.strictEqual(response.status, 204);
           const body = yield* Effect.promise(() => response.text());
           assert.strictEqual(body, '');
@@ -478,10 +528,12 @@ export const operationsSuite = <E>(
             landing: LANDINGS.passwordLink,
           });
           yield* accounts.choosePassword(mail[0]?.token ?? '', 'another one');
+
           const session = yield* accounts.signInWith(
             'customer@example.com',
             'another one',
           );
+
           assert.isTrue(Option.isSome(session));
           const recorded = yield* entries;
           assert.strictEqual(recorded.length, 1);
@@ -497,23 +549,29 @@ export const operationsSuite = <E>(
       it.effect('a mailer that fails, or failed too late', () =>
         Effect.gen(function* () {
           const logs = yield* captureLogs;
+
           const { accounts, ada, asAda, customer, entries } = yield* setup(
             undefined,
             logs.layer,
           );
+
           yield* accounts.breakMail;
+
           const response = yield* asAda(
             `/users/${customer.id}/password-link`,
             post(),
           );
+
           assert.strictEqual(response.status, 502);
           const recorded = yield* entries;
           assert.deepStrictEqual(recorded, []);
           const lines = yield* logs.lines;
+
           const said = Array.findFirst(
             lines,
             String.includes('outcome is unknown'),
           ).pipe(Option.getOrElse(() => ''));
+
           for (const part of [
             ada.id,
             'ada@example.com',
@@ -541,6 +599,7 @@ export const operationsSuite = <E>(
         const logs = yield* captureLogs;
         const spans = yield* captureSpans;
         const printed: Array<string> = [];
+
         for (const level of [
           'log',
           'info',
@@ -551,15 +610,19 @@ export const operationsSuite = <E>(
           const spy = vi.spyOn(console, level).mockImplementation((...args) => {
             printed.push(Array.join(Array.map(args, globalThis.String), ' '));
           });
+
           yield* Effect.addFinalizer(() =>
             Effect.sync(() => spy.mockRestore()),
           );
         }
+
         const { accounts, asAda, customer, entries } = yield* setup(
           undefined,
           Layer.merge(logs.layer, spans.layer),
         );
+
         const texts: Array<string> = [];
+
         const call = Effect.fnUntraced(function* (
           path: string,
           init: RequestInit,
@@ -568,6 +631,7 @@ export const operationsSuite = <E>(
           const body = yield* Effect.promise(() => response.text());
           texts.push(body, ...[...response.headers].flat());
         });
+
         yield* call('/users', post(invitation));
         yield* call(`/users/${customer.id}/password-link`, post());
         const mail = yield* accounts.mail;
@@ -581,6 +645,7 @@ export const operationsSuite = <E>(
         const spanText = yield* spans.text;
         const lines = yield* logs.lines;
         assert.include(spanText, 'http.route');
+
         const everything = Array.join(
           [
             ...texts,
@@ -591,6 +656,7 @@ export const operationsSuite = <E>(
           ],
           '\n',
         );
+
         for (const token of tokens) assert.notInclude(everything, token);
         assert.notMatch(everything, /reset-password\/(?!\[token\])/u);
       }),
@@ -601,10 +667,13 @@ export const operationsSuite = <E>(
         Effect.gen(function* () {
           const { accounts, ada, asAda, customer, entries, sessionOf } =
             yield* setup();
+
           const held = yield* accounts.signIn(customer.id);
+
           const response = yield* asAda(`/users/${customer.id}`, {
             method: 'DELETE',
           });
+
           assert.strictEqual(response.status, 204);
           const gone = yield* asAda(`/users/${customer.id}`);
           assert.strictEqual(gone.status, 404);
@@ -618,10 +687,12 @@ export const operationsSuite = <E>(
             targetId: customer.id,
             targetUserId: customer.id,
           });
+
           const again = yield* asAda(
             '/users',
             post({ email: 'customer@example.com', name: 'Back' }),
           );
+
           assert.strictEqual(again.status, 200);
         }),
       );
@@ -630,11 +701,14 @@ export const operationsSuite = <E>(
         Effect.gen(function* () {
           const { asAda, asHolder, customer, found, sessionOf } =
             yield* setup();
+
           const send = yield* asHolder('admin');
+
           const impersonation = yield* send(
             `/users/${customer.id}/impersonate`,
             post(),
           );
+
           const held = cookieFrom(impersonation);
           const before = yield* sessionOf(held);
           assert.isTrue(Option.isSome(before));
@@ -690,6 +764,7 @@ export const operationsSuite = <E>(
             const { accounts, asAda, customer, entries } = yield* setup(
               declared[only],
             );
+
             const response = yield* asAda('/user-operations');
             const operations = yield* json(UserOperations, response);
             assert.deepStrictEqual(operations, {
@@ -697,6 +772,7 @@ export const operationsSuite = <E>(
               passwordLink: only === 'passwordLink',
               delete: only === 'delete',
             });
+
             for (const [operation, path, init] of attempts(customer.id)) {
               if (operation === only) continue;
               const refused = yield* asAda(path, init);
@@ -704,15 +780,18 @@ export const operationsSuite = <E>(
               const body = yield* Effect.promise(() => refused.text());
               assert.include(body, operation);
             }
+
             const mail = yield* accounts.mail;
             assert.deepStrictEqual(mail, []);
             const recorded = yield* entries;
             assert.deepStrictEqual(recorded, []);
+
             const [, path, init] =
               Array.findFirst(
                 attempts(customer.id),
                 ([operation]) => operation === only,
               ).pipe(Option.getOrUndefined) ?? [];
+
             if (path === undefined) continue;
             const done = yield* asAda(path, init);
             assert.include([200, 204], done.status, only);
@@ -737,6 +816,7 @@ export const operationsSuite = <E>(
         const { accounts, asHolder, customer, entries, found } = yield* setup();
         const send = yield* asHolder('lister');
         const [holder] = yield* found('holder@');
+
         for (const [role, path, init] of [
           ['allButList', '/user-operations', {}],
           [
@@ -752,6 +832,7 @@ export const operationsSuite = <E>(
           const response = yield* send(path, init);
           assert.strictEqual(response.status, 403, role);
         }
+
         const recorded = yield* entries;
         assert.deepStrictEqual(recorded, []);
       }),

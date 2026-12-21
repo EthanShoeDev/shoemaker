@@ -93,6 +93,7 @@ const attributesOf = (
 
 const find = Effect.fn(function* (uid: string) {
   const ns = yield* namespace;
+
   return yield* Services.dashboard
     .getDashboard({ namespace: ns, name: uid })
     .pipe(
@@ -107,15 +108,19 @@ export const DashboardProvider = () =>
     stables: ['uid'],
     list: Effect.fn(function* () {
       const ns = yield* namespace;
+
       const dashboards = yield* allPages((page) =>
         Services.dashboard.listDashboard({ namespace: ns, ...page }),
       );
+
       return Arr.map(dashboards, attributesOf);
     }),
     read: Effect.fn(function* ({ olds, output }) {
       const live = yield* find(olds.uid);
+
       if (Option.isNone(live)) return undefined;
       const attributes = attributesOf(live.value);
+
       return output ? attributes : Unowned(attributes);
     }),
     diff: ({ news, olds }) =>
@@ -126,11 +131,14 @@ export const DashboardProvider = () =>
       ),
     reconcile: Effect.fn(function* ({ news }) {
       const ns = yield* namespace;
+
       const metadata = {
         name: news.uid,
         annotations: folderAnnotation(news.folderUid),
       };
+
       const live = yield* find(news.uid);
+
       if (Option.isNone(live)) {
         const written = yield* Services.dashboard.createDashboard({
           namespace: ns,
@@ -138,17 +146,21 @@ export const DashboardProvider = () =>
           spec: news.spec,
           status: {},
         });
+
         return attributesOf(written);
       }
+
       // Every write bumps the version and adds a row to the dashboard's
       // history, so an unchanged dashboard isn't rewritten.
       const attributes = attributesOf(live.value);
+
       if (
         (attributes.folderUid ?? '') === (news.folderUid ?? '') &&
         subsetEqual(news.spec, live.value.spec)
       ) {
         return attributes;
       }
+
       const written = yield* Services.dashboard.replaceDashboard({
         namespace: ns,
         name: news.uid,
@@ -159,6 +171,7 @@ export const DashboardProvider = () =>
         spec: news.spec,
         status: {},
       });
+
       return attributesOf(written);
     }),
     delete: Effect.fn(function* ({ olds }) {

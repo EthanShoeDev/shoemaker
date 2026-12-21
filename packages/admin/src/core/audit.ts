@@ -1,5 +1,7 @@
 import { Context, type Effect, Schema } from 'effect';
 
+import type { MalformedRecord } from './errors.ts';
+
 export interface AuditTarget {
   readonly kind: string;
   readonly id: string;
@@ -35,13 +37,32 @@ export interface NewAuditEntry {
 export class AuditWriteFailed extends Schema.TaggedError<
   AuditWriteFailed,
   { readonly brand: unique symbol }
->()('AuditWriteFailed', { cause: Schema.Defect() }) {}
+>()('shoemaker-admin/core/audit/AuditWriteFailed', {
+  cause: Schema.Defect(),
+}) {}
+
+// The action happened, and its entry could not be written. The server's log
+// holds the entry instead.
+export class ActionUnaudited extends Schema.TaggedError<
+  ActionUnaudited,
+  { readonly brand: unique symbol }
+>()(
+  'shoemaker-admin/core/audit/ActionUnaudited',
+  { action: Schema.String },
+  { httpApiStatus: 500 },
+) {}
+
+// The log could not be read. Says nothing of why, which the server's log holds.
+export class AuditReadFailed extends Schema.TaggedError<
+  AuditReadFailed,
+  { readonly brand: unique symbol }
+>()('shoemaker-admin/core/audit/AuditReadFailed', {}, { httpApiStatus: 500 }) {}
 
 // A cursor this log did not hand out.
 export class InvalidCursor extends Schema.TaggedError<
   InvalidCursor,
   { readonly brand: unique symbol }
->()('InvalidCursor', {}, { httpApiStatus: 400 }) {}
+>()('shoemaker-admin/core/audit/InvalidCursor', {}, { httpApiStatus: 400 }) {}
 
 // Where entries are kept. `/sql` implements it.
 export class AuditLog extends Context.Service<
@@ -54,7 +75,10 @@ export class AuditLog extends Context.Service<
     readonly list: (options: {
       readonly limit: number;
       readonly cursor?: string | undefined;
-    }) => Effect.Effect<typeof AuditPage.Type, InvalidCursor>;
+    }) => Effect.Effect<
+      typeof AuditPage.Type,
+      InvalidCursor | MalformedRecord | AuditReadFailed
+    >;
   }
 >()('shoemaker-admin/core/audit/AuditLog') {}
 

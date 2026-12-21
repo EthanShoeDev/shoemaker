@@ -97,7 +97,9 @@ const client = (options: InfisicalStoreOptions) =>
           InfisicalAuthConfig,
           InfisicalResolvedCredentials
         >('Infisical');
+
         const { token, apiBaseUrl } = yield* resolved.resolve;
+
         return fromApiKey({ apiKey: token, apiBaseUrl });
       }).pipe(
         Effect.mapError((cause) =>
@@ -135,10 +137,12 @@ export const InfisicalStore = (
   ) =>
     Effect.suspend(() => {
       const target = options.target(stage);
+
       return Effect.gen(function* () {
         const projectId = isUUID(target.project)
           ? target.project
           : (yield* infisical.getProjectBySlug({ slug: target.project })).id;
+
         return yield* use(target, projectId);
       }).pipe(
         Effect.mapError(failure(target, action)),
@@ -179,6 +183,7 @@ export const InfisicalStore = (
           ...request(target, projectId, name),
           secretValue: Redacted.value(value),
         };
+
         const present = yield* infisical
           .getSecretByNameV4({
             ...request(target, projectId, name),
@@ -188,12 +193,14 @@ export const InfisicalStore = (
             Effect.as(true),
             Effect.catchTag('NotFound', () => Effect.succeed(false)),
           );
+
         const response = present
           ? yield* infisical.updateSecretV4({ ...base, secretComment: comment })
           : yield* infisical.createSecretV4({
               ...base,
               secretComment: comment,
             });
+
         if ('approval' in response) {
           return yield* StoreError.make({
             message: `Infisical holds the write of ${name} for approval ${response.approval.id} under the project's change policy; approve it in Infisical.`,

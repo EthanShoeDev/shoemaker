@@ -19,6 +19,7 @@ export const FlagType = Schema.Literals([
 ]);
 
 const Scalar = Schema.Union([Schema.String, Schema.Finite, Schema.Boolean]);
+
 // One property of the evaluation context. A property that is absent or null
 // matches only `missing`: not even `not_in`, so an anonymous visitor is never
 // caught by what a rule excludes. One of another type than the operator reads
@@ -67,18 +68,29 @@ const MAX_DEPTH = 20;
 
 // An own `__proto__` survives JSON, and what a caller copies it into gains
 // those properties. Anything nested further is not configuration.
-const isPlain = (value: unknown, depth = 0): boolean => {
-  if (Array.isArray(value)) {
+const isPlain = (value: Schema.Json | undefined, depth = 0): boolean => {
+  if (Array.isArray<Schema.Json | undefined>(value)) {
     return (
       depth < MAX_DEPTH &&
       Array.every(value, (item) => isPlain(item, depth + 1))
     );
   }
+
+  if (
+    Predicate.isNullish(value) ||
+    Predicate.isString(value) ||
+    Predicate.isNumber(value) ||
+    Predicate.isBoolean(value)
+  ) {
+    return true;
+  }
+
   return (
-    !Predicate.isObject(value) ||
-    (depth < MAX_DEPTH &&
-      !Record.has(value, '__proto__') &&
-      Array.every(Record.values(value), (item) => isPlain(item, depth + 1)))
+    depth < MAX_DEPTH &&
+    !Record.has<string, Schema.Json>(value, '__proto__') &&
+    Array.every(Record.values<string, Schema.Json>(value), (item) =>
+      isPlain(item, depth + 1),
+    )
   );
 };
 
@@ -104,16 +116,19 @@ export const FlagConfig = Schema.Union([
     const variants: Readonly<Record<string, Schema.Json>> = config.variants;
     const names = Record.keys(variants);
     const issues: Array<Schema.FilterIssue> = [];
+
     if (!Number.between({ minimum: 1, maximum: MAX_VARIANTS })(names.length)) {
       issues.push({
         path: ['variants'],
         issue: `a flag has 1 to ${MAX_VARIANTS} variants`,
       });
     }
+
     for (const name of names) {
       if (!isName(name)) {
         issues.push({ path: ['variants', name], issue: 'not a variant name' });
       }
+
       if (!isPlain(variants[name])) {
         issues.push({
           path: ['variants', name],
@@ -121,20 +136,27 @@ export const FlagConfig = Schema.Union([
         });
       }
     }
+
     if (!names.includes(config.defaultVariant)) {
       issues.push({ path: ['defaultVariant'], issue: 'not a variant' });
     }
+
     Array.forEach(config.rules, (rule, at) => {
       if (!names.includes(rule.variant)) {
         issues.push({ path: ['rules', at, 'variant'], issue: 'not a variant' });
       }
     });
+
     return issues;
   }),
 );
 
 export type FlagType = typeof FlagType.Type;
+
 export type FlagCondition = typeof FlagCondition.Type;
+
 export type FlagRule = typeof FlagRule.Type;
+
 export type FlagConfig = typeof FlagConfig.Type;
+
 export type FlagValue = FlagConfig['variants'][string];

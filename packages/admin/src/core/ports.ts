@@ -2,9 +2,12 @@ import { Context, DateTime, type Effect, type Option } from 'effect';
 import type { Cookies, Headers } from 'effect/http';
 
 import type {
+  AccountStoreFailed,
+  AdminSetupError,
   EmailTaken,
   Forbidden,
   LinkNotSent,
+  MalformedRecord,
   UserNotFound,
 } from './errors.ts';
 import type { AdminUser, AdminUserPage } from './users.ts';
@@ -33,14 +36,17 @@ export interface AdminSession {
 }
 
 // Who a request's headers belong to. Reads the session, the roles and the ban
-// from the database, never from a cache. A source that cannot answer dies, so
+// from the database, never from a cache. A source that cannot answer fails, so
 // an outage is not mistaken for a visitor.
 export class AdminSessions extends Context.Service<
   AdminSessions,
   {
     readonly find: (
       headers: Headers.Headers,
-    ) => Effect.Effect<Option.Option<AdminSession>>;
+    ) => Effect.Effect<
+      Option.Option<AdminSession>,
+      AdminSetupError | MalformedRecord | AccountStoreFailed
+    >;
   }
 >()('shoemaker-admin/core/ports/AdminSessions') {}
 
@@ -48,7 +54,7 @@ export interface Impersonation {
   // For the caller's browser.
   readonly cookies: Cookies.Cookies;
   // Ends the session again, when it should not have been started after all.
-  readonly undo: Effect.Effect<void>;
+  readonly undo: Effect.Effect<void, AccountStoreFailed>;
 }
 
 // The project's accounts. It enforces no permission of its own: the core has
@@ -62,35 +68,71 @@ export class UserDirectory extends Context.Service<
       readonly search?: string | undefined;
       readonly limit: number;
       readonly offset: number;
-    }) => Effect.Effect<typeof AdminUserPage.Type>;
+    }) => Effect.Effect<
+      typeof AdminUserPage.Type,
+      AdminSetupError | MalformedRecord | AccountStoreFailed
+    >;
     readonly get: (
       id: string,
-    ) => Effect.Effect<typeof AdminUser.Type, UserNotFound>;
+    ) => Effect.Effect<
+      typeof AdminUser.Type,
+      UserNotFound | AdminSetupError | MalformedRecord | AccountStoreFailed
+    >;
     readonly ban: (
       id: string,
       reason: string | null,
-    ) => Effect.Effect<void, UserNotFound>;
-    readonly unban: (id: string) => Effect.Effect<void, UserNotFound>;
+    ) => Effect.Effect<
+      void,
+      UserNotFound | AdminSetupError | MalformedRecord | AccountStoreFailed
+    >;
+    readonly unban: (
+      id: string,
+    ) => Effect.Effect<
+      void,
+      UserNotFound | AdminSetupError | MalformedRecord | AccountStoreFailed
+    >;
     // Replaces every role the user holds, and ends impersonations as them, which
     // now would hold the new ones, and by them, who may no longer be allowed to.
     readonly setRoles: (
       id: string,
       roles: ReadonlyArray<string>,
-    ) => Effect.Effect<void, UserNotFound>;
+    ) => Effect.Effect<
+      void,
+      UserNotFound | AdminSetupError | MalformedRecord | AccountStoreFailed
+    >;
     // An account without a password, whose email counts as verified: only a
     // link sent there can give it one. The email is in lower case.
     readonly create: (account: {
       readonly email: string;
       readonly name: string;
       readonly roles: ReadonlyArray<string>;
-    }) => Effect.Effect<typeof AdminUser.Type, EmailTaken | Forbidden>;
+    }) => Effect.Effect<
+      typeof AdminUser.Type,
+      | EmailTaken
+      | Forbidden
+      | AdminSetupError
+      | MalformedRecord
+      | AccountStoreFailed
+    >;
     // Also ends the sessions `ban` would.
-    readonly delete: (id: string) => Effect.Effect<void, UserNotFound>;
+    readonly delete: (
+      id: string,
+    ) => Effect.Effect<
+      void,
+      UserNotFound | AdminSetupError | MalformedRecord | AccountStoreFailed
+    >;
     // Signs the caller's browser in as the user for at most an hour.
     readonly impersonate: (options: {
       readonly id: string;
       readonly headers: Headers.Headers;
-    }) => Effect.Effect<Impersonation, UserNotFound | Forbidden>;
+    }) => Effect.Effect<
+      Impersonation,
+      | UserNotFound
+      | Forbidden
+      | AdminSetupError
+      | MalformedRecord
+      | AccountStoreFailed
+    >;
   }
 >()('shoemaker-admin/core/ports/UserDirectory') {}
 
@@ -99,12 +141,22 @@ export class UserDirectory extends Context.Service<
 export class PasswordLinks extends Context.Service<
   PasswordLinks,
   {
-    // Dies when no link to the page could work, before anything is done for one.
-    readonly ready: (landing: string) => Effect.Effect<void>;
+    // Fails when no link to the page could work, before anything is done for one.
+    readonly ready: (
+      landing: string,
+    ) => Effect.Effect<void, AdminSetupError | AccountStoreFailed>;
     readonly send: (options: {
       readonly userId: string;
       // The project's page the link ends on.
       readonly landing: string;
-    }) => Effect.Effect<void, UserNotFound | Forbidden | LinkNotSent>;
+    }) => Effect.Effect<
+      void,
+      | UserNotFound
+      | Forbidden
+      | LinkNotSent
+      | AdminSetupError
+      | MalformedRecord
+      | AccountStoreFailed
+    >;
   }
 >()('shoemaker-admin/core/ports/PasswordLinks') {}

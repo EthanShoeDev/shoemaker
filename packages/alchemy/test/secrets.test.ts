@@ -17,13 +17,16 @@ const P12 = Secret.redacted('MAC_SIGNING_P12_BASE64', {
   description: 'Developer ID certificate, base64 .p12',
   stages: ['prod'],
 });
+
 const Account = Secret.string('STEAM_BUILD_ACCOUNT', {
   description: 'steamcmd login',
 });
+
 const DatabaseUrl = Secret.string('DATABASE_URL', {
   description: 'Postgres connection',
   schema: Schema.URLFromString,
 });
+
 const Webhook = Secret.optional(
   Secret.redacted('DISCORD_WEBHOOK_URL', { description: 'Build notices' }),
 );
@@ -88,6 +91,7 @@ describe('Secret.all', () => {
       { P12, Account, notASecret: 3 },
       { Webhook },
     ]);
+
     assert.deepStrictEqual(
       Arr.map(collection.definitions, (definition) => definition.name),
       ['DISCORD_WEBHOOK_URL', 'MAC_SIGNING_P12_BASE64', 'STEAM_BUILD_ACCOUNT'],
@@ -100,6 +104,7 @@ describe('Secret.all', () => {
     const Again = Secret.string('STEAM_BUILD_ACCOUNT', {
       description: 'again',
     });
+
     const collection = Secret.all([{ Account }, { Again }, { Account }]);
     assert.deepStrictEqual(collection.duplicates, [
       { name: 'STEAM_BUILD_ACCOUNT', exports: ['Account', 'Again'] },
@@ -125,11 +130,13 @@ describe('SecretCheck', () => {
           },
           'prod',
         );
+
         const statuses = Arr.map(findings, (finding) => [
           finding.definition.name,
           finding.status,
           SecretCheck.isFailure(finding),
         ]);
+
         assert.deepStrictEqual(statuses, [
           ['DATABASE_URL', 'invalid', true],
           ['DISCORD_WEBHOOK_URL', 'unset', false],
@@ -146,6 +153,7 @@ describe('SecretCheck', () => {
         { DATABASE_URL: 'not a url MARKER123' },
         'prod',
       );
+
       assert.match(finding?.reason ?? '', /Expected a valid URL/u);
       assert.notInclude(finding?.reason ?? '', 'MARKER123');
     }),
@@ -153,11 +161,10 @@ describe('SecretCheck', () => {
 
   it('redacts a value a custom message repeats', () => {
     const reason = SecretCheck.describeIssue(
-      {
-        cause: { message: 'Expected sk_ prefix, got "MARKER123"\n  at ["X"]' },
-      },
+      'Expected sk_ prefix, got "MARKER123"\n  at ["X"]',
       'MARKER123',
     );
+
     assert.strictEqual(reason, 'Expected sk_ prefix, got "<redacted>"');
   });
 
@@ -168,6 +175,7 @@ describe('SecretCheck', () => {
         { STEAM_BUILD_ACCOUNT: 'builder', DATABASE_URL: 'postgres://x/y' },
         'dev_alice',
       );
+
       assert.isFalse(
         Arr.some(
           findings,
@@ -185,6 +193,7 @@ describe('SecretCheck', () => {
         {},
         'prod',
       );
+
       assert.strictEqual(finding?.status, 'missing');
     }),
   );
@@ -198,18 +207,22 @@ describe('shoemaker-alchemy/secrets', () => {
       const dir = path.resolve(import.meta.dirname, '../secrets/src');
       const files = yield* fs.readDirectory(dir);
       const specifiers: Array<string> = [];
+
       for (const file of files) {
         const text = yield* fs.readFileString(path.join(dir, file));
+
         for (const match of Str.matchAll(/from\s+['"]([^'"]+)['"]/gu)(text)) {
           if (match[1] !== undefined) specifiers.push(match[1]);
         }
       }
+
       const outside = Arr.filter(
         specifiers,
         (specifier) =>
           !Str.startsWith('./')(specifier) &&
           !Str.startsWith('effect/')(specifier),
       );
+
       assert.deepStrictEqual(outside, []);
     }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
   );

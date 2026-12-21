@@ -55,8 +55,10 @@ const withEnv = (env: Situation['env']) =>
         VARIABLES,
         (name) => [name, process.env[name]] as const,
       );
+
       for (const name of VARIABLES) Reflect.deleteProperty(process.env, name);
       Object.assign(process.env, env);
+
       return saved;
     }),
     (saved) =>
@@ -72,37 +74,51 @@ const runGuard = ({ env, profile, discovery = false }: Situation) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+
     const dir = yield* fs.makeTempDirectoryScoped({
       directory: path.resolve(import.meta.dirname, '../..'),
     });
+
     const home = path.join(dir, 'alchemy-home');
+
     if (profile !== undefined) {
       const profileDir = path.join(home, 'profiles', 'default');
       yield* fs.makeDirectory(profileDir, { recursive: true });
+
       const document = yield* Schema.encodeEffect(Json)({
         format: 'alchemy.profile/v1',
         provider: 'Infisical',
         metadata: {},
         values: profile,
       });
+
       yield* fs.writeFileString(
         path.join(profileDir, 'infisical.json'),
         document,
       );
     }
+
     const modulePath = path.join(dir, 'infisical-guard.ts');
-    yield* fs.writeFileString(modulePath, guardSource);
+    yield* fs.writeFileString(modulePath, guardSource('probe'));
+
     const module = yield* Effect.promise(
-      (): Promise<unknown> => import(modulePath),
+      // A module namespace, which GuardModule decodes below.
+      (): Promise<object> => import(modulePath),
     );
+
     const { infisicalGuard } =
       yield* Schema.decodeUnknownEffect(GuardModule)(module);
+
     yield* withEnv({ ...env, ALCHEMY_HOME: home });
+
+    // SAFETY: the module is infisical-guard.ts as the generator writes it, whose
+    // `infisicalGuard` is a ConfigProvider layer with no requirements.
     const guard = (infisicalGuard as Layer.Layer<never>).pipe(
       Layer.provide(
         ProfileStoreLive.pipe(Layer.provide(SecureRandom.layerWebCrypto)),
       ),
     );
+
     return yield* guard.pipe(
       Layer.build,
       Effect.provideService(SuppressMissingProviderConfig, discovery),
@@ -117,18 +133,25 @@ const passes = (situation: Situation) =>
     if (Exit.isSuccess(exit)) return true;
     const error = Cause.squash(exit.cause);
     assert.isTrue(
-      Predicate.isTagged(error, 'InfisicalHostMismatch'),
+      Predicate.isTagged(
+        error,
+        'probe/infra/infisical-guard/InfisicalHostMismatch',
+      ),
       String(error),
     );
+
     return false;
   });
 
-const universal = (apiBaseUrl?: string) => ({
-  method: 'universal-auth',
-  clientId: 'id',
-  clientSecret: 'secret',
-  ...(apiBaseUrl === undefined ? {} : { apiBaseUrl }),
-});
+const universal = (apiBaseUrl?: string) => {
+  const login = {
+    method: 'universal-auth',
+    clientId: 'id',
+    clientSecret: 'secret',
+  };
+
+  return apiBaseUrl === undefined ? login : { ...login, apiBaseUrl };
+};
 
 describe('the generated Infisical guard', () => {
   it.effect('passes a profile on INFISICAL_DOMAIN', () =>
@@ -137,6 +160,7 @@ describe('the generated Infisical guard', () => {
         env: { INFISICAL_DOMAIN: DOMAIN },
         profile: universal(`${DOMAIN}/`),
       });
+
       assert.isTrue(passed);
     }),
   );
@@ -147,10 +171,12 @@ describe('the generated Infisical guard', () => {
         env: { INFISICAL_DOMAIN: DOMAIN },
         profile: universal(),
       });
+
       const other = yield* passes({
         env: { INFISICAL_DOMAIN: DOMAIN },
         profile: universal(OTHER),
       });
+
       assert.isFalse(cloud);
       assert.isFalse(other);
     }),
@@ -181,9 +207,11 @@ describe('the generated Infisical guard', () => {
             INFISICAL_IDENTITY_ID: 'i',
           },
         });
+
         const ciWithoutUrl = yield* passes({
           env: { CI: 'true', INFISICAL_IDENTITY_ID: 'i' },
         });
+
         const tokenElsewhere = yield* passes({
           env: {
             INFISICAL_DOMAIN: DOMAIN,
@@ -191,6 +219,7 @@ describe('the generated Infisical guard', () => {
             INFISICAL_API_URL: OTHER,
           },
         });
+
         assert.isTrue(ci);
         assert.isFalse(ciWithoutUrl);
         assert.isFalse(tokenElsewhere);
@@ -204,6 +233,7 @@ describe('the generated Infisical guard', () => {
         profile: universal(),
         discovery: true,
       });
+
       assert.isTrue(passed);
     }),
   );

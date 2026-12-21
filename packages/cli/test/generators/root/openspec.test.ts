@@ -40,9 +40,11 @@ describe('openspec', () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
+
       const text = yield* fs.readFileString(
         path.resolve(import.meta.dirname, '../../../../../package.json'),
       );
+
       const root = yield* Schema.decodeEffect(RootManifest)(text);
       assert.strictEqual(
         root.workspaces.catalog[OPENSPEC_PACKAGE],
@@ -55,6 +57,7 @@ describe('openspec', () => {
     const { file, text } = render(config);
     const paths = Record.keys(openspecSkillFiles);
     assert.include(paths, '.claude/skills/openspec-propose/SKILL.md');
+
     for (const path of paths) {
       assert.match(path, /^\.(?:agents|claude)\/skills\/openspec/u);
       assert.strictEqual(file(path).strategy, 'owned', path);
@@ -89,6 +92,7 @@ describe('openspec', () => {
         Array.filter(files, (f) => String.includes('openspec')(f.path)),
         [],
       );
+
       for (const path of ['flake.nix', 'AGENTS.md', 'oxlint.config.ts']) {
         assert.notInclude(String.toLowerCase(text(path)), 'openspec', path);
       }

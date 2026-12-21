@@ -6,6 +6,7 @@ import * as Function from 'effect/Function';
 import * as Match from 'effect/Match';
 import * as Option from 'effect/Option';
 import * as ChildProcess from 'effect/process/ChildProcess';
+import * as Queue from 'effect/Queue';
 import * as Record from 'effect/Record';
 import * as Stream from 'effect/Stream';
 
@@ -61,23 +62,25 @@ export const runWithSecrets = Effect.fn('alchemyShell.runWithSecrets')(
     const stderrIsTty = options.stderrIsTty ?? process.stderr.isTTY;
     const maskStdout = !stdoutIsTty && secretsToMask.length > 0;
     const maskStderr = !stderrIsTty && secretsToMask.length > 0;
+
     const writeStdout =
       options.writeStdout ??
       ((chunk: string) => {
         process.stdout.write(chunk);
       });
+
     const writeStderr =
       options.writeStderr ??
       ((chunk: string) => {
         process.stderr.write(chunk);
       });
+
     const forwardSignals = options.forwardSignals ?? true;
     const stdinIsTty = options.stdinIsTty ?? process.stdin.isTTY;
     const inTerminal = stdinIsTty || stdoutIsTty || stderrIsTty;
 
     return yield* Effect.scoped(
       Effect.gen(function* () {
-        const services = yield* Effect.context();
         const child = yield* ChildProcess.make(executable, args, {
           cwd: options.cwd,
           env: options.env,
@@ -89,11 +92,14 @@ export const runWithSecrets = Effect.fn('alchemyShell.runWithSecrets')(
         });
 
         if (forwardSignals) {
+          // A listener is a plain callback, outside any fiber: it queues the
+          // signal for a fiber in this scope, which kills the child.
+          const forwarded = yield* Queue.unbounded<ForwardedSignal>();
+
           const handlers = signalHandlers(inTerminal, (killSignal) => {
-            Effect.runForkWith(services)(
-              child.kill({ killSignal }).pipe(Effect.ignore),
-            );
+            Queue.offerUnsafe(forwarded, killSignal);
           });
+
           yield* Effect.acquireRelease(
             Effect.sync(() => {
               for (const [signal, handler] of handlers)
@@ -104,6 +110,13 @@ export const runWithSecrets = Effect.fn('alchemyShell.runWithSecrets')(
                 for (const [signal, handler] of handlers)
                   process.off(signal, handler);
               }),
+          );
+
+          yield* Stream.fromQueue(forwarded).pipe(
+            Stream.runForEach((killSignal) =>
+              child.kill({ killSignal }).pipe(Effect.ignore),
+            ),
+            Effect.forkScoped,
           );
         }
 
@@ -128,6 +141,7 @@ export const runWithSecrets = Effect.fn('alchemyShell.runWithSecrets')(
         const status = yield* child.exitStatus;
 
         if (stdoutFiber !== undefined) yield* Fiber.join(stdoutFiber);
+
         if (stderrFiber !== undefined) yield* Fiber.join(stderrFiber);
 
         return Match.valueTags(status, {
@@ -136,6 +150,7 @@ export const runWithSecrets = Effect.fn('alchemyShell.runWithSecrets')(
           Signaled: ({ signal }) =>
             Option.match(
               Record.get(
+                // SAFETY: os.constants.signals maps each signal name to its number; the cast only lets a name read at run time index it
                 osConstants.signals as Readonly<Record<string, number>>,
                 signal,
               ),

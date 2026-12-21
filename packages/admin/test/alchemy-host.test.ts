@@ -28,9 +28,11 @@ class Api extends Cloudflare.Worker<Api>()(
   { main: import.meta.url },
   Effect.gen(function* () {
     yield* Cloudflare.D1.QueryDatabase(AppDb);
+
     if (globalThis.__ALCHEMY_RUNTIME__ !== true) {
       yield* migrateHost('AdminMigrate', adminMigrations, deployDatabase);
     }
+
     return { fetch: Effect.succeed(HttpServerResponse.empty()) };
   }).pipe(Effect.provide(Cloudflare.D1.QueryDatabaseBinding)),
 ) {}
@@ -69,12 +71,15 @@ const noAccount = Layer.mergeAll(
 const read = makeStack<CloudflareServices>({
   name: 'test',
   // The providers themselves are for planning, so none is here.
+  // SAFETY: reading a stack builds no provider; any that would plan or deploy asks
+  // for the account or credentials, and those die.
   providers: noAccount as Layer.Layer<CloudflareServices>,
   state: inMemoryState(),
 })(program).pipe(
   Effect.provideService(Stage, 'test'),
   Effect.provide(noAccount),
   (effect) =>
+    // SAFETY: what is left unprovided is only what planning or deploying would use.
     // oxlint-disable-next-line effecttsgo/unsafe-effect-type-assertion -- services that only planning or deploying would use
     effect as Effect.Effect<CompiledStack>,
 );
@@ -89,11 +94,13 @@ describe('a Worker in a stack', () => {
   it.effect('is deployed after the migrations, and the grant after it', () =>
     Effect.gen(function* () {
       const { actions, resources } = yield* read;
+
       const env = (id: string) =>
         Effect.map(
           Schema.decodeUnknownEffect(Props)(resources[id]?.Props),
           (props) => Output.upstreamAny(props.env),
         );
+
       const apiEnv = yield* env('Api');
       const plainEnv = yield* env('Plain');
       assert.sameMembers(Record.keys(actions), [
@@ -121,6 +128,7 @@ describe('migrateHost', () => {
 
   it.effect('does nothing in the deployed host', () => {
     vi.stubGlobal('__ALCHEMY_RUNTIME__', true);
+
     const stack = {
       name: 't',
       stage: 't',
@@ -128,6 +136,7 @@ describe('migrateHost', () => {
       bindings: {},
       actions: {},
     };
+
     return migrateHost('M', adminMigrations, unused).pipe(
       Effect.provideService(Stack, stack),
       Effect.andThen(
@@ -153,10 +162,12 @@ describe('migrateHost', () => {
           bindings: {},
           actions: {},
         };
+
         const exit = yield* migrateHost('M', adminMigrations, unused).pipe(
           Effect.provideService(Stack, stack),
           Effect.exit,
         );
+
         assert.include(String(exit), 'outside a host');
       }),
   );

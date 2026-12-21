@@ -45,19 +45,23 @@ const directoryOf = (auth: TestAuth) =>
   auth.ports.pipe(Layer.build, Effect.map(Context.get(UserDirectory)));
 
 describe('PasswordLinks', () => {
-  it.effect('dies rather than mail a link that would not work', () =>
+  it.effect('fails rather than mail a link that would not work', () =>
     Effect.gen(function* () {
       const { auth, bob } = yield* world();
       const links = yield* linksOf(auth);
+
       const untrusted = yield* Effect.exit(
         links.send({ userId: bob.id, landing: 'https://elsewhere.test/x' }),
       );
+
       assert.include(globalThis.String(untrusted), 'does not trust');
       const based = yield* world({ baseURL: undefined });
       const unbased = yield* linksOf(based.auth);
+
       const adrift = yield* Effect.exit(
         unbased.send({ userId: based.bob.id, landing: '/welcome' }),
       );
+
       assert.include(globalThis.String(adrift), 'baseURL');
       assert.deepStrictEqual(auth.mailbox.sent, []);
       assert.deepStrictEqual(based.auth.mailbox.sent, []);
@@ -77,12 +81,15 @@ describe('PasswordLinks', () => {
     Effect.gen(function* () {
       const { ada, auth, bob } = yield* world();
       const links = yield* linksOf(auth);
+
       const send = (userId: string) =>
         Effect.result(links.send({ userId, landing: '/welcome' }));
+
       const sent = yield* Effect.all(
         [send(bob.id), send(bob.id), send(ada.id)],
         { concurrency: 'unbounded' },
       );
+
       assert.isTrue(Array.every(sent, Result.isSuccess));
       assert.lengthOf(auth.mailbox.sent, 3);
       auth.mailbox.broken = true;
@@ -108,23 +115,29 @@ describe('PasswordLinks', () => {
     Effect.gen(function* () {
       const { adaCookie, auth, db } = yield* world();
       const logs = yield* captureLogs;
+
       const { send, services } = yield* makeHost(
         backend(auth),
         usersLive({ invite: linkTo('https://elsewhere.test/x') }),
         logs.layer,
       );
+
       const response = yield* send(
         '/admin/users',
         as(adaCookie, post({ email: 'new@example.com', name: 'New' })),
       );
+
       assert.strictEqual(response.status, 500);
       assert.lengthOf(db.user, 2);
       const page = yield* Context.get(services, AuditLog).list({ limit: 9 });
       assert.deepStrictEqual(page.items, []);
+      // Refused before anything was done, so nothing is in doubt.
+      const body = yield* Effect.promise(() => response.text());
+      assert.include(body, 'AdminSetupError');
       const lines = yield* logs.lines;
-      const said = Array.filter(lines, String.includes('outcome is unknown'));
-      assert.lengthOf(said, 1);
-      assert.include(said[0] ?? '', 'UnsafeAuthOptions');
+      assert.isEmpty(
+        Array.filter(lines, String.includes('outcome is unknown')),
+      );
     }),
   );
 });
@@ -138,14 +151,17 @@ const forking: BetterAuthPlugin = {
 // What was printed meanwhile.
 const printing = Effect.gen(function* () {
   const printed: Array<string> = [];
+
   for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const) {
     const spy = vi.spyOn(console, level).mockImplementation((...args) => {
       printed.push(
         Array.join(Array.map(args, Inspectable.toStringUnknown), ' '),
       );
     });
+
     yield* Effect.addFinalizer(() => Effect.sync(() => spy.mockRestore()));
   }
+
   return printed;
 });
 
@@ -160,10 +176,12 @@ describe('the mailer', () => {
         const logs = yield* captureLogs;
         const printed = yield* printing;
         const { send } = yield* makeHost(backend(auth), undefined, logs.layer);
+
         const link = send(
           `/admin/users/${bob.id}/password-link`,
           as(adaCookie, post()),
         );
+
         const sent = yield* link;
         assert.strictEqual(sent.status, 204);
         auth.mailbox.broken = true;
@@ -175,6 +193,7 @@ describe('the mailer', () => {
         const said = Array.join([...printed, ...lines], '\n');
         assert.include(said, 'MailerDown');
         assert.isDefined(lost);
+
         for (const secret of [lost?.token, btoa(lost?.url ?? '')]) {
           assert.notInclude(said, secret ?? 'nothing lost');
         }
@@ -186,16 +205,20 @@ describe('the mailer', () => {
     Effect.gen(function* () {
       const { ada, adaCookie, auth, bob } = yield* world();
       const logs = yield* captureLogs;
+
       const { send, services } = yield* makeHost(
         backend(auth),
         undefined,
         logs.layer,
       );
+
       auth.mailbox.late = true;
+
       const response = yield* send(
         `/admin/users/${bob.id}/password-link`,
         as(adaCookie, post()),
       );
+
       assert.strictEqual(response.status, 502);
       assert.lengthOf(auth.mailbox.sent, 1);
       const page = yield* Context.get(services, AuditLog).list({ limit: 9 });
@@ -213,11 +236,13 @@ describe('the mailer', () => {
       const { ada, auth, bob } = yield* world();
       const links = yield* linksOf(auth);
       auth.mailbox.refuses = bob.email;
+
       const [first, second] = yield* Effect.forEach(
         [bob.id, ada.id],
         (userId) => Effect.result(links.send({ userId, landing: '/welcome' })),
         { concurrency: 'unbounded' },
       );
+
       assert.isTrue(first !== undefined && Result.isFailure(first));
       assert.isTrue(second !== undefined && Result.isSuccess(second));
     }),
@@ -226,13 +251,16 @@ describe('the mailer', () => {
   it.effect('is the project’s own again for a link nobody waits for', () =>
     Effect.gen(function* () {
       let calls = 0;
+
       const own = {
         enabled: true,
         sendResetPassword: () => {
           calls += 1;
+
           return Promise.reject(new TypeError('its own business'));
         },
       };
+
       const options = { appName: 'x', emailAndPassword: own };
       const watchers = Option.getOrThrow(observedMailer({ options }));
       assert.strictEqual(
@@ -242,12 +270,19 @@ describe('the mailer', () => {
       assert.notStrictEqual(options.emailAndPassword, own);
       const { forget } = watch(watchers, 'bob');
       forget();
-      const call = options.emailAndPassword.sendResetPassword as (
-        link: unknown,
-      ) => Promise<void>;
+
+      // SAFETY: `observedMailer` replaced the project's sender with its own,
+      // which takes Better Auth's link and reads only the user's id.
+      const call = options.emailAndPassword.sendResetPassword as (link: {
+        readonly user: { readonly id: string };
+        readonly url: string;
+        readonly token: string;
+      }) => Promise<void>;
+
       const exit = yield* Effect.exit(
         Effect.promise(() => call({ user: { id: 'bob' }, url: '', token: '' })),
       );
+
       assert.isTrue(Exit.isFailure(exit));
       assert.strictEqual(calls, 1);
     }),
@@ -258,18 +293,22 @@ describe('the mailer', () => {
       const options = {
         emailAndPassword: {
           enabled: true,
-          sendResetPassword: (_link: unknown) =>
-            Promise.reject(new TypeError('the whole mail')),
+          sendResetPassword: (_link: {
+            readonly user: { readonly id: string };
+          }) => Promise.reject(new TypeError('the whole mail')),
         },
       };
+
       const watchers = Option.getOrThrow(observedMailer({ options }));
       const { watcher } = watch(watchers, 'bob');
+
       const call = (id: string) =>
         Effect.exit(
           Effect.promise(() =>
             options.emailAndPassword.sendResetPassword({ user: { id } }),
           ),
         );
+
       const other = yield* call('ada');
       assert.isTrue(Exit.isFailure(other));
       assert.isTrue(Option.isNone(watcher.outcome));
@@ -288,7 +327,9 @@ describe('the mailer', () => {
         {},
         { passwords: false },
       );
+
       const links = yield* linksOf(auth);
+
       for (const attempt of [
         links.ready('/welcome'),
         links.send({ userId: 'bob', landing: '/welcome' }),
@@ -296,6 +337,7 @@ describe('the mailer', () => {
         const exit = yield* Effect.exit(attempt);
         assert.include(globalThis.String(exit), 'cannot email links');
       }
+
       assert.deepStrictEqual(auth.mailbox.sent, []);
     }),
   );
@@ -315,35 +357,43 @@ describe('the mailer', () => {
           ],
         },
       };
+
       const { auth, bob } = yield* world({}, { after: [silent] });
       const links = yield* linksOf(auth);
+
       const exit = yield* Effect.exit(
         links.send({ userId: bob.id, landing: '/welcome' }),
       );
-      assert.isTrue(Exit.hasDies(exit));
+
+      assert.include(globalThis.String(exit), 'AccountStoreFailed');
     }),
   );
 
   it.effect('a link that could not be stored is not repeated', () =>
     Effect.gen(function* () {
       let stored = '';
+
       const { auth, bob } = yield* world({
         databaseHooks: {
           verification: {
             create: {
               before: ({ identifier }) => {
                 stored = identifier;
+
                 return Promise.reject(new TypeError(`insert ${identifier}`));
               },
             },
           },
         },
       });
+
       const links = yield* linksOf(auth);
+
       const exit = yield* Effect.exit(
         links.send({ userId: bob.id, landing: '/welcome' }),
       );
-      assert.include(globalThis.String(exit), 'LinkFailed');
+
+      assert.include(globalThis.String(exit), 'AccountStoreFailed');
       assert.include(stored, 'reset-password:');
       assert.notInclude(Inspectable.toStringUnknown(exit), stored);
       assert.notInclude(globalThis.String(exit), stored);
@@ -358,19 +408,23 @@ describe('the mailer', () => {
           fallback: 'https://site.test',
         },
       });
+
       const links = yield* linksOf(dynamic.auth);
       yield* links.send({
         userId: dynamic.bob.id,
         landing: 'https://site.test/welcome',
       });
       assert.lengthOf(dynamic.auth.mailbox.sent, 1);
+
       const bare = yield* makeAuth(
         { user: [], session: [], account: [] },
         { baseURL: { allowedHosts: ['site.test'] } },
       );
+
       const exit = yield* Effect.flatMap(linksOf(bare), (unbased) =>
         Effect.exit(unbased.ready('/welcome')),
       );
+
       assert.include(globalThis.String(exit), 'baseURL');
     }),
   );
@@ -379,13 +433,20 @@ describe('the mailer', () => {
     Effect.gen(function* () {
       const { ada, auth, bob, db } = yield* world();
       const links = yield* linksOf(auth);
+
       for (const email of ['ADA@example.com', 'BOB@example.com']) {
         userRow(db, bob.id).email = email;
+
         const refused = yield* Effect.flip(
           links.send({ userId: bob.id, landing: '/welcome' }),
         );
-        assert.strictEqual(refused._tag, 'Forbidden');
+
+        assert.strictEqual(
+          refused._tag,
+          'shoemaker-admin/core/errors/Forbidden',
+        );
       }
+
       assert.deepStrictEqual(auth.mailbox.sent, []);
       yield* links.send({ userId: ada.id, landing: '/welcome' });
     }),
@@ -398,14 +459,16 @@ describe('creating an account', () => {
       const db = yield* openSqlite;
       const auth = yield* makeAuthOver(sqliteDatabase(db));
       const directory = yield* directoryOf(auth);
+
       const made = yield* Effect.all(
         Array.makeBy(5, () => Effect.result(directory.create(account))),
         { concurrency: 'unbounded' },
       );
+
       assert.lengthOf(Array.getSuccesses(made), 1);
       assert.deepStrictEqual(
         Array.dedupe(Array.map(Array.getFailures(made), (error) => error._tag)),
-        ['EmailTaken'],
+        ['shoemaker-admin/core/errors/EmailTaken'],
       );
     }),
   );
@@ -425,14 +488,15 @@ describe('creating an account', () => {
               : Promise.resolve(),
         },
       });
+
       const directory = yield* directoryOf(auth);
       const refused = yield* Effect.flip(directory.create(account));
-      assert.strictEqual(refused._tag, 'Forbidden');
+      assert.strictEqual(refused._tag, 'shoemaker-admin/core/errors/Forbidden');
       assert.lengthOf(db.user, 2);
     }),
   );
 
-  it.effect('a failure that is not a taken email is a defect', () =>
+  it.effect('a failure that is not a taken email is the store’s', () =>
     Effect.gen(function* () {
       for (const [message, taken] of [
         ['broken hook', false],
@@ -442,12 +506,14 @@ describe('creating an account', () => {
         ['broken hook', true],
       ] as const) {
         const rows: Array<UserRow> = [];
+
         const { auth, db } = yield* world({
           databaseHooks: {
             user: {
               create: {
                 before: (user) => {
                   if (user.email !== account.email) return Promise.resolve();
+
                   if (taken)
                     rows.push(
                       ...Array.map(Array.take(db.user, 1), (row) => ({
@@ -456,15 +522,17 @@ describe('creating an account', () => {
                       })),
                     );
                   db.user.push(...rows);
+
                   return Promise.reject(new TypeError(message));
                 },
               },
             },
           },
         });
+
         const directory = yield* directoryOf(auth);
         const exit = yield* Effect.exit(directory.create(account));
-        assert.isTrue(Exit.hasDies(exit), message);
+        assert.include(globalThis.String(exit), 'AccountStoreFailed', message);
       }
     }),
   );
@@ -474,6 +542,7 @@ describe('setting roles', () => {
   it.effect('refused by a hook of the project is not recorded as done', () =>
     Effect.gen(function* () {
       let refuse = false;
+
       const { adaCookie, auth, bob } = yield* world({
         databaseHooks: {
           user: {
@@ -483,17 +552,21 @@ describe('setting roles', () => {
           },
         },
       });
+
       refuse = true;
       const logs = yield* captureLogs;
+
       const { send, services } = yield* makeHost(
         backend(auth),
         undefined,
         logs.layer,
       );
+
       const response = yield* send(
         `/admin/users/${bob.id}/roles`,
         as(adaCookie, post({ roles: ['admin'] }, 'PUT')),
       );
+
       assert.strictEqual(response.status, 500);
       const page = yield* Context.get(services, AuditLog).list({ limit: 9 });
       assert.deepStrictEqual(page.items, []);
@@ -510,10 +583,12 @@ describe('an impersonation', () => {
     Effect.gen(function* () {
       const { ada, adaCookie, auth, bob, db } = yield* world();
       const directory = yield* directoryOf(auth);
+
       const { undo } = yield* directory.impersonate({
         id: bob.id,
         headers: withCookie(adaCookie),
       });
+
       const before = sessionsOf(db, bob.id);
       assert.deepStrictEqual(
         Array.map(before, (row) => row.impersonatedBy),
@@ -535,16 +610,20 @@ describe('an impersonation', () => {
           },
         },
       });
+
       const cookie = yield* it_.impersonate;
       // Better Auth's router prints what it answers 500 for.
       const printed = yield* printing;
+
       const exit = yield* Effect.exit(
         it_.send({ path: '/api/auth/admin/stop-impersonating', cookie }),
       );
+
       const failed = Exit.match(exit, {
         onFailure: () => true,
         onSuccess: ({ status }) => status >= 500,
       });
+
       assert.isTrue(failed);
       assert.include(Array.join(printed, '\n'), 'broken hook');
       assert.deepStrictEqual(
@@ -573,9 +652,11 @@ describe('deleting an account', () => {
   it.effect('ends sessions kept in secondary storage', () =>
     Effect.gen(function* () {
       const values = new Map<string, string>();
+
       const { accounts, auth, bob, sessions } = yield* world({
         session: { storeSessionInDatabase: true },
       }).pipe(Effect.provide(memoryStorage(values)));
+
       const cookie = yield* accounts.signIn(bob.id);
       const before = yield* sessions.find(withCookie(cookie));
       assert.strictEqual(before._tag, 'Some');
@@ -594,6 +675,7 @@ describe('deleting an account', () => {
           user: { delete: { before: () => Promise.resolve(false) } },
         },
       };
+
       const failing = {
         databaseHooks: {
           user: {
@@ -601,11 +683,15 @@ describe('deleting an account', () => {
           },
         },
       };
+
       for (const extra of [refusing, failing]) {
         const { accounts, auth, bob, db } = yield* world(extra);
         const directory = yield* directoryOf(auth);
-        const exit = yield* Effect.exit(directory.delete(bob.id));
-        assert.isTrue(Exit.hasDies(exit));
+        const refused = yield* Effect.flip(directory.delete(bob.id));
+        assert.strictEqual(
+          refused._tag,
+          'shoemaker-admin/core/errors/AccountStoreFailed',
+        );
         assert.lengthOf(db.user, 2);
         const cookie = yield* accounts.signInWith(bob.email, PASSWORD);
         assert.isTrue(Option.isSome(cookie));
@@ -613,13 +699,14 @@ describe('deleting an account', () => {
     }),
   );
 
-  it.effect('whose sessions a hook keeps is a defect', () =>
+  it.effect('whose sessions a hook keeps fails', () =>
     Effect.gen(function* () {
       const { accounts, auth, bob } = yield* world({
         databaseHooks: {
           session: { delete: { before: () => Promise.resolve(false) } },
         },
       });
+
       yield* accounts.signIn(bob.id);
       const directory = yield* directoryOf(auth);
       const exit = yield* Effect.exit(directory.delete(bob.id));

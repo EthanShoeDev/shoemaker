@@ -1,17 +1,16 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array, Effect, Option, Record, Schema } from 'effect';
+import { Array, Effect, flow, Option, Record, Schema } from 'effect';
 
 import { FlagConfig } from '../../src/index.ts';
 import { boolean } from '../support/definitions.ts';
 
-const accepts = (config: unknown) =>
-  Option.isSome(
-    Schema.decodeUnknownOption(FlagConfig, {
-      onExcessProperty: 'error',
-    })(config),
-  );
+// Malformed configs on purpose: the decoder takes anything.
+const accepts = flow(
+  Schema.decodeUnknownOption(FlagConfig, { onExcessProperty: 'error' }),
+  Option.isSome,
+);
 
-const Json = Schema.fromJsonString(Schema.Unknown);
+const Json = Schema.fromJsonString(Schema.Json);
 
 const rule = { conditions: [], variant: 'on' };
 
@@ -102,7 +101,8 @@ describe('a flag’s configuration', () => {
     assert.isFalse(accepts({ ...boolean(), ...change }));
   });
 
-  const object = (value: unknown) => ({
+  // Parsed JSON, valid as a variant or not.
+  const object = (value: Schema.Json) => ({
     type: 'object',
     enabled: true,
     variants: { a: value },
@@ -115,17 +115,20 @@ describe('a flag’s configuration', () => {
       const bad = yield* Schema.decodeEffect(Json)(
         '{"x":[{"__proto__":{"isAdmin":true}}]}',
       );
+
       const good = yield* Schema.decodeEffect(Json)(
         '{"x":[{"proto":{"isAdmin":true}}]}',
       );
+
       assert.isFalse(accepts(object(bad)));
       assert.isTrue(accepts(object(good)));
     }),
   );
 
   it('is not nested without end', () => {
-    const nested = (depth: number): unknown =>
+    const nested = (depth: number): Schema.Json =>
       depth === 0 ? 0 : { a: nested(depth - 1) };
+
     assert.isTrue(accepts(object(nested(20))));
     assert.isFalse(accepts(object(nested(21))));
   });

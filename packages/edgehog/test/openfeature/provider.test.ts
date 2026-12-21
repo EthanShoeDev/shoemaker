@@ -49,6 +49,7 @@ const setup = Effect.fnUntraced(function* (
   const provider = yield* Effect.provide(makeProvider(options), storage.layer);
   const events: Array<string> = [];
   const { client, registered, announced } = yield* register(provider);
+
   for (const event of [
     ProviderEvents.Ready,
     ProviderEvents.Stale,
@@ -57,7 +58,9 @@ const setup = Effect.fnUntraced(function* (
   ] as const) {
     client.addHandler(event, () => void events.push(event));
   }
+
   yield* settle;
+
   return { storage, provider, client, events, registered, announced };
 });
 
@@ -91,6 +94,7 @@ describe('the provider', () => {
   it.effect('gives the default and the reason or code', () =>
     Effect.gen(function* () {
       const { client } = yield* setup();
+
       const codes = yield* Effect.forEach(
         ['nope', 'greeting', 'shared', 'broken', 'off'],
         (key) =>
@@ -100,6 +104,7 @@ describe('the provider', () => {
           ),
         { concurrency: 1 },
       );
+
       assert.deepStrictEqual(codes, [
         [true, ErrorCode.FLAG_NOT_FOUND],
         [true, ErrorCode.TYPE_MISMATCH],
@@ -113,11 +118,13 @@ describe('the provider', () => {
   it.effect('reads at most once a minute in an endless loop', () =>
     Effect.gen(function* () {
       const { client, storage } = yield* setup();
+
       for (const _second of Array.range(1, 180)) {
         yield* ask(client, 'on');
         yield* ask(client, 'nope');
         yield* TestClock.adjust('1 second');
       }
+
       yield* equals(storage.reads, 3);
     }),
   );
@@ -126,12 +133,14 @@ describe('the provider', () => {
     Effect.gen(function* () {
       const { client, storage, events } = yield* setup();
       yield* Ref.set(storage.outage, 'down');
+
       for (const _second of Array.range(1, 100)) {
         yield* TestClock.adjust('1 second');
         const details = yield* ask(client, 'on');
         assert.isTrue(details.value);
         yield* ask(client, 'nope');
       }
+
       yield* settle;
       assert.strictEqual(client.providerStatus, ServerProviderStatus.STALE);
       // As it was registered, then at 60, 70, 80, 90 and 100 seconds.
@@ -235,12 +244,14 @@ describe('a lazy provider', () => {
     Effect.gen(function* () {
       const { client, storage } = yield* setup('up', { lazy: true });
       yield* Ref.set(storage.outage, 'slow');
+
       const asking = yield* ask(client, 'on').pipe(
         Effect.replicateEffect(20, {
           concurrency: 'unbounded',
         }),
         Effect.forkChild,
       );
+
       yield* settle;
       yield* TestClock.adjust('3 seconds');
       const found = yield* Fiber.join(asking);
@@ -255,6 +266,7 @@ describe('a lazy provider', () => {
       const context = yield* Effect.context();
       const run = Effect.runPromiseWith(context);
       let first = true;
+
       const { client } = yield* register(
         edgehogProvider({
           projectId: 1,
@@ -262,6 +274,7 @@ describe('a lazy provider', () => {
           run: (effect) => {
             const stopped = first;
             first = false;
+
             return effect.pipe(
               Effect.provideService(FlagDefinitions, {
                 // Not even its timers go on.
@@ -274,6 +287,7 @@ describe('a lazy provider', () => {
           },
         }),
       );
+
       void client.getBooleanValue('on', false);
       yield* settle;
       const asking = yield* Effect.forkChild(ask(client, 'on'));
@@ -300,16 +314,19 @@ describe('two projects', () => {
             ),
           ),
         );
+
       const answers = yield* Effect.forEach(
         [1, 2],
         Effect.fnUntraced(function* (projectId) {
           const provider = yield* makeProvider({ projectId });
           const { client } = yield* register(provider);
           const details = yield* ask(client, 'same');
+
           return details.value;
         }),
         { concurrency: 1 },
       ).pipe(Effect.provideService(FlagDefinitions, { load }));
+
       assert.deepStrictEqual(answers, [true, false]);
     }),
   );
@@ -331,6 +348,7 @@ describe('a context that cannot be read', () => {
   it.effect('gives the defaults when handed over', () =>
     Effect.gen(function* () {
       const { client } = yield* setup();
+
       const flags = yield* handOver(
         client,
         { on: false, greeting: 'x' },
@@ -340,6 +358,7 @@ describe('a context that cannot be read', () => {
           },
         },
       );
+
       assert.deepStrictEqual(flags, {
         on: { value: false, reason: 'ERROR', errorCode: 'GENERAL' },
         greeting: { value: 'x', reason: 'ERROR', errorCode: 'GENERAL' },
@@ -354,11 +373,13 @@ describe('handing over', () => {
   it.effect('a page holds values and variants, and no rules', () =>
     Effect.gen(function* () {
       const { client } = yield* setup();
+
       const flags = yield* handOver(
         client,
         { ruled: false, greeting: 'hi', off: true, nope: 7 },
         { plan: SECRET },
       );
+
       assert.deepStrictEqual(flags, {
         ruled: { value: true, variant: 'on', reason: 'TARGETING_MATCH' },
         greeting: { value: 'hello', variant: 'base', reason: 'STATIC' },
@@ -381,10 +402,12 @@ describe('handing over', () => {
   it.effect('comes from one state of the definitions, and a fresh one', () =>
     Effect.gen(function* () {
       const on = boolean([{ conditions: [], variant: 'on' }]);
+
       const all = (config: FlagConfig, version: number) =>
         definitions(
           ...Array.map(['a', 'b', 'c'], (key) => define(key, config, version)),
         );
+
       const storage = makeStorage(all(on, 1));
       const provider = yield* Effect.provide(makeProvider(), storage.layer);
       const { client } = yield* register(provider);
@@ -404,11 +427,13 @@ describe('handing over', () => {
     Effect.gen(function* () {
       // Always due, as if a minute passed between any two evaluations.
       let version = 0;
+
       const load = () =>
         TestClock.adjust('1 minute').pipe(
           Effect.andThen(
             Effect.sync(() => {
               version += 1;
+
               return version;
             }),
           ),
@@ -418,10 +443,13 @@ describe('handing over', () => {
             ),
           ),
         );
+
       const provider = yield* makeProvider({ lazy: true }).pipe(
         Effect.provideService(FlagDefinitions, { load }),
       );
+
       const { client } = yield* register(provider);
+
       for (const _time of [1, 2, 3]) {
         const page = yield* handOver(client, { a: '', b: '' }, {});
         assert.strictEqual(page.a?.value, page.b?.value);

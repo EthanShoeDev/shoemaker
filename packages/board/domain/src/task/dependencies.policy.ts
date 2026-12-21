@@ -22,10 +22,12 @@ export class Dependencies extends Domain.Policy('Dependencies', {
 export const DependenciesLive = Dependencies.toLayer(
   Effect.gen(function* () {
     const threads = yield* Thread;
+
     const done = (dependent: ThreadId, dependency: ThreadId) =>
       threads.send(
         MarkDependencyDone.make({ threadId: dependent, dependency }),
       );
+
     return Effect.fn(function* ({ source, event }) {
       yield* Match.valueTags(event, {
         TaskCreated: (created) =>

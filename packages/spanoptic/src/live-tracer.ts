@@ -53,7 +53,10 @@ class LiveSpan extends Tracer.NativeSpan {
     return Predicate.isTagged(this.status, 'Ended');
   }
 
-  override attribute(key: string, value: unknown) {
+  override attribute(
+    key: string,
+    value: Parameters<Tracer.Span['attribute']>[1],
+  ) {
     if (this.#ended) return;
     super.attribute(key, value);
     this.#emit({

@@ -39,10 +39,12 @@ export interface DeployDatabase<E, RIn, R> {
 // Yielded in an Action's init, an output becomes a dependency of the Action.
 const connect = <E, RIn, R>(database: DeployDatabase<E, RIn, R>) =>
   Effect.gen(function* () {
-    for (const output of database.after ?? []) {
-      // oxlint-disable-next-line effecttsgo/floating-effect -- yielding captures it; its value is not used
-      yield* output;
-    }
+    // Yielding an output is running its asEffect().
+    yield* Effect.forEach(database.after ?? [], (output) => output.asEffect(), {
+      concurrency: 1,
+      discard: true,
+    });
+
     return yield* database.client;
   });
 

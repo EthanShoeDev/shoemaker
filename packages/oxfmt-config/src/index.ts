@@ -69,15 +69,18 @@ export type ShoemakerFormatOptions = {
 export const defineShoemakerFormat = ({
   tailwindStylesheet,
   ignorePatterns = [],
-}: ShoemakerFormatOptions = {}): OxfmtConfig => ({
-  ...shoemakerFormat,
-  ignorePatterns: [...sharedIgnorePatterns, ...ignorePatterns],
-  ...(tailwindStylesheet === undefined
-    ? {}
-    : {
-        sortTailwindcss: {
-          stylesheet: tailwindStylesheet,
-          functions: tailwindFunctions,
-        },
-      }),
-});
+}: ShoemakerFormatOptions = {}): OxfmtConfig => {
+  const config: OxfmtConfig = {
+    ...shoemakerFormat,
+    ignorePatterns: [...sharedIgnorePatterns, ...ignorePatterns],
+  };
+
+  if (tailwindStylesheet !== undefined) {
+    config.sortTailwindcss = {
+      stylesheet: tailwindStylesheet,
+      functions: tailwindFunctions,
+    };
+  }
+
+  return config;
+};

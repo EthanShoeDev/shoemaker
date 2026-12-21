@@ -12,6 +12,7 @@ import {
 } from './instance.ts';
 import { isAdminPath, isStop } from './path.ts';
 import { readSession } from './sessions.ts';
+import { storeCall } from './store.ts';
 
 const HTTP_NOT_FOUND = 404;
 const HTTP_SERVER_ERROR = 500;
@@ -38,6 +39,7 @@ const recordStop = Effect.fnUntraced(function* (
   response: HttpServerResponse.HttpServerResponse,
 ) {
   const log = yield* AuditLog;
+
   const entry: NewAuditEntry = {
     actorId: ended.impersonatedBy,
     actorEmail,
@@ -45,9 +47,10 @@ const recordStop = Effect.fnUntraced(function* (
     target: { kind: 'user', id: ended.userId },
     detail: null,
   };
+
   return yield* log.record(entry).pipe(
     Effect.as(response),
-    Effect.catchTag('AuditWriteFailed', (error) =>
+    Effect.catchTag('shoemaker-admin/core/audit/AuditWriteFailed', (error) =>
       Effect.logError(
         'An impersonation was stopped and its audit entry was not written.',
         error,
@@ -72,7 +75,7 @@ const recordStop = Effect.fnUntraced(function* (
 
 const handOver = (auth: AnyAuth, request: Request) =>
   Effect.map(
-    Effect.promise(() => auth.handler(request)),
+    storeCall('answer the request', () => auth.handler(request)),
     HttpServerResponse.fromWeb,
   );
 
@@ -87,17 +90,22 @@ const stopImpersonating = Effect.fn('BetterAuth.stopImpersonating')(function* (
   // As Better Auth will read it: through the cookie cache, when there is one.
   const found = yield* readSession(auth, request.headers, { allowCache: true });
   const actorId = found?.session.impersonatedBy ?? null;
+
   if (found === null || actorId === null) return yield* handOver(auth, request);
-  const actor = yield* Effect.promise(() =>
+
+  const actor = yield* storeCall('find the user', () =>
     context.internalAdapter.findUserById(actorId),
   );
+
   const actorEmail = actor === null ? null : (yield* toStoredUser(actor)).email;
   const { watcher, forget } = watch(context.adapter, found.session.token);
   const answer = yield* Effect.exit(handOver(auth, request));
   forget();
+
   // Whatever the answer: a hook of the project may fail once the session has
   // been ended.
   if (Option.isNone(watcher.ended)) return yield* answer;
+
   const recorded = yield* recordStop(
     watcher.ended.value,
     actorEmail,
@@ -107,6 +115,7 @@ const stopImpersonating = Effect.fn('BetterAuth.stopImpersonating')(function* (
       ),
     ),
   );
+
   return Exit.isSuccess(answer) ? recorded : yield* answer;
 }, Effect.uninterruptible);
 
@@ -120,13 +129,16 @@ export const authHandler = <A extends AnyAuth>(
     const request = yield* Effect.flatMap(
       HttpServerRequest.HttpServerRequest,
       HttpServerRequest.toWeb,
-    ).pipe(Effect.orDie);
+    );
+
     const { auth, context } = yield* openAuth(instance);
     const pathname = pathnameOf(request.url);
     const bases = basePaths(auth, context);
+
     if (isStop(request.method, pathname, bases)) {
       return yield* stopImpersonating(auth, context, request);
     }
+
     return isAdminPath(pathname, bases)
       ? HttpServerResponse.empty({ status: HTTP_NOT_FOUND })
       : yield* handOver(auth, request);

@@ -15,8 +15,10 @@ export const ownCheckFindings = Effect.fnUntraced(function* (
   const names = Array.flatMap(config.checks ?? [], (check) =>
     check.fix === undefined ? [check.check] : [check.check, check.fix],
   );
+
   if (names.length === 0) return [];
   const scripts = (yield* readWorkspace(repo))?.root.pkg.scripts ?? {};
+
   return Array.map(names, (name) =>
     name in scripts
       ? pass(`${name} is a root script`, 'package.json')

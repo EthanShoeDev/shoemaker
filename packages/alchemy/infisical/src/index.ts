@@ -4,6 +4,7 @@ export {
   type FolderAttributes,
   type FolderProps,
 } from './folder.ts';
+
 export {
   Project,
   ProjectProvider,
@@ -11,11 +12,13 @@ export {
   type ProjectProps,
   type ProjectType,
 } from './project.ts';
+
 export {
   Providers,
   providers,
   type ProviderRequirements,
 } from './providers.ts';
+
 export {
   InfisicalStore,
   type InfisicalStoreOptions,

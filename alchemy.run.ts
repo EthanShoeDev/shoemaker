@@ -36,6 +36,7 @@ export default Alchemy.Stack(
         maxPackageSize: ByteSize.megabytes(10),
       },
     });
+
     return { url: registry.url.as<string>() };
   }),
 );

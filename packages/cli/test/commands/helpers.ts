@@ -9,13 +9,16 @@ import { runCapture } from '../../src/engine/process.ts';
 export const run = (args: ReadonlyArray<string>, output: Array<string>) =>
   Effect.gen(function* () {
     const console = yield* TestConsole.make;
+
     const collect = Effect.gen(function* () {
       const lines = [
         ...(yield* console.logLines),
         ...(yield* console.errorLines),
       ];
+
       output.push(...Array.map(lines, String));
     });
+
     return yield* runShoemaker(args).pipe(
       Effect.provideService(Console.Console, console),
       Effect.ensuring(collect),
@@ -27,6 +30,7 @@ export const scratch = (name = 'my-repo') =>
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const tempDir = yield* fs.makeTempDirectoryScoped();
+
     return path.join(tempDir, name);
   });
 
@@ -44,6 +48,7 @@ export const readText = (dir: string, file: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+
     return yield* fs.readFileString(path.join(dir, file));
   });
 

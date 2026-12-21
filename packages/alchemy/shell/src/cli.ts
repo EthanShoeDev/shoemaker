@@ -152,6 +152,7 @@ export const makeStderrLogger = (write: (line: string) => void) =>
       Arr.ensure(message),
       (part): part is string => Predicate.isString(part) && part.length > 0,
     );
+
     if (parts.length === 0) return;
     write(
       `[alchemy-shell] ${Str.toLowerCase(logLevel)}: ${Arr.join(parts, ' ')}\n`,
@@ -187,14 +188,17 @@ const loadWithFlags = Effect.fn('alchemyShell.loadWithFlags')(function* (
   shellEnv: Readonly<Record<string, string>>,
 ) {
   const level = args.logLevel ?? 'Info';
+
   const timeout =
     args.timeout === undefined ? undefined : yield* parseTimeout(args.timeout);
+
   const load = loadStackSecrets({
     entrypoint: args.config ?? Alchemist.DEFAULT_ENTRYPOINT,
     stage: args.stage,
     profile: args.profile,
     shellEnv,
   }).pipe(Effect.provideService(References.MinimumLogLevel, level));
+
   return yield* timeout === undefined
     ? load
     : load.pipe(
@@ -235,14 +239,20 @@ export const makeAlchemyShellCommand = (hooks: CliHooks = {}) =>
     Effect.fn('alchemyShell.command')(function* (args) {
       const level = args.logLevel ?? 'Info';
       const [executable, ...rest] = args.command;
+
       if (executable === undefined) {
         hooks.onExitCode?.(1);
+
         return;
       }
+
       const shellEnv = hooks.shellEnv ?? readProcessEnv();
+
       const only =
         args.only === undefined ? undefined : yield* parseOnly(args.only);
+
       const all = yield* loadWithFlags(args, shellEnv);
+
       const { loaded, env } =
         only === undefined
           ? all
@@ -254,17 +264,20 @@ export const makeAlchemyShellCommand = (hooks: CliHooks = {}) =>
       // command would see them: all of them, or just the --only names.
       if (!args.noCheck && all.definitions !== undefined) {
         yield* rejectDuplicates(all.definitions);
+
         const { failures } = yield* checkDefinitions(
           all.definitions,
           env,
           all.stage,
           only,
         );
+
         if (failures.length > 0) {
           writerOf(
             hooks.writeStderr,
             process.stderr,
           )(`${Arr.join(Arr.map(failures, formatFinding), '\n')}\n`);
+
           return yield* SecretDefinitionsError.make({
             message: `${failures.length} defined values for stage ${all.stage} are missing, empty or invalid, so the command did not start. Set them with \`bun run secrets:set NAME --stage ${all.stage}\`, or pass --no-check to start anyway.`,
           });
@@ -282,6 +295,7 @@ export const makeAlchemyShellCommand = (hooks: CliHooks = {}) =>
         writeStderr: hooks.writeStderr,
         forwardSignals: hooks.forwardSignals,
       });
+
       hooks.onExitCode?.(code);
     }),
   ).pipe(
@@ -306,16 +320,20 @@ export const makeCheckCommand = (hooks: CliHooks = {}) =>
     Effect.fn('alchemyShell.check')(function* (args) {
       const shellEnv = hooks.shellEnv ?? readProcessEnv();
       const secrets = yield* loadWithFlags(args, shellEnv);
+
       const collection = yield* requireDefinitions(
         secrets,
         args.config ?? Alchemist.DEFAULT_ENTRYPOINT,
       );
+
       const values = sourcedValues(secrets);
+
       const { findings, failures } = yield* checkDefinitions(
         collection,
         values,
         secrets.stage,
       );
+
       const extra = undefinedNames(collection, secrets.loaded);
       const target = yield* storeTarget(secrets, collection.store);
       writerOf(
@@ -356,10 +374,12 @@ export const makeSetCommand = (hooks: CliHooks = {}) =>
     Effect.fn('alchemyShell.set')(function* (args) {
       const shellEnv = hooks.shellEnv ?? readProcessEnv();
       const secrets = yield* loadWithFlags(args, shellEnv);
+
       const collection = yield* requireDefinitions(
         secrets,
         args.config ?? Alchemist.DEFAULT_ENTRYPOINT,
       );
+
       const read =
         hooks.readValue ??
         ((name: string) =>
@@ -368,6 +388,7 @@ export const makeSetCommand = (hooks: CliHooks = {}) =>
                 `Value for ${name} (stage ${secrets.stage}, not echoed): `,
               )
             : readPipedStdin());
+
       const input = yield* read(args.name);
       const value = args.raw ? input : trimTrailingNewline(input);
       yield* setSecret(secrets, collection, {
@@ -397,6 +418,7 @@ const VALUE_FLAGS = new Set([
   '--only',
   '--timeout',
 ]);
+
 const BOOLEAN_FLAGS = new Set([
   '--help',
   '-h',
@@ -406,6 +428,7 @@ const BOOLEAN_FLAGS = new Set([
   '--replace',
   '--raw',
 ]);
+
 const SUBCOMMANDS = new Set(['check', 'set']);
 
 /**
@@ -415,14 +438,19 @@ const SUBCOMMANDS = new Set(['check', 'set']);
 const subcommandOf = (argv: ReadonlyArray<string>) => {
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i];
+
     if (token === undefined || token === '--') return undefined;
+
     if (VALUE_FLAGS.has(token)) {
       i += 1;
       continue;
     }
+
     if (Str.startsWith('-')(token)) continue;
+
     return SUBCOMMANDS.has(token) ? { name: token, index: i } : undefined;
   }
+
   return undefined;
 };
 
@@ -435,16 +463,23 @@ const subcommandOf = (argv: ReadonlyArray<string>) => {
 const normalizeArgv = (argv: ReadonlyArray<string>): ReadonlyArray<string> => {
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i];
+
     if (token === undefined) break;
+
     if (token === '--') return argv;
+
     if (VALUE_FLAGS.has(token)) {
       i += 1;
       continue;
     }
+
     if (BOOLEAN_FLAGS.has(token)) continue;
+
     if (Str.startsWith('-')(token)) continue;
+
     return [...argv.slice(0, i), '--', ...argv.slice(i)];
   }
+
   return argv;
 };
 
@@ -460,11 +495,13 @@ export const runCli = (
 ): Effect.Effect<number, never, Alchemist.Services> =>
   Effect.gen(function* () {
     let exitCode = 0;
+
     const writeStderr =
       options.writeStderr ??
       ((chunk: string) => {
         process.stderr.write(chunk);
       });
+
     const hooks: CliHooks = {
       ...options,
       writeStderr,
@@ -472,8 +509,10 @@ export const runCli = (
         exitCode = code;
       },
     };
+
     const subcommand = subcommandOf(argv);
     const version = { version: options.version ?? '0.0.0' };
+
     const args =
       subcommand === undefined
         ? normalizeArgv(argv)
@@ -481,6 +520,7 @@ export const runCli = (
             ...argv.slice(0, subcommand.index),
             ...argv.slice(subcommand.index + 1),
           ];
+
     const run = Match.value(subcommand?.name).pipe(
       Match.when('check', () =>
         Command.runWith(makeCheckCommand(hooks), version)(args),
@@ -505,9 +545,11 @@ export const runCli = (
       Effect.scoped,
       Effect.exit,
     );
+
     if (Exit.isSuccess(exit)) return exitCode;
 
     const squashed = Cause.squash(exit.cause);
+
     // CliError errors are already printed by effect/cli; only print our own failures.
     if (!CliError.isCliError(squashed)) {
       const message =
@@ -515,7 +557,9 @@ export const runCli = (
         Predicate.isString(squashed.message)
           ? squashed.message
           : String(squashed);
+
       writeStderr(`alchemy-shell: ${message}\n`);
     }
+
     return 1;
   });

@@ -34,6 +34,7 @@ const lockOf = Effect.fnUntraced(function* (
       ),
     { concurrency: 1 },
   );
+
   return {
     cliVersion: '0.0.0',
     files: Record.fromEntries(files),
@@ -58,6 +59,7 @@ describe('plan', () => {
         file('adopted.txt', 'v2\n'),
         file('README.md', '# seed\n', 'seed'),
       ];
+
       const repo = makeMemoryRepo({
         'same.txt': 'same\n',
         'safe.txt': 'v1\n',
@@ -65,11 +67,13 @@ describe('plan', () => {
         'adopted.txt': 'theirs\n',
         'README.md': '# my readme\n',
       });
+
       const lock = yield* lockOf([
         [file('same.txt', 'same\n'), 'same\n'],
         [file('safe.txt', 'v1\n'), 'v1\n'],
         [file('edited.txt', 'v1\n'), 'v1\n'],
       ]);
+
       const plan = yield* makePlan(repo, files, lock);
       assert.deepStrictEqual(actions(plan), {
         'new.txt': 'create',
@@ -87,9 +91,11 @@ describe('plan', () => {
       const files = [file('a/x.txt', 'gen\n'), file('b/y.txt', 'gen\n')];
       const repo = makeMemoryRepo({ 'a/x.txt': 'mine\n', 'b/y.txt': 'mine\n' });
       const plan = yield* makePlan(repo, files, undefined, { force: ['a/**'] });
+
       const forced = Option.getOrUndefined(
         Array.findFirst(plan.files, (f) => f.path === 'a/x.txt'),
       );
+
       assert.strictEqual(forced?.action, 'update');
       assert.strictEqual(forced?.forced, true);
       assert.strictEqual(actionOf(plan, 'b/y.txt'), 'untracked');
@@ -102,7 +108,9 @@ describe('plan', () => {
       Effect.gen(function* () {
         const manifest = (workspaces: ReadonlyArray<string>) =>
           jsonMerge('package.json', { workspaces });
+
         const generated = manifest(['apps/*', 'packages/*']);
+
         const text = Effect.fnUntraced(function* (
           workspaces: ReadonlyArray<string>,
         ) {
@@ -110,24 +118,30 @@ describe('plan', () => {
             name: 'x',
             workspaces,
           });
+
           return `${json}\n`;
         });
+
         const disk = Effect.fnUntraced(function* (
           workspaces: ReadonlyArray<string>,
         ) {
           const content = yield* text(workspaces);
+
           return makeMemoryRepo({ 'package.json': content });
         });
+
         const extended = ['apps/*', 'packages/*', 'tools/*'];
         const force = { force: ['**'] };
 
         const extendedRepo = yield* disk(extended);
+
         const adopted = yield* makePlan(
           extendedRepo,
           [generated],
           undefined,
           force,
         );
+
         const clash = adopted.files[0];
         assert.strictEqual(clash?.action, 'conflict');
         assert.include(clash?.reason, '/workspaces: "tools/*"');
@@ -140,12 +154,14 @@ describe('plan', () => {
 
         // Owned files are shoemaker's whole: --force still replaces them.
         const turbo = file('turbo.jsonc', '{ "globalEnv": ["CI"] }\n');
+
         const owned = yield* makePlan(
           makeMemoryRepo({ 'turbo.jsonc': '{ "globalEnv": ["CI", "TZ"] }\n' }),
           [turbo],
           undefined,
           force,
         );
+
         assert.strictEqual(actionOf(owned, 'turbo.jsonc'), 'update');
 
         // With a baseline the list is shoemaker's own, so it may shorten it.
@@ -160,11 +176,13 @@ describe('plan', () => {
   it.effect('formats TypeScript before comparing', () =>
     Effect.gen(function* () {
       const repo = makeMemoryRepo({ 'a.ts': 'export const a = { b: 1 };\n' });
+
       const plan = yield* makePlan(
         repo,
         [file('a.ts', 'export const a = {b:1}')],
         undefined,
       );
+
       assert.strictEqual(actionOf(plan, 'a.ts'), 'unchanged');
     }),
   );
@@ -176,6 +194,7 @@ describe('plan', () => {
         `# Agents\n\n${region('rules', body, '<!--')}\n`,
         'managed',
       );
+
     const onDisk = (body: string) =>
       `# My agents\n\nuser notes\n\n${region('rules', body, '<!--')}\n\nmore notes\n`;
 
@@ -222,6 +241,7 @@ describe('plan', () => {
 
   describe('a file that was owned and is now managed', () => {
     const owned = file('.envrc', 'use flake\n');
+
     const managed = file(
       '.envrc',
       `${region('dev-shell', 'use flake', '#')}\n`,
@@ -250,6 +270,7 @@ describe('plan', () => {
         const repo = makeMemoryRepo({
           '.envrc': 'use flake\neval "$(varlock load)"\n',
         });
+
         const lock = yield* lockOf([[owned, 'use flake\n']]);
         const plan = yield* makePlan(repo, [managed], lock);
         const planned = plan.files[0];
@@ -263,10 +284,13 @@ describe('plan', () => {
         const repo = makeMemoryRepo({
           '.envrc': 'use flake\neval "$(varlock load)"\n',
         });
+
         const lock = yield* lockOf([[owned, 'use flake\n']]);
+
         const plan = yield* makePlan(repo, [managed], lock, {
           force: ['.envrc'],
         });
+
         const planned = plan.files[0];
         assert.strictEqual(planned?.action, 'update');
         assert.strictEqual(planned?.after, managed.content);
@@ -277,6 +301,7 @@ describe('plan', () => {
   describe('json-merge', () => {
     const owned = (version: string) =>
       jsonMerge('config.json', { name: 'x', scripts: { build: version } });
+
     const disk = (build: string, extra = '') =>
       `{\n  "name": "x",\n  "scripts": {\n    "build": "${build}"${extra}\n  }\n}\n`;
 
@@ -285,6 +310,7 @@ describe('plan', () => {
         const repo = makeMemoryRepo({
           'config.json': disk('tsdown', ',\n    "mine": "echo"'),
         });
+
         const lock = yield* lockOf([[owned('tsdown'), disk('tsdown')]]);
         const plan = yield* makePlan(repo, [owned('tsdown')], lock);
         assert.strictEqual(actionOf(plan, 'config.json'), 'unchanged');
@@ -296,6 +322,7 @@ describe('plan', () => {
         const repo = makeMemoryRepo({
           'config.json': disk('tsdown', ',\n    "mine": "echo"'),
         });
+
         const lock = yield* lockOf([[owned('tsdown'), disk('tsdown')]]);
         const plan = yield* makePlan(repo, [owned('tsdown --watch')], lock);
         const planned = plan.files[0];
@@ -314,6 +341,7 @@ describe('plan', () => {
         scripts: { build },
         dependencies: { a: '^1.0.0' },
       });
+
     const manifestOnDisk = (version: string, build: string) =>
       `{\n  "name": "x",\n  "version": "${version}",\n  "scripts": {\n    "build": "${build}"\n  },\n  "dependencies": {\n    "a": "^1.0.0"\n  }\n}\n`;
 
@@ -322,9 +350,11 @@ describe('plan', () => {
         const repo = makeMemoryRepo({
           'package.json': manifestOnDisk('0.2.0', 'tsdown'),
         });
+
         const lock = yield* lockOf([
           [manifest('tsdown'), manifestOnDisk('0.0.0', 'tsdown')],
         ]);
+
         const same = yield* makePlan(repo, [manifest('tsdown')], lock);
         assert.strictEqual(actionOf(same, 'package.json'), 'unchanged');
         const plan = yield* makePlan(repo, [manifest('tsdown -w')], lock);
@@ -341,6 +371,7 @@ describe('plan', () => {
         const written = manifestOnDisk('0.0.0', 'tsdown');
         const owned = ownedSet(manifest('tsdown')) ?? [];
         const repo = makeMemoryRepo({ 'package.json': written });
+
         const sha = yield* fingerprint(
           'json-merge',
           'package.json',
@@ -348,12 +379,14 @@ describe('plan', () => {
           { owned },
           'dependencies',
         );
+
         const lock: Lock = {
           cliVersion: '0.0.0',
           files: {
             'package.json': { strategy: 'json-merge', sha256: sha, owned },
           },
         };
+
         const plan = yield* makePlan(repo, [manifest('tsdown -w')], lock);
         assert.strictEqual(actionOf(plan, 'package.json'), 'update');
       }),
@@ -375,10 +408,12 @@ describe('plan', () => {
       Effect.gen(function* () {
         const files = [file('a.txt', 'a\n'), file('b.txt', 'b2\n')];
         const repo = makeMemoryRepo({ 'b.txt': 'edited\n', 'gone.txt': 'x' });
+
         const previous = yield* lockOf([
           [file('b.txt', 'b1\n'), 'b1\n'],
           [file('gone.txt', 'x'), 'x'],
         ]);
+
         const plan = yield* makePlan(repo, files, previous);
         assert.deepStrictEqual(plan.orphans, ['gone.txt']);
         const next = yield* nextLock(previous, plan, '9.9.9');
@@ -394,6 +429,7 @@ describe('plan', () => {
 
 describe('an app changes kind', () => {
   const seed = (path: string, content: string) => file(path, content, 'seed');
+
   // What the old kind (tanstack-start) wrote, as the lock recorded it.
   const tanstackStartLock = Effect.gen(function* () {
     const lock = yield* lockOf([
@@ -404,11 +440,13 @@ describe('an app changes kind', () => {
       [seed('apps/site/edited-main.txt', 'tanstack\n'), 'tanstack\n'],
       [seed('apps/other/keep.txt', 'other\n'), 'other\n'],
     ]);
+
     return {
       ...lock,
       apps: { site: 'tanstack-start', other: 'tanstack-start' },
     };
   });
+
   // What the new kind (effect-ui) generates.
   const effectUi = [
     seed('apps/site/styles.txt', 'effect-ui styles\n'),
@@ -416,6 +454,7 @@ describe('an app changes kind', () => {
     seed('apps/site/deleted.txt', 'effect-ui\n'),
     seed('apps/other/keep.txt', 'other v2\n'),
   ];
+
   const disk = {
     'apps/site/styles.txt': 'tanstack styles\n',
     'apps/site/readme.txt': 'tanstack readme, edited\n',
@@ -423,14 +462,17 @@ describe('an app changes kind', () => {
     'apps/site/edited-main.txt': 'tanstack, edited\n',
     'apps/other/keep.txt': 'other\n',
   };
+
   const apps = { site: 'effect-ui', other: 'tanstack-start' };
 
   it.effect('replaces untouched starter files and keeps edited ones', () =>
     Effect.gen(function* () {
       const lock = yield* tanstackStartLock;
+
       const plan = yield* makePlan(makeMemoryRepo(disk), effectUi, lock, {
         apps,
       });
+
       assert.deepStrictEqual(plan.kindChanges, [
         { app: 'site', from: 'tanstack-start', to: 'effect-ui' },
       ]);
@@ -450,10 +492,12 @@ describe('an app changes kind', () => {
   it.effect('--force takes the new kind for edited starter files', () =>
     Effect.gen(function* () {
       const lock = yield* tanstackStartLock;
+
       const plan = yield* makePlan(makeMemoryRepo(disk), effectUi, lock, {
         apps,
         force: ['apps/site/**'],
       });
+
       assert.strictEqual(actionOf(plan, 'apps/site/readme.txt'), 'update');
     }),
   );
@@ -461,18 +505,22 @@ describe('an app changes kind', () => {
   it.effect('the lock keeps the old kind until no file is blocked', () =>
     Effect.gen(function* () {
       const lock = yield* tanstackStartLock;
+
       const blocked = yield* makePlan(makeMemoryRepo(disk), effectUi, lock, {
         apps,
       });
+
       const pending = yield* nextLock(lock, blocked, '0.0.0');
       assert.deepStrictEqual(pending.apps, {
         site: 'tanstack-start',
         other: 'tanstack-start',
       });
+
       const forced = yield* makePlan(makeMemoryRepo(disk), effectUi, lock, {
         apps,
         force: ['**'],
       });
+
       const done = yield* nextLock(lock, forced, '0.0.0');
       assert.deepStrictEqual(done.apps, apps);
       assert.notProperty(done.files, 'apps/site/main.txt');
@@ -484,9 +532,11 @@ describe('an app changes kind', () => {
     () =>
       Effect.gen(function* () {
         const { apps: _, ...old } = yield* tanstackStartLock;
+
         const plan = yield* makePlan(makeMemoryRepo(disk), effectUi, old, {
           apps,
         });
+
         assert.deepStrictEqual(plan.kindChanges, []);
         assert.deepStrictEqual(plan.removed, []);
         assert.strictEqual(actionOf(plan, 'apps/site/styles.txt'), 'skip');

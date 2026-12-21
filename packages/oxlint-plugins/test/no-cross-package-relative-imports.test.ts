@@ -2,6 +2,7 @@ import plugin from '../src/no-cross-package-relative-imports.ts';
 import { fixture, ruleOf, tester } from './rule-tester.ts';
 
 const filename = fixture('packages/app/src/index.ts');
+
 const crossing = (spec: string, targetPackage: string) => ({
   messageId: 'noCrossPackageRelativeImport',
   data: { spec, targetPackage },

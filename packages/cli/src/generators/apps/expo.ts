@@ -40,6 +40,7 @@ const dependencies = [
   // Tailwind classes on React Native components, compiled by Metro.
   'uniwind',
 ];
+
 const devDependencies = [
   ...toolchainDevDependencies,
   '@types/react',
@@ -50,6 +51,7 @@ const devDependencies = [
 // package.json, so the seed leaves it out.
 const appConfig = (app: App) => {
   const release = app.androidRelease !== undefined;
+
   return `import type { ExpoConfig } from 'expo/config';
 ${release ? "\nimport { withAndroidRelease } from './android-release.ts';\n" : ''}
 const config: ExpoConfig = {
@@ -120,6 +122,7 @@ const indexSource = (themed: boolean) => {
   const [screen, title] = themed
     ? ['bg-background', 'text-foreground']
     : ['bg-white dark:bg-neutral-950', 'text-neutral-950 dark:text-white'];
+
   return `import { Stack } from 'expo-router';
 import { Text, View } from 'react-native';
 
@@ -185,6 +188,16 @@ const tsconfig = (dir: string) =>
 
 export const expoApp = (ctx: GenContext, app: App): Contribution => {
   const dir = appDir(app);
+
+  const scripts = {
+    dev: 'expo start',
+    // `expo prebuild` rewrites exactly `expo start --ios` / `--android`
+    // to `expo run:*`; the short flags keep these as sync wrote them.
+    ios: 'expo start -i',
+    android: 'expo start -a',
+    clean: 'rm -rf .expo .turbo',
+  };
+
   const base: Contribution = {
     files: [
       workspacePackageJson(ctx, {
@@ -193,17 +206,10 @@ export const expoApp = (ctx: GenContext, app: App): Contribution => {
         // Metro and the Expo CLI load this package as CommonJS.
         module: false,
         sharedTsconfig: false,
-        scripts: {
-          dev: 'expo start',
-          // `expo prebuild` rewrites exactly `expo start --ios` / `--android`
-          // to `expo run:*`; the short flags keep these as sync wrote them.
-          ios: 'expo start -i',
-          android: 'expo start -a',
-          clean: 'rm -rf .expo .turbo',
-          ...(app.androidRelease === undefined
-            ? {}
-            : { 'build:apk': apkScript }),
-        },
+        scripts:
+          app.androidRelease === undefined
+            ? scripts
+            : { ...scripts, 'build:apk': apkScript },
         dependencies,
         devDependencies,
         workspaceDependencies: themeDependency(ctx),
@@ -234,6 +240,7 @@ export const expoApp = (ctx: GenContext, app: App): Contribution => {
     gitignore: ['.expo/', 'expo-env.d.ts'],
     ignore: [`${dir}/uniwind-types.d.ts`],
   };
+
   return app.androidRelease === undefined
     ? base
     : mergeContributions([base, androidRelease(ctx, app, app.androidRelease)]);

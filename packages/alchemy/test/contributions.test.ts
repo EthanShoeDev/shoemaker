@@ -31,18 +31,23 @@ describe('alchemy.contributes', () => {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const root = path.resolve(import.meta.dirname, '..');
+
         const build =
           yield* Schema.decodeUnknownEffect(BuildConfig)(tsdownConfig);
+
         const manifest = yield* fs
           .readFileString(path.join(root, 'package.json'))
           .pipe(Effect.flatMap(Schema.decodeUnknownEffect(Manifest)));
+
         const names = yield* fs.readDirectory(root);
+
         // A file at the top (README.md) fails `exists` with ENOTDIR.
         const modules = yield* Effect.filter(names, (name) =>
           fs
             .exists(path.join(root, name, 'src/auth-provider.ts'))
             .pipe(Effect.orElseSucceed(() => false)),
         );
+
         assert.includeMembers(modules, ['gitea', 'grafana']);
 
         for (const dir of modules) {

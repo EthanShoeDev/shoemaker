@@ -214,8 +214,11 @@ yield* client.flags.create({
 ```
 
 Errors are the admin's `Unauthorized` and `Forbidden`, and `FlagProjectNotFound`,
-`FlagNotFound`, `FlagKeyTaken`, `FlagTypeFixed`, `FlagChanged`, `FlagUnreadable`
-and `FlagLimitReached`.
+`FlagNotFound`, `FlagKeyTaken`, `FlagTypeFixed`, `FlagChanged`, `FlagUnreadable`,
+`FlagLimitReached` and `FlagStoreUnavailable` (503, when storage could not
+answer; the cause is in the server's log). Each `_tag` is the class name under
+`shoemaker-edgehog/core/flag-errors/`, such as
+`shoemaker-edgehog/core/flag-errors/FlagNotFound`.
 
 A save or delete names the version it was made from, and is refused with
 `FlagChanged` if somebody else saved first. Every change is in the audit

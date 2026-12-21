@@ -36,27 +36,35 @@ export const usersSuite = <E>(
     const host = yield* makeHost(backend);
     const accounts = Context.get(host.services, Accounts);
     const sessions = Context.get(host.services, AdminSessions);
+
     const ada = yield* accounts.create({
       email: 'ada@example.com',
       name: 'Ada',
       roles: 'admin',
     });
+
     const customer = yield* accounts.create({
       email: 'customer@example.com',
       name: 'Customer',
     });
+
     const cookie = yield* accounts.signIn(ada.id);
+
     const asAda = (path: string, init?: RequestInit) =>
       host.send(`/admin${path}`, as(cookie, init));
+
     const sessionOf = (held: string) =>
       sessions.find(Headers.fromInput({ cookie: held }));
+
     const audit = Effect.flatMap(asAda('/audit'), (response) =>
       json(AuditPage, response),
     ).pipe(Effect.map((page) => page.items));
+
     const user = (id: string) =>
       Effect.flatMap(asAda(`/users/${id}`), (response) =>
         json(AdminUser, response),
       );
+
     return { ...host, accounts, ada, customer, asAda, sessionOf, audit, user };
   });
 
@@ -65,14 +73,17 @@ export const usersSuite = <E>(
       it.effect('newest first, a page at a time', () =>
         Effect.gen(function* () {
           const { asAda, customer, ada } = yield* setup;
+
           const first = yield* Effect.flatMap(
             asAda('/users?limit=1'),
             (response) => json(AdminUserPage, response),
           );
+
           const second = yield* Effect.flatMap(
             asAda('/users?limit=1&offset=1'),
             (response) => json(AdminUserPage, response),
           );
+
           assert.deepStrictEqual(
             Array.map([...first.items, ...second.items], (found) => found.id),
             [customer.id, ada.id],
@@ -84,10 +95,12 @@ export const usersSuite = <E>(
       it.effect('Search', () =>
         Effect.gen(function* () {
           const { asAda, ada } = yield* setup;
+
           const page = yield* Effect.flatMap(
             asAda('/users?search=%20ADA%20'),
             (response) => json(AdminUserPage, response),
           );
+
           assert.deepStrictEqual(
             Array.map(page.items, (found) => found.id),
             [ada.id],
@@ -99,11 +112,13 @@ export const usersSuite = <E>(
       it.effect('Search takes wildcards literally', () =>
         Effect.gen(function* () {
           const { asAda } = yield* setup;
+
           for (const term of ['%25', '_']) {
             const page = yield* Effect.flatMap(
               asAda(`/users?search=${term}`),
               (response) => json(AdminUserPage, response),
             );
+
             assert.strictEqual(page.total, 0, term);
           }
         }),
@@ -117,20 +132,25 @@ export const usersSuite = <E>(
             (n) => accounts.create({ email: `many-${n}@example.com` }),
             { concurrency: 1, discard: true },
           );
+
           const page = yield* Effect.flatMap(
             asAda('/users?limit=1000'),
             (response) => json(AdminUserPage, response),
           );
+
           assert.strictEqual(page.items.length, 100);
           assert.strictEqual(page.total, 102);
+
           const rest = yield* Effect.flatMap(
             asAda('/users?limit=100&offset=100'),
             (response) => json(AdminUserPage, response),
           );
+
           const ids = Array.map(
             [...page.items, ...rest.items],
             (found) => found.id,
           );
+
           assert.strictEqual(Array.dedupe(ids).length, 102);
         }),
       );
@@ -138,18 +158,23 @@ export const usersSuite = <E>(
       it.effect('a page size or offset out of range is brought into it', () =>
         Effect.gen(function* () {
           const { asAda } = yield* setup;
+
           for (const query of ['limit=0', 'limit=-5', 'limit=0.5']) {
             const page = yield* Effect.flatMap(
               asAda(`/users?${query}`),
               (response) => json(AdminUserPage, response),
             );
+
             assert.strictEqual(page.items.length, 1, query);
           }
+
           const page = yield* Effect.flatMap(
             asAda('/users?offset=-3'),
             (response) => json(AdminUserPage, response),
           );
+
           assert.strictEqual(page.items.length, 2);
+
           for (const query of ['limit=NaN', 'offset=Infinity', 'limit=x']) {
             const response = yield* asAda(`/users?${query}`);
             assert.strictEqual(response.status, 400, query);
@@ -179,11 +204,13 @@ export const usersSuite = <E>(
           const { asAda } = yield* setup;
           const missing = yield* asAda('/users/nobody');
           assert.strictEqual(missing.status, 404);
+
           for (const action of ['ban', 'unban', 'impersonate']) {
             const response = yield* asAda(
               `/users/nobody/${action}`,
               post(action === 'ban' ? {} : undefined),
             );
+
             assert.strictEqual(response.status, 404, action);
           }
         }),
@@ -196,14 +223,17 @@ export const usersSuite = <E>(
         Effect.gen(function* () {
           const { accounts, ada, asAda, audit, customer, sessionOf, user } =
             yield* setup;
+
           const started = yield* DateTime.now;
           const held = yield* accounts.signIn(customer.id);
           const before = yield* sessionOf(held);
           assert.isTrue(Option.isSome(before));
+
           const banned = yield* asAda(
             `/users/${customer.id}/ban`,
             post({ reason: 'Abuse' }),
           );
+
           assert.strictEqual(banned.status, 204);
           const after = yield* sessionOf(held);
           assert.isTrue(Option.isNone(after));
@@ -262,15 +292,19 @@ export const usersSuite = <E>(
       it.effect('a banned admin loses the users they impersonate', () =>
         Effect.gen(function* () {
           const { accounts, asAda, customer, send, sessionOf } = yield* setup;
+
           const other = yield* accounts.create({
             email: 'other@example.com',
             roles: 'admin',
           });
+
           const otherCookie = yield* accounts.signIn(other.id);
+
           const impersonation = yield* send(
             `/admin/users/${customer.id}/impersonate`,
             as(otherCookie, post()),
           );
+
           const held = cookieFrom(impersonation);
           const before = yield* sessionOf(held);
           assert.isTrue(Option.isSome(before));
@@ -306,10 +340,12 @@ export const usersSuite = <E>(
       it.effect('Impersonating a customer', () =>
         Effect.gen(function* () {
           const { ada, asAda, audit, customer, send, sessionOf } = yield* setup;
+
           const response = yield* asAda(
             `/users/${customer.id}/impersonate`,
             post(),
           );
+
           assert.strictEqual(response.status, 204);
           const held = cookieFrom(response);
           const found = yield* sessionOf(held);
@@ -331,10 +367,12 @@ export const usersSuite = <E>(
         Effect.gen(function* () {
           const { accounts, asAda, customer } = yield* setup;
           yield* accounts.setRoles(customer.id, 'host, user');
+
           const response = yield* asAda(
             `/users/${customer.id}/impersonate`,
             post(),
           );
+
           assert.strictEqual(response.status, 204);
         }),
       );
@@ -342,15 +380,19 @@ export const usersSuite = <E>(
       it.effect('Impersonating an admin', () =>
         Effect.gen(function* () {
           const { accounts, asAda, audit, customer } = yield* setup;
+
           for (const roles of ['admin', 'user, support', 'host,lister ']) {
             yield* accounts.setRoles(customer.id, roles);
+
             const response = yield* asAda(
               `/users/${customer.id}/impersonate`,
               post(),
             );
+
             assert.strictEqual(response.status, 403, roles);
             assert.deepStrictEqual(response.headers.getSetCookie(), []);
           }
+
           const recorded = yield* audit;
           assert.deepStrictEqual(recorded, []);
         }),
@@ -359,15 +401,19 @@ export const usersSuite = <E>(
       it.effect('impersonating an admin with the extra permission', () =>
         Effect.gen(function* () {
           const { accounts, ada, send } = yield* setup;
+
           const owner = yield* accounts.create({
             email: 'owner@example.com',
             roles: 'user, owner',
           });
+
           const cookie = yield* accounts.signIn(owner.id);
+
           const response = yield* send(
             `/admin/users/${ada.id}/impersonate`,
             as(cookie, post()),
           );
+
           assert.strictEqual(response.status, 204);
         }),
       );
@@ -375,16 +421,20 @@ export const usersSuite = <E>(
       it.effect('impersonating an admin with the permissions split', () =>
         Effect.gen(function* () {
           const { accounts, ada, send } = yield* setup;
+
           // `admin` grants `impersonate`, another role `impersonate-admins`.
           const split = yield* accounts.create({
             email: 'split@example.com',
             roles: 'admin, adminImpersonator',
           });
+
           const cookie = yield* accounts.signIn(split.id);
+
           const response = yield* send(
             `/admin/users/${ada.id}/impersonate`,
             as(cookie, post()),
           );
+
           assert.strictEqual(response.status, 403);
         }),
       );
@@ -392,24 +442,30 @@ export const usersSuite = <E>(
       it.effect('yourself, or a banned user', () =>
         Effect.gen(function* () {
           const { accounts, asAda, customer, send } = yield* setup;
+
           // One who may impersonate admins, so only the rule against oneself
           // refuses.
           const owner = yield* accounts.create({
             email: 'owner@example.com',
             roles: 'owner',
           });
+
           const cookie = yield* accounts.signIn(owner.id);
+
           const self = yield* send(
             `/admin/users/${owner.id}/impersonate`,
             as(cookie, post()),
           );
+
           assert.strictEqual(self.status, 403);
           assert.deepStrictEqual(self.headers.getSetCookie(), []);
           yield* asAda(`/users/${customer.id}/ban`, post({}));
+
           const banned = yield* asAda(
             `/users/${customer.id}/impersonate`,
             post(),
           );
+
           assert.strictEqual(banned.status, 403);
         }),
       );

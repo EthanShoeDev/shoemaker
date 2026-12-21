@@ -42,7 +42,7 @@ export interface TestInstance extends AnyAuth {
     }) => Promise<{ headers: Headers }>;
     readonly resetPassword: (input: {
       body: { newPassword: string; token: string };
-    }) => Promise<unknown>;
+    }) => Promise<{ status: boolean }>;
   };
 }
 
@@ -91,12 +91,16 @@ export interface TestAuth {
 class MailerDown extends Schema.TaggedError<
   MailerDown,
   { readonly brand: unique symbol }
->()('MailerDown', { message: Schema.String }) {}
+>()('shoemaker-admin/test/better-auth-support/auth/MailerDown', {
+  message: Schema.String,
+}) {}
 
 class Refused extends Schema.TaggedError<
   Refused,
   { readonly brand: unique symbol }
->()('Refused', { cause: Schema.Defect() }) {}
+>()('shoemaker-admin/test/better-auth-support/auth/Refused', {
+  cause: Schema.Defect(),
+}) {}
 
 interface Link {
   readonly user: { readonly email: string };
@@ -119,13 +123,16 @@ interface Mailbox {
 const deliver = (mailbox: Mailbox) => (link: Link) => {
   const failed = () => {
     mailbox.lost.push(link);
+
     return Promise.reject(
       MailerDown.make({ message: `down: ${link.url} ${btoa(link.url)}` }),
     );
   };
+
   if (mailbox.broken || mailbox.refuses === link.user.email) return failed();
   const landing = new URL(link.url).searchParams.get('callbackURL') ?? '';
   mailbox.sent.push({ to: link.user.email, token: link.token, landing });
+
   return mailbox.late ? failed() : Promise.resolve();
 };
 
@@ -170,6 +177,7 @@ export const makeAuthOver = <E>(
     late: false,
     refuses: null,
   };
+
   return BetterAuth({
     ...options,
     ...extra,
@@ -188,6 +196,7 @@ export const makeAuthOver = <E>(
   }).pipe(
     Effect.map((instance) => {
       const guarded: AuthInstance<GuardedInstance> = instance;
+
       return {
         auth: instance.auth,
         mailbox,
@@ -201,6 +210,7 @@ export const makeAuthOver = <E>(
           const spied: AuthInstance<GuardedInstance> = {
             auth: Effect.map(guarded.auth, (auth) => ({ ...auth, handler })),
           };
+
           return authHandler(spied);
         },
       };
@@ -216,12 +226,15 @@ export const makeAuth = (db: TestDb, extra: Extra = {}, beside: Beside = {}) =>
 // What a browser would send back, with the cookies Better Auth expired left out.
 export const cookieHeader = (setCookies: ReadonlyArray<string>) => {
   const jar = new Map<string, string>();
+
   for (const setCookie of setCookies) {
     const [pair] = String.split(setCookie, ';');
     const [name] = String.split(pair, '=');
+
     if (/max-age=0/iu.test(setCookie)) jar.delete(name);
     else jar.set(name, pair);
   }
+
   return Array.join([...jar.values()], '; ');
 };
 
@@ -235,12 +248,14 @@ export const memoryStorage = (values: Map<string, string>) =>
       Effect.sync(() => {
         const value = values.get(key) ?? null;
         values.delete(key);
+
         return value;
       }),
     increment: (key) =>
       Effect.sync(() => {
         const next = Number(values.get(key) ?? 0) + 1;
         values.set(key, globalThis.String(next));
+
         return next;
       }),
   });
@@ -256,7 +271,9 @@ export const openContext = (auth: TestAuth) =>
 export const updateUser = (
   auth: TestAuth,
   id: string,
-  data: Record<string, unknown>,
+  data: Parameters<
+    Awaited<AnyAuth['$context']>['internalAdapter']['updateUser']
+  >[1],
 ) =>
   Effect.flatMap(openContext(auth), ({ internalAdapter }) =>
     Effect.promise(() => internalAdapter.updateUser(id, data)),
@@ -264,9 +281,11 @@ export const updateUser = (
 
 export const makeAccounts = (auth: TestAuth) => {
   let created = 0;
+
   return Accounts.of({
     create: Effect.fnUntraced(function* (account) {
       const instance = yield* openInstance(auth);
+
       const { user } = yield* Effect.promise(() =>
         instance.api.signUpEmail({
           body: {
@@ -276,26 +295,32 @@ export const makeAccounts = (auth: TestAuth) => {
           },
         }),
       );
+
       created += 1;
       yield* updateUser(auth, user.id, {
         role: account.roles ?? 'user',
         emailVerified: true,
         createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, created)),
       });
+
       return { id: user.id, email: user.email };
     }),
     signIn: Effect.fnUntraced(function* (id) {
       const { internalAdapter } = yield* openContext(auth);
+
       const user = yield* Effect.promise(() =>
         internalAdapter.findUserById(id),
       );
+
       const instance = yield* openInstance(auth);
+
       const { headers } = yield* Effect.promise(() =>
         instance.api.signInEmail({
           body: { email: user?.email ?? '', password: PASSWORD },
           returnHeaders: true,
         }),
       );
+
       return cookieHeader(headers.getSetCookie());
     }),
     setRoles: (id, stored) =>
@@ -312,6 +337,7 @@ export const makeAccounts = (auth: TestAuth) => {
     }),
     signInWith: Effect.fnUntraced(function* (email, password) {
       const instance = yield* openInstance(auth);
+
       return yield* Effect.tryPromise({
         try: () =>
           instance.api.signInEmail({

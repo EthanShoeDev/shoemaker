@@ -40,6 +40,7 @@ export const turboJsonc: DoctorCheck = {
     'turbo is configured with turbo.jsonc (root and packages), not turbo.json',
   run: Effect.fnUntraced(function* (repo) {
     const json = yield* repo.glob('**/turbo.json');
+
     if (json.length > 0) {
       return Array.map(json, (path) =>
         fail(`${path} should be turbo.jsonc`, {
@@ -48,9 +49,12 @@ export const turboJsonc: DoctorCheck = {
         }),
       );
     }
+
     if (yield* repo.exists('turbo.jsonc')) return [pass('turbo.jsonc')];
+
     if (yield* repo.exists('nx.json'))
       return [pass('nx.json (task runner: nx)')];
+
     return [
       fail('no task runner config (turbo.jsonc or nx.json)', {
         fix: 'shoemaker adopt, then shoemaker sync renders turbo.jsonc',
@@ -78,21 +82,30 @@ export const turboFixUncached: DoctorCheck = {
   run: Effect.fnUntraced(function* (repo) {
     const paths = yield* repo.glob('**/turbo.json{,c}');
     const cached: Array<string> = [];
-    for (const path of paths) {
-      const turboSource = yield* repo.read(path);
-      const turbo = decodeJsonc(TurboTasks, turboSource);
-      if (Option.isNone(turbo)) continue;
-      for (const [key, task] of Record.toEntries(turbo.value.tasks ?? {})) {
-        // `"command": null` opts a package out: nothing runs, so nothing caches.
-        const runs = !(
-          Predicate.isObject(task) &&
-          (task.cache === false || task.command === null)
-        );
-        if (isFixTask(key) && runs) {
-          cached.push(`${path}#${key}`);
+
+    yield* Effect.forEach(
+      paths,
+      Effect.fnUntraced(function* (path) {
+        const turboSource = yield* repo.read(path);
+        const turbo = decodeJsonc(TurboTasks, turboSource);
+
+        if (Option.isNone(turbo)) return;
+
+        for (const [key, task] of Record.toEntries(turbo.value.tasks ?? {})) {
+          // `"command": null` opts a package out: nothing runs, so nothing caches.
+          const runs = !(
+            Predicate.isObject(task) &&
+            (task.cache === false || task.command === null)
+          );
+
+          if (isFixTask(key) && runs) {
+            cached.push(`${path}#${key}`);
+          }
         }
-      }
-    }
+      }),
+      { concurrency: 1, discard: true },
+    );
+
     return cached.length === 0
       ? [pass('no fix task is cached')]
       : [
@@ -120,6 +133,7 @@ export const turboTaskCommands: DoctorCheck = {
     'A leaf command every package runs is one turbo.jsonc task `command`, not a script copied into each package.json',
   run: Effect.fnUntraced(function* (repo) {
     const copies = yield* commandCopies(repo);
+
     if (copies.length > 0) {
       return [
         fail(
@@ -132,19 +146,25 @@ export const turboTaskCommands: DoctorCheck = {
         ),
       ];
     }
+
     const workspace = yield* readWorkspace(repo);
+
     const turbo =
       (yield* repo.exists('turbo.jsonc')) || (yield* repo.exists('turbo.json'));
+
     const packages = workspace?.packages ?? [];
+
     if (!turbo || packages.length < 2)
       return [pass('no package scripts copy a turbo task command')];
     const [first, ...rest] = packages;
+
     const shared = Array.filter(
       Record.toEntries(first?.pkg.scripts ?? {}),
       ([name, command]) =>
         !LIFECYCLE.has(name) &&
         Array.every(rest, (m) => m.pkg.scripts?.[name] === command),
     );
+
     return shared.length === 0
       ? [pass('no script is copied into every package')]
       : [
@@ -166,14 +186,17 @@ export const scriptNames: DoctorCheck = {
     'Scripts are named <tool>:check / <tool>:fix (not lint:<tool>, fmt:*)',
   run: Effect.fnUntraced(function* (repo) {
     const manifests = yield* manifestsOf(repo);
+
     const drifted = Array.flatMap(scriptsOf(manifests), (s) => {
       const to = renameScript(s.name, s.command);
+
       return to === undefined
         ? []
         : [
             `${s.name} -> ${to}${s.manifest.dir === '' ? '' : ` (${s.manifest.dir})`}`,
           ];
     });
+
     return drifted.length === 0
       ? [pass('script names follow <tool>:check / <tool>:fix')]
       : [
@@ -191,13 +214,17 @@ export const bunTest: DoctorCheck = {
     "Tests run through vitest (`bun run test`), never `bun test`, unless the config sets testRunner: 'bun'",
   run: Effect.fnUntraced(function* (repo) {
     const config = (yield* repo.read('shoemaker.config.ts')) ?? '';
+
     if (/\btestRunner:\s*['"]bun['"]/u.test(config)) {
       return [pass("testRunner: 'bun'; tests run on bun test")];
     }
+
     const manifests = yield* manifestsOf(repo);
+
     const flagged = Array.filter(scriptsOf(manifests), (s) =>
       /\bbun test\b/u.test(s.command),
     );
+
     return flagged.length === 0
       ? [pass('no `bun test` scripts')]
       : [
@@ -218,11 +245,13 @@ export const effectTsgo: DoctorCheck = {
   run: Effect.fnUntraced(function* (repo) {
     const manifests = yield* manifestsOf(repo);
     const [root] = manifests;
+
     if (root === undefined) return [];
     const usesEffect = Array.some(manifests, (m) => hasDep(m.pkg, 'effect'));
     const tsgo = Array.some(manifests, (m) => hasDep(m.pkg, '@effect/tsgo'));
     const prepare = root.pkg.scripts?.prepare;
     const findings: Array<Finding> = [];
+
     if (
       !tsgo &&
       Array.some(manifests, (m) => hasDep(m.pkg, '@effect/language-service'))
@@ -233,6 +262,7 @@ export const effectTsgo: DoctorCheck = {
         }),
       );
     }
+
     if (
       tsgo &&
       (prepare === undefined ||
@@ -248,6 +278,7 @@ export const effectTsgo: DoctorCheck = {
         ),
       );
     }
+
     if (!tsgo && usesEffect && findings.length === 0) {
       findings.push(
         fail('uses effect without @effect/tsgo', {
@@ -255,10 +286,12 @@ export const effectTsgo: DoctorCheck = {
         }),
       );
     }
+
     if (findings.length === 0)
       findings.push(
         pass(tsgo ? 'effect-tsgo patch --oxlint' : 'no Effect dependency'),
       );
+
     return findings;
   }),
 };
@@ -285,37 +318,48 @@ export const effectImportStyle: DoctorCheck = {
     'A tsconfig that sets its own plugins keeps an Effect import style (barrelImportPackages)',
   run: Effect.fnUntraced(function* (repo) {
     const manifests = yield* manifestsOf(repo);
+
     if (!Array.some(manifests, (m) => hasDep(m.pkg, 'effect'))) return [];
     const paths = yield* repo.glob('**/tsconfig*.json');
     const findings: Array<Finding> = [];
-    for (const path of paths) {
-      const text = yield* repo.read(path);
-      const config = decodeJsonc(LanguageService, text);
-      const plugins = Option.flatMapNullishOr(
-        config,
-        (c) => c.compilerOptions?.plugins,
-      );
-      if (Option.isNone(plugins)) continue;
-      const styled = Array.some(
-        plugins.value,
-        (plugin) =>
-          plugin.name === '@effect/language-service' &&
-          Array.some(
-            [
-              ...(plugin.barrelImportPackages ?? []),
-              ...(plugin.namespaceImportPackages ?? []),
-            ],
-            (name) => name === 'effect',
-          ),
-      );
-      if (!styled)
-        findings.push(
-          fail(`${path} sets plugins without an Effect import style`, {
-            path,
-            fix: 'add { "name": "@effect/language-service", "diagnostics": false, "barrelImportPackages": ["effect"] } to its plugins, or drop plugins to inherit it',
-          }),
+
+    yield* Effect.forEach(
+      paths,
+      Effect.fnUntraced(function* (path) {
+        const text = yield* repo.read(path);
+        const config = decodeJsonc(LanguageService, text);
+
+        const plugins = Option.flatMapNullishOr(
+          config,
+          (c) => c.compilerOptions?.plugins,
         );
-    }
+
+        if (Option.isNone(plugins)) return;
+
+        const styled = Array.some(
+          plugins.value,
+          (plugin) =>
+            plugin.name === '@effect/language-service' &&
+            Array.some(
+              [
+                ...(plugin.barrelImportPackages ?? []),
+                ...(plugin.namespaceImportPackages ?? []),
+              ],
+              (name) => name === 'effect',
+            ),
+        );
+
+        if (!styled)
+          findings.push(
+            fail(`${path} sets plugins without an Effect import style`, {
+              path,
+              fix: 'add { "name": "@effect/language-service", "diagnostics": false, "barrelImportPackages": ["effect"] } to its plugins, or drop plugins to inherit it',
+            }),
+          );
+      }),
+      { concurrency: 1, discard: true },
+    );
+
     return findings.length > 0
       ? findings
       : [pass('Effect imports from the barrel, or a declared style')];
@@ -328,12 +372,15 @@ export const typescript7: DoctorCheck = {
     'Typecheck uses TS 7 `tsc`, not `tsgo` / @typescript/native-preview',
   run: Effect.fnUntraced(function* (repo) {
     const workspace = yield* readWorkspace(repo);
+
     if (workspace === undefined) return [];
     const manifests = [workspace.root, ...workspace.packages];
     const findings: Array<Finding> = [];
+
     const tsgoScripts = Array.filter(scriptsOf(manifests), (s) =>
       invokes(s.command, 'tsgo'),
     );
+
     if (tsgoScripts.length > 0) {
       findings.push(
         fail(
@@ -342,9 +389,11 @@ export const typescript7: DoctorCheck = {
         ),
       );
     }
+
     const preview = Array.filter(manifests, (m) =>
       hasDep(m.pkg, '@typescript/native-preview'),
     );
+
     if (preview.length > 0) {
       findings.push(
         fail(
@@ -353,16 +402,21 @@ export const typescript7: DoctorCheck = {
         ),
       );
     }
+
     const versions = Array.flatMap(manifests, (m) => {
       const version = allDeps(m.pkg).typescript;
+
       if (version === undefined) return [];
+
       return [
         String.startsWith('catalog:')(version)
           ? (workspace.catalog.typescript ?? version)
           : version,
       ];
     });
+
     const old = Array.filter(versions, (v) => (majorOf(v) ?? 7) < 7);
+
     if (old.length > 0) {
       findings.push(
         fail(`typescript ${listSome(Array.dedupe(old))} (want ^7)`, {
@@ -376,6 +430,7 @@ export const typescript7: DoctorCheck = {
         }),
       );
     }
+
     return findings.length > 0
       ? findings
       : [pass(`typescript ${versions[0] ?? ''} with tsc`)];
@@ -386,29 +441,29 @@ const pinnedBun = (flake: string) =>
   /bun-v(\d+\.\d+\.\d+)/u.exec(flake)?.[1] ??
   /bun[\s\S]{0,400}?version\s*=\s*"(\d+\.\d+\.\d+)"/u.exec(flake)?.[1];
 
-const devEnginesBun = (devEngines: unknown) => {
-  const manager = Predicate.isObject(devEngines)
-    ? devEngines.packageManager
-    : undefined;
-  return Predicate.isObject(manager) &&
-    manager.name === 'bun' &&
-    Predicate.isString(manager.version)
-    ? manager.version
-    : undefined;
-};
+// devEngines when its package manager is bun at some version.
+const DevEnginesBun = Schema.Struct({
+  packageManager: Schema.Struct({
+    name: Schema.Literal('bun'),
+    version: Schema.String,
+  }),
+});
 
 export const bunVersion: DoctorCheck = {
   id: 'bun-version',
   description: `packageManager and devEngines.packageManager are bun@${CURRENT_BUN} and match the flake (and Dockerfiles)`,
   run: Effect.fnUntraced(function* (repo) {
     const [root] = yield* manifestsOf(repo);
+
     if (root === undefined) return [fail('no root package.json')];
     const findings: Array<Finding> = [];
     const manager = root.pkg.packageManager;
+
     const version =
       manager !== undefined && String.startsWith('bun@')(manager)
         ? String.slice(4)(manager)
         : undefined;
+
     if (version !== CURRENT_BUN) {
       findings.push(
         fail(
@@ -420,8 +475,18 @@ export const bunVersion: DoctorCheck = {
         ),
       );
     }
+
     // Turbo will stop reading the top-level field in a future major.
-    if (devEnginesBun(root.pkg.devEngines) !== CURRENT_BUN) {
+    const devEngines = Schema.decodeUnknownOption(DevEnginesBun)(
+      root.pkg.devEngines,
+    );
+
+    if (
+      !Option.exists(
+        devEngines,
+        ({ packageManager }) => packageManager.version === CURRENT_BUN,
+      )
+    ) {
       findings.push(
         fail(`devEngines.packageManager is not bun ${CURRENT_BUN}`, {
           path: 'package.json',
@@ -429,6 +494,7 @@ export const bunVersion: DoctorCheck = {
         }),
       );
     }
+
     if (root.pkg.type !== 'module') {
       findings.push(
         fail('root package.json is not "type": "module"', {
@@ -437,8 +503,10 @@ export const bunVersion: DoctorCheck = {
         }),
       );
     }
+
     const flake = yield* repo.read('flake.nix');
     const flakeBun = flake === undefined ? undefined : pinnedBun(flake);
+
     if (flakeBun !== undefined && flakeBun !== version) {
       findings.push(
         fail(
@@ -450,19 +518,28 @@ export const bunVersion: DoctorCheck = {
         ),
       );
     }
-    for (const path of yield* repo.glob('**/Dockerfile*')) {
-      const image = /oven\/bun:(\d+\.\d+\.\d+)/u.exec(
-        (yield* repo.read(path)) ?? '',
-      )?.[1];
-      if (image !== undefined && image !== version) {
-        findings.push(
-          fail(
-            `${path} uses oven/bun:${image} but packageManager is ${manager ?? 'missing'}`,
-            { path, fix: 'use the same bun version' },
-          ),
-        );
-      }
-    }
+
+    const dockerfiles = yield* repo.glob('**/Dockerfile*');
+
+    yield* Effect.forEach(
+      dockerfiles,
+      Effect.fnUntraced(function* (path) {
+        const image = /oven\/bun:(\d+\.\d+\.\d+)/u.exec(
+          (yield* repo.read(path)) ?? '',
+        )?.[1];
+
+        if (image !== undefined && image !== version) {
+          findings.push(
+            fail(
+              `${path} uses oven/bun:${image} but packageManager is ${manager ?? 'missing'}`,
+              { path, fix: 'use the same bun version' },
+            ),
+          );
+        }
+      }),
+      { concurrency: 1, discard: true },
+    );
+
     return findings.length > 0
       ? findings
       : [
@@ -485,6 +562,7 @@ export const nixDevShell: DoctorCheck = {
   run: Effect.fnUntraced(function* (repo) {
     const findings: Array<Finding> = [];
     const flake = yield* repo.read('flake.nix');
+
     if (flake === undefined) {
       return [
         fail('no flake.nix', {
@@ -492,6 +570,7 @@ export const nixDevShell: DoctorCheck = {
         }),
       ];
     }
+
     if (!(yield* repo.exists('flake.lock'))) {
       findings.push(
         fail('no flake.lock', {
@@ -499,7 +578,9 @@ export const nixDevShell: DoctorCheck = {
         }),
       );
     }
+
     const envrc = yield* repo.read('.envrc');
+
     if (envrc === undefined || !/^\s*use flake\b/mu.test(envrc)) {
       findings.push(
         fail(
@@ -508,14 +589,17 @@ export const nixDevShell: DoctorCheck = {
         ),
       );
     }
+
     const description = /description\s*=\s*"([^"]*)"/u.exec(flake)?.[1] ?? '';
     const name = properName(description);
     const [root] = yield* manifestsOf(repo);
+
     const known = pipe(
       [root?.pkg.name ?? '', repo.name],
       Array.map((value) => kebab(value)),
       Array.join(' '),
     );
+
     if (name !== undefined && !String.includes(kebab(name))(known)) {
       findings.push(
         fail(
@@ -527,6 +611,7 @@ export const nixDevShell: DoctorCheck = {
         ),
       );
     }
+
     return findings.length > 0
       ? findings
       : [pass('flake.nix, flake.lock, .envrc use flake')];
@@ -538,6 +623,7 @@ const Jscpd = Schema.Struct({
   minTokens: Schema.optional(Schema.Finite),
   minLines: Schema.optional(Schema.Finite),
 });
+
 const JSCPD = { threshold: 0, minTokens: 50, minLines: 33 } as const;
 const JSCPD_KEYS = ['threshold', 'minTokens', 'minLines'] as const;
 
@@ -548,6 +634,7 @@ export const jscpd: DoctorCheck = {
   run: Effect.fnUntraced(function* (repo) {
     const jscpdSource = yield* repo.read('.jscpd.json');
     const config = decodeJsonc(Jscpd, jscpdSource);
+
     if (Option.isNone(config)) {
       return [
         fail('no .jscpd.json', {
@@ -555,12 +642,15 @@ export const jscpd: DoctorCheck = {
         }),
       ];
     }
+
     const findings: Array<Finding> = [];
+
     const off = pipe(
       JSCPD_KEYS,
       Array.filter((key) => config.value[key] !== JSCPD[key]),
       Array.map((key) => [key, JSCPD[key], config.value[key]] as const),
     );
+
     if (off.length > 0) {
       findings.push(
         fail(
@@ -582,7 +672,9 @@ export const jscpd: DoctorCheck = {
         ),
       );
     }
+
     const [root] = yield* manifestsOf(repo);
+
     if (root?.pkg.scripts?.['jscpd:check'] === undefined) {
       findings.push(
         fail('no jscpd:check script', {
@@ -591,6 +683,7 @@ export const jscpd: DoctorCheck = {
         }),
       );
     }
+
     return findings.length > 0 ? findings : [pass('jscpd configured')];
   }),
 };
@@ -602,8 +695,10 @@ export const knip: DoctorCheck = {
   run: Effect.fnUntraced(function* (repo) {
     const findings: Array<Finding> = [];
     const json = yield* repo.glob('{knip,.knip}.json{,c}');
+
     const ts =
       (yield* repo.exists('knip.ts')) || (yield* repo.exists('knip.config.ts'));
+
     if (json.length > 0) {
       findings.push(
         fail(`${Array.join(json, ', ')} should be knip.ts`, {
@@ -618,8 +713,10 @@ export const knip: DoctorCheck = {
         }),
       );
     }
+
     const [root] = yield* manifestsOf(repo);
     const script = root?.pkg.scripts?.['knip:check'];
+
     if (script === undefined) {
       findings.push(
         fail('no knip:check script', {
@@ -638,6 +735,7 @@ export const knip: DoctorCheck = {
         }),
       );
     }
+
     return findings.length > 0 ? findings : [pass('knip.ts with knip:check')];
   }),
 };
@@ -648,8 +746,10 @@ export const catalog: DoctorCheck = {
     'Every dependency uses catalog: (summary of `shoemaker check catalog`)',
   run: Effect.fnUntraced(function* (repo) {
     const analysis = yield* analyzeCatalog(repo);
+
     if (analysis === undefined) return [fail('no root package.json')];
     const { violations, notInCatalog, workspace } = analysis;
+
     if (violations.length === 0 && notInCatalog.length === 0) {
       return [
         pass(
@@ -657,6 +757,7 @@ export const catalog: DoctorCheck = {
         ),
       ];
     }
+
     return [
       fail(
         `${violations.length} pinned dep(s) that should be catalog:/workspace:*, ${notInCatalog.length} dep(s) missing from the catalog`,
@@ -675,8 +776,10 @@ export const shoemakerVersions: DoctorCheck = {
   description: `shoemaker-* ranges admit this CLI's version (${cliVersion})`,
   run: Effect.fnUntraced(function* (repo) {
     const workspace = yield* readWorkspace(repo);
+
     if (workspace === undefined) return [];
     const family = new Set<string>(shoemakerFamily);
+
     const ranges = [
       ...Array.map(
         Record.toEntries(catalogOf(workspace.root.pkg)),
@@ -690,6 +793,7 @@ export const shoemakerVersions: DoctorCheck = {
         })),
       ),
     ];
+
     const stale = Array.filter(
       ranges,
       ({ name, range }) =>
@@ -697,9 +801,11 @@ export const shoemakerVersions: DoctorCheck = {
         !/^(?:catalog|workspace|link|file):/u.test(range) &&
         !admits(range, cliVersion),
     );
+
     if (stale.length === 0) {
       return [pass(`shoemaker-* ranges admit ${cliVersion}`)];
     }
+
     return Array.map(stale, ({ name, range, path }) =>
       fail(`${name}@${range} excludes shoemaker ${cliVersion}`, {
         path,
@@ -723,21 +829,28 @@ export const copiedScripts: DoctorCheck = {
     'No copy-pasted check scripts (scripts/**/catalog-check.ts etc.): use `shoemaker check <name>`',
   run: Effect.fnUntraced(function* (repo) {
     const findings: Array<Finding> = [];
-    for (const script of COPIED) {
-      const check = pipe(
-        script,
-        String.replace(/-check$/u, ''),
-        String.replace('scrutinize-', ''),
-      );
-      for (const path of yield* repo.glob(`scripts/**/${script}.ts`)) {
-        findings.push(
-          fail(`${path} is a copy of \`shoemaker check ${check}\``, {
-            path,
-            fix: `point its script at \`shoemaker check ${check}\` and delete the copy (keep it if it has repo-specific rules)`,
-          }),
+
+    yield* Effect.forEach(
+      COPIED,
+      Effect.fnUntraced(function* (script) {
+        const check = pipe(
+          script,
+          String.replace(/-check$/u, ''),
+          String.replace('scrutinize-', ''),
         );
-      }
-    }
+
+        for (const path of yield* repo.glob(`scripts/**/${script}.ts`)) {
+          findings.push(
+            fail(`${path} is a copy of \`shoemaker check ${check}\``, {
+              path,
+              fix: `point its script at \`shoemaker check ${check}\` and delete the copy (keep it if it has repo-specific rules)`,
+            }),
+          );
+        }
+      }),
+      { concurrency: 1, discard: true },
+    );
+
     return findings.length > 0 ? findings : [pass('no copied check scripts')];
   }),
 };
@@ -752,7 +865,9 @@ export const monorepoLayout: DoctorCheck = {
     'A bun workspace monorepo scoped @<project>/*; the root depends only on config/tooling packages',
   run: Effect.fnUntraced(function* (repo) {
     const workspace = yield* readWorkspace(repo);
+
     if (workspace === undefined) return [fail('no root package.json')];
+
     if (workspace.packages.length === 0) {
       return [
         fail('not a monorepo (no workspace packages)', {
@@ -760,25 +875,31 @@ export const monorepoLayout: DoctorCheck = {
         }),
       ];
     }
+
     const findings: Array<Finding> = [];
+
     const scopes = new Set(
       Array.flatMap(workspace.packages, (m) =>
         Array.fromNullishOr(scopeOf(m.pkg.name)),
       ),
     );
+
     if (scopes.has('repo'))
       findings.push(
         fail('packages use the @repo/* scope', {
           fix: 'rename to @<project>/*',
         }),
       );
+
     const internal = new Map(
       Array.map(workspace.packages, (m) => [m.pkg.name ?? '', m.dir] as const),
     );
+
     const rootInternal = Array.filter(
       Record.keys(allDeps(workspace.root.pkg)),
       (dep) => {
         const dir = internal.get(dep);
+
         return (
           dir !== undefined &&
           !String.startsWith('packages/config/')(dir) &&
@@ -786,6 +907,7 @@ export const monorepoLayout: DoctorCheck = {
         );
       },
     );
+
     if (rootInternal.length > 0) {
       findings.push(
         fail(`root depends on internal packages: ${listSome(rootInternal)}`, {
@@ -794,6 +916,7 @@ export const monorepoLayout: DoctorCheck = {
         }),
       );
     }
+
     return findings.length > 0
       ? findings
       : [
@@ -813,6 +936,7 @@ export const gitHooks: DoctorCheck = {
     'No git hooks (husky, lefthook, simple-git-hooks): CI and agent instructions are the gates',
   run: Effect.fnUntraced(function* (repo) {
     const manifests = yield* manifestsOf(repo);
+
     const hooks = [
       ...Array.map((yield* repo.glob('.husky/*')).slice(0, 1), () => '.husky/'),
       ...(yield* repo.glob('{lefthook,.lefthook}.{yml,yaml,json}')),
@@ -821,6 +945,7 @@ export const gitHooks: DoctorCheck = {
         (dep) => Array.some(manifests, (m) => hasDep(m.pkg, dep)),
       ),
     ];
+
     return hooks.length === 0
       ? [pass('no git hooks')]
       : [
@@ -836,12 +961,14 @@ export const vscode: DoctorCheck = {
   description: '.vscode uses oxc as the default formatter with fixAll on save',
   run: Effect.fnUntraced(function* (repo) {
     const settings = yield* repo.read('.vscode/settings.json');
+
     if (settings === undefined)
       return [
         fail('no .vscode/settings.json', {
           fix: 'shoemaker sync renders .vscode (vscode feature)',
         }),
       ];
+
     return String.includes('oxc.oxc-vscode')(settings)
       ? [pass('.vscode uses oxc')]
       : [
@@ -860,6 +987,7 @@ const tsCoverage: DoctorCheck = {
   description: 'Every TypeScript file is included by some tsconfig',
   run: Effect.fnUntraced(function* (repo) {
     const { failed, uncovered } = yield* coverage(repo);
+
     const findings = [
       ...Array.map(failed, ({ dir }) =>
         fail(
@@ -876,6 +1004,7 @@ const tsCoverage: DoctorCheck = {
         }),
       ),
     ];
+
     return findings.length > 0
       ? findings
       : [pass('every TypeScript file is typechecked')];

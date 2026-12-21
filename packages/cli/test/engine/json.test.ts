@@ -9,7 +9,7 @@ import {
   maskVersions,
   ownedProjection,
   parseJsonObject,
-  shapeOf,
+  ownedTree,
 } from '../../src/engine/json.ts';
 
 describe('json-merge', () => {
@@ -20,6 +20,7 @@ describe('json-merge', () => {
     dependencies: { react: 'catalog:', mine: '1.0.0' },
     files: ['a'],
   };
+
   const owned = {
     name: '@x/web',
     scripts: { dev: 'vite dev', typecheck: 'tsc --noEmit' },
@@ -68,12 +69,14 @@ describe('json-merge', () => {
       dependencies: { a: '^1.2.0', b: '^1.2.0', c: 'catalog:', d: '1.0.0' },
       workspaces: { catalog: { e: '2.0.0-beta.84' } },
     };
+
     const existing = {
       version: '9.9.9',
       devEngines: { packageManager: { version: '1.5.0' } },
       dependencies: { a: '^1.3.0', b: '^1.1.0', c: '^5.0.0', d: '~1.0.1' },
       workspaces: { catalog: { e: '2.0.0-beta.100' } },
     };
+
     assert.deepStrictEqual(keepRaisedVersions(owned, existing), {
       // changesets owns the package's own version once it moves.
       version: '9.9.9',
@@ -92,11 +95,13 @@ describe('json-merge', () => {
       devDependencies: { a: '^1.0.0', b: 'catalog:' },
       catalogs: { react: { react: '19.3.0' } },
     };
+
     const masked = {
       engines: { version: '1.0.0' },
       devDependencies: { a: '<version>', b: 'catalog:' },
       catalogs: { react: { react: '<version>' } },
     };
+
     assert.deepStrictEqual(maskVersions(manifest), {
       version: '<version>',
       ...masked,
@@ -127,12 +132,15 @@ describe('json-merge', () => {
       { a: '1', c: 'mine', d: '1' },
       { a: '1', b: '2', d: '1', e: '2' },
     );
+
     assert.deepStrictEqual(Record.keys(catalog), ['a', 'b', 'c', 'd', 'e']);
+
     // Otherwise right after the owned key that precedes it.
     const scripts = mergeJson(
       { build: 'x', mine: 'y', test: 'z' },
       { build: 'x', typecheck: 'tsc', test: 'z' },
     );
+
     assert.deepStrictEqual(Record.keys(scripts), [
       'build',
       'typecheck',
@@ -146,12 +154,13 @@ describe('json-merge', () => {
       name: 'x',
       workspaces: { catalog: { '@effect/vitest': '1', 'a~b': '2' } },
     });
+
     assert.deepStrictEqual(pointers, [
       '/name',
       '/workspaces/catalog/@effect~1vitest',
       '/workspaces/catalog/a~0b',
     ]);
-    assert.deepStrictEqual(shapeOf(pointers), {
+    assert.deepStrictEqual(ownedTree(pointers), {
       name: true,
       workspaces: { catalog: { '@effect/vitest': true, 'a~b': true } },
     });

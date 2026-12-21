@@ -16,6 +16,9 @@
   ],
   "type": "module",
   "exports": {
+    "./deterministic-error-tag": "./src/deterministic-error-tag.ts",
+    "./effect-failures": "./src/effect-failures.ts",
+    "./effect-run-at-edges": "./src/effect-run-at-edges.ts",
     "./no-backdrop-filter": "./src/no-backdrop-filter.ts",
     "./no-cross-package-relative-imports": "./src/no-cross-package-relative-imports.ts",
     "./no-detached-effect-run": "./src/no-detached-effect-run.ts",
@@ -23,6 +26,7 @@
     "./no-renamed-effect-import": "./src/no-renamed-effect-import.ts",
     "./no-render-time-match-route": "./src/no-render-time-match-route.ts",
     "./no-unexplained-dynamic-import": "./src/no-unexplained-dynamic-import.ts",
+    "./no-yield-in-loop": "./src/no-yield-in-loop.ts",
     "./require-disable-description": "./src/require-disable-description.ts",
     "./vendor/anti-slop": "./src/vendor/anti-slop/index.ts",
     "./vendor/anti-slop/effect": "./src/vendor/anti-slop/effect/index.ts",
@@ -30,6 +34,18 @@
   },
   "publishConfig": {
     "exports": {
+      "./deterministic-error-tag": {
+        "types": "./dist/deterministic-error-tag.d.mts",
+        "default": "./dist/deterministic-error-tag.mjs"
+      },
+      "./effect-failures": {
+        "types": "./dist/effect-failures.d.mts",
+        "default": "./dist/effect-failures.mjs"
+      },
+      "./effect-run-at-edges": {
+        "types": "./dist/effect-run-at-edges.d.mts",
+        "default": "./dist/effect-run-at-edges.mjs"
+      },
       "./no-backdrop-filter": {
         "types": "./dist/no-backdrop-filter.d.mts",
         "default": "./dist/no-backdrop-filter.mjs"
@@ -57,6 +73,10 @@
       "./no-unexplained-dynamic-import": {
         "types": "./dist/no-unexplained-dynamic-import.d.mts",
         "default": "./dist/no-unexplained-dynamic-import.mjs"
+      },
+      "./no-yield-in-loop": {
+        "types": "./dist/no-yield-in-loop.d.mts",
+        "default": "./dist/no-yield-in-loop.mjs"
       },
       "./require-disable-description": {
         "types": "./dist/require-disable-description.d.mts",

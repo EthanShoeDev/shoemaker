@@ -184,7 +184,7 @@ export const typescript: OxlintRules = {
 };
 
 /** Effect-shaped code the generic rules misread. */
-export const effectShaped: OxlintRules = {
+export const effectIdioms: OxlintRules = {
   // Effect constructors are capitalized calls without `new` (Schema.Struct, Layer.succeed).
   'new-cap': 'off',
   // Fires on `extends Schema.TaggedError<X>()(…)` because the callee ends in Error.

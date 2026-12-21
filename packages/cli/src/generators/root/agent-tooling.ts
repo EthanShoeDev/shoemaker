@@ -83,6 +83,7 @@ const mcpSource = (config: ShoemakerConfig, version: string) => {
         '\n',
       ),
   );
+
   const serversRegion = Array.join(
     Array.map(
       String.split(region(MCP_REGION, Array.join(servers, '\n')), '\n'),
@@ -90,6 +91,7 @@ const mcpSource = (config: ShoemakerConfig, version: string) => {
     ),
     '\n',
   );
+
   return `// Project MCP servers for Claude Code, Antigravity CLI and Codex. Edit this
 // file, then run \`bun run agents:sync\`: it rewrites .mcp.json,
 // .agents/mcp_config.json and .codex/config.toml. Keep a comma after every

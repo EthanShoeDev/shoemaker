@@ -31,11 +31,14 @@ const register = <E>(action: Effect.Effect<unknown, E, Stack>) =>
       bindings: {},
       actions: {},
     };
+
     yield* action.pipe(Effect.provideService(Stack, stack));
+
     const node = yield* Array.findFirst(
       Record.values(stack.actions),
       isAction,
     ).pipe(Effect.fromOption, Effect.orDie);
+
     return { node, stack };
   });
 
@@ -53,6 +56,9 @@ const hash = <E>(action: Effect.Effect<unknown, E, Stack>) =>
 const run = (node: ActionLike, captures: Record<string, unknown> = {}) =>
   Effect.gen(function* () {
     const value: unknown = yield* input(node);
+
+    // SAFETY: an Action's runner needs only the RuntimeContext provided here;
+    // alchemy types its error and requirements as `any`.
     return yield* node
       .Run(value)
       .pipe(
@@ -68,6 +74,7 @@ const planned = <E>(
 ) =>
   Effect.gen(function* () {
     const { node, stack } = yield* register(action);
+
     const state: ActionState = {
       kind: 'action',
       actionType: node.Type,
@@ -81,6 +88,7 @@ const planned = <E>(
         ? { status: last.status, output: {} }
         : { status: last.status }),
     };
+
     const memory = InMemoryService();
     const store = yield* memory;
     yield* store.set({
@@ -89,9 +97,11 @@ const planned = <E>(
       fqn: node.FQN,
       value: state,
     });
+
     const plan = yield* Plan.make({ ...stack, output: undefined }).pipe(
       Effect.provideService(State, memory),
     );
+
     return plan.actions[node.FQN]?.action;
   });
 
@@ -103,6 +113,7 @@ describe('migrate', () => {
       const { node } = yield* register(
         migrate('AdminMigrate', adminMigrations, at('db-1')),
       );
+
       yield* equals(input(node), {
         product: 'admin',
         migrations: names,
@@ -120,11 +131,13 @@ describe('migrate', () => {
           { name: 'next', statements: [] },
         ],
       };
+
       const hashes = [
         yield* hash(migrate('M', adminMigrations, at('db-1'))),
         yield* hash(migrate('M', adminMigrations, at('db-2'))),
         yield* hash(migrate('M', more, at('db-1'))),
       ];
+
       assert.strictEqual(Array.dedupe(hashes).length, hashes.length);
       yield* equals(hash(migrate('M', adminMigrations, at('db-1'))), hashes[0]);
     }),
@@ -138,6 +151,7 @@ describe('migrate', () => {
           client: Effect.succeed(deployD1),
         }),
       );
+
       yield* equals(run(node), { applied: names });
     }),
   );
@@ -145,13 +159,16 @@ describe('migrate', () => {
   it.effect('waits for what the client yields, without hashing it', () =>
     Effect.gen(function* () {
       const url = Output.literal('https://api.example.com');
+
       const action = migrate('M', adminMigrations, {
         identity: 'db-1',
         client: Effect.gen(function* () {
           const read = yield* url;
+
           return read.pipe(Effect.as(sqlite), Layer.unwrap);
         }),
       });
+
       const { node } = yield* register(action);
       assert.strictEqual(Record.size(node.Captures), 1);
       const plain = yield* hash(migrate('M', adminMigrations, at('db-1')));
@@ -168,12 +185,14 @@ describe('grantAdmins', () => {
     Effect.gen(function* () {
       const first = yield* hash(grantAdmins('G', list, at('db-1')));
       yield* equals(hash(grantAdmins('G', same, at('db-1'))), first);
+
       const others = [
         first,
         yield* hash(grantAdmins('G', ['bob@example.com'], at('db-1'))),
         yield* hash(grantAdmins('G', [], at('db-1'))),
         yield* hash(grantAdmins('G', list, at('db-2'))),
       ];
+
       assert.strictEqual(Array.dedupe(others).length, others.length);
     }),
   );
@@ -198,12 +217,14 @@ describe('grantAdmins', () => {
   it.effect('fails for an email without an account, then grants it', () =>
     Effect.gen(function* () {
       const context = yield* Layer.build(sqlite);
+
       const { node } = yield* register(
         grantAdmins('G', list, {
           identity: 'db-1',
           client: context.pipe(Layer.succeedContext, Effect.succeed),
         }),
       );
+
       const sql = context.pipe(Context.get(SqlClient.SqlClient));
       yield* sql`CREATE TABLE ${sql('user')} (email TEXT, role TEXT)`;
       yield* sql`INSERT INTO ${sql('user')} VALUES ('ada@example.com', 'host')`;

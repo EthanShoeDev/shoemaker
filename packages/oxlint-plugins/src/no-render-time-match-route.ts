@@ -66,6 +66,7 @@ const MATCH_ROUTE_HOOK = 'useMatchRoute';
 const RENDER_TIME_CALLBACK_HOOKS = new Set(['useMemo']);
 
 type Callee = ESTree.CallExpression['callee'];
+
 type FunctionNode = ESTree.Function | ESTree.ArrowFunctionExpression;
 
 type Frame = {
@@ -89,6 +90,7 @@ function isMatchRouteHookCall(
 /** Resolves the called name for both `useMemo(...)` and `React.useMemo(...)`. */
 function calleeName(callee: Callee) {
   if (callee.type === 'Identifier') return callee.name;
+
   if (
     callee.type === 'MemberExpression' &&
     !callee.computed &&
@@ -96,6 +98,7 @@ function calleeName(callee: Callee) {
   ) {
     return callee.property.name;
   }
+
   return undefined;
 }
 
@@ -119,6 +122,7 @@ const rule = defineRule({
     const hookNames = new Set<string>();
     /** Function arguments of `useMemo`-style hooks, which still run at render. */
     const renderTimeCallbacks = new WeakSet<object>();
+
     const stack: Array<Frame> = [
       { bindings: new Set(), runsDuringRender: false },
     ];
@@ -151,6 +155,7 @@ const rule = defineRule({
 
       VariableDeclarator(node) {
         if (node.id.type !== 'Identifier') return;
+
         if (!isMatchRouteHookCall(node.init, hookNames)) return;
 
         stack.at(-1)?.bindings.add(node.id.name);
@@ -159,8 +164,10 @@ const rule = defineRule({
       CallExpression(node) {
         // Record `useMemo(() => ..., deps)` callbacks before descending into them.
         const called = calleeName(node.callee);
+
         if (called !== undefined && RENDER_TIME_CALLBACK_HOOKS.has(called)) {
           const [callback] = node.arguments;
+
           if (
             callback?.type === 'ArrowFunctionExpression' ||
             callback?.type === 'FunctionExpression'
@@ -176,6 +183,7 @@ const rule = defineRule({
             messageId: 'renderTimeMatchRoute',
             data: { name: MATCH_ROUTE_HOOK },
           });
+
           return;
         }
 
@@ -186,6 +194,7 @@ const rule = defineRule({
         const declIndex = stack.findLastIndex((frame) =>
           frame.bindings.has(name),
         );
+
         if (declIndex === -1) return;
 
         // Render-time unless some frame between the declaration and the call
@@ -193,6 +202,7 @@ const rule = defineRule({
         const isRenderTime = stack
           .slice(declIndex + 1)
           .every((frame) => frame.runsDuringRender);
+
         if (!isRenderTime) return;
 
         context.report({

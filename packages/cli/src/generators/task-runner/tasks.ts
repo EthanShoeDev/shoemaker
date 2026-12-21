@@ -14,12 +14,14 @@ const oxlintInputs = [
   '!**/*.md',
   '$TURBO_ROOT$/oxlint.config.ts',
 ];
+
 // Every TypeScript file, packages' too: the root tsconfig reaches any root
 // folder, and alchemy.run.ts imports Worker sources from packages. Turbo
 // applies `!` exclusions over every include, so excluding apps/ would drop
 // those imports from the cache key.
 export const TS_INPUTS = ['**/*.ts', '**/*.tsx', '**/*.mts', '**/*.cts'];
 const rootTsInputs = [...TS_INPUTS, 'tsconfig.json'];
+
 const manifests = [
   'package.json',
   'apps/*/package.json',

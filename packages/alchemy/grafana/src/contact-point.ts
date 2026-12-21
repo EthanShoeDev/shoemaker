@@ -29,7 +29,7 @@ export interface ContactPointIntegration {
    * The type's settings. Redacted, since they hold webhook URLs and tokens:
    * they reach Grafana and nowhere else, not a plan, a log or the state.
    */
-  settings: Redacted.Redacted<Readonly<Record<string, unknown>>>;
+  settings: Redacted.Redacted<Readonly<Record<string, Schema.Json>>>;
   /** Don't send the message that says an alert has resolved. */
   disableResolveMessage?: boolean | undefined;
 }
@@ -109,7 +109,9 @@ const hashSettings = Effect.fn(function* (
       ),
     ),
   );
+
   const digest = yield* Digest.Digest;
+
   return yield* digest.digestHex(
     Digest.sha256,
     new TextEncoder().encode(canonical),
@@ -121,8 +123,8 @@ const entryOrder = Order.mapInput(
   ([key]: readonly [string, unknown]) => key,
 );
 
-const keysOf = (value: unknown) =>
-  Predicate.isObject(value) ? Rec.keys(value) : [];
+const keysOf = <V>(value: Readonly<Record<string, V>> | undefined) =>
+  value === undefined ? [] : Rec.keys(value);
 
 const attributesOf = (
   live: Services.alertingNotifications.Receiver,
@@ -150,16 +152,20 @@ const drifted = (
   (previousHash !== undefined && previousHash !== hash) ||
   !Arr.every(props.integrations, (declared, index) => {
     const current = live.spec.integrations[index];
+
     if (current === undefined || current.type !== declared.type) return false;
+
     if (
       (current.disableResolveMessage ?? false) !==
       (declared.disableResolveMessage ?? false)
     ) {
       return false;
     }
+
     const settings = Redacted.value(declared.settings);
     const secure = keysOf(current.secureFields);
     const liveKeys = Arr.union(keysOf(current.settings), secure);
+
     return (
       Arr.join(Arr.sort(Rec.keys(settings), Order.String), ',') ===
         Arr.join(Arr.sort(liveKeys, Order.String), ',') &&
@@ -189,13 +195,20 @@ const specOf = (
       live,
       (receiver) => receiver.spec.integrations[index],
     );
+
     return {
       ...Option.match(current, {
         onNone: () => ({ version: INTEGRATION_VERSION }),
-        onSome: (existing) => ({
-          ...(existing.uid === undefined ? {} : { uid: existing.uid }),
-          version: existing.version,
-        }),
+        onSome: (existing) => {
+          const kept: Pick<
+            Services.alertingNotifications.ReceiverIntegration,
+            'uid' | 'version'
+          > = { version: existing.version };
+
+          if (existing.uid !== undefined) kept.uid = existing.uid;
+
+          return kept;
+        },
       }),
       type: integration.type,
       settings: Redacted.value(integration.settings),
@@ -206,6 +219,7 @@ const specOf = (
 
 const find = Effect.fn(function* (uid: string) {
   const ns = yield* namespace;
+
   return yield* Services.alertingNotifications
     .getReceiver({ namespace: ns, name: uid })
     .pipe(
@@ -220,19 +234,23 @@ export const ContactPointProvider = () =>
     stables: ['uid'],
     list: Effect.fn(function* () {
       const ns = yield* namespace;
+
       const receivers = yield* allPages((page) =>
         Services.alertingNotifications.listReceiver({ namespace: ns, ...page }),
       );
+
       return Arr.map(receivers, (receiver) =>
         attributesOf(receiver, undefined),
       );
     }),
     read: Effect.fn(function* ({ olds, output }) {
       const live = yield* find(olds.uid);
+
       if (Option.isNone(live)) return undefined;
       // The digest is of the declaration, which Grafana can't give back.
       const hash = yield* hashSettings(olds.integrations);
       const attributes = attributesOf(live.value, hash);
+
       return output ? attributes : Unowned(attributes);
     }),
     diff: ({ news, olds }) =>
@@ -245,6 +263,7 @@ export const ContactPointProvider = () =>
       const ns = yield* namespace;
       const hash = yield* hashSettings(news.integrations);
       const live = yield* find(news.uid);
+
       if (Option.isNone(live)) {
         const written = yield* Services.alertingNotifications.createReceiver({
           namespace: ns,
@@ -253,11 +272,14 @@ export const ContactPointProvider = () =>
           metadata: { name: news.uid },
           spec: specOf(news, live),
         });
+
         return attributesOf(written, hash);
       }
+
       if (!drifted(live.value, news, hash, output?.settingsHash)) {
         return attributesOf(live.value, hash);
       }
+
       const written = yield* Services.alertingNotifications.replaceReceiver({
         namespace: ns,
         name: news.uid,
@@ -269,6 +291,7 @@ export const ContactPointProvider = () =>
         },
         spec: specOf(news, live),
       });
+
       return attributesOf(written, hash);
     }),
     delete: Effect.fn(function* ({ olds }) {

@@ -11,6 +11,7 @@ const fetchUser = Effect.gen(function* () {
   yield* Effect.annotateCurrentSpan('user.role', 'admin');
   yield* randomDelay(300, 600);
   yield* Effect.log('User fetched successfully');
+
   return { id: 1, name: 'Alice' };
 }).pipe(withTracedSpan('fetchUser'));
 
@@ -90,5 +91,6 @@ export const demoProgram = Effect.gen(function* () {
   yield* generateReport;
   yield* Effect.sleep('200 millis').pipe(withTracedSpan('finalize'));
   yield* Effect.log('Request completed successfully');
+
   return user;
 }).pipe(withTracedSpan('main'));

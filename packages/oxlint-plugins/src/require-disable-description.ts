@@ -8,6 +8,7 @@ import { definePlugin, defineRule } from '@oxlint/plugins';
 
 const lintDisablePattern =
   /^\s*(eslint-disable|oxlint-disable)(-next-line|-line)?\b/;
+
 const effectDiagnosticsPattern = /^\s*@effect-diagnostics(-next-line)?(?:\s|$)/;
 
 // A separator with nothing after it is not a description: `-- ` reads as
@@ -15,6 +16,7 @@ const effectDiagnosticsPattern = /^\s*@effect-diagnostics(-next-line)?(?:\s|$)/;
 // to prevent.
 const describedAfterDoubleDash = (text: string) => {
   const separator = text.indexOf('--');
+
   return separator !== -1 && text.slice(separator + 2).trim().length > 0;
 };
 
@@ -37,6 +39,7 @@ const rule = defineRule({
       Program() {
         for (const comment of context.sourceCode.getAllComments()) {
           const text = comment.value.trim();
+
           if (effectDiagnosticsPattern.test(text)) {
             context.report({
               node: comment,

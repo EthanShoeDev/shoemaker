@@ -25,7 +25,7 @@ export const PROCESS_ENV_TAG = 'alchemy/SecretProvider::ProcessEnv';
 export class InvalidStageError extends Schema.TaggedError<
   InvalidStageError,
   { readonly brand: unique symbol }
->()('InvalidStageError', {
+>()('shoemaker-alchemy/stack-secrets/src/load/InvalidStageError', {
   message: Schema.String,
 }) {
   readonly [UserFacingError] = true;
@@ -35,7 +35,7 @@ export class InvalidStageError extends Schema.TaggedError<
 export class SecretsEntryError extends Schema.TaggedError<
   SecretsEntryError,
   { readonly brand: unique symbol }
->()('SecretsEntryError', {
+>()('shoemaker-alchemy/stack-secrets/src/load/SecretsEntryError', {
   message: Schema.String,
 }) {}
 
@@ -76,6 +76,7 @@ export const pinnedBaseProvider = (
   const pinned = ConfigProvider.fromEnv({
     env: profile === undefined ? {} : { ALCHEMY_PROFILE: profile },
   });
+
   return ConfigProvider.make((path) =>
     path[0] === 'ALCHEMY_PROFILE' ? pinned.load(path) : Effect.undefined,
   );
@@ -126,18 +127,27 @@ export const validateStage = (stage: string, source: string) =>
 export const importEntrypoint = Effect.fn('stackSecrets.importEntrypoint')(
   function* (entrypoint: string) {
     const loader = yield* StackModuleLoader;
-    let module: Readonly<Record<string, unknown>> = {};
+    let module: Awaited<ReturnType<StackModuleLoader['import']>> = {};
+
     const stack = yield* Alchemist.importStack(entrypoint).pipe(
       Effect.provideService(StackModuleLoader, {
         import: (url) =>
           loader.import(url).then((imported) => {
             module = imported;
+
             return imported;
           }),
       }),
     );
-    const exported = module.secretDefinitions;
-    const profile = module.alchemyProfile;
+
+    const exported = Predicate.hasProperty(module, 'secretDefinitions')
+      ? module.secretDefinitions
+      : undefined;
+
+    const profile = Predicate.hasProperty(module, 'alchemyProfile')
+      ? module.alchemyProfile
+      : undefined;
+
     return {
       stack,
       stackName: stack.stackName,
@@ -162,10 +172,13 @@ export type ImportedEntrypoint = Effect.Success<
 export const resolveEntries = Effect.fn('stackSecrets.resolveEntries')(
   function* (imported: ImportedEntrypoint, stage: string) {
     if (imported.stack.secrets === undefined) return undefined;
+
     const declared = yield* resolveSecretsOption(imported.stack.secrets).pipe(
       Effect.provideContext(stackServices(imported.stackName, stage)),
     );
+
     const entries: ReadonlyArray<SecretsEntry> = Arr.ensure(declared);
+
     return entries;
   },
 );

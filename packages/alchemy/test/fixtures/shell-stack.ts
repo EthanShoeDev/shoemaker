@@ -7,11 +7,14 @@ import * as Schema from 'effect/Schema';
 export class FixtureGuardError extends Schema.TaggedError<
   FixtureGuardError,
   { readonly brand: unique symbol }
->()('FixtureGuardError', { message: Schema.String }) {}
+>()('shoemaker-alchemy/test/fixtures/shell-stack/FixtureGuardError', {
+  message: Schema.String,
+}) {}
 
 const fakeProvider = ConfigProvider.layerAdd(
   Effect.map(Alchemy.Stage, (stage) => {
     const envName = stage === 'prod' ? 'prod' : 'dev';
+
     return ConfigProvider.fromEnv({
       env: {
         DATABASE_URL: `postgres://db.example/${envName}-super-secret`,
@@ -43,9 +46,11 @@ const sourceFor = (stage: string) => {
         }),
       );
     }
+
     case 'hang': {
       return ConfigProvider.layerAdd(Effect.never, { asPrimary: true });
     }
+
     default: {
       return fakeProvider;
     }
@@ -56,6 +61,7 @@ export default Alchemy.Stack(
   'fixture-app',
   {
     providers: explodingProviders,
+    // SAFETY: the layer only dies and is never built: the shell reads `secrets` without building state
     state: explodingState as never,
     secrets: ({ stage }) => [
       ConfigProvider.layer(ConfigProvider.ConfigProvider),

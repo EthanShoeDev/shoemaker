@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array, Effect } from 'effect';
+import { Array, Effect, Schema } from 'effect';
 
 import {
   effectUiMetro,
@@ -19,6 +19,7 @@ describe('effect-ui-server-entry doctor check', () => {
         ...ssrConfig,
         'apps/site/src/entry.server.ts': 'export {};\n',
       });
+
       assert.deepStrictEqual(
         Array.map(findings, (f) => f.ok),
         [true],
@@ -46,12 +47,13 @@ describe('effect-ui-server-entry doctor check', () => {
         'apps/app/vite.config.ts':
           "import { DevToolsVite } from '@effect/ui-devtools/node';\nDevToolsVite.plugin();\n",
       });
+
       assert.deepStrictEqual(findings, []);
     }),
   );
 });
 
-const workspace = (app: Readonly<Record<string, unknown>>) =>
+const workspace = (app: Readonly<Record<string, Schema.Json>>) =>
   jsonFiles({
     'package.json': { name: 'sample', workspaces: ['apps/*'] },
     'apps/mobile/package.json': { name: '@sample/mobile', ...app },
@@ -59,6 +61,7 @@ const workspace = (app: Readonly<Record<string, unknown>>) =>
 
 const wrapped =
   "import { NativeMetro } from '@effect/ui-native/node';\nimport { getDefaultConfig } from 'expo/metro-config';\n\nexport default NativeMetro.withEffectUi(getDefaultConfig(__dirname));\n";
+
 const plain =
   "import { getDefaultConfig } from 'expo/metro-config';\n\nexport default getDefaultConfig(__dirname);\n";
 
@@ -73,6 +76,7 @@ describe('effect-ui-metro doctor check', () => {
         ...(yield* native),
         'apps/mobile/metro.config.ts': wrapped,
       });
+
       assert.deepStrictEqual(
         Array.map(findings, (f) => f.ok),
         [true],
@@ -86,6 +90,7 @@ describe('effect-ui-metro doctor check', () => {
         ...(yield* native),
         'apps/mobile/metro.config.ts': plain,
       });
+
       assert.deepStrictEqual(
         Array.map(found, (f) => f.path),
         ['apps/mobile/metro.config.ts'],
@@ -101,6 +106,7 @@ describe('effect-ui-metro doctor check', () => {
         ...(yield* workspace({ dependencies: { expo: 'catalog:' } })),
         'apps/mobile/metro.config.ts': plain,
       });
+
       assert.deepStrictEqual(findings, []);
     }),
   );

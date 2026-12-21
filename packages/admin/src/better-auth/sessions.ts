@@ -1,6 +1,7 @@
 import { DateTime, Effect, Layer, Option, Schema } from 'effect';
 
 import { AdminSessions, type Ban } from '../core/ports.ts';
+import { decodeRecord } from '../core/records.ts';
 import { parseRoles } from '../core/roles.ts';
 import {
   type AnyAuth,
@@ -12,6 +13,7 @@ import {
   toUserId,
   toWebHeaders,
 } from './instance.ts';
+import { storeCall } from './store.ts';
 
 const SessionResult = Schema.NullOr(
   Schema.Struct({
@@ -24,14 +26,13 @@ const SessionResult = Schema.NullOr(
   }),
 );
 
-// Better Auth's own reading of the headers. A visitor is `null`; anything else
-// that goes wrong is a defect.
+// Better Auth's own reading of the headers. A visitor is `null`.
 export const readSession = (
   auth: AnyAuth,
   headers: Headers,
   options: { readonly allowCache: boolean },
 ) =>
-  Effect.promise(() =>
+  storeCall('read the session', () =>
     auth.api.getSession({
       headers,
       query: {
@@ -40,10 +41,7 @@ export const readSession = (
         disableRefresh: true,
       },
     }),
-  ).pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(SessionResult)),
-    Effect.orDie,
-  );
+  ).pipe(Effect.flatMap(decodeRecord(SessionResult, 'a Better Auth session')));
 
 export const toBan = (user: StoredUser): Ban | null =>
   user.banned === true
@@ -66,16 +64,17 @@ const storedUser = Effect.fnUntraced(function* (
   token: string,
   userId: string,
 ) {
-  const session = yield* Effect.promise(() =>
+  const session = yield* storeCall('read the session', () =>
     context.adapter.findOne({
       model: 'session',
       where: [{ field: 'token', value: token }],
     }),
   ).pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(StoredSession)),
-    Effect.orDie,
+    Effect.flatMap(decodeRecord(StoredSession, 'a stored Better Auth session')),
   );
+
   const now = yield* DateTime.now;
+
   if (
     session === null ||
     DateTime.isLessThanOrEqualTo(
@@ -85,9 +84,11 @@ const storedUser = Effect.fnUntraced(function* (
   ) {
     return null;
   }
-  const row = yield* Effect.promise(() =>
+
+  const row = yield* storeCall('find the user', () =>
     context.internalAdapter.findUserById(userId),
   );
+
   return row === null ? null : yield* toStoredUser(row);
 });
 
@@ -95,14 +96,18 @@ export const findAdminSession = Effect.fn('BetterAuth.findAdminSession')(
   function* (instance: AuthInstance<AnyAuth>, headers: Headers) {
     const { auth, context, secondary } = yield* openAuth(instance);
     const found = yield* readSession(auth, headers, { allowCache: false });
+
     if (found === null) return Option.none();
     // Read from the database with the session, unless there is a secondary
     // storage, whose copy keeps the roles and the ban it was written with.
     const id = yield* toUserId(found.user);
+
     const user = secondary
       ? yield* storedUser(context, found.session.token, id)
       : yield* toStoredUser(found.user);
+
     if (user === null) return Option.none();
+
     return Option.some({
       user: {
         id: user.id,

@@ -8,6 +8,7 @@ import { BoardWorker } from '../server/src/board-worker.ts';
 
 const source = Effect.fnUntraced(function* (file: string) {
   const fs = yield* FileSystem.FileSystem;
+
   return yield* fs.readFileString(`${import.meta.dirname}/../${file}`);
 });
 

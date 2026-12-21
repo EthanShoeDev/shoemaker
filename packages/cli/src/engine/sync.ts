@@ -28,7 +28,7 @@ export const Generate = Context.Reference<typeof generate>(
 export class GenerateError extends Schema.TaggedError<
   GenerateError,
   { readonly brand: unique symbol }
->()('GenerateError', { message: Schema.String }) {}
+>()('shoemaker/engine/sync/GenerateError', { message: Schema.String }) {}
 
 const Overrides = Schema.fromJsonString(
   Schema.Record(Schema.String, Schema.String),
@@ -39,10 +39,18 @@ const Overrides = Schema.fromJsonString(
 export const versionOverrides = Effect.gen(function* () {
   const file = yield* Config.option(
     Config.String('SHOEMAKER_VERSION_OVERRIDES'),
-  ).pipe(Effect.orDie);
+  ).pipe(
+    Effect.mapError((error) =>
+      GenerateError.make({
+        message: `SHOEMAKER_VERSION_OVERRIDES: ${error.message}`,
+      }),
+    ),
+  );
+
   if (Option.isNone(file)) return undefined;
   const fs = yield* FileSystem.FileSystem;
   const text = yield* fs.readFileString(file.value);
+
   return yield* Schema.decodeEffect(Overrides)(text).pipe(
     Effect.mapError((issue) =>
       GenerateError.make({
@@ -58,12 +66,15 @@ export const renderFiles = Effect.fnUntraced(function* (
 ) {
   const run = yield* Generate;
   const overrides = yield* versionOverrides;
+
   return yield* Effect.try({
     try: () =>
-      run(config, {
-        installed,
-        ...(overrides === undefined ? {} : { versionOverrides: overrides }),
-      }).files,
+      run(
+        config,
+        overrides === undefined
+          ? { installed }
+          : { installed, versionOverrides: overrides },
+      ).files,
     catch: (cause) =>
       GenerateError.make({
         message: cause instanceof Error ? cause.message : String(cause),
@@ -84,6 +95,7 @@ export const planRepo = Effect.fnUntraced(function* (
   const repo = yield* makeRepo(root);
   const lock = yield* readLock(repo);
   const workspace = yield* readWorkspace(repo);
+
   const installed =
     workspace === undefined
       ? []
@@ -93,10 +105,13 @@ export const planRepo = Effect.fnUntraced(function* (
           ),
           ...Record.keys(workspace.catalog),
         ]);
+
   const files = yield* renderFiles(config, installed);
+
   const plan = yield* makePlan(repo, files, lock, {
     ...options,
     apps: appKinds(config),
   });
+
   return { repo, lock, plan };
 });

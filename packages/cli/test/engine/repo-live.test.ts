@@ -24,6 +24,7 @@ const files = {
 const write = Effect.fnUntraced(function* (dir: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+
   for (const [file, content] of Record.toEntries(files)) {
     yield* fs.makeDirectory(path.dirname(path.join(dir, file)), {
       recursive: true,

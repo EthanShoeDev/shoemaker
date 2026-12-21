@@ -28,6 +28,7 @@ describe('effect-versions check', () => {
           }),
         }),
       );
+
       assert.isTrue(result.ok);
       assert.include(result.report, 'All 2 effect packages resolve to 4.0.6');
     }),
@@ -44,6 +45,7 @@ describe('effect-versions check', () => {
           }),
         }),
       );
+
       assert.isFalse(result.ok);
       assert.include(
         result.report,
@@ -63,6 +65,7 @@ describe('effect-versions check', () => {
           }),
         }),
       );
+
       assert.isFalse(result.ok, result.report);
       assert.include(result.report, '@effect/ui-devtools');
       assert.notInclude(result.report, '@effect/ui-native');
@@ -90,6 +93,7 @@ describe('patches check', () => {
       },
       'node_modules/expo-audio/package.json': { version },
     });
+
     return {
       ...manifests,
       'patches/expo-audio.patch': patch(
@@ -105,6 +109,7 @@ describe('patches check', () => {
     () =>
       Effect.gen(function* () {
         const installed = yield* base('57.0.3');
+
         const result = yield* patchesCheck.run(
           makeMemoryRepo({
             ...installed,
@@ -112,6 +117,7 @@ describe('patches check', () => {
               'x\nconst MAX_RATE = 4.0;\n',
           }),
         );
+
         assert.isTrue(result.ok, result.report);
       }),
   );
@@ -132,6 +138,7 @@ describe('patches check', () => {
     () =>
       Effect.gen(function* () {
         const installed = yield* base('57.0.3');
+
         const result = yield* patchesCheck.run(
           makeMemoryRepo({
             ...installed,
@@ -139,6 +146,7 @@ describe('patches check', () => {
             'node_modules/expo-audio/build/index.js': 'const MAX_RATE = 2.0;\n',
           }),
         );
+
         assert.isFalse(result.ok);
         assert.include(result.report, 'the patch is NOT applied');
         assert.include(
@@ -172,6 +180,7 @@ describe('effect-versions check across majors', () => {
             }),
           }),
         );
+
         assert.isTrue(result.ok, result.report);
         assert.include(
           result.report,
@@ -232,6 +241,7 @@ describe('effect-versions check for alchemy', () => {
         const result = yield* effectVersionsCheck.run(
           makeMemoryRepo({ 'bun.lock': drifted }),
         );
+
         assert.isFalse(result.ok);
         assert.include(
           result.report,
@@ -264,19 +274,23 @@ describe('effect-versions check for alchemy', () => {
           },
         },
       });
+
       const result = yield* effectVersionsCheck.run(
         makeMemoryRepo({ ...files, 'bun.lock': drifted }),
       );
+
       const root = Array.findFirst(
         result.fixes,
         (f) => f.path === 'package.json',
       );
+
       const { catalog } = pkgIn(
         root.pipe(
           Option.map((f) => f.content ?? ''),
           Option.getOrUndefined,
         ),
       );
+
       assert.deepStrictEqual(catalog, {
         '@alchemy.run/stripe': '2.0.0-beta.85',
         '@distilled.cloud/stripe': '1.0.0-rc.18',

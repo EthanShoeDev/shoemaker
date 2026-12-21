@@ -47,6 +47,7 @@ export const jsonMerge = (path: string, json: Schema.JsonObject) =>
 // (`//`, `#`, or `<!--` for markdown, which closes with `-->`).
 export const region = (id: string, body: string, comment = '//') => {
   const close = comment === '<!--' ? ' -->' : '';
+
   return Array.join(
     [
       `${comment} shoemaker:begin ${id}${close}`,
@@ -75,16 +76,17 @@ export const packageScripts = (
   config: ShoemakerConfig,
   extra: Readonly<Record<string, string>> = {},
   optOut: ReadonlyArray<PackageCommand> = [],
-) => ({
-  ...(config.taskRunner === 'nx'
-    ? pipe(
-        { ...packageCommands, test: testCommand(config) },
-        Record.filter((_, name) => !optOut.includes(name)),
-        Record.map((argv) => Array.join(argv, ' ')),
-      )
-    : {}),
-  ...extra,
-});
+) =>
+  config.taskRunner === 'nx'
+    ? {
+        ...pipe(
+          { ...packageCommands, test: testCommand(config) },
+          Record.filter((_, name) => !optOut.includes(name)),
+          Record.map((argv) => Array.join(argv, ' ')),
+        ),
+        ...extra,
+      }
+    : { ...extra };
 
 export interface WorkspacePackage {
   // Directory relative to the repo root (`apps/web`, `packages/core`).
@@ -119,31 +121,39 @@ export const workspacePackageJson = (
     pkg.scripts,
     pkg.optOut,
   );
-  return jsonMerge(`${pkg.dir}/package.json`, {
+
+  const json: Record<string, Schema.Json> = {
     name: ctx.pkg(pkg.name),
     version: '0.0.0',
     private: true,
-    ...(pkg.module === false ? {} : { type: 'module' }),
-    ...(pkg.description === undefined ? {} : { description: pkg.description }),
-    ...(pkg.exports === undefined
-      ? {}
-      : { exports: { ...pkg.exports, './package.json': './package.json' } }),
-    ...(Record.isEmptyRecord(scripts) ? {} : { scripts }),
-    dependencies: {
-      ...Record.fromEntries(
-        Array.map(
-          Array.sort(pkg.workspaceDependencies ?? [], String.Order),
-          (name) => [ctx.pkg(name), 'workspace:*'] as const,
-        ),
+  };
+
+  if (pkg.module !== false) json.type = 'module';
+
+  if (pkg.description !== undefined) json.description = pkg.description;
+
+  if (pkg.exports !== undefined) {
+    json.exports = { ...pkg.exports, './package.json': './package.json' };
+  }
+
+  if (!Record.isEmptyRecord(scripts)) json.scripts = scripts;
+
+  json.dependencies = {
+    ...Record.fromEntries(
+      Array.map(
+        Array.sort(pkg.workspaceDependencies ?? [], String.Order),
+        (name) => [ctx.pkg(name), 'workspace:*'] as const,
       ),
-      ...catalogDeps(pkg.dependencies ?? []),
-    },
-    devDependencies: catalogDeps([
-      ...(pkg.sharedTsconfig === false ? [] : ['shoemaker-typescript-config']),
-      ...(pkg.devDependencies ?? []),
-    ]),
-    ...pkg.extra,
-  });
+    ),
+    ...catalogDeps(pkg.dependencies ?? []),
+  };
+
+  json.devDependencies = catalogDeps([
+    ...(pkg.sharedTsconfig === false ? [] : ['shoemaker-typescript-config']),
+    ...(pkg.devDependencies ?? []),
+  ]);
+
+  return jsonMerge(`${pkg.dir}/package.json`, { ...json, ...pkg.extra });
 };
 
 // Build output a package's tsconfig leaves out: the rest of the package,
@@ -159,17 +169,22 @@ export const packageTsconfig = (
     readonly react?: boolean;
     readonly compilerOptions?: Schema.JsonObject;
   } = {},
-) =>
-  ownedJson(`${dir}/tsconfig.json`, {
+) => {
+  const tsconfig: Record<string, Schema.Json> = {
     extends: `shoemaker-typescript-config/${
       options.react === true ? 'tsconfig.react.json' : 'tsconfig.base.json'
     }`,
-    ...(options.compilerOptions === undefined
-      ? {}
-      : { compilerOptions: options.compilerOptions }),
-    include: ['**/*'],
-    exclude: PACKAGE_BUILD_OUTPUT,
-  });
+  };
+
+  if (options.compilerOptions !== undefined) {
+    tsconfig.compilerOptions = options.compilerOptions;
+  }
+
+  tsconfig.include = ['**/*'];
+  tsconfig.exclude = PACKAGE_BUILD_OUTPUT;
+
+  return ownedJson(`${dir}/tsconfig.json`, tsconfig);
+};
 
 export interface WithSecretsOptions {
   readonly stage?: string;
@@ -191,6 +206,7 @@ export const withSecrets = (
   options: WithSecretsOptions = {},
 ) => {
   if (config.secrets !== 'infisical') return command;
+
   const parts = [
     shellRunner(config),
     ...(options.stage === undefined ? [] : [`--stage ${options.stage}`]),
@@ -198,6 +214,7 @@ export const withSecrets = (
       ? []
       : [`-c ${options.root}/alchemy.run.ts`]),
   ];
+
   return `${Array.join(parts, ' ')} -- ${command}`;
 };
 

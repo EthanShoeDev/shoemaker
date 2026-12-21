@@ -3,6 +3,7 @@ import { ruleOf, tester } from './rule-tester.ts';
 
 const effect =
   "import { Arr, Atom, Effect, Layer, ManagedRuntime, Option, Schema } from 'effect';\n";
+
 const react = "import * as React from 'react';\n";
 
 const reported = (messageId: string) => [{ messageId }];

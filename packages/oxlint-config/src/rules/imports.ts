@@ -53,13 +53,18 @@ export const restrictedImports = (
   'no-restricted-imports': [
     'error',
     {
-      patterns: banned.map(({ packages, importNames, message }) => ({
-        regex: `^(?:${packages.map(escaped).join('|')})(?:/|$)`,
-        ...(importNames === undefined ? {} : { importNames }),
-        message,
-        // A type import runs nothing: it names another library's types.
-        allowTypeImports: true,
-      })),
+      patterns: banned.map(({ packages, importNames, message }) => {
+        const pattern = {
+          regex: `^(?:${packages.map(escaped).join('|')})(?:/|$)`,
+          message,
+          // A type import runs nothing: it names another library's types.
+          allowTypeImports: true,
+        };
+
+        return importNames === undefined
+          ? pattern
+          : { ...pattern, importNames };
+      }),
     },
   ],
 });

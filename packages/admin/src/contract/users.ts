@@ -8,9 +8,12 @@ import {
 
 import { Audited, RequiredPermissions } from '../core/annotations.ts';
 import {
+  AccountStoreFailed,
+  AdminSetupError,
   EmailTaken,
   Forbidden,
   LinkNotSent,
+  MalformedRecord,
   OperationUnsupported,
   UnknownRole,
   UserNotFound,
@@ -35,6 +38,13 @@ const Email = Schema.String.check(
 
 const Roles = Schema.Array(Schema.String);
 
+// What reading or changing the accounts can fail with, whatever the endpoint.
+const AccountErrors = [
+  AdminSetupError,
+  MalformedRecord,
+  AccountStoreFailed,
+] as const;
+
 const UsersGroup = HttpApiGroup.make('users')
   .add(
     HttpApiEndpoint.get('list', '/users', {
@@ -44,13 +54,14 @@ const UsersGroup = HttpApiGroup.make('users')
         offset: Schema.optional(Schema.FiniteFromString),
       },
       success: AdminUserPage,
+      error: AccountErrors,
     }).annotate(RequiredPermissions, { user: ['list'] }),
   )
   .add(
     HttpApiEndpoint.get('get', '/users/:id', {
       params: byId,
       success: AdminUser,
-      error: UserNotFound,
+      error: [UserNotFound, ...AccountErrors],
     }).annotate(RequiredPermissions, { user: ['get'] }),
   )
   .add(
@@ -60,7 +71,7 @@ const UsersGroup = HttpApiGroup.make('users')
         reason: Schema.optional(Schema.NonEmptyString),
       }),
       success: HttpApiSchema.NoContent,
-      error: [UserNotFound, Forbidden],
+      error: [UserNotFound, Forbidden, ...AccountErrors],
     })
       .annotate(RequiredPermissions, { user: ['ban'] })
       .annotate(Audited, { action: 'user.ban', targetKind: 'user' }),
@@ -69,7 +80,7 @@ const UsersGroup = HttpApiGroup.make('users')
     HttpApiEndpoint.post('unban', '/users/:id/unban', {
       params: byId,
       success: HttpApiSchema.NoContent,
-      error: UserNotFound,
+      error: [UserNotFound, ...AccountErrors],
     })
       .annotate(RequiredPermissions, { user: ['ban'] })
       .annotate(Audited, { action: 'user.unban', targetKind: 'user' }),
@@ -80,7 +91,7 @@ const UsersGroup = HttpApiGroup.make('users')
     HttpApiEndpoint.post('impersonate', '/users/:id/impersonate', {
       params: byId,
       success: HttpApiSchema.NoContent,
-      error: [UserNotFound, Forbidden],
+      error: [UserNotFound, Forbidden, ...AccountErrors],
     })
       .annotate(RequiredPermissions, { user: ['impersonate'] })
       .annotate(Audited, { action: 'user.impersonate', targetKind: 'user' }),
@@ -91,7 +102,7 @@ const UsersGroup = HttpApiGroup.make('users')
       params: byId,
       payload: Schema.Struct({ roles: Roles }),
       success: HttpApiSchema.NoContent,
-      error: [UserNotFound, UnknownRole, Forbidden],
+      error: [UserNotFound, UnknownRole, Forbidden, ...AccountErrors],
     })
       .annotate(RequiredPermissions, { user: ['set-role'] })
       .annotate(Audited, { action: 'user.set-roles', targetKind: 'user' }),
@@ -110,7 +121,13 @@ const UsersGroup = HttpApiGroup.make('users')
         roles: Schema.optional(Roles),
       }),
       success: InvitedUser,
-      error: [EmailTaken, UnknownRole, Forbidden, OperationUnsupported],
+      error: [
+        EmailTaken,
+        UnknownRole,
+        Forbidden,
+        OperationUnsupported,
+        ...AccountErrors,
+      ],
     })
       .annotate(RequiredPermissions, { user: ['create'] })
       .annotate(Audited, { action: 'user.invite' }),
@@ -119,7 +136,13 @@ const UsersGroup = HttpApiGroup.make('users')
     HttpApiEndpoint.post('passwordLink', '/users/:id/password-link', {
       params: byId,
       success: HttpApiSchema.NoContent,
-      error: [UserNotFound, Forbidden, LinkNotSent, OperationUnsupported],
+      error: [
+        UserNotFound,
+        Forbidden,
+        LinkNotSent,
+        OperationUnsupported,
+        ...AccountErrors,
+      ],
     })
       .annotate(RequiredPermissions, { user: ['set-password'] })
       .annotate(Audited, { action: 'user.password-link', targetKind: 'user' }),
@@ -128,7 +151,7 @@ const UsersGroup = HttpApiGroup.make('users')
     HttpApiEndpoint.delete('delete', '/users/:id', {
       params: byId,
       success: HttpApiSchema.NoContent,
-      error: [UserNotFound, Forbidden, OperationUnsupported],
+      error: [UserNotFound, Forbidden, OperationUnsupported, ...AccountErrors],
     })
       .annotate(RequiredPermissions, { user: ['delete'] })
       .annotate(Audited, { action: 'user.delete', targetKind: 'user' }),

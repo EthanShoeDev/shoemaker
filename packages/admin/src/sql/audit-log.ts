@@ -5,10 +5,13 @@ import { SqlClient } from 'effect/sql';
 import {
   AuditEntry,
   AuditLog,
+  AuditReadFailed,
   AuditWriteFailed,
   InvalidCursor,
   type NewAuditEntry,
 } from '../core/audit.ts';
+import { MalformedRecord } from '../core/errors.ts';
+import { decodeRecord } from '../core/records.ts';
 
 const USER = 'user';
 
@@ -36,6 +39,7 @@ const Row = Schema.Struct({
   detail: Schema.NullOr(Schema.String),
   createdAt: Schema.String,
 });
+
 const Rows = Schema.Array(Row);
 
 const make = Effect.gen(function* () {
@@ -85,6 +89,7 @@ const make = Effect.gen(function* () {
                     < (${createdAt}, ${id})`,
             }),
           );
+
     const rows = yield* sql`SELECT id, actor_id AS "actorId",
           actor_email AS "actorEmail", action, target_kind AS "targetKind",
           target_id AS "targetId", target_user_id AS "targetUserId",
@@ -93,29 +98,38 @@ const make = Effect.gen(function* () {
         WHERE ${after}
         ORDER BY ${bytewise('created_at')} DESC, ${bytewise('id')} DESC
         LIMIT ${options.limit + 1}`.pipe(
-      Effect.flatMap(Schema.decodeUnknownEffect(Rows)),
-      Effect.orDie,
+      // Its cause stays in the log: a query's text may hold the values it read.
+      Effect.tapError((cause) =>
+        Effect.logError('The audit log could not be read.', cause),
+      ),
+      Effect.mapError(() => AuditReadFailed.make({})),
+      Effect.flatMap(decodeRecord(Rows, 'audit entries')),
     );
+
     const page = Array.take(rows, options.limit);
     const last = page.at(-1);
+
     return {
-      items: yield* Effect.orDie(
-        Effect.forEach(
-          page,
-          (row) =>
-            Schema.decodeEffect(AuditEntry)(
-              // Entries from before the package name a user and no kind.
-              row.targetKind === null && row.targetUserId !== null
-                ? { ...row, targetKind: USER, targetId: row.targetUserId }
-                : row,
-            ),
-          { concurrency: 1 },
-        ),
+      items: yield* Effect.forEach(
+        page,
+        (row) =>
+          decodeRecord(
+            AuditEntry,
+            'an audit entry',
+          )(
+            // Entries from before the package name a user and no kind.
+            row.targetKind === null && row.targetUserId !== null
+              ? { ...row, targetKind: USER, targetId: row.targetUserId }
+              : row,
+          ),
+        { concurrency: 1 },
       ),
       nextCursor:
         rows.length > options.limit && last !== undefined
-          ? yield* Effect.orDie(
-              Schema.encodeEffect(Cursor)([last.createdAt, last.id]),
+          ? yield* Schema.encodeEffect(Cursor)([last.createdAt, last.id]).pipe(
+              Effect.mapError(() =>
+                MalformedRecord.make({ record: 'an audit entry' }),
+              ),
             )
           : null,
     };

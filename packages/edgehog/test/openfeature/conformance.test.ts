@@ -88,9 +88,11 @@ const Canonical = Schema.fromJsonString(
 
 const TARGETED = '5c3d8535-f81a-4478-a6d3-afaa4d51199e';
 
-const typeOf = (value: unknown): FlagType => {
+const typeOf = (value: Schema.Json | undefined): FlagType => {
   if (Predicate.isBoolean(value)) return 'boolean';
+
   if (Predicate.isNumber(value)) return 'number';
+
   return Predicate.isString(value) ? 'string' : 'object';
 };
 
@@ -98,6 +100,8 @@ const toDefinitions = (
   flags: (typeof Canonical.Type)['flags'],
 ): ReadonlyArray<FlagDefinition> =>
   Array.map(Record.toEntries(flags), ([key, flag]) =>
+    // SAFETY: each canonical flag's variants are of its default's type, as
+    // FlagConfig requires.
     define(key, {
       type: typeOf(flag.variants[flag.defaultVariant]),
       enabled: flag.state === 'ENABLED',
@@ -147,10 +151,12 @@ const { canonical, features } = await Effect.runPromise(
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const files = yield* fs.readDirectory(VENDOR);
+
     const flags = yield* Effect.flatMap(
       fs.readFileString(`${VENDOR}/canonical-flags.json`),
       Schema.decodeEffect(Canonical),
     );
+
     return {
       canonical: toDefinitions(flags.flags),
       features: yield* Effect.forEach(
@@ -169,10 +175,12 @@ const { canonical, features } = await Effect.runPromise(
 // One scenario’s state, and the steps the suite is written in.
 const makeWorld = Effect.fnUntraced(function* (mode: Mode) {
   const storage = makeStorage(definitions(...canonical));
+
   const provider: Provider = yield* Effect.provide(
     makeProvider(),
     storage.layer,
   );
+
   const fired: Array<{ name: string; flags: ReadonlyArray<string> }> = [];
   let client: Client | undefined;
   let flag = { type: '', key: '', fallback: '' };
@@ -184,24 +192,31 @@ const makeWorld = Effect.fnUntraced(function* (mode: Mode) {
 
   const open = () => {
     assert.isDefined(client);
+
     return client;
   };
 
   const evaluate = Effect.gen(function* () {
     const fallback = toValue(flag.type, flag.fallback);
+
     const call = (): Promise<EvaluationDetails<JsonValue>> => {
       const { key } = flag;
+
       if (Predicate.isBoolean(fallback)) {
         return open().getBooleanDetails(key, fallback, context);
       }
+
       if (Predicate.isNumber(fallback)) {
         return open().getNumberDetails(key, fallback, context);
       }
+
       return Predicate.isString(fallback)
         ? open().getStringDetails(key, fallback, context)
         : open().getObjectDetails(key, fallback, context);
     };
+
     const exit = yield* Effect.exit(Effect.promise(call));
+
     if (Exit.isSuccess(exit)) details = exit.value;
     else threw = true;
   });
@@ -218,13 +233,15 @@ const makeWorld = Effect.fnUntraced(function* (mode: Mode) {
     Effect.gen(function* () {
       yield* settle;
       const at = Array.findFirstIndex(fired, (event) => event.name === name);
+
       if (Option.isNone(at)) return yield* Effect.die(`no ${name} event`);
       flagsFired = fired.splice(at.value, 1)[0]?.flags ?? [];
     });
 
-  const attempt = (call: () => Promise<unknown>) =>
+  const attempt = <A>(call: () => Promise<A>) =>
     Effect.gen(function* () {
       const exit = yield* Effect.exit(Effect.promise(call));
+
       if (Exit.isFailure(exit)) threw = true;
     });
 
@@ -240,6 +257,7 @@ const makeWorld = Effect.fnUntraced(function* (mode: Mode) {
         Effect.gen(function* () {
           yield* Ref.set(storage.outage, kind === 'stable' ? 'up' : 'down');
           ({ client } = yield* register(provider));
+
           // An application that is already in use.
           if (mode === 'lazy') yield* traffic;
         }),
@@ -248,11 +266,14 @@ const makeWorld = Effect.fnUntraced(function* (mode: Mode) {
       /^a (ready|stale|error|change) event handler$/u,
       ([name = '']) =>
         Effect.sync(() => {
+          // SAFETY: the step's pattern matches only EVENTS' names.
           open().addHandler(EVENTS[name as keyof typeof EVENTS], (event) => {
+            // SAFETY: a change event's flagsChanged lists flag keys.
             const flags =
               event !== undefined && 'flagsChanged' in event
                 ? (event.flagsChanged as ReadonlyArray<string>)
                 : [];
+
             fired.push({ name, flags });
           });
         }),
@@ -325,6 +346,7 @@ const makeWorld = Effect.fnUntraced(function* (mode: Mode) {
         Effect.sync(() => {
           assert.strictEqual(
             open().providerStatus,
+            // SAFETY: the step's pattern matches only STATES' names.
             STATES[state as keyof typeof STATES],
           );
         }),
@@ -348,11 +370,13 @@ const makeWorld = Effect.fnUntraced(function* (mode: Mode) {
       (_args, step) =>
         Effect.sync(() => {
           const rows = step.argument?.dataTable?.rows ?? [];
+
           for (const row of Array.drop(rows, 1)) {
             const [key = '', type = '', written = ''] = Array.map(
               row.cells,
               (cell) => cell.value,
             );
+
             assert.deepPropertyVal(details?.value, key, toValue(type, written));
           }
         }),
@@ -405,17 +429,21 @@ const makeWorld = Effect.fnUntraced(function* (mode: Mode) {
     const found = Array.findFirst(steps, ([pattern]) =>
       pattern.test(step.text),
     );
+
     if (Option.isNone(found)) {
       return yield* Effect.die(new Error(`No step for: ${step.text}`));
     }
+
     const [pattern, run] = found.value;
     yield* run(Array.drop(pattern.exec(step.text) ?? [], 1), step);
   });
 });
 
 let ids = 0;
+
 const newId = () => {
   ids += 1;
+
   return globalThis.String(ids);
 };
 
@@ -427,12 +455,15 @@ const pickles = (
     new AstBuilder(newId),
     new GherkinClassicTokenMatcher(),
   );
+
   const compiled = compile(parser.parse(file.source), file.name, newId);
+
   return Array.map(compiled, (pickle, at) => {
     const missing = Array.filter(
       Array.map(pickle.tags, (tag) => tag.name),
       (tag) => !declared.has(tag),
     );
+
     return {
       steps: pickle.steps,
       skipped: missing.length > 0,
@@ -470,20 +501,25 @@ it.layer(NodeServices.layer)('the pinned suite', (it) => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const names = yield* fs.readDirectory(VENDOR);
+
       const files = Array.filter(names, (name) =>
         /\.(?:feature|json)$/u.test(name),
       );
+
       const sums = yield* Effect.forEach(
         files,
         Effect.fnUntraced(function* (name) {
           const bytes = yield* fs.readFile(`${VENDOR}/${name}`);
+
           const buffer = yield* Effect.promise(() =>
             crypto.subtle.digest('SHA-256', new Uint8Array(bytes)),
           );
+
           return [name, Hex.encode(new Uint8Array(buffer))] as const;
         }),
         { concurrency: 1 },
       );
+
       assert.deepStrictEqual(Record.fromEntries(sums), PINNED);
     }),
   );

@@ -64,6 +64,7 @@ export interface ComposeInventory {
 /** `config --services`, then the section marker, then `ps -a` as `service name state` lines. */
 export const parseComposeInventory = (stdout: string): ComposeInventory => {
   const [services, containers = ''] = Str.split(stdout, `${SECTION}\n`);
+
   return {
     configured: Arr.filter(
       Arr.map(Str.split(services, '\n'), (line) => Str.trim(line)),
@@ -106,6 +107,7 @@ export const makeComposeStep = (input: ComposeInput): Step<ComposeOutput> => {
 
   const inventory = Effect.gen(function* () {
     const run = yield* clientExec;
+
     const script = Arr.join(
       [
         composeCommand(input, 'config --services'),
@@ -117,13 +119,16 @@ export const makeComposeStep = (input: ComposeInput): Step<ComposeOutput> => {
       ],
       ' && ',
     );
+
     const executed = yield* run(script, options);
     const result = yield* succeeded(step, script, executed);
+
     return parseComposeInventory(result.stdout);
   });
 
   const recreated = Effect.gen(function* () {
     const run = yield* clientExec;
+
     const script = `${composeCommand(
       input,
       Arr.join(
@@ -131,8 +136,10 @@ export const makeComposeStep = (input: ComposeInput): Step<ComposeOutput> => {
         ' ',
       ),
     )} 2>&1`;
+
     const executed = yield* run(script, options);
     const result = yield* succeeded(step, script, executed);
+
     return parseRecreated(result.stdout);
   });
 
@@ -141,12 +148,14 @@ export const makeComposeStep = (input: ComposeInput): Step<ComposeOutput> => {
   // has a running container.
   const pending = Effect.gen(function* () {
     const current = yield* inventory;
+
     const wanted =
       input.services === undefined
         ? current.configured
         : Arr.filter(input.services, (service) =>
             current.configured.includes(service),
           );
+
     const down = Arr.filter(
       wanted,
       (service) =>
@@ -157,8 +166,10 @@ export const makeComposeStep = (input: ComposeInput): Step<ComposeOutput> => {
             (oneShot.has(service) || container.state === 'running'),
         ),
     );
+
     if (down.length > 0) return { current, stale: down };
     const stale = yield* recreated;
+
     return {
       current,
       stale: Arr.filter(wanted, (service) =>
@@ -177,12 +188,14 @@ export const makeComposeStep = (input: ComposeInput): Step<ComposeOutput> => {
     policy: input.policy,
     check: Effect.gen(function* () {
       const { current, stale } = yield* pending;
+
       return stale.length === 0
         ? converged({ services: current.configured, result: undefined })
         : diverged({ stale }, { up: input.services ?? current.configured });
     }),
     apply: Effect.gen(function* () {
       const run = yield* clientExec;
+
       const command = composeCommand(
         input,
         Arr.join(
@@ -197,9 +210,11 @@ export const makeComposeStep = (input: ComposeInput): Step<ComposeOutput> => {
           ' ',
         ),
       );
+
       const executed = yield* run(command, options);
       const result = yield* succeeded(step, command, executed);
       const after = yield* inventory;
+
       return applied({ services: after.configured, result });
     }),
   };

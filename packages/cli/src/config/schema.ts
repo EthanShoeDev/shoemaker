@@ -15,6 +15,7 @@ export const AppKind = Schema.Literals([
   'effect-api',
   'effect-cli',
 ]);
+
 export type AppKind = typeof AppKind.Type;
 
 // Apps that are Expo projects: the Android toolchain, Metro's install
@@ -33,15 +34,18 @@ export const EFFECT_UI_KINDS: ReadonlyArray<AppKind> = [
 // `frontend` is client code shared by the repo's frontends: the API's
 // endpoints as Effect atoms, with no React and no UI.
 export const PackageKind = Schema.Literals(['library', 'frontend']);
+
 export type PackageKind = typeof PackageKind.Type;
 
 export const TaskRunner = Schema.Literals(['turbo', 'nx']);
+
 export type TaskRunner = typeof TaskRunner.Type;
 
 // What runs the workspaces' tests. `bun` is Bun's built-in runner (`bun
 // test`), for a repo whose packages are all libraries; the app kinds'
 // starter tests are written for vitest. Absent means vitest.
 export const TestRunner = Schema.Literals(['vitest', 'bun']);
+
 export type TestRunner = typeof TestRunner.Type;
 
 // A root check the repo owns: package.json scripts it writes itself, which
@@ -51,19 +55,23 @@ export type TestRunner = typeof TestRunner.Type;
 const ScriptName = Schema.String.check(
   Schema.isPattern(/^[a-z0-9]+(?::[a-z0-9-]+)*$/u),
 );
+
 export const RootCheck = Schema.Struct({
   check: ScriptName,
   fix: Schema.optionalKey(ScriptName),
   inputs: Schema.String.pipe(Schema.Array, Schema.optionalKey),
 });
+
 export type RootCheck = typeof RootCheck.Type;
 
 export const SecretsManager = Schema.Literals(['infisical', 'none']);
+
 export type SecretsManager = typeof SecretsManager.Type;
 
 // Where the root alchemy.run.ts deploys the apps shoemaker scaffolds. `none`
 // still generates the Stack, for resources added by hand.
 export const DeployTarget = Schema.Literals(['cloudflare', 'aws', 'none']);
+
 export type DeployTarget = typeof DeployTarget.Type;
 
 // Where alchemy keeps deploy state. `local` is the gitignored `.alchemy/`
@@ -75,6 +83,7 @@ export const StateStore = Schema.Literals([
   'aws',
   'postgres',
 ]);
+
 export type StateStore = typeof StateStore.Type;
 
 // Alchemy providers the Stack registers, for resources beyond the deployed
@@ -82,9 +91,11 @@ export type StateStore = typeof StateStore.Type;
 // hand). The deploy target's provider is always registered; none at all is
 // fine too.
 export const AlchemyProvider = Schema.Literals(['aws', 'cloudflare', 'github']);
+
 export type AlchemyProvider = typeof AlchemyProvider.Type;
 
 export const Ci = Schema.Literals(['github', 'none']);
+
 export type Ci = typeof Ci.Type;
 
 const KebabName = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]*$/u));
@@ -99,18 +110,21 @@ export const AndroidRelease = Schema.Struct({
   // id, so it can never change once people have installed the app.
   package: AndroidPackage,
 });
+
 export type AndroidRelease = typeof AndroidRelease.Type;
 
 // effect-ui only. `ssr` (the default) builds a server entry that prerenders the
 // paths it lists at build time and renders every other request on the host;
 // `spa` renders only in the browser, from index.html.
 export const Rendering = Schema.Literals(['ssr', 'spa']);
+
 export type Rendering = typeof Rendering.Type;
 
 // effect-api only. `bun` is a Bun server built by tsdown (also what a
 // container runs), `worker` a Cloudflare Worker alone. Unset, the app is a
 // Bun server and, when the repo deploys to Cloudflare, a Worker too.
 export const ApiRuntime = Schema.Literals(['bun', 'worker']);
+
 export type ApiRuntime = typeof ApiRuntime.Type;
 
 // A bare hostname (`example.com`, `app.example.com`): no scheme, port or path.
@@ -134,6 +148,7 @@ export const App = Schema.Struct({
   domain: Schema.optionalKey(Hostname),
   runtime: Schema.optionalKey(ApiRuntime),
 });
+
 export type App = typeof App.Type;
 
 export const renderingOf = (app: App) => app.rendering ?? 'ssr';
@@ -147,6 +162,7 @@ export const Package = Schema.Struct({
   // frontend only: the effect-api app whose contract its atoms call.
   api: Schema.optionalKey(KebabName),
 });
+
 export type Package = typeof Package.Type;
 
 // A GitHub repository, `owner/name`.
@@ -184,7 +200,9 @@ export const InfraCi = Schema.Union([
     previews: Schema.optionalKey(Schema.Boolean),
   }),
 ]);
+
 export type InfraCi = typeof InfraCi.Type;
+
 export type GitHubCi = Exclude<InfraCi, { readonly forge: 'gitea' }>;
 
 // The Infisical project the stacks read their secrets from (and, with
@@ -193,10 +211,12 @@ export type GitHubCi = Exclude<InfraCi, { readonly forge: 'gitea' }>;
 // named by its UUID, which Infisical.ProjectIdentity and Infisical.Secret
 // need, so infra/github.run.ts uses it as is. A UUID is read as one.
 const InfisicalProjectId = Schema.String.check(Schema.isUUID());
+
 const InfisicalProject = Schema.Union([
   InfisicalProjectId,
   Schema.String.check(Schema.isPattern(/^[a-z0-9]+(?:-[a-z0-9]+)*$/u)),
 ]);
+
 export const isInfisicalProjectId = Schema.is(InfisicalProjectId);
 
 // The alchemy profile the `infra:*` scripts deploy with (`--profile`), for
@@ -226,6 +246,7 @@ export const Infra = Schema.Union([
     ci: Schema.optionalKey(InfraCi),
   }),
 ]);
+
 export type Infra = typeof Infra.Type;
 
 // Whether sync writes the root infra:* scripts.
@@ -245,6 +266,7 @@ export const Features = Schema.Struct({
   // files are reviewed before its first generation.
   agentToolingSync: Schema.optionalKey(Schema.Boolean),
 });
+
 export type Features = typeof Features.Type;
 
 // Off when absent, so a repo made before the feature keeps its .mcp.json
@@ -285,19 +307,25 @@ const ShoemakerConfigFields = Schema.Struct({
 // effect-api, a host that is not tanstack-start, or an API served twice.
 const mountProblem = (config: typeof ShoemakerConfigFields.Type) => {
   const served = new Set<string>();
+
   for (const app of config.apps) {
     if (app.api === undefined) continue;
+
     if (app.kind !== 'tanstack-start')
       return `apps.${app.name}.api: only a tanstack-start app can serve an API`;
+
     const api = Option.getOrUndefined(
       Array.findFirst(config.apps, (other) => other.name === app.api),
     );
+
     if (api?.kind !== 'effect-api')
       return `apps.${app.name}.api: ${app.api} is not an effect-api app`;
+
     if (served.has(app.api))
       return `apps.${app.name}.api: ${app.api} is already served by another app`;
     served.add(app.api);
   }
+
   return undefined;
 };
 
@@ -308,10 +336,12 @@ const contractProblem = (config: typeof ShoemakerConfigFields.Type) => {
     ...Array.map(config.apps, (app) => app.name),
     ...Array.map(config.packages, (pkg) => pkg.name),
   ]);
+
   const clash = Array.findFirst(
     config.apps,
     (app) => app.kind === 'effect-api' && taken.has(`${app.name}-contract`),
   );
+
   return Option.match(clash, {
     onNone: () => undefined,
     onSome: (app) =>
@@ -329,21 +359,27 @@ const frontendProblem = (config: typeof ShoemakerConfigFields.Type) => {
       (app) => app.name,
     ),
   );
+
   const claimed = new Set<string>();
+
   for (const pkg of config.packages) {
     if (pkg.kind === 'library') {
       if (pkg.api !== undefined)
         return `packages.${pkg.name}.api: only a frontend package calls an API`;
       continue;
     }
+
     if (pkg.api === undefined)
       return `packages.${pkg.name}: a frontend package names the effect-api app it calls (api)`;
+
     if (!apis.has(pkg.api))
       return `packages.${pkg.name}.api: ${pkg.api} is not an effect-api app`;
+
     if (claimed.has(pkg.api))
       return `packages.${pkg.name}.api: ${pkg.api} already has a frontend package`;
     claimed.add(pkg.api);
   }
+
   return undefined;
 };
 
@@ -377,13 +413,17 @@ const themeProblem = (config: typeof ShoemakerConfigFields.Type) =>
 const androidReleaseProblem = (config: typeof ShoemakerConfigFields.Type) => {
   for (const app of config.apps) {
     if (app.androidRelease === undefined) continue;
+
     if (!isExpoKind(app.kind))
       return `apps.${app.name}.androidRelease: only an expo or effect-ui-native app ships Android releases`;
+
     if (!config.features.changesets)
       return `apps.${app.name}.androidRelease: needs features.changesets, which versions and tags each release`;
+
     if (config.ci !== 'github')
       return `apps.${app.name}.androidRelease: needs ci: 'github', which builds and publishes each release`;
   }
+
   return undefined;
 };
 
@@ -395,18 +435,25 @@ const appOptionProblem = (config: typeof ShoemakerConfigFields.Type) => {
     if (app.kind !== 'effect-ui') {
       if (app.rendering !== undefined)
         return `apps.${app.name}.rendering: only an effect-ui app chooses how it renders`;
+
       if (app.domain !== undefined)
         return `apps.${app.name}.domain: only an effect-ui app takes a domain`;
     }
+
     if (app.runtime === undefined) continue;
+
     if (app.kind !== 'effect-api')
       return `apps.${app.name}.runtime: only an effect-api app chooses a runtime`;
+
     if (app.runtime !== 'worker') continue;
+
     if (config.infra.kind !== 'alchemy' || config.infra.deploy !== 'cloudflare')
       return `apps.${app.name}.runtime: 'worker' needs infra.deploy 'cloudflare'`;
+
     if (Array.some(config.apps, (site) => site.api === app.name))
       return `apps.${app.name}.runtime: a served API deploys inside its site, so it cannot be a Worker of its own`;
   }
+
   return undefined;
 };
 
@@ -415,12 +462,16 @@ const appOptionProblem = (config: typeof ShoemakerConfigFields.Type) => {
 // `init` asks about a CI deploy only when this is undefined.
 export const ciDeployProblem = (infra: Infra, secrets: SecretsManager) => {
   if (infra.kind !== 'alchemy') return 'infra.ci: needs infra.kind alchemy';
+
   if (infra.deploy === 'none')
     return "infra.ci: needs infra.deploy 'cloudflare' or 'aws'";
+
   if (infra.state === 'local')
     return 'infra.ci: CI deploys need a remote state store (infra.state cloudflare, aws or postgres); local state lives on one machine';
+
   if (infra.state === 'postgres' && secrets !== 'infisical')
     return "infra.ci: CI reads the Postgres state URL (STATE_DATABASE_URL) from Infisical, so infra.state 'postgres' with infra.ci needs secrets: 'infisical'";
+
   return undefined;
 };
 
@@ -453,10 +504,12 @@ const versionsProblem = (config: typeof ShoemakerConfigFields.Type) =>
     Array.findFirst(Record.toEntries(config.versions ?? {}), ([name, spec]) => {
       if (!isDependency(name) && !isFamilyPackage(name))
         return Option.some(`versions.${name}: shoemaker pins no such package`);
+
       if (spec === '' || spec === 'latest' || spec === '*')
         return Option.some(
           `versions.${name}: pin an exact version, range or URL, not '${spec}'`,
         );
+
       return Option.none();
     }),
   );
@@ -466,7 +519,9 @@ const checksProblem = (config: typeof ShoemakerConfigFields.Type) => {
   const names = Array.flatMap(config.checks ?? [], (check) =>
     check.fix === undefined ? [check.check] : [check.check, check.fix],
   );
+
   const twice = Array.findFirst(names, (name, i) => names.indexOf(name) !== i);
+
   return Option.match(twice, {
     onNone: () => undefined,
     onSome: (name) => `checks: ${name} is named twice`,
@@ -475,10 +530,13 @@ const checksProblem = (config: typeof ShoemakerConfigFields.Type) => {
 
 const secretsProblem = (config: typeof ShoemakerConfigFields.Type) => {
   if (config.secrets !== 'infisical') return undefined;
+
   if (config.infra.kind !== 'alchemy')
     return "secrets: 'infisical' needs infra.kind 'alchemy' (use deploy: 'none' if the repo deploys nothing)";
+
   if (!stateAllowsInfisical(config.infra))
     return "secrets: 'infisical' on a repo that deploys needs a remote infra.state ('cloudflare', 'aws' or 'postgres'); local state lives on one machine. Only a repo with deploy: 'none' and no infra.ci may keep local state";
+
   return undefined;
 };
 
@@ -499,6 +557,7 @@ export const ShoemakerConfig = ShoemakerConfigFields.check(
       true,
   ),
 );
+
 export type ShoemakerConfig = typeof ShoemakerConfig.Type;
 
 export const defaultConfig = (name: string): ShoemakerConfig => ({

@@ -50,6 +50,7 @@ export const alchemyProviders = (config: ShoemakerConfig) => {
   const { deploy, providers = [] } = config.infra;
   const deployment = ciDeploy(config);
   const comments = deployment !== undefined && previewsOn(deployment.ci);
+
   return Array.filter(
     PROVIDERS,
     (provider) =>

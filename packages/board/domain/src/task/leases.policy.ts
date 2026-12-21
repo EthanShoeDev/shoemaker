@@ -20,6 +20,7 @@ export class Leases extends Domain.Policy('Leases', {
 export const LeasesLive = Leases.toLayer(
   Effect.gen(function* () {
     const threads = yield* Thread;
+
     return Effect.fn(function* ({ source, event }) {
       yield* threads.schedule(
         ExpireLease.make({ threadId: source.id, claim: event.claim }),

@@ -21,6 +21,7 @@ import {
 } from './helpers.ts';
 import {
   declarationOverride,
+  entryOverride,
   playwrightOverride,
   routesOverride,
   testOverride,
@@ -30,7 +31,7 @@ import {
 } from './overrides.ts';
 import {
   budgets,
-  effectShaped,
+  effectIdioms,
   jsdoc,
   modules,
   ownedByOxfmt,
@@ -137,6 +138,10 @@ export const shoemakerPresetParts = (options: ShoemakerPresetOptions) => {
         resolvedPlugin('detached-run', `${plugins}/no-detached-effect-run`),
         resolvedPlugin('effect-imports', `${plugins}/no-renamed-effect-import`),
         resolvedPlugin('indirection', `${plugins}/no-needless-indirection`),
+        resolvedPlugin('effect-edges', `${plugins}/effect-run-at-edges`),
+        resolvedPlugin('effect-failures', `${plugins}/effect-failures`),
+        resolvedPlugin('effect-loops', `${plugins}/no-yield-in-loop`),
+        resolvedPlugin('error-tags', `${plugins}/deterministic-error-tag`),
         resolvedPlugin('anti-slop', `${plugins}/vendor/anti-slop`),
         resolvedPlugin(
           'anti-slop-effect',
@@ -163,7 +168,7 @@ export const shoemakerPresetParts = (options: ShoemakerPresetOptions) => {
           ? [resolvedPlugin('testing-library', 'eslint-plugin-testing-library')]
           : []),
       ],
-      ...(web ? { env: { browser: true } } : {}),
+      env: { browser: web },
     },
     // Every category at `error`: a rule is on unless a later item turns it
     // off. flat-config enables every built-in plugin, so the category's
@@ -187,7 +192,7 @@ export const shoemakerPresetParts = (options: ShoemakerPresetOptions) => {
         ...budgets,
         ...style,
         ...typescript,
-        ...effectShaped,
+        ...effectIdioms,
         ...promises,
         ...modules,
         ...jsdoc,
@@ -254,6 +259,7 @@ export const shoemakerPresetParts = (options: ShoemakerPresetOptions) => {
           ),
         ]
       : []),
+    entryOverride(),
     toolingOverride(),
     vendoredOverride(),
   ];
@@ -272,5 +278,6 @@ export const shoemakerPreset = (
   options: ShoemakerPresetOptions,
 ): Array<FlatConfigItem> => {
   const { global, scoped } = shoemakerPresetParts(options);
+
   return [...global, ...scoped];
 };

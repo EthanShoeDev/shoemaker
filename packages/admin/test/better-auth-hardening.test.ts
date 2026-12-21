@@ -1,4 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
+import type { BetterAuthOptions } from 'better-auth';
 import { memoryAdapter } from 'better-auth/adapters/memory';
 import {
   Array,
@@ -50,6 +51,7 @@ const sqliteWorld = Effect.fnUntraced(function* (
 ) {
   const db = yield* openSqlite;
   const auth = yield* makeAuthOver(sqliteDatabase(db), extra);
+
   return yield* worldOf(auth);
 });
 
@@ -60,6 +62,7 @@ const liveOf = Effect.fnUntraced(function* (
 ) {
   const context = yield* openContext(it_.auth);
   const now = yield* realNow;
+
   return yield* Effect.promise(() =>
     context.adapter.findMany({
       model: 'session',
@@ -100,26 +103,29 @@ const extending = {
   databaseHooks: {
     session: {
       update: {
-        before: (data: Record<string, unknown>) =>
+        before: (data) =>
           Promise.resolve({ data: { ...data, userAgent: 'x' } }),
       },
     },
   },
-};
+} satisfies Pick<BetterAuthOptions, 'databaseHooks'>;
 
 describe('the hour of an impersonation', () => {
   it.live('outlasts a hook of the project', () =>
     Effect.gen(function* () {
       const it_ = yield* world(extending);
       const cookie = yield* it_.impersonate;
+
       for (const path of ['/get-session', '/list-sessions']) {
         const response = yield* it_.send({
           path: `/api/auth${path}`,
           method: 'GET',
           cookie: dropDontRemember(cookie),
         });
+
         assert.strictEqual(response.status, 200);
       }
+
       const now = yield* realNow;
       const row = impersonationBy(it_);
       assert.isAtMost(row.expiresAt.getTime(), now + HOUR);
@@ -140,6 +146,7 @@ describe('the hour of an impersonation', () => {
           },
         },
       });
+
       yield* it_.impersonate;
       const now = yield* realNow;
       const row = impersonationBy(it_);
@@ -149,6 +156,7 @@ describe('the hour of an impersonation', () => {
 
   it.live('outlasts it in secondary storage, too', () => {
     const values = new Map<string, string>();
+
     const Copy = Schema.fromJsonString(
       Schema.Struct({
         session: Schema.Struct({
@@ -157,21 +165,26 @@ describe('the hour of an impersonation', () => {
         }),
       }),
     );
+
     return Effect.gen(function* () {
       const it_ = yield* world({
         ...extending,
         session: { storeSessionInDatabase: true },
       });
+
       const cookie = yield* it_.impersonate;
       yield* it_.send({ ...getSession, cookie: dropDontRemember(cookie) });
       const now = yield* realNow;
+
       const copies = Array.filter(
         Array.flatMap([...values.values()], (value) =>
           Option.toArray(Schema.decodeOption(Copy)(value)),
         ),
         ({ session }) => session.impersonatedBy === it_.ada.id,
       );
+
       assert.lengthOf(copies, 1);
+
       for (const { session } of copies) {
         assert.isAtMost(new Date(session.expiresAt).getTime(), now + HOUR);
       }
@@ -185,6 +198,7 @@ describe('the hour of an impersonation', () => {
       yield* it_.send({ ...getSession, cookie: dropDontRemember(cookie) });
       const context = yield* openContext(it_.auth);
       const now = yield* realNow;
+
       const later = yield* Effect.promise(() =>
         context.adapter.findMany({
           model: 'session',
@@ -195,6 +209,7 @@ describe('the hour of an impersonation', () => {
           limit: 10,
         }),
       );
+
       assert.deepStrictEqual(later, []);
     }),
   );
@@ -224,15 +239,18 @@ describe('a ban', () => {
           preserveSessionInDatabase: true,
         },
       });
+
       const cookie = yield* it_.impersonate;
       yield* it_.impersonate;
       yield* it_.directory.ban(it_.ada.id, null);
       const live = yield* liveOf(it_, 'impersonatedBy', it_.ada.id);
       assert.lengthOf(live, 0);
+
       const rows = Array.filter(
         it_.db.session,
         (session) => session.impersonatedBy === it_.ada.id,
       );
+
       assert.lengthOf(rows, 2);
       const response = yield* it_.send({ ...getSession, cookie });
       assert.strictEqual(response.body, 'null');
@@ -246,10 +264,13 @@ describe('a ban', () => {
           session: { delete: { before: () => Promise.resolve(false) } },
         },
       });
+
       yield* it_.impersonate;
+
       const impersonator = yield* Effect.exit(
         it_.directory.ban(it_.ada.id, null),
       );
+
       assert.include(globalThis.String(impersonator), 'does not end');
       const target = yield* Effect.exit(it_.directory.ban(it_.bob.id, null));
       assert.include(globalThis.String(target), 'does not end');
@@ -260,6 +281,7 @@ describe('a ban', () => {
     Effect.gen(function* () {
       const begun = Promise.withResolvers<boolean>();
       const gate = Promise.withResolvers<boolean>();
+
       const it_ = yield* world({
         databaseHooks: {
           user: {
@@ -267,16 +289,20 @@ describe('a ban', () => {
               before: (data) => {
                 if (!('banned' in data)) return Promise.resolve(true);
                 begun.resolve(true);
+
                 return gate.promise;
               },
             },
           },
         },
       });
+
       yield* it_.impersonate;
+
       const fiber = yield* Effect.forkChild(
         it_.directory.ban(it_.bob.id, null),
       );
+
       yield* Effect.promise(() => begun.promise);
       const interruption = yield* fiber.pipe(Fiber.interrupt, Effect.forkChild);
       yield* Effect.sleep('10 millis');
@@ -324,6 +350,7 @@ describe('stopping an impersonation', () => {
       const begun = yield* Deferred.make<void>();
       const gate = yield* Deferred.make<void>();
       const actions: Array<string> = [];
+
       const slow = Layer.succeed(AuditLog, {
         record: (entry) =>
           Deferred.succeed(begun, undefined).pipe(
@@ -332,10 +359,12 @@ describe('stopping an impersonation', () => {
           ),
         list: () => Effect.die('not read'),
       });
+
       const fiber = yield* send(it_.auth, { ...stop, cookie }).pipe(
         Effect.provide(slow),
         Effect.forkChild,
       );
+
       yield* Deferred.await(begun);
       const interruption = yield* fiber.pipe(Fiber.interrupt, Effect.forkChild);
       yield* Effect.sleep('10 millis');
@@ -349,14 +378,17 @@ describe('stopping an impersonation', () => {
     Effect.gen(function* () {
       const it_ = yield* sqliteWorld();
       const cookie = yield* it_.impersonate;
+
       const one = Effect.gen(function* () {
         const request = yield* toRequest({ ...stop, cookie });
+
         return yield* Effect.provideService(
           it_.auth.handler,
           HttpServerRequest.HttpServerRequest,
           HttpServerRequest.fromWeb(request),
         );
       }).pipe(Effect.provide(recording(it_.entries)));
+
       yield* Effect.all([one, one, one], { concurrency: 3 });
       assert.lengthOf(it_.entries, 1);
     }),
@@ -370,6 +402,7 @@ describe('stopping an impersonation', () => {
           preserveSessionInDatabase: true,
         },
       });
+
       const cookie = yield* it_.impersonate;
       yield* Effect.all(
         [it_.send({ ...stop, cookie }), it_.send({ ...stop, cookie })],
@@ -384,25 +417,32 @@ describe('stopping an impersonation', () => {
       const auth = yield* makeAuth({ user: [], session: [], account: [] });
       const host = yield* makeHost(backend(auth));
       const accounts = Context.get(host.services, Accounts);
+
       const ada = yield* accounts.create({
         email: 'ada@example.com',
         roles: 'admin',
       });
+
       const bob = yield* accounts.create({ email: 'bob@example.com' });
       const cookie = yield* accounts.signIn(ada.id);
+
       const begun = yield* host.send(
         `/admin/users/${bob.id}/impersonate`,
         as(cookie, post()),
       );
+
       const stopped = yield* send(auth, {
         ...stop,
         cookie: cookieFrom(begun),
       }).pipe(Effect.provide(host.services));
+
       assert.strictEqual(stopped.status, 200);
       const response = yield* host.send('/admin/audit', as(cookie));
+
       const page = yield* Effect.promise(() => response.json()).pipe(
         Effect.flatMap(Schema.decodeUnknownEffect(AuditPage)),
       );
+
       assert.deepStrictEqual(
         Array.map(Array.reverse(page.items), (entry) => [
           entry.action,
@@ -429,13 +469,16 @@ describe('a session that another request ended', () => {
         impersonatedBy: 'ada',
         expiresAt: farAway,
       };
+
       const adapter = memoryAdapter({ session: [row], user: [] })({
         plugins: [adminPlugin(access)],
       });
+
       const guarded = guardAdapter({
         ...adapter,
         updateMany: () => Promise.resolve(0),
       });
+
       const { watcher } = watch(guarded, 't');
       yield* Effect.promise(() =>
         guarded.updateMany({
@@ -455,25 +498,28 @@ describe('impersonating', () => {
       const it_ = yield* world();
       yield* it_.accounts.setRoles(it_.bob.id, 'user, support');
       const refused = yield* Effect.flip(it_.impersonate);
-      assert.strictEqual(refused._tag, 'Forbidden');
+      assert.strictEqual(refused._tag, 'shoemaker-admin/core/errors/Forbidden');
     }),
   );
 
   it.live('restores no role that was removed meanwhile', () =>
     Effect.gen(function* () {
       const writes: Array<unknown> = [];
+
       const it_ = yield* world({
         databaseHooks: {
           user: {
             update: {
               before: (data) => {
                 writes.push(data);
+
                 return Promise.resolve(true);
               },
             },
           },
         },
       });
+
       yield* updateUser(it_.auth, it_.ada.id, { role: 'host, admin' });
       writes.length = 0;
       yield* it_.impersonate;
@@ -490,19 +536,25 @@ describe('the wrapper', () => {
     Effect.gen(function* () {
       const it_ = yield* world();
       const handed: Array<string> = [];
+
       const handler = it_.auth.handlerOver((request) => {
         handed.push(new URL(request.url).pathname);
+
         return Promise.resolve(new Response('ok'));
       });
+
       const reach = Effect.fnUntraced(function* (path: string) {
         const request = yield* toRequest({ path });
+
         const response = yield* Effect.provideService(
           handler,
           HttpServerRequest.HttpServerRequest,
           HttpServerRequest.fromWeb(request),
         ).pipe(Effect.provide(recording([])));
+
         return response.status;
       });
+
       for (const path of [
         '/api/auth/admin',
         '/api/auth/admin/anything',
@@ -522,11 +574,14 @@ describe('the wrapper', () => {
         const status = yield* reach(path);
         assert.strictEqual(status, 404, path);
       }
+
       assert.deepStrictEqual(handed, []);
+
       for (const path of ['/api/auth/administer', '/api/auth/x/admin']) {
         const status = yield* reach(path);
         assert.strictEqual(status, 200, path);
       }
+
       assert.lengthOf(handed, 2);
     }),
   );
@@ -566,16 +621,20 @@ describe('the ports', () => {
   it.effect('die without the scope of a request', () =>
     Effect.gen(function* () {
       const it_ = yield* world();
+
       const exit = yield* it_.sessions.find(Headers.empty).pipe(
         Effect.updateContext((context: Context.Context<never>) =>
           Context.omit(Scope.Scope)(context),
         ),
         Effect.exit,
       );
+
       assert.include(globalThis.String(exit), 'needs the scope');
+
       const services = yield* AdminSessions.pipe(
         Effect.provide(it_.auth.ports),
       );
+
       const found = yield* services.find(withCookie(it_.adaCookie));
       assert.isTrue(Option.isSome(found));
     }),
@@ -584,13 +643,17 @@ describe('the ports', () => {
 
 describe('the admin plugin', () => {
   it('drops options that would bypass a check, even through a cast', () => {
+    // SAFETY: the options are ones the type rejects, on purpose: they stand in
+    // for a project's own cast.
     const plugin = adminPlugin(access, {
       bannedUserMessage: 'Gone.',
       adminUserIds: ['eve'],
       allowImpersonatingAdmins: true,
       defaultRole: 'admin',
     } as never);
+
     assert.strictEqual(plugin.options?.bannedUserMessage, 'Gone.');
+
     for (const key of [
       'adminUserIds',
       'allowImpersonatingAdmins',

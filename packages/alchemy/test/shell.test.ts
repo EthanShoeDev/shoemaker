@@ -36,23 +36,26 @@ const fixtureStackPath = (path: Path.Path) =>
 
 const makeInMemoryStack = (
   secrets: Alchemy.StackSecrets | undefined,
-): typeof fixtureStack =>
-  Alchemy.Stack(
+): typeof fixtureStack => {
+  const options = {
+    providers: Layer.effectDiscard(
+      Effect.die(new Error('providers must not build')),
+    ),
+    // SAFETY: the layer only dies and is never built: the loader reads `secrets` without building state
+    state: Layer.effectDiscard(
+      Effect.die(new Error('state must not build')),
+    ) as never,
+  };
+
+  return Alchemy.Stack(
     'mem-app',
-    {
-      providers: Layer.effectDiscard(
-        Effect.die(new Error('providers must not build')),
-      ),
-      state: Layer.effectDiscard(
-        Effect.die(new Error('state must not build')),
-      ) as never,
-      ...(secrets === undefined ? {} : { secrets }),
-    },
+    secrets === undefined ? options : { ...options, secrets },
     Effect.succeed({}),
   );
+};
 
 const withLoadedStack =
-  (stack: unknown) =>
+  (stack: Awaited<ReturnType<StackModuleLoader['import']>>['default']) =>
   <A, E, R>(effect: Effect.Effect<A, E, R>) =>
     Effect.provideService(effect, StackModuleLoader, {
       import: () => Promise.resolve({ default: stack }),
@@ -64,11 +67,13 @@ describe('alchemy-shell loader', () => {
     () =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
+
         const result = yield* loadStackSecrets({
           entrypoint: fixtureStackPath(path),
           stage: 'prod',
           shellEnv: { USER: 'ethan' },
         });
+
         assert.strictEqual(result.stage, 'prod');
         assert.deepStrictEqual(result.loaded, {
           DATABASE_URL: 'postgres://db.example/prod-super-secret',
@@ -148,6 +153,7 @@ describe('alchemy-shell loader', () => {
             { asPrimary: true },
           ),
         ]);
+
         const firstResult = yield* loadStackSecrets({
           entrypoint: entry,
           stage: 'dev',
@@ -173,6 +179,7 @@ describe('alchemy-shell loader', () => {
           ),
           Alchemy.Secrets.ProcessEnv({ disabled: true }),
         ]);
+
         const disabledResult = yield* loadStackSecrets({
           entrypoint: entry,
           stage: 'dev',
@@ -195,12 +202,14 @@ describe('alchemy-shell loader', () => {
         yield* fs.writeFileString(entry, '// placeholder\n');
 
         let requests = 0;
+
         const noNetwork = HttpClient.make(() =>
           Effect.sync(() => {
             requests += 1;
             throw new Error('discovery must not make network calls');
           }),
         );
+
         const stack = makeInMemoryStack([
           Infisical.Secrets({ project: 'demo', environment: 'dev' }),
         ]);
@@ -225,14 +234,17 @@ describe('alchemy-shell loader', () => {
     () =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
+
         const records: Array<{
           readonly level: string;
           readonly text: string;
         }> = [];
+
         const capture = Logger.make<unknown, void>(({ logLevel, message }) => {
           const text = Arr.isArray(message)
             ? Arr.join(Arr.map(message, String), ' ')
             : String(message);
+
           records.push({ level: logLevel, text });
         });
 
@@ -252,6 +264,7 @@ describe('alchemy-shell loader', () => {
           ),
           '\n',
         );
+
         const infoText = Arr.join(
           Arr.map(
             Arr.filter(records, (r) => r.level === 'Info'),
@@ -259,6 +272,7 @@ describe('alchemy-shell loader', () => {
           ),
           '\n',
         );
+
         const allText = Arr.join(
           Arr.map(records, (r) => r.text),
           '\n',
@@ -282,16 +296,20 @@ describe('alchemy-shell loader', () => {
         const dir = yield* fs.makeTempDirectoryScoped();
         const entry = path.join(dir, 'alchemy.run.ts');
         yield* fs.writeFileString(entry, '// placeholder\n');
+
         const records: Array<{
           readonly level: string;
           readonly text: string;
         }> = [];
+
         const capture = Logger.make<unknown, void>(({ logLevel, message }) => {
           const text = Arr.isArray(message)
             ? Arr.join(Arr.map(message, String), ' ')
             : String(message);
+
           records.push({ level: logLevel, text });
         });
+
         const stack = makeInMemoryStack([
           ConfigProvider.layerAdd(
             ConfigProvider.fromEnv({
@@ -321,6 +339,7 @@ describe('alchemy-shell loader', () => {
         );
 
         assert.strictEqual(result.env.ALCHEMY_PROFILE, 'work');
+
         const infoText = Arr.join(
           Arr.map(
             Arr.filter(records, (r) => r.level === 'Info'),
@@ -328,6 +347,7 @@ describe('alchemy-shell loader', () => {
           ),
           '\n',
         );
+
         assert.include(
           infoText,
           'The shell environment overrides 1 loaded values for stage prod: DATABASE_URL',
@@ -337,6 +357,7 @@ describe('alchemy-shell loader', () => {
         assert.notInclude(infoText, 'local-shell-value');
 
         records.length = 0;
+
         const quiet = yield* loadStackSecrets({
           entrypoint: entry,
           stage: 'prod',
@@ -346,6 +367,7 @@ describe('alchemy-shell loader', () => {
           Effect.provide(Logger.layer([capture])),
           Effect.provideService(References.MinimumLogLevel, 'Info'),
         );
+
         assert.isUndefined(quiet.env.ALCHEMY_PROFILE);
         assert.isFalse(
           Arr.some(records, (r) => Str.includes('overrides')(r.text)),
@@ -360,28 +382,39 @@ describe('alchemy-shell flags and stage resolution', () => {
       const fromUser = yield* resolveStage({
         shellEnv: { USER: 'Ethan.Shoe' },
       });
+
       assert.strictEqual(fromUser, 'dev_Ethan-Shoe');
 
       const fromEnv = yield* resolveStage({
         shellEnv: { ALCHEMY_STAGE: 'staging', USER: 'ethan' },
       });
+
       assert.strictEqual(fromEnv, 'staging');
 
       const fromFlag = yield* resolveStage({
         stage: 'prod',
         shellEnv: { ALCHEMY_STAGE: 'staging', USER: 'ethan' },
       });
+
       assert.strictEqual(fromFlag, 'prod');
 
       const badFlag = yield* Effect.flip(
         resolveStage({ stage: 'bad stage!', shellEnv: {} }),
       );
-      assert.strictEqual(badFlag._tag, 'InvalidStageError');
+
+      assert.strictEqual(
+        badFlag._tag,
+        'shoemaker-alchemy/stack-secrets/src/load/InvalidStageError',
+      );
 
       const badEnv = yield* Effect.flip(
         resolveStage({ shellEnv: { ALCHEMY_STAGE: '../nope' } }),
       );
-      assert.strictEqual(badEnv._tag, 'InvalidStageError');
+
+      assert.strictEqual(
+        badEnv._tag,
+        'shoemaker-alchemy/stack-secrets/src/load/InvalidStageError',
+      );
     }),
   );
 
@@ -409,6 +442,7 @@ describe('alchemy-shell flags and stage resolution', () => {
   it.effect('rejects an invalid --stage flag via CLI', () =>
     Effect.gen(function* () {
       const path = yield* Path.Path;
+
       const code = yield* runCli(
         [
           '--stage',
@@ -422,6 +456,7 @@ describe('alchemy-shell flags and stage resolution', () => {
         ],
         { forwardSignals: false },
       );
+
       assert.strictEqual(code, 1);
     }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
   );
@@ -433,6 +468,7 @@ describe('alchemy-shell masker', () => {
       LONG_SECRET: 'super-secret-token-1234',
       SHORT_FLAG: '3000',
     });
+
     assert.deepStrictEqual(values, ['super-secret-token-1234']);
 
     const whole = makeStreamMasker(values);
@@ -517,8 +553,10 @@ describe('alchemy-shell process execution', () => {
       Effect.gen(function* () {
         const path = yield* Path.Path;
         let stdout = '';
+
         const script =
           'const e = process.env; process.stdout.write([e.API_KEY === "prod-secret-key-987654", "DATABASE_URL" in e, "ALCHEMY_STAGE" in e, e.SHELL_ONLY].join("|"))';
+
         const code = yield* runCli(
           [
             '--stage',
@@ -544,6 +582,7 @@ describe('alchemy-shell process execution', () => {
             forwardSignals: false,
           },
         );
+
         assert.strictEqual(code, 0);
         assert.strictEqual(stdout, 'true|false|false|kept');
       }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
@@ -558,6 +597,7 @@ describe('alchemy-shell process execution', () => {
         const dir = yield* fs.makeTempDirectoryScoped();
         const marker = path.join(dir, 'spawned.txt');
         let stderr = '';
+
         const code = yield* runCli(
           [
             '--stage',
@@ -578,6 +618,7 @@ describe('alchemy-shell process execution', () => {
             forwardSignals: false,
           },
         );
+
         assert.strictEqual(code, 1);
         assert.include(stderr, 'did not load: NOT_LOADED\n');
         assert.notInclude(stderr, 'prod-secret-key-987654');
@@ -594,8 +635,10 @@ describe('alchemy-shell process execution', () => {
       const path = yield* Path.Path;
       const dir = yield* fs.makeTempDirectoryScoped();
       const marker = path.join(dir, 'spawned.txt');
+
       for (const only of ['', ' , ']) {
         let stderr = '';
+
         const code = yield* runCli(
           [
             '--stage',
@@ -616,9 +659,11 @@ describe('alchemy-shell process execution', () => {
             forwardSignals: false,
           },
         );
+
         assert.strictEqual(code, 1, only);
         assert.include(stderr, '--only names no value', only);
       }
+
       const spawned = yield* fs.exists(marker);
       assert.isFalse(spawned);
     }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
@@ -628,6 +673,7 @@ describe('alchemy-shell process execution', () => {
     Effect.gen(function* () {
       const path = yield* Path.Path;
       let stdout = '';
+
       const code = yield* runCli(
         [
           '--stage',
@@ -651,6 +697,7 @@ describe('alchemy-shell process execution', () => {
           forwardSignals: false,
         },
       );
+
       assert.strictEqual(code, 0);
       assert.strictEqual(stdout, `key:${REDACTED}`);
     }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
@@ -663,6 +710,7 @@ describe('alchemy-shell process execution', () => {
       const dir = yield* fs.makeTempDirectoryScoped();
       const marker = path.join(dir, 'spawned.txt');
       let stderr = '';
+
       const code = yield* runCli(
         [
           '--stage',
@@ -683,6 +731,7 @@ describe('alchemy-shell process execution', () => {
           forwardSignals: false,
         },
       );
+
       assert.strictEqual(code, 1);
       assert.include(stderr, '--timeout 200ms');
       const spawned = yield* fs.exists(marker);
@@ -694,6 +743,7 @@ describe('alchemy-shell process execution', () => {
     Effect.gen(function* () {
       const path = yield* Path.Path;
       let stdout = '';
+
       const code = yield* runCli(
         [
           '--stage',
@@ -716,6 +766,7 @@ describe('alchemy-shell process execution', () => {
           forwardSignals: false,
         },
       );
+
       assert.strictEqual(code, 0);
       assert.strictEqual(stdout, 'done');
     }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
@@ -725,6 +776,7 @@ describe('alchemy-shell process execution', () => {
     Effect.gen(function* () {
       const path = yield* Path.Path;
       let stderr = '';
+
       const code = yield* runCli(
         ['-c', fixtureStackPath(path), '--timeout', 'soon', '--', 'true'],
         {
@@ -734,6 +786,7 @@ describe('alchemy-shell process execution', () => {
           forwardSignals: false,
         },
       );
+
       assert.strictEqual(code, 1);
       assert.include(stderr, "not 'soon'");
     }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
@@ -779,6 +832,7 @@ describe('alchemy-shell process execution', () => {
     Effect.gen(function* () {
       const path = yield* Path.Path;
       const bin = path.resolve(import.meta.dirname, '../shell/src/bin.ts');
+
       const child = yield* ChildProcess.make(
         'bun',
         [
@@ -807,6 +861,7 @@ describe('alchemy-shell process execution', () => {
         Stream.runForEach((chunk) =>
           Effect.gen(function* () {
             out += chunk;
+
             if (!sent && Str.includes('ready')(out)) {
               sent = true;
               yield* child.kill({ killSignal: 'SIGINT' });
@@ -827,6 +882,7 @@ describe('alchemy-shell process execution', () => {
       Effect.gen(function* () {
         const path = yield* Path.Path;
         let stdout = '';
+
         const code = yield* runCli(
           [
             '--stage',
@@ -846,6 +902,7 @@ describe('alchemy-shell process execution', () => {
             forwardSignals: false,
           },
         );
+
         assert.strictEqual(code, 0);
         assert.strictEqual(stdout, 'dev');
       }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
@@ -854,15 +911,19 @@ describe('alchemy-shell process execution', () => {
   it('catches SIGINT without forwarding in a terminal, and always forwards SIGTERM and SIGHUP', () => {
     const fire = (inTerminal: boolean) => {
       const forwarded: Array<string> = [];
+
       const handlers = signalHandlers(inTerminal, (signal) => {
         forwarded.push(signal);
       });
+
       for (const [, handler] of handlers) handler();
+
       return {
         handled: Arr.map(handlers, ([signal]) => signal),
         forwarded,
       };
     };
+
     const terminal = fire(true);
     assert.deepStrictEqual(terminal.handled, ['SIGINT', 'SIGTERM', 'SIGHUP']);
     assert.deepStrictEqual(terminal.forwarded, ['SIGTERM', 'SIGHUP']);
@@ -879,6 +940,7 @@ describe('alchemy-shell process execution', () => {
       Effect.gen(function* () {
         let captured = '';
         const env = readProcessEnv();
+
         const code = yield* runWithSecrets({
           command: ['sh', '-c', 'ps -o pgid= -p $$; ps -o pgid= -p $PPID'],
           env: { PATH: env.PATH ?? '' },
@@ -890,11 +952,14 @@ describe('alchemy-shell process execution', () => {
           },
           forwardSignals: false,
         });
+
         assert.strictEqual(code, 0);
+
         const [childGroup, parentGroup] = Arr.map(
           Arr.filter(Str.split(captured, '\n'), Str.isNonEmpty),
           Str.trim,
         );
+
         assert.isDefined(childGroup);
         assert.strictEqual(childGroup, parentGroup);
       }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
@@ -904,6 +969,7 @@ describe('alchemy-shell process execution', () => {
     Effect.gen(function* () {
       let captured = '';
       const env = readProcessEnv();
+
       const code = yield* runWithSecrets({
         command: ['bun', '-e', 'process.stdout.write("ok")'],
         env: { PATH: env.PATH ?? '' },
@@ -915,6 +981,7 @@ describe('alchemy-shell process execution', () => {
         },
         forwardSignals: false,
       });
+
       assert.strictEqual(code, 0);
       assert.strictEqual(captured, 'ok');
     }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),

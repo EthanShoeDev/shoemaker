@@ -15,6 +15,7 @@ export const BoardRoutes = Layer.unwrap(
     const api = yield* BoardApi;
     const token = yield* BoardToken;
     const session = sessionRoute.pipe(Effect.provideService(BoardToken, token));
+
     return Layer.mergeAll(
       BoardMcp,
       HttpRouter.add('GET', '/api/session', session),

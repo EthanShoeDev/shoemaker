@@ -18,6 +18,7 @@ import {
 // Not `runPromiseWith`, which is given the services.
 const RUN = /^run(?:Callback|Fork|Promise|PromiseExit|Sync|SyncExit)$/u;
 const EFFECTFUL = new Set(['Effect', 'Layer', 'Stream']);
+
 // These hold what they are given, and who calls it is not known.
 const HOLDS = /^(?:as|provideService|succeed)$/u;
 
@@ -38,19 +39,25 @@ const rule = defineRule({
   create(context) {
     const visit = (node: ESTree.Node) => {
       const member = effectMember(context, node);
+
       if (member?.module !== 'Effect' || !RUN.test(member.member)) return;
       const place = effectAround(context, node);
+
       if (place?.kind === 'generator' && isSeenByEffect(node)) return;
       const run = context.sourceCode.getText(node);
+
       if (place !== undefined) {
         context.report({
           node,
           messageId: 'callback',
           data: { run, effect: place.effect },
         });
+
         return;
       }
+
       const caller = callerOf(context, node);
+
       if (caller === undefined) return;
       context.report({
         node,
@@ -58,6 +65,7 @@ const rule = defineRule({
         data: { run, name: caller.name, line: String(caller.line) },
       });
     };
+
     return {
       MemberExpression: visit,
       // `import { runPromise } from 'effect/Effect'`.
@@ -81,10 +89,13 @@ const rule = defineRule({
  */
 const isSeenByEffect = (node: ESTree.Node) => {
   const { parent } = node;
+
   if (parent?.type !== 'CallExpression') return false;
   const { callee } = parent;
+
   if (callee === node) return true;
   const name = callee.type === 'MemberExpression' ? callee.property : callee;
+
   return name.type === 'Identifier' && name.name === 'pipe';
 };
 
@@ -98,11 +109,15 @@ const receiverOf = (context: Context, fn: ESTree.Node) => {
     fn.parent.parent.type === 'ObjectExpression'
       ? fn.parent.parent
       : fn;
+
   const call = given.parent;
+
   if (call?.type !== 'CallExpression' || call.callee === given) {
     return undefined;
   }
+
   const effect = effectApplied(context, call);
+
   return effect !== undefined &&
     EFFECTFUL.has(effect.module) &&
     !HOLDS.test(effect.member)
@@ -114,16 +129,21 @@ const receiverOf = (context: Context, fn: ESTree.Node) => {
 const effectAround = (context: Context, start: ESTree.Node) => {
   let callback: string | undefined;
   let node = start.parent;
+
   while (node !== null) {
     const effect = isFunction(node) ? receiverOf(context, node) : undefined;
+
     if (effect !== undefined) {
       if (isFunction(node) && node.generator) {
         return { kind: 'generator', effect } as const;
       }
+
       callback ??= effect;
     }
+
     node = node.parent;
   }
+
   return callback === undefined
     ? undefined
     : ({ kind: 'callback', effect: callback } as const);
@@ -133,10 +153,12 @@ const effectAround = (context: Context, start: ESTree.Node) => {
 const namesAround = (context: Context, start: ESTree.Node) => {
   const names: Array<Variable> = [];
   let node = start.parent;
+
   while (node !== null) {
     if (isFunction(node)) {
       const declaration =
         node.parent?.type === 'VariableDeclarator' ? node.parent : node;
+
       names.push(
         ...context.sourceCode
           .getDeclaredVariables(declaration)
@@ -148,8 +170,10 @@ const namesAround = (context: Context, start: ESTree.Node) => {
           ),
       );
     }
+
     node = node.parent;
   }
+
   return names;
 };
 
@@ -157,21 +181,26 @@ const namesAround = (context: Context, start: ESTree.Node) => {
 const callerOf = (context: Context, start: ESTree.Node) => {
   const seen = new Set<Variable>();
   const queue = namesAround(context, start);
+
   for (const variable of queue) {
     if (seen.has(variable)) continue;
     seen.add(variable);
+
     for (const reference of variable.references) {
       if (!reference.isRead()) continue;
       const { identifier } = reference;
+
       if (
         receiverOf(context, identifier) !== undefined ||
         effectAround(context, identifier) !== undefined
       ) {
         return { name: variable.name, line: identifier.loc.start.line };
       }
+
       queue.push(...namesAround(context, identifier));
     }
   }
+
   return undefined;
 };
 

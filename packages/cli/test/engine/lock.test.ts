@@ -39,6 +39,7 @@ describe('lock', () => {
           ...lock,
           apps: { site: 'effect-ui', api: 'effect-api' },
         });
+
         const parsed = yield* parseLock(text);
         assert.deepStrictEqual(parsed.apps, {
           api: 'effect-api',
@@ -59,6 +60,7 @@ describe('lock', () => {
       const parsed = yield* parseLock(
         '// header\n{ "cliVersion": "1", "files": {}, }',
       );
+
       assert.strictEqual(parsed.cliVersion, '1');
     }),
   );

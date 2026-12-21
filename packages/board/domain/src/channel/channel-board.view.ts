@@ -17,6 +17,7 @@ export const Card = Schema.Struct({
   task: Schema.NullOr(TaskStatus),
   replies: Schema.Int,
 });
+
 export type Card = typeof Card.Type;
 
 /**

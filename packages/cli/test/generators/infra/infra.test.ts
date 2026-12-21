@@ -72,24 +72,31 @@ describe.each(combos)(
 
     it('runs alchemy bare, at fixed stages, and adds shell script when infisical is on', () => {
       const scripts = record(json('package.json').scripts);
-      assert.deepStrictEqual(scripts, {
+
+      const infraScripts = {
         'infra:dev': 'alchemy dev --stage dev',
         'infra:plan': 'alchemy plan --stage prod',
         'infra:deploy': 'alchemy deploy --yes --stage prod',
         'infra:destroy': 'alchemy destroy --stage prod',
-        ...(state === 'local'
-          ? {}
+      };
+
+      assert.deepStrictEqual(
+        scripts,
+        state === 'local'
+          ? infraScripts
           : {
+              ...infraScripts,
               shell: 'alchemy-shell',
               'secrets:check': 'alchemy-shell check',
               'secrets:set': 'alchemy-shell set',
-            }),
-      });
+            },
+      );
     });
 
     it('reads its secrets from Infisical when secrets is infisical', () => {
       const source = text('alchemy.run.ts');
       const devDeps = record(json('package.json').devDependencies);
+
       if (state === 'local') {
         assert.notInclude(source, 'secrets: stageSecrets,');
         assert.notInclude(source, 'secretDefinitions');
@@ -123,7 +130,7 @@ describe.each(combos)(
         "import { refuseOtherProfiles } from './infra/profile.ts';",
       );
       const [beforeStack] = String.split(source, 'Alchemy.Stack(');
-      assert.include(beforeStack, 'refuseOtherProfiles();');
+      assert.include(beforeStack, 'Effect.runSync(refuseOtherProfiles);');
     });
 
     it('lists every dependency in the catalog', () => {
@@ -160,6 +167,7 @@ describe('infra under a named alchemy profile', () => {
       ...record(contribute(alchemyInfra, config).json('package.json').scripts),
       ...record(contribute(githubStack, config).json('package.json').scripts),
     };
+
     for (const name of [
       'infra:dev',
       'infra:plan',
@@ -170,9 +178,11 @@ describe('infra under a named alchemy profile', () => {
     ]) {
       assert.match(stringOf(scripts[name]), / --profile work$/u, name);
     }
+
     const deploy = contribute(deployWorkflowGenerator, config).text(
       '.github/workflows/deploy.yml',
     );
+
     assert.include(deploy, 'alchemy deploy --yes --stage');
     assert.notInclude(deploy, '--profile');
   });
@@ -190,7 +200,7 @@ describe('infra under a named alchemy profile', () => {
       "import { refuseOtherProfiles } from './profile.ts';",
     );
     const [beforeStack] = String.split(github, 'Alchemy.Stack(');
-    assert.include(beforeStack, 'refuseOtherProfiles();');
+    assert.include(beforeStack, 'Effect.runSync(refuseOtherProfiles);');
   });
 
   it('writes infra/profile.ts unset without one, and none without alchemy', () => {
@@ -198,6 +208,7 @@ describe('infra under a named alchemy profile', () => {
       apps,
       infra: { kind: 'alchemy', deploy: 'none', state: 'local' },
     });
+
     assert.include(
       contribute(profileModule, unset).text('infra/profile.ts'),
       'export const alchemyProfile: string | undefined = undefined;',
@@ -220,6 +231,7 @@ describe('infra without a secrets manager', () => {
     const scripts = record(
       contribute(alchemyInfra, config).json('package.json').scripts,
     );
+
     assert.strictEqual(
       scripts['infra:deploy'],
       'alchemy deploy --yes --stage prod',
@@ -239,6 +251,7 @@ describe('infra without a secrets manager', () => {
 
 describe('Infisical modules', () => {
   const project = '178d6d14-d2ba-467d-9f5f-b1a4773d36c2';
+
   const modules = (infra: ShoemakerConfig['infra']) =>
     contribute(
       infisicalModules,
@@ -262,15 +275,18 @@ describe('Infisical modules', () => {
       state: 'aws',
       infisicalProject: project,
     }).text('infra/infisical.ts');
+
     assert.include(
       set,
       `export const INFISICAL_PROJECT: string | undefined = '${project}';`,
     );
+
     const unset = modules({
       kind: 'alchemy',
       deploy: 'aws',
       state: 'aws',
     }).text('infra/infisical.ts');
+
     assert.include(
       unset,
       'export const INFISICAL_PROJECT: string | undefined = undefined;',
@@ -298,8 +314,10 @@ describe('Infisical modules', () => {
       infisicalProject: project,
       ci: { repository: 'acme/sample' },
     }).text('infra/infisical.ts');
+
     assert.include(cloudflareCi, "path: '/ci'");
     assert.include(cloudflareCi, 'ciFolder(INFISICAL_PROJECT),');
+
     const awsCi = modules({
       kind: 'alchemy',
       deploy: 'aws',
@@ -307,6 +325,7 @@ describe('Infisical modules', () => {
       infisicalProject: project,
       ci: { repository: 'acme/sample' },
     }).text('infra/infisical.ts');
+
     assert.notInclude(awsCi, '/ci');
   });
 
@@ -317,6 +336,7 @@ describe('Infisical modules', () => {
       state: 'local',
       infisicalProject: project,
     });
+
     assert.include(
       text('infra/infisical.ts'),
       'infisicalGuard,\n        Infisical.Secrets(infisicalTarget(stage)),',
@@ -334,6 +354,7 @@ describe('Infisical modules', () => {
       state: 'local',
       infisicalProject: project,
     }).text('infra/infisical.ts');
+
     assert.include(
       local,
       'export const infisicalTarget = (stage: string): InfisicalTarget => ({',
@@ -341,12 +362,14 @@ describe('Infisical modules', () => {
     assert.include(local, 'target: infisicalTarget,');
     assert.include(local, 'export const ownedSecrets = {};');
     assert.notInclude(local, 'STATE_DATABASE_URL');
+
     const postgres = modules({
       kind: 'alchemy',
       deploy: 'none',
       state: 'postgres',
       infisicalProject: project,
     }).text('infra/infisical.ts');
+
     assert.include(
       postgres,
       "export const StateDatabaseUrl = Secret.redacted('STATE_DATABASE_URL', {",
@@ -397,6 +420,7 @@ describe('deploy targets', () => {
       alchemyInfra,
       withInfra('cloudflare', 'local'),
     );
+
     const tasks = contribution.tasks ?? [];
     assert.deepStrictEqual(
       Array.map(tasks, (task) => [task.name, task.root, task.inputs]),
@@ -441,6 +465,7 @@ describe('deploy targets', () => {
             kind: 'effect-ui',
             domain: 'example.com',
           });
+
           const source = text('alchemy.run.ts');
           assert.include(source, "Cloudflare.Website.StaticSite('Site'");
           assert.include(
@@ -470,6 +495,7 @@ describe('deploy targets', () => {
         kind: 'effect-ui',
         rendering: 'spa',
       }).text('alchemy.run.ts');
+
       assert.include(source, "outdir: 'dist'");
       assert.include(
         source,
@@ -485,6 +511,7 @@ describe('deploy targets', () => {
           name: 'site',
           kind: 'effect-ui',
         });
+
         const source = text('alchemy.run.ts');
         assert.include(source, "AWS.Website.StaticSite('Site'");
         assert.include(
@@ -495,11 +522,13 @@ describe('deploy targets', () => {
         assert.include(source, "errorPage: '404.html'");
         assert.notInclude(source, 'worker.ts');
         yield* assertSourcesParse(files);
+
         const spa = effectUi('aws', {
           name: 'app',
           kind: 'effect-ui',
           rendering: 'spa',
         }).text('alchemy.run.ts');
+
         assert.include(
           spa,
           "build: { command: 'bun run build', output: 'dist' }",
@@ -510,6 +539,7 @@ describe('deploy targets', () => {
 
     it('emit the Worker only for a server-rendered app on Cloudflare', () => {
       const worker = 'apps/site/src/worker.ts';
+
       const generated = (deploy: DeployTarget, app: App) =>
         Array.some(
           generate(
@@ -520,6 +550,7 @@ describe('deploy targets', () => {
           ).files,
           (file) => file.path === worker,
         );
+
       assert.isTrue(
         generated('cloudflare', { name: 'site', kind: 'effect-ui' }),
       );
@@ -542,6 +573,7 @@ describe('deploy targets', () => {
         infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'local' },
       }),
     ).text('alchemy.run.ts');
+
     assert.notInclude(source, 'worker.ts');
   });
 
@@ -577,6 +609,7 @@ describe('state stores', () => {
       alchemyInfra,
       withInfra('none', 'postgres'),
     );
+
     const source = text('alchemy.run.ts');
     assert.include(source, 'state: postgresState({ url: StateDatabaseUrl }),');
     assert.include(source, '  StateDatabaseUrl,\n');
@@ -603,6 +636,7 @@ describe('state stores', () => {
       alchemyInfra,
       withInfra('none', 'local', 'infisical'),
     ).text('alchemy.run.ts');
+
     assert.include(source, 'holds nothing while this Stack makes');
     assert.include(source, 'state: Alchemy.localState(),');
     assert.include(source, 'secrets: stageSecrets,');
@@ -621,9 +655,11 @@ describe('state stores', () => {
         profile: 'work',
       },
     });
+
     const scripts = record(
       contribute(alchemyInfra, config).json('package.json').scripts,
     );
+
     assert.strictEqual(
       scripts['secrets:check'],
       'alchemy-shell --profile work check',
@@ -692,6 +728,7 @@ describe('providers', () => {
     const source = withProviders('cloudflare', ['github']).text(
       'alchemy.run.ts',
     );
+
     assert.include(
       source,
       'providers: Layer.mergeAll(Cloudflare.providers(), GitHub.providers())',
@@ -704,14 +741,17 @@ describe('providers', () => {
       const source = withProviders('aws', ['cloudflare', 'github']).text(
         'alchemy.run.ts',
       );
+
       const formatted = yield* formatContent('alchemy.run.ts', source);
       assert.include(
         formatted,
         '    providers: Layer.mergeAll(Cloudflare.providers(), GitHub.providers()).pipe(\n      Layer.provideMerge(AWS.providers()),\n    ),',
       );
+
       const imports = Array.filter(String.split(source, '\n'), (line) =>
         String.startsWith('import * as')(line),
       );
+
       assert.deepStrictEqual(imports, [
         "import * as AWS from '@alchemy.run/aws';",
         "import * as Cloudflare from '@alchemy.run/cloudflare';",
@@ -734,6 +774,7 @@ describe('a served API', () => {
         infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'local' },
       }),
     ).text('alchemy.run.ts');
+
     assert.include(source, "Cloudflare.Website.Vite('Web'");
     assert.notInclude(source, 'worker.ts');
   });
@@ -776,6 +817,7 @@ describe('credentials stack', () => {
         githubStack,
         withCi('cloudflare'),
       );
+
       assertStrategies(byPath, [['infra/github.run.ts', 'seed']]);
       const stack = text('infra/github.run.ts');
       assert.include(stack, "const owner = 'EthanShoeDev';");
@@ -783,6 +825,7 @@ describe('credentials stack', () => {
       assert.include(stack, "'sample-github'");
       assert.include(stack, 'state: Cloudflare.state()');
       assert.include(stack, 'Cloudflare.ApiToken.AccountApiToken(');
+
       for (const group of ['Workers Scripts Write', 'Secrets Store Write'])
         assert.include(stack, `'${group}'`);
       assert.include(stack, "Infisical.Secret('CiCloudflareApiToken'");
@@ -812,6 +855,7 @@ describe('credentials stack', () => {
     const stack = contribute(githubStack, withCi('cloudflare')).text(
       'infra/github.run.ts',
     );
+
     assert.include(stack, '"Account API Token Provisioning"');
     assert.include(stack, 'API Tokens Write');
     assert.include(stack, 'bunx alchemy profile edit --reconfigure Cloudflare');
@@ -822,14 +866,17 @@ describe('credentials stack', () => {
     const plain = contribute(githubStack, withCi('cloudflare')).text(
       'infra/github.run.ts',
     );
+
     assert.notInclude(plain, "'Zone Read'");
     assert.notInclude(plain, 'com.cloudflare.api.account.zone.*');
+
     const stack = contribute(
       githubStack,
       withCi('cloudflare', {
         apps: [{ name: 'site', kind: 'effect-ui', domain: 'sample.dev' }],
       }),
     ).text('infra/github.run.ts');
+
     assert.include(
       stack,
       "permissionGroups: ['Zone Read', 'Workers Routes Write', 'DNS Write']",
@@ -840,14 +887,17 @@ describe('credentials stack', () => {
   it.effect('keeps Postgres state from the shell for infra:github', () =>
     Effect.gen(function* () {
       const base = withCi('cloudflare');
+
       const config =
         base.infra.kind === 'alchemy'
           ? { ...base, infra: { ...base.infra, state: 'postgres' as const } }
           : base;
+
       const { contribution, files, text, json } = contribute(
         githubStack,
         config,
       );
+
       const stack = text('infra/github.run.ts');
       assert.include(
         stack,
@@ -872,7 +922,9 @@ describe('credentials stack', () => {
     const stack = contribute(githubStack, withCi('cloudflare')).text(
       'infra/github.run.ts',
     );
+
     const [always, byHand] = String.split(stack, 'added to the Stack by hand');
+
     for (const group of [
       'Workers Scripts Write',
       'Account Settings Write',
@@ -880,6 +932,7 @@ describe('credentials stack', () => {
       'Workers Tail Read',
     ])
       assert.include(always, `'${group}'`);
+
     for (const group of [
       'Workers KV Storage Write',
       'Workers R2 Storage Write',
@@ -915,6 +968,7 @@ describe('credentials stack', () => {
     const stack = contribute(githubStack, withCi('cloudflare')).text(
       'infra/github.run.ts',
     );
+
     assert.include(stack, "Infisical.ProjectIdentity('CiIdentity'");
     assert.include(stack, "roles: ['viewer']");
     assert.include(
@@ -951,6 +1005,7 @@ describe('credentials stack', () => {
               },
             }),
           );
+
         const bySlug = stackFor('sample');
         const created = bySlug.text('infra/github.run.ts');
         assert.include(
@@ -959,11 +1014,13 @@ describe('credentials stack', () => {
         );
         assert.include(created, 'ShoemakerInfisical.providers()');
         assert.include(created, 'deleteProtection: true');
+
         // The CI identity and /ci secrets go into the project it created.
         const [beforeIdentity] = String.split(
           created,
           "Infisical.ProjectIdentity('CiIdentity'",
         );
+
         assert.include(
           beforeIdentity,
           "const { id: project } = yield* ShoemakerInfisical.Project('Project', {",
@@ -996,6 +1053,7 @@ describe('credentials stack', () => {
       githubStack,
       withCi('cloudflare', { secrets: 'none' }),
     ).text('infra/github.run.ts');
+
     assert.include(plain, "GitHub.Secret('CloudflareApiToken'");
     assert.notInclude(plain, 'Infisical');
     assert.notInclude(plain, 'Config');
@@ -1006,17 +1064,20 @@ describe('credentials stack', () => {
       githubStack,
       withInfra('cloudflare', 'cloudflare'),
     );
+
     assert.deepStrictEqual(files, []);
     assert.include(infraGenerators, githubStack);
   });
 
   it('makes knip treat only stacks in infra/, and scripts/, as entry points', () => {
     const withStack = generate(withCi('cloudflare'));
+
     const knip = (files: typeof withStack.files) =>
       Array.findFirst(files, (file) => file.path === 'knip.ts').pipe(
         Option.map(textOf),
         Option.getOrElse(() => ''),
       );
+
     assert.include(
       knip(withStack.files),
       "entry: ['*.ts', 'scripts/**/*.ts', 'infra/**/*.run.ts']",
@@ -1103,6 +1164,7 @@ describe('deploy workflow', () => {
         },
       }),
     );
+
     assert.notInclude(yml, 'pull_request:');
     assert.notInclude(yml, 'cleanup:');
     assert.include(yml, 'STAGE: prod');
@@ -1118,6 +1180,7 @@ describe('deploy workflow', () => {
       deployWorkflowGenerator,
       withInfra('cloudflare', 'cloudflare'),
     );
+
     assert.deepStrictEqual(files, []);
     assert.include(infraGenerators, deployWorkflowGenerator);
   });
@@ -1133,11 +1196,13 @@ describe('deploy workflow', () => {
         },
       }),
     );
+
     const none = generate(
       withCi('cloudflare', {
         infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'cloudflare' },
       }),
     );
+
     assert.deepStrictEqual(gitea.files, none.files);
     const paths = Array.map(gitea.files, (file) => file.path);
     assert.notInclude(paths, 'infra/github.run.ts');
@@ -1166,6 +1231,7 @@ describe('the app Stack with previews', () => {
       assert.include(source, 'issueNumber: github.pr');
       assert.include(source, `\${web.url}`);
       yield* assertSourcesParse(files);
+
       const off = contribute(
         alchemyInfra,
         sampleConfig({
@@ -1178,6 +1244,7 @@ describe('the app Stack with previews', () => {
           },
         }),
       ).text('alchemy.run.ts');
+
       assert.notInclude(off, 'GitHub');
     }),
   );
@@ -1191,6 +1258,7 @@ describe('the app Stack with previews', () => {
           infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'local' },
         }),
       );
+
       const source = text('alchemy.run.ts');
       assert.include(source, 'const stage = yield* Alchemy.Stage;');
       assert.include(
@@ -1213,6 +1281,7 @@ describe('the app Stack with previews', () => {
           infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'local' },
         }),
       );
+
       const source = text('alchemy.run.ts');
       assert.include(
         source,

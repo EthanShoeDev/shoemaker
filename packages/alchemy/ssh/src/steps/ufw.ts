@@ -2,6 +2,7 @@ import * as Arr from 'effect/Array';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Rec from 'effect/Record';
+import * as Schema from 'effect/Schema';
 import * as Str from 'effect/String';
 
 import { quote } from '../internal/quote.ts';
@@ -40,10 +41,19 @@ export interface UfwStatus {
   missing: string[];
 }
 
-const POLICIES: Record<string, UfwPolicy> = {
+const PolicyWord = Schema.Literals(['ACCEPT', 'DROP', 'REJECT']);
+
+const POLICIES = {
   ACCEPT: 'allow',
   DROP: 'deny',
   REJECT: 'reject',
+} satisfies Record<typeof PolicyWord.Type, UfwPolicy>;
+
+/** The policy a `DEFAULT_*_POLICY` value names, quoted or not. */
+const policyOf = (value: string | undefined) => {
+  const word = Str.replaceAll('"', '')(value ?? '');
+
+  return Schema.is(PolicyWord)(word) ? POLICIES[word] : undefined;
 };
 
 const ruleArgs = (rule: string) =>
@@ -80,16 +90,19 @@ export const parseUfwStatus = (
   rules: ReadonlyArray<string>,
 ): UfwStatus | undefined => {
   if (Str.trim(stdout) === 'MISSING') return undefined;
+
   const values: Record<string, string | undefined> = Rec.fromEntries(
     Arr.map(Str.split(Str.trim(stdout), '\n'), (line) => {
       const eq = Option.getOrElse(Str.indexOf('=')(line), () => -1);
+
       return [Str.slice(0, eq)(line), Str.slice(eq + 1)(line)] as const;
     }),
   );
+
   return {
     enabled: values.enabled === 'yes',
-    incoming: POLICIES[Str.replaceAll('"', '')(values.incoming ?? '')],
-    outgoing: POLICIES[Str.replaceAll('"', '')(values.outgoing ?? '')],
+    incoming: policyOf(values.incoming),
+    outgoing: policyOf(values.outgoing),
     missing: Arr.filter(
       rules,
       (_, index) => values[`rule${index}`] === 'missing',
@@ -128,10 +141,13 @@ export const makeUfwStep = (input: UfwInput): Step<UfwStatus> => {
     policy: input.policy,
     check: Effect.gen(function* () {
       const current = yield* status;
+
       if (current === undefined) {
         return diverged({ installed: false }, { installed: true });
       }
+
       if (plan(current).length === 0) return converged(current);
+
       return diverged(
         {
           enabled: current.enabled,
@@ -144,6 +160,7 @@ export const makeUfwStep = (input: UfwInput): Step<UfwStatus> => {
     }),
     apply: Effect.gen(function* () {
       const current = yield* status;
+
       if (current === undefined) {
         return yield* StepFailed.make({
           message: 'ufw[firewall]: ufw is not installed',
@@ -151,10 +168,15 @@ export const makeUfwStep = (input: UfwInput): Step<UfwStatus> => {
           step: step.name,
         });
       }
-      for (const command of plan(current)) {
-        yield* runOrFail(step, command, root);
-      }
+
+      yield* Effect.forEach(
+        plan(current),
+        (command) => runOrFail(step, command, root),
+        { concurrency: 1, discard: true },
+      );
+
       const after = yield* status;
+
       return applied(after ?? current);
     }),
   };

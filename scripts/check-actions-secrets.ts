@@ -21,7 +21,9 @@ import { runScript } from './lib/run.ts';
 class UndeclaredSecrets extends Schema.TaggedError<
   UndeclaredSecrets,
   { readonly brand: unique symbol }
->()('UndeclaredSecrets', { message: Schema.String }) {}
+>()('shoemaker-monorepo/scripts/check-actions-secrets/UndeclaredSecrets', {
+  message: Schema.String,
+}) {}
 
 const check = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
@@ -29,6 +31,7 @@ const check = Effect.gen(function* () {
   const root = yield* repoRoot;
   const dir = path.join(root, '.github', 'workflows');
   const entries = yield* fs.readDirectory(dir);
+
   const read = yield* Effect.forEach(
     Array.filter(
       entries,
@@ -41,20 +44,25 @@ const check = Effect.gen(function* () {
       ),
     { concurrency: 'unbounded' },
   );
+
   const undeclared = undeclaredSecrets(
     Record.fromEntries(read),
     ACTIONS_SECRETS,
   );
+
   if (Record.isEmptyRecord(undeclared)) {
     yield* Effect.log(
       'Every secret the workflows read is declared in infra/actions-secrets.ts.',
     );
+
     return;
   }
+
   const lines = Array.map(
     Record.toEntries(undeclared),
     ([file, names]) => `  ${file}: ${Array.join(names, ', ')}`,
   );
+
   return yield* UndeclaredSecrets.make({
     message: Array.join(
       [

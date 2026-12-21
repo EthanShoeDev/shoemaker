@@ -5,7 +5,7 @@ import * as Schema from 'effect/Schema';
 export class SpawnError extends Schema.TaggedError<
   SpawnError,
   { readonly brand: unique symbol }
->()('Ssh.SpawnError', {
+>()('shoemaker-alchemy/ssh/src/errors/SpawnError', {
   message: Schema.String,
   host: Schema.String,
   bin: Schema.String,
@@ -18,7 +18,7 @@ export class SpawnError extends Schema.TaggedError<
 export class ConnectionLost extends Schema.TaggedError<
   ConnectionLost,
   { readonly brand: unique symbol }
->()('Ssh.ConnectionLost', {
+>()('shoemaker-alchemy/ssh/src/errors/ConnectionLost', {
   message: Schema.String,
   host: Schema.String,
   stderr: Schema.String,
@@ -28,7 +28,7 @@ export class ConnectionLost extends Schema.TaggedError<
 export class AuthenticationFailed extends Schema.TaggedError<
   AuthenticationFailed,
   { readonly brand: unique symbol }
->()('Ssh.AuthenticationFailed', {
+>()('shoemaker-alchemy/ssh/src/errors/AuthenticationFailed', {
   message: Schema.String,
   host: Schema.String,
   user: Schema.String,
@@ -41,7 +41,7 @@ export class AuthenticationFailed extends Schema.TaggedError<
 export class HostKeyMismatch extends Schema.TaggedError<
   HostKeyMismatch,
   { readonly brand: unique symbol }
->()('Ssh.HostKeyMismatch', {
+>()('shoemaker-alchemy/ssh/src/errors/HostKeyMismatch', {
   message: Schema.String,
   host: Schema.String,
   stderr: Schema.String,
@@ -53,7 +53,7 @@ export class HostKeyMismatch extends Schema.TaggedError<
 export class SudoRefused extends Schema.TaggedError<
   SudoRefused,
   { readonly brand: unique symbol }
->()('Ssh.SudoRefused', {
+>()('shoemaker-alchemy/ssh/src/errors/SudoRefused', {
   message: Schema.String,
   host: Schema.String,
   user: Schema.String,
@@ -66,7 +66,7 @@ export class SudoRefused extends Schema.TaggedError<
 export class InvalidEnvName extends Schema.TaggedError<
   InvalidEnvName,
   { readonly brand: unique symbol }
->()('Ssh.InvalidEnvName', {
+>()('shoemaker-alchemy/ssh/src/errors/InvalidEnvName', {
   message: Schema.String,
   names: Schema.Array(Schema.String),
 }) {
@@ -77,7 +77,7 @@ export class InvalidEnvName extends Schema.TaggedError<
 export class ExecTimeout extends Schema.TaggedError<
   ExecTimeout,
   { readonly brand: unique symbol }
->()('Ssh.ExecTimeout', {
+>()('shoemaker-alchemy/ssh/src/errors/ExecTimeout', {
   message: Schema.String,
   host: Schema.String,
   command: Schema.String,
@@ -88,7 +88,7 @@ export class ExecTimeout extends Schema.TaggedError<
 export class TransferError extends Schema.TaggedError<
   TransferError,
   { readonly brand: unique symbol }
->()('Ssh.TransferError', {
+>()('shoemaker-alchemy/ssh/src/errors/TransferError', {
   message: Schema.String,
   host: Schema.String,
   local: Schema.String,

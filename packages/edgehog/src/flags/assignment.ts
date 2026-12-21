@@ -22,6 +22,7 @@ export const assignment = (
   const [high = 0, low = 0] = sha1(
     encoder.encode(`${flagKey}.${targetingKey}${salt}`),
   );
+
   // The first 60 bits. The sum rounds once, to the nearest number, as PostHog's
   // conversion does.
   return (high * 2 ** LOW_BITS + Math.floor(low / DROPPED)) / SCALE;

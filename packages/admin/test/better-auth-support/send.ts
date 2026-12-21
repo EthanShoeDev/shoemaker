@@ -24,22 +24,27 @@ export interface Sent {
   readonly path: string;
   readonly method?: string;
   readonly cookie?: string;
-  readonly body?: Record<string, unknown>;
+  // Any JSON object, valid for the endpoint or not.
+  readonly body?: Schema.JsonObject;
 }
 
-const Body = Schema.fromJsonString(Schema.Unknown);
+const Body = Schema.fromJsonString(Schema.JsonObject);
 
 export const toRequest = Effect.fnUntraced(function* (sent: Sent) {
   const method = sent.method ?? 'POST';
   const body = yield* Effect.orDie(Schema.encodeEffect(Body)(sent.body ?? {}));
+
+  const headers = new Headers({
+    origin: BASE,
+    'content-type': 'application/json',
+  });
+
+  if (sent.cookie !== undefined) headers.set('cookie', sent.cookie);
+
   return new Request(`${BASE}${sent.path}`, {
     method,
-    headers: {
-      origin: BASE,
-      'content-type': 'application/json',
-      ...(sent.cookie === undefined ? {} : { cookie: sent.cookie }),
-    },
-    ...(method === 'POST' ? { body } : {}),
+    headers,
+    body: method === 'POST' ? body : null,
   });
 });
 
@@ -47,12 +52,15 @@ export const toRequest = Effect.fnUntraced(function* (sent: Sent) {
 export const send = (auth: TestAuth, sent: Sent) =>
   Effect.gen(function* () {
     const request = yield* toRequest(sent);
+
     const response = yield* Effect.provideService(
       auth.handler,
       HttpServerRequest.HttpServerRequest,
       HttpServerRequest.fromWeb(request),
     );
+
     const web = HttpServerResponse.toWeb(response);
+
     return {
       status: web.status,
       cookies: web.headers.getSetCookie(),

@@ -7,8 +7,11 @@ import { AccessRules } from '../core/access-rules.ts';
 import { AuditTrail } from '../core/audit.ts';
 import { CurrentAdmin } from '../core/caller.ts';
 import {
+  type AccountStoreFailed,
+  type AdminSetupError,
   Forbidden,
   type LinkNotSent,
+  type MalformedRecord,
   OperationUnsupported,
   UnknownRole,
   type UserNotFound,
@@ -23,11 +26,19 @@ const USERS = { initial: 25, maximum: 100 };
 
 // Emails users a link to choose a password.
 export interface LinkSender {
-  // Dies when no link could work.
-  readonly ready: Effect.Effect<void>;
+  // Fails when no link could work.
+  readonly ready: Effect.Effect<void, AdminSetupError | AccountStoreFailed>;
   readonly send: (
     userId: string,
-  ) => Effect.Effect<void, UserNotFound | Forbidden | LinkNotSent>;
+  ) => Effect.Effect<
+    void,
+    | UserNotFound
+    | Forbidden
+    | LinkNotSent
+    | AdminSetupError
+    | MalformedRecord
+    | AccountStoreFailed
+  >;
 }
 
 // A link that ends on one of the project's pages: an address, or a path of the
@@ -74,6 +85,7 @@ const usersHandlers = (supported: Supported) =>
         };
       }) {
         const search = String.trim(query.search ?? '');
+
         return yield* directory.list({
           search: String.isEmpty(search) ? undefined : search,
           limit: pageSize(query.limit, USERS),
@@ -90,6 +102,7 @@ const usersHandlers = (supported: Supported) =>
         const user = yield* directory.get(asked);
         const trail = yield* AuditTrail;
         yield* trail.target({ kind: 'user', id: user.id });
+
         return user;
       });
 
@@ -99,18 +112,22 @@ const usersHandlers = (supported: Supported) =>
       ) {
         const caller = yield* CurrentAdmin;
         const { id } = yield* findTarget(asked);
+
         if (caller.id === id) {
           return yield* Forbidden.make({ message: 'You can’t ban yourself.' });
         }
+
         // Recorded even for a user already banned: it may replace a ban that
         // would have ended.
         yield* directory.ban(id, reason);
+
         if (reason !== null) yield* (yield* AuditTrail).detail(reason);
       });
 
       const unban = Effect.fn('UsersApi.unban')(function* (asked: string) {
         const user = yield* findTarget(asked);
         yield* directory.unban(user.id);
+
         if (!user.banned) yield* (yield* AuditTrail).nothingChanged;
       });
 
@@ -144,14 +161,17 @@ const usersHandlers = (supported: Supported) =>
         const caller = yield* CurrentAdmin;
         const { headers } = yield* HttpServerRequest.HttpServerRequest;
         const target = yield* findTarget(asked);
+
         if (caller.id === target.id) {
           return yield* Forbidden.make({
             message: 'You can’t impersonate yourself.',
           });
         }
+
         if (target.banned) {
           return yield* Forbidden.make({ message: 'This user is banned.' });
         }
+
         if (!mayBecome(caller, target)) {
           return yield* Forbidden.make({
             message: 'Your account can’t impersonate an admin.',
@@ -162,14 +182,17 @@ const usersHandlers = (supported: Supported) =>
           id: target.id,
           headers,
         });
+
         // A ban, a deletion or a change of roles meanwhile ends what it finds, and
         // may have looked before this session was there.
         if (!(yield* stillAllowed(caller.id, target.id))) {
           yield* undo;
+
           return yield* Forbidden.make({
             message: 'One of the two accounts has just changed.',
           });
         }
+
         // On this response only: one that fails, say for want of an audit entry,
         // must not sign the browser in.
         return HttpServerResponse.empty({ status: 204, cookies });
@@ -179,6 +202,7 @@ const usersHandlers = (supported: Supported) =>
         roles: ReadonlyArray<string>,
       ) {
         const unknown = Array.findFirst(roles, (role) => !rules.isRole(role));
+
         if (Option.isSome(unknown)) {
           return yield* UnknownRole.make({ role: unknown.value });
         }
@@ -191,20 +215,24 @@ const usersHandlers = (supported: Supported) =>
         const caller = yield* CurrentAdmin;
         const trail = yield* AuditTrail;
         const user = yield* findTarget(asked);
+
         if (caller.id === user.id) {
           return yield* Forbidden.make({
             message: 'You can’t change your own roles.',
           });
         }
+
         const roles = normalize(wanted);
         yield* checkRoles(roles);
         const held = Array.dedupe(user.roles);
+
         if (
           held.length === roles.length &&
           Array.every(roles, (role) => Array.contains(held, role))
         ) {
           return yield* trail.nothingChanged;
         }
+
         yield* directory.setRoles(user.id, roles);
         yield* trail.detail(Array.join(roles, ', '));
       });
@@ -220,6 +248,7 @@ const usersHandlers = (supported: Supported) =>
         const trail = yield* AuditTrail;
         const roles = normalize(account.roles ?? []);
         yield* checkRoles(roles);
+
         if (
           Array.some(roles, (role) => role !== DEFAULT_ROLE) &&
           !rules.can(caller.roles, { user: ['create', 'set-role'] })
@@ -228,15 +257,19 @@ const usersHandlers = (supported: Supported) =>
             message: 'Your account can’t give a role to who it invites.',
           });
         }
+
         // Before there is an account nobody could be sent a link to.
         yield* supported.invite.value.ready;
+
         const user = yield* directory.create({
           email: String.toLowerCase(account.email),
           name: account.name,
           roles,
         });
+
         yield* trail.target({ kind: 'user', id: user.id });
         yield* trail.detail(Array.join(roles, ', '));
+
         // The account exists by now, so a link that was not sent is part of the
         // answer and not a failure, which would leave the account unrecorded.
         const linkSent = yield* supported.invite.value.send(user.id).pipe(
@@ -248,6 +281,7 @@ const usersHandlers = (supported: Supported) =>
             ),
           ),
         );
+
         return { user, linkSent };
       });
 
@@ -257,6 +291,7 @@ const usersHandlers = (supported: Supported) =>
         if (Option.isNone(supported.passwordLink)) {
           return yield* unsupported('passwordLink');
         }
+
         const trail = yield* AuditTrail;
         const user = yield* findTarget(asked);
         // A mailer may fail after it delivered, by timing out. The link works then,
@@ -264,18 +299,25 @@ const usersHandlers = (supported: Supported) =>
         // log says who asked for it and that it may have been.
         yield* supported.passwordLink.value
           .send(user.id)
-          .pipe(Effect.tapErrorTag('LinkNotSent', () => trail.mayHaveActed));
+          .pipe(
+            Effect.tapErrorTag(
+              'shoemaker-admin/core/errors/LinkNotSent',
+              () => trail.mayHaveActed,
+            ),
+          );
       });
 
       const remove = Effect.fn('UsersApi.delete')(function* (asked: string) {
         if (!supported.delete) return yield* unsupported('delete');
         const caller = yield* CurrentAdmin;
         const user = yield* findTarget(asked);
+
         if (caller.id === user.id) {
           return yield* Forbidden.make({
             message: 'You can’t delete yourself.',
           });
         }
+
         yield* directory.delete(user.id);
       });
 
@@ -323,6 +365,7 @@ export const usersLive = <Invite = never, PasswordLink = never>(
       Effect.gen(function* () {
         const invite = yield* declared(operations.invite);
         const passwordLink = yield* declared(operations.passwordLink);
+
         return usersHandlers({
           invite,
           passwordLink,

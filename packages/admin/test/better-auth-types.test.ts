@@ -95,10 +95,16 @@ describe('a project’s instance', () => {
     Effect.gen(function* () {
       const auth = yield* twice;
       const sessions = yield* Layer.build(sessionsLayer(auth));
-      const exit = yield* Effect.exit(
+
+      const refused = yield* Effect.flip(
         Context.get(sessions, AdminSessions).find(Headers.empty),
       );
-      assert.include(String(exit), 'UnsafeAuthOptions');
+
+      assert.strictEqual(
+        refused._tag,
+        'shoemaker-admin/core/errors/AdminSetupError',
+      );
+      assert.include(refused.message, 'a second admin plugin');
     }),
   );
 });

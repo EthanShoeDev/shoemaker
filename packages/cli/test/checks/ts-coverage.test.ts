@@ -35,6 +35,7 @@ const fixture = (files: Readonly<Record<string, string>>) =>
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const dir = yield* scratch();
+
     for (const [file, content] of Record.toEntries(files))
       yield* writeText(dir, file, content);
     yield* fs.symlink(
@@ -42,10 +43,11 @@ const fixture = (files: Readonly<Record<string, string>>) =>
       path.join(dir, 'node_modules'),
     );
     yield* git(dir, 'init', '-q');
+
     return yield* makeRepo(dir);
   });
 
-const tsconfigs = (pkg: unknown) =>
+const tsconfigs = (pkg: Schema.Json) =>
   Effect.all(
     {
       'tsconfig.json': Schema.encodeUnknownEffect(JsonText)({
@@ -68,6 +70,7 @@ describe('ts-coverage', () => {
             ...packageConfig,
             compilerOptions,
           });
+
           const repo = yield* fixture({
             ...configs,
             '.gitignore': 'node_modules\nignored/\n',
@@ -78,6 +81,7 @@ describe('ts-coverage', () => {
             'apps/web/dist/index.d.ts': SOURCE,
             'ignored/tool.ts': SOURCE,
           });
+
           const { failed, covered, uncovered } = yield* coverage(repo);
           assert.deepStrictEqual(failed, []);
           assert.deepStrictEqual(uncovered, []);
@@ -97,12 +101,14 @@ describe('ts-coverage', () => {
           compilerOptions,
           include: ['src/**/*'],
         });
+
         const repo = yield* fixture({
           ...configs,
           '.gitignore': 'node_modules\n',
           'apps/web/src/index.ts': SOURCE,
           'apps/web/e2e/home.ts': SOURCE,
         });
+
         const { failed } = yield* coverage(repo);
         assert.deepStrictEqual(failed, []);
         const result = yield* tsCoverageCheck.run(repo, { fix: false });
@@ -122,16 +128,19 @@ describe('ts-coverage', () => {
         const check = Option.getOrThrow(
           Array.findFirst(doctorChecks, (c) => c.id === 'ts-coverage'),
         );
+
         const configs = yield* tsconfigs({
           compilerOptions,
           include: ['src/**/*'],
         });
+
         const repo = yield* fixture({
           ...configs,
           '.gitignore': 'node_modules\n',
           'apps/web/src/index.ts': SOURCE,
           'apps/web/e2e/home.ts': SOURCE,
         });
+
         const findings = yield* check.run(repo);
         assert.deepStrictEqual(
           Array.map(

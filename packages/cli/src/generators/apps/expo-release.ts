@@ -29,6 +29,7 @@ export const releasingApps = (ctx: GenContext) =>
 
 const signingKeys = (app: App) => {
   const prefix = `${String.toUpperCase(String.replaceAll('-', '_')(app.name))}_ANDROID`;
+
   return {
     keystore: `${prefix}_KEYSTORE_BASE64`,
     password: `${prefix}_KEYSTORE_PASSWORD`,
@@ -40,6 +41,7 @@ const signingKeys = (app: App) => {
 // runs without them, and the Gradle build fails when they are missing.
 const signingEnv = (app: App): ReadonlyArray<EnvVar> => {
   const keys = signingKeys(app);
+
   return [
     {
       key: keys.keystore,
@@ -62,6 +64,7 @@ const signingEnv = (app: App): ReadonlyArray<EnvVar> => {
 // falling back to the debug key, which Android would refuse to update over.
 const signingGradle = (app: App) => {
   const keys = signingKeys(app);
+
   return `
 // shoemaker:android-release
 def uploadKeystore = System.getenv('${keys.keystore}')
@@ -110,9 +113,11 @@ const SIGNING = \`${signingGradle(app)}\`;
 const versionCode = (version: string) => {
   const [, major = '', minor = '', patch = ''] =
     /^(\\d+)\\.(\\d+)\\.(\\d+)/u.exec(version) ?? [];
+
   if (major === '' || Number(minor) > 999 || Number(patch) > 999) {
     throw new Error(\`package.json version \${version} has no versionCode\`);
   }
+
   return Math.max(
     1,
     Number(major) * 1_000_000 + Number(minor) * 1000 + Number(patch),
@@ -159,6 +164,7 @@ const secretsHome = (ctx: GenContext) => {
     case 'infisical': {
       return 'Infisical (`prod` environment)';
     }
+
     case 'none': {
       return "your shell's environment";
     }
@@ -167,6 +173,7 @@ const secretsHome = (ctx: GenContext) => {
 
 export const androidReleaseReadme = (ctx: GenContext, app: App) => {
   const keys = signingKeys(app);
+
   return `
 ## Android releases
 
@@ -204,6 +211,7 @@ export const androidRelease = (
   release: AndroidRelease,
 ): Contribution => {
   const dir = appDir(app);
+
   return {
     files: [
       owned(`${dir}/android-release.ts`, androidReleaseSource(app, release)),
@@ -228,6 +236,7 @@ const androidJob = (app: App) => {
   const dir = appDir(app);
   const keys = signingKeys(app);
   const tag = `needs.version.outputs.${app.name}`;
+
   const secrets = Array.join(
     Array.map(
       [keys.keystore, keys.password, keys.alias],
@@ -235,6 +244,7 @@ const androidJob = (app: App) => {
     ),
     '\n',
   );
+
   return `
   android-${app.name}:
     needs: version
@@ -283,6 +293,7 @@ export const releaseWorkflow = (ctx: GenContext, apps: ReadonlyArray<App>) => {
     ),
     '\n',
   );
+
   const tagLines = Array.join(
     Array.map(
       apps,
@@ -291,6 +302,7 @@ export const releaseWorkflow = (ctx: GenContext, apps: ReadonlyArray<App>) => {
     ),
     '\n',
   );
+
   return `name: Release
 
 # Pending changesets keep a "chore: version packages" PR open. Merging it tags
@@ -338,6 +350,7 @@ ${Array.join(Array.map(apps, androidJob), '')}`;
 
 export const releaseGenerator: Generator = (ctx) => {
   const apps = releasingApps(ctx);
+
   return apps.length === 0 || ctx.config.ci !== 'github'
     ? {}
     : {

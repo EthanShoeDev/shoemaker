@@ -56,21 +56,27 @@ export const rebuild = (
     current === ''
       ? Arr.empty<string>()
       : Str.split(Str.replace(/\n$/, '')(current), '\n');
+
   const begin = lines.indexOf(markers.begin);
+
   const end =
     begin === -1
       ? lines.indexOf(markers.end)
       : lines.indexOf(markers.end, begin);
+
   if ((begin === -1) !== (end === -1)) return undefined;
+
   const body = [
     markers.begin,
     ...Str.split(Str.replace(/\n$/, '')(block), '\n'),
     markers.end,
   ];
+
   const rebuilt =
     begin === -1
       ? [...lines, ...body]
       : [...lines.slice(0, begin), ...body, ...lines.slice(end + 1)];
+
   return `${Arr.join(rebuilt, '\n')}\n`;
 };
 
@@ -81,16 +87,19 @@ export const makeManagedBlockStep = (
     kind: 'managedBlock',
     name: `${input.path}#${input.name ?? 'alchemy'}`,
   };
+
   const options = { sudo: input.sudo };
   const markers = markersFor(input);
   const path = quote(input.path);
 
   const wanted = Effect.gen(function* () {
     const run = yield* clientExec;
+
     const read = yield* run(
       `if [ -e ${path} ]; then cat -- ${path}; else exit 66; fi`,
       options,
     );
+
     if (read.code === 66 && input.create !== true) {
       return yield* StepFailed.make({
         message: `managedBlock[${step.name}]: ${input.path} does not exist`,
@@ -98,11 +107,14 @@ export const makeManagedBlockStep = (
         step: step.name,
       });
     }
+
     const { stdout } =
       read.code === 66
         ? read
         : yield* succeeded(step, `cat ${input.path}`, read);
+
     const rebuilt = rebuild(stdout, input.block, markers);
+
     if (rebuilt === undefined) {
       return yield* StepFailed.make({
         message: `managedBlock[${step.name}]: ${input.path} has one marker without the other`,
@@ -110,6 +122,7 @@ export const makeManagedBlockStep = (
         step: step.name,
       });
     }
+
     return { current: stdout, rebuilt };
   });
 
@@ -120,6 +133,7 @@ export const makeManagedBlockStep = (
     check: Effect.gen(function* () {
       const { current, rebuilt } = yield* wanted;
       const checksum = yield* sha256(rebuilt);
+
       return current === rebuilt
         ? converged({ path: input.path, checksum })
         : diverged({ checksum: yield* sha256(current) }, { checksum });
@@ -130,6 +144,7 @@ export const makeManagedBlockStep = (
         ...options,
         stdin: rebuilt,
       });
+
       return applied({ path: input.path, checksum: yield* sha256(rebuilt) });
     }),
   };

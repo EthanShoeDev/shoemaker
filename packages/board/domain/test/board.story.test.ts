@@ -66,6 +66,7 @@ const sam = ActorName.make('sam');
 const fixer = ActorName.make('fixer');
 const reviewer = ActorName.make('reviewer');
 const as = (actor: ActorName) => Story.provide(CurrentActor, actor);
+
 /** The tasks ReadyTasks lists, by id. */
 const ready =
   (...threads: ReadonlyArray<{ readonly id: string }>) =>
@@ -85,6 +86,7 @@ const bug = {
   text: 'POST /checkout fails for EU carts',
   labels: ['kind=bug'],
 };
+
 const bugCreated = TaskCreated.make({ ...bug, author: sam, waitingOn: [] });
 
 describe('Board', () => {

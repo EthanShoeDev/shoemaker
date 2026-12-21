@@ -17,10 +17,12 @@ const names = Array.map(adminMigrations.migrations, ({ name }) => name);
 const recorded = SqlClient.SqlClient.use(
   (sql) => sql`SELECT name FROM admin_migrations ORDER BY name`,
 );
+
 const columns = SqlClient.SqlClient.use(
   (sql) =>
     sql`SELECT name FROM pragma_table_info('admin_audit_log') WHERE name LIKE 'target_%' ORDER BY name`,
 );
+
 const migratedOnce = Effect.gen(function* () {
   yield* equals(
     recorded,
@@ -37,6 +39,7 @@ const tempDatabase = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const dir = yield* fs.makeTempDirectoryScoped({ prefix: 'admin' });
+
   return path.join(dir, 'db.sqlite');
 });
 
@@ -44,9 +47,11 @@ const tempDatabase = Effect.gen(function* () {
 const deploy = Effect.fnUntraced(function* (filename: string, killAt: string) {
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
   const script = yield* path.fromFileUrl(
     new URL('deploy-sqlite.ts', import.meta.url),
   );
+
   const child = yield* spawner.spawn(
     ChildProcess.make(process.execPath, [script], {
       env: { DEPLOY_DATABASE: filename, DEPLOY_KILL_AT: killAt },
@@ -55,6 +60,7 @@ const deploy = Effect.fnUntraced(function* (filename: string, killAt: string) {
       stderr: 'ignore',
     }),
   );
+
   // A killed process has no exit code.
   return yield* child.exitCode.pipe(
     Effect.map(Number),
@@ -68,10 +74,12 @@ describe('two deploys at once', () => {
     () =>
       Effect.gen(function* () {
         const filename = yield* tempDatabase;
+
         const codes = yield* Effect.all(
           Array.makeBy(DEPLOYS, () => deploy(filename, '')),
           { concurrency: 'unbounded' },
         );
+
         assert.deepStrictEqual(
           codes,
           Array.makeBy(DEPLOYS, () => 0),
@@ -84,12 +92,14 @@ describe('two deploys at once', () => {
   it.effect('apply and record each migration once on D1', () =>
     Effect.gen(function* () {
       const server = makeD1Server();
+
       const applied = yield* Effect.all(
         Array.makeBy(DEPLOYS, () =>
           runMigrations(adminMigrations).pipe(Effect.provide(d1({ server }))),
         ),
         { concurrency: 'unbounded' },
       );
+
       assert.sameMembers(Array.flatten(applied), names);
       // They did race: somebody's batch came second.
       assert.isAbove(server.stats.refused, 0);
@@ -126,10 +136,12 @@ describe('an interrupted migration', () => {
       const server = makeD1Server();
       const database = d1({ server });
       server.abandon('ADD COLUMN target_id');
+
       const error = yield* runMigrations(adminMigrations).pipe(
         Effect.provide(database),
         Effect.flip,
       );
+
       assert.deepInclude(error, { migration: '0002_audit_target' });
       yield* Effect.provide(
         equals(columns, [{ name: 'target_user_id' }]),

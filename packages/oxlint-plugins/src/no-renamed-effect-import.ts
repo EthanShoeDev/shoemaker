@@ -26,13 +26,17 @@ const rule = defineRule({
     return {
       ImportSpecifier(node) {
         const declaration = node.parent;
+
         if (declaration.type !== 'ImportDeclaration') return;
         const source = declaration.source.value;
+
         if (!EFFECT.test(source)) return;
+
         const imported =
           node.imported.type === 'Identifier'
             ? node.imported.name
             : node.imported.value;
+
         if (imported === node.local.name) return;
         context.report({
           node,

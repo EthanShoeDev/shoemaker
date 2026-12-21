@@ -72,14 +72,17 @@ const violationsOf = (files: Readonly<Record<string, string>>) =>
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const root = yield* fs.makeTempDirectoryScoped();
+
     for (const name of Record.keys(rules)) {
       yield* fs.writeFileString(path.join(root, `${name}.ts`), '');
     }
+
     for (const [file, content] of Record.toEntries(files)) {
       const target = path.join(root, file);
       yield* fs.makeDirectory(path.dirname(target), { recursive: true });
       yield* fs.writeFileString(target, content);
     }
+
     return yield* violations(rules, root);
   }).pipe(Effect.scoped);
 
@@ -103,6 +106,7 @@ const bundled = Effect.fnUntraced(function* (entry: string) {
   const path = yield* Path.Path;
   const out = yield* fs.makeTempDirectoryScoped();
   const metafile = path.join(out, 'meta.json');
+
   const built = yield* ChildProcess.make(
     'bun',
     [
@@ -115,11 +119,14 @@ const bundled = Effect.fnUntraced(function* (entry: string) {
     ],
     { stdout: 'ignore', stderr: 'inherit' },
   ).pipe(Effect.flatMap((handle) => handle.exitCode));
+
   assert.strictEqual(Number(built), 0);
+
   const meta = yield* Effect.flatMap(
     fs.readFileString(metafile),
     Schema.decodeEffect(Metafile),
   );
+
   return Array.flatMap(Record.values(meta.outputs), (output) =>
     Record.keys(
       Record.filter(output.inputs, (input) => input.bytesInOutput > 0),
@@ -161,6 +168,7 @@ it.layer(NodeServices.layer)('the import graph', (it) => {
         'server.ts': "const x = () => import('alchemy');\n",
         'access.ts': "import './stray/b.ts';\nimport 'better-auth';\n",
       });
+
       assert.sameMembers(found, [
         'index reaches sql/store.ts of sql',
         "index reaches 'better-auth' in core/a.ts",

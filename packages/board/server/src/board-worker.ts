@@ -30,12 +30,10 @@ export default BoardWorker.make(
     const board = yield* Effect.context<
       DomainAi.Services<typeof BoardApi> | BoardToken
     >();
+
     return {
       fetch: HttpRouter.toHttpEffect(
-        BoardRoutes.pipe(
-          Layer.provide(Layer.succeedContext(board)),
-          Layer.orDie,
-        ),
+        BoardRoutes.pipe(Layer.provide(Layer.succeedContext(board))),
       ),
     };
     // oxlint-disable-next-line effecttsgo/strict-effect-provide -- the Worker's entry point: its init builds the board inside the runtime whose Durable Objects it needs

@@ -10,9 +10,11 @@ import { ChildProcess, ChildProcessSpawner } from 'effect/process';
 import type { ShoemakerConfigOptions } from '../src/index.ts';
 
 const Json = Schema.fromJsonString(Schema.Json);
+
 const entry = Schema.encodeUnknownEffect(Json)(
   fileURLToPath(new URL('../src/index.ts', import.meta.url)),
 );
+
 const oxlintBin = fileURLToPath(
   new URL('bin/oxlint', import.meta.resolve('oxlint/package.json')),
 );
@@ -24,6 +26,7 @@ const services = BunChildProcessSpawner.layer.pipe(
 );
 
 const envRead = 'export const port = process.env.PORT;\n';
+
 const effectEnvRead = [
   "import { Effect } from 'effect';",
   'export const loadKey = Effect.gen(function* () {',
@@ -32,8 +35,10 @@ const effectEnvRead = [
   '});',
   '',
 ].join('\n');
+
 const backdrop = "export const overlay = 'fixed inset-0 backdrop-blur-sm';\n";
 const unexplainedImport = "export const lazy = () => import('./other.ts');\n";
+
 const indirection = [
   "import { Effect } from 'effect';",
   'const addOne = (value: number) => value + 1;',
@@ -42,6 +47,25 @@ const indirection = [
   'export const saved = Effect.promise(() => save());',
   '',
 ].join('\n');
+
+const effectIssues = [
+  "import { Effect, Schema } from 'effect';",
+  "export class Missing extends Schema.TaggedError<Missing>()('Missing', {}) {}",
+  'export const all = Effect.fn(function* (ids: Array<string>) {',
+  '  for (const id of ids) yield* Effect.log(id);',
+  '});',
+  'export const loaded = Effect.runPromise(all([]).pipe(Effect.orDie));',
+  'export const parsed = () => { try { return 1; } catch { return 0; } };',
+  '',
+].join('\n');
+
+const effectRules = [
+  'effect-edges(effect-run-at-edges)',
+  'effect-failures(no-effect-or-die)',
+  'effect-failures(no-try-catch)',
+  'effect-loops(no-yield-in-loop)',
+];
+
 const reactIssues = [
   'export const List = ({ items }: { items: Array<string> }) => (',
   '  <ul>{items.map((item, i) => <li key={i}>{item}</li>)}<input autoFocus /></ul>',
@@ -64,17 +88,21 @@ const lint = Effect.fnUntraced(function* (
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
   const dir = yield* fs.makeTempDirectoryScoped({
     prefix: `shoemaker-oxlint-config-${name}-`,
   });
+
   const text = yield* config;
   yield* fs.writeFileString(path.join(dir, 'oxlint.config.ts'), text);
+
   for (const [file, source] of Object.entries(files)) {
     yield* fs.makeDirectory(path.dirname(path.join(dir, file)), {
       recursive: true,
     });
     yield* fs.writeFileString(path.join(dir, file), source);
   }
+
   const handle = yield* spawner.spawn(
     ChildProcess.make(
       process.execPath,
@@ -92,6 +120,7 @@ const lint = Effect.fnUntraced(function* (
       { cwd: dir },
     ),
   );
+
   const [stdout, stderr, status] = yield* Effect.all(
     [
       handle.stdout.pipe(Stream.decodeText, Stream.mkString),
@@ -100,8 +129,10 @@ const lint = Effect.fnUntraced(function* (
     ],
     { concurrency: 3 },
   );
+
   const output = `${stdout}${stderr}`;
   expectLoaded(output);
+
   return { status: Number(status), output };
 });
 
@@ -133,6 +164,7 @@ layer(services)('defineShoemakerConfig under oxlint', (it) => {
           'probe.tsx': envRead + backdrop,
         },
       );
+
       expect(output).not.toContain('env-access');
       // web is off, so the backdrop-filter plugin is neither loaded nor enabled.
       expect(output).not.toContain('backdrop-filter');
@@ -152,6 +184,7 @@ layer(services)('defineShoemakerConfig under oxlint', (it) => {
             "import * as Arr from 'effect/Array';\nexport const head = Arr.head;\n",
         },
       );
+
       expect(reportsAt(output, 'named.ts')).toContain(
         'effect-imports(no-renamed-effect-import)',
       );
@@ -168,9 +201,11 @@ layer(services)('defineShoemakerConfig under oxlint', (it) => {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
         const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
         const dir = yield* fs.makeTempDirectoryScoped({
           prefix: 'shoemaker-oxlint-config-env-effect-',
         });
+
         const repoRoot = fileURLToPath(new URL('../../..', import.meta.url));
         yield* fs.symlink(
           path.join(repoRoot, 'node_modules'),
@@ -200,6 +235,7 @@ layer(services)('defineShoemakerConfig under oxlint', (it) => {
             { cwd: dir },
           ),
         );
+
         const [stdout, stderr] = yield* Effect.all(
           [
             handle.stdout.pipe(Stream.decodeText, Stream.mkString),
@@ -208,6 +244,7 @@ layer(services)('defineShoemakerConfig under oxlint', (it) => {
           ],
           { concurrency: 3 },
         );
+
         const output = `${stdout}${stderr}`;
         expectLoaded(output);
         expect(reportsAt(output, 'app.ts')).toContain(
@@ -237,6 +274,7 @@ layer(services)('defineShoemakerConfig under oxlint', (it) => {
         }),
         { 'probe.tsx': envRead + backdrop },
       );
+
       expect(output).toContain('backdrop-filter(no-backdrop-filter)');
       expect(status).toBe(1);
     }),
@@ -245,19 +283,23 @@ layer(services)('defineShoemakerConfig under oxlint', (it) => {
   it.effect('allows PascalCase module names only with effectUi on', () =>
     Effect.gen(function* () {
       const files = { 'Counter.ts': 'export const count = 1;\n' };
+
       const without = yield* lint(
         'no-effect-ui',
         facade({ scope: 'probe' }),
         files,
       );
+
       expect(reportsAt(without.output, 'Counter.ts')).toContain(
         'unicorn(filename-case)',
       );
+
       const withEffectUi = yield* lint(
         'effect-ui',
         facade({ scope: 'probe', effectUi: true }),
         files,
       );
+
       expect(reportsAt(withEffectUi.output, 'Counter.ts')).not.toContain(
         'unicorn(filename-case)',
       );
@@ -269,11 +311,13 @@ layer(services)('defineShoemakerConfig under oxlint', (it) => {
   it.effect('reports react and jsx-a11y rules only with react on', () =>
     Effect.gen(function* () {
       const files = { 'list.tsx': reactIssues };
+
       const without = yield* lint(
         'no-react',
         facade({ scope: 'probe' }),
         files,
       );
+
       expect(without.output).not.toMatch(/\b(react|react-perf|jsx-a11y)\(/u);
 
       const withReact = yield* lint(
@@ -281,6 +325,7 @@ layer(services)('defineShoemakerConfig under oxlint', (it) => {
         facade({ scope: 'probe', react: true }),
         files,
       );
+
       expect(withReact.output).toContain('react(no-array-index-key)');
       expect(withReact.output).toContain('jsx-a11y(no-autofocus)');
     }),
@@ -305,6 +350,7 @@ layer(services)('defineShoemakerConfig under oxlint', (it) => {
             'probe.test.ts': unexplainedImport,
           },
         );
+
         expect(reportsAt(output, 'probe.ts')).not.toContain(
           'backdrop-filter(no-backdrop-filter)',
         );
@@ -342,6 +388,7 @@ layer(services)('defineShoemakerConfig under oxlint', (it) => {
             'deep/skipped.ts': backdrop,
           },
         );
+
         // A glob without `/` matches at any depth in oxlint, and still does here.
         expect(reportsAt(output, 'deep/nested/probe.ts')).not.toContain(
           'backdrop-filter(no-backdrop-filter)',
@@ -359,16 +406,56 @@ layer(services)('defineShoemakerConfig under oxlint', (it) => {
         'src/own.ts': indirection,
         'src/vendor/upstream/theirs.ts': indirection,
       });
+
       const rules = [
         'indirection(no-needless-indirection)',
         'detached-run(no-detached-effect-run)',
       ];
+
       const theirs = reportsAt(output, 'src/vendor/upstream/theirs.ts');
       expect(reportsAt(output, 'src/own.ts')).toEqual(
         expect.arrayContaining(rules),
       );
+
       for (const name of rules) expect(theirs).not.toContain(name);
     }),
+  );
+
+  it.effect(
+    'keeps Effect code typed and run at its entry points, but not in tests',
+    () =>
+      Effect.gen(function* () {
+        const { output } = yield* lint('effect', facade({ scope: 'probe' }), {
+          'package.json': '{ "name": "@probe/app" }',
+          'src/own.ts': effectIssues,
+          'test/own.test.ts': effectIssues,
+          'src/bin.ts': effectIssues,
+          'scripts/seed.ts': effectIssues,
+          'src/api.runtime.ts': effectIssues,
+        });
+
+        expect(reportsAt(output, 'src/own.ts')).toEqual(
+          expect.arrayContaining([
+            ...effectRules,
+            'error-tags(deterministic-error-tag)',
+          ]),
+        );
+
+        const tests = reportsAt(output, 'test/own.test.ts');
+
+        for (const name of effectRules) expect(tests).not.toContain(name);
+
+        for (const entry of [
+          'src/bin.ts',
+          'scripts/seed.ts',
+          'src/api.runtime.ts',
+        ]) {
+          const reports = reportsAt(output, entry);
+
+          expect(reports).not.toContain('effect-edges(effect-run-at-edges)');
+          expect(reports).toContain('effect-failures(no-effect-or-die)');
+        }
+      }),
   );
 
   it.effect('bans packages Effect replaces, and the repo can add more', () =>
@@ -402,9 +489,12 @@ layer(services)('defineShoemakerConfig under oxlint', (it) => {
           'probe.test.ts': "import 'yaml';\n",
         },
       );
+
       const rule = 'eslint(no-restricted-imports)';
+
       const bans = (file: string) =>
         reportsAt(output, file).filter((name) => name === rule).length;
+
       expect(bans('banned.ts')).toBe(7);
       expect(bans('allowed.ts')).toBe(0);
       expect(bans('src/vendor/upstream.ts')).toBe(0);
@@ -437,6 +527,7 @@ layer(services)('defineShoemakerConfig under oxlint', (it) => {
           ].join('\n'),
         },
       );
+
       const lines = output
         .split('\n')
         .filter(
@@ -444,6 +535,7 @@ layer(services)('defineShoemakerConfig under oxlint', (it) => {
             line.startsWith('client/c.ts:') &&
             line.includes('no-restricted-imports'),
         );
+
       expect(lines.map((line) => line.split(':')[1])).toEqual(['1', '2']);
     }),
   );
@@ -467,6 +559,7 @@ layer(services)('shoemakerPreset with the composer', (it) => {
           'probe.test.ts': unexplainedImport,
         },
       );
+
       expect(reportsAt(output, 'probe.ts')).not.toContain(
         'backdrop-filter(no-backdrop-filter)',
       );

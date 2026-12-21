@@ -52,12 +52,15 @@ describe.skipIf(!available)(
       ) {
         const postgres = yield* Postgres;
         const database = yield* postgres.database;
+
         const left = yield* Effect.gen(function* () {
           yield* Effect.orDie(prepare);
+
           const outcomes = yield* Effect.all(
             Array.makeBy(ADMINS, (admin) =>
               Effect.gen(function* () {
                 const store = yield* FlagStore;
+
                 return yield* act(store, admin).pipe(
                   Effect.match({
                     onSuccess: () => 'done',
@@ -70,9 +73,12 @@ describe.skipIf(!available)(
             ),
             { concurrency: 'unbounded' },
           );
+
           const store = yield* FlagStore;
+
           return { outcomes, flags: yield* store.list(1) };
         }).pipe(Effect.provide(migrated(database)));
+
         return {
           flags: left.flags,
           done: Array.filter(left.outcomes, (outcome) => outcome === 'done'),
@@ -87,6 +93,7 @@ describe.skipIf(!available)(
             const { done, flags } = yield* together(
               Effect.gen(function* () {
                 const store = yield* FlagStore;
+
                 for (const at of Array.range(1, MAX_FLAGS - 1)) {
                   yield* store.create(1, { key: `f${at}`, config: boolean() });
                 }
@@ -94,6 +101,7 @@ describe.skipIf(!available)(
               (store, admin) =>
                 store.create(1, { key: `new-${admin}`, config: boolean() }),
             );
+
             assert.lengthOf(done, 1);
             assert.lengthOf(flags, MAX_FLAGS);
           }),
@@ -107,6 +115,7 @@ describe.skipIf(!available)(
             const { done, outcomes } = yield* together(
               Effect.gen(function* () {
                 const store = yield* FlagStore;
+
                 for (const at of Array.range(0, ADMINS - 1)) {
                   yield* store.create(1, { key: `f${at}`, config: text('') });
                 }
@@ -114,15 +123,21 @@ describe.skipIf(!available)(
               (store, admin) =>
                 Effect.gen(function* () {
                   const flags = yield* store.list(1);
+
                   return yield* store.update(1, flags[admin]?.id ?? '', {
                     version: 1,
                     config: text(String.repeat(MAX_FLAG_BYTES * 0.6)('x')),
                   });
                 }),
             );
+
             assert.lengthOf(done, 1);
             assert.lengthOf(
-              Array.filter(outcomes, (tag) => tag === 'FlagLimitReached'),
+              Array.filter(
+                outcomes,
+                (tag) =>
+                  tag === 'shoemaker-edgehog/core/flag-errors/FlagLimitReached',
+              ),
               ADMINS - 1,
             );
           }),
@@ -141,12 +156,14 @@ describe.skipIf(!available)(
               (store, admin) =>
                 Effect.gen(function* () {
                   const [flag] = yield* store.list(1);
+
                   return yield* store.update(1, flag?.id ?? '', {
                     version: 1,
                     config: text(`by ${admin}`),
                   });
                 }),
             );
+
             assert.lengthOf(done, 1);
             assert.strictEqual(flags[0]?.version, 2);
           }),

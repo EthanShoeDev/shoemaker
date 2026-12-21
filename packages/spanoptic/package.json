@@ -8,7 +8,7 @@
     "directory": "packages/spanoptic"
   },
   "bin": {
-    "spanoptic": "./src/cli.ts"
+    "spanoptic": "./src/bin.ts"
   },
   "files": [
     "src/**/*.ts",
@@ -24,7 +24,7 @@
   },
   "publishConfig": {
     "bin": {
-      "spanoptic": "./dist/cli.mjs"
+      "spanoptic": "./dist/bin.mjs"
     },
     "exports": {
       ".": {
@@ -39,7 +39,7 @@
     }
   },
   "scripts": {
-    "demo": "bun src/demo.ts",
+    "demo": "bun scripts/demo.ts",
     "prepack": "bun ../../scripts/publish-manifest.ts swap",
     "postpack": "bun ../../scripts/publish-manifest.ts restore"
   },

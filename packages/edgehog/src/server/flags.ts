@@ -8,6 +8,8 @@ import type { FlagConfig } from '../core/flag-config.ts';
 import {
   FlagChanged,
   FlagProjectNotFound,
+  type FlagsUnavailable,
+  FlagStoreUnavailable,
   FlagUnreadable,
 } from '../core/flag-errors.ts';
 import { flagsProduct } from '../core/flag-product.ts';
@@ -21,10 +23,12 @@ const describe = (before: FlagConfig, after: FlagConfig) => {
     before.enabled === after.enabled
       ? []
       : [after.enabled ? 'turned on' : 'turned off'];
+
   const changed = Array.filter(
     FIELDS,
     (field) => !Equal.equals(before[field], after[field]),
   );
+
   return Array.join(
     [
       ...turned,
@@ -46,6 +50,32 @@ const FlagsHandlers = HttpApiBuilder.group(FlagsApi, 'flags', (handlers) =>
         ? Effect.void
         : Effect.fail(FlagProjectNotFound.make({ projectId }));
 
+    const unavailable = <A, E, R>(
+      effect: Effect.Effect<A, E | FlagsUnavailable, R>,
+    ) =>
+      Effect.catchTag(
+        effect,
+        'shoemaker-edgehog/core/flag-errors/FlagsUnavailable',
+        (error) =>
+          Effect.logError('The flag store could not answer.', error).pipe(
+            Effect.andThen(Effect.fail(FlagStoreUnavailable.make())),
+          ),
+      );
+
+    // A write the store failed partway may have committed all the same, so the
+    // request's log says it may have acted.
+    const mayHaveWritten = <A, E, R>(
+      effect: Effect.Effect<A, E | FlagsUnavailable, R>,
+    ) =>
+      Effect.tapErrorTag(
+        effect,
+        'shoemaker-edgehog/core/flag-errors/FlagsUnavailable',
+        () =>
+          Effect.gen(function* () {
+            yield* (yield* AuditTrail).mayHaveActed;
+          }),
+      );
+
     const audit = Effect.fnUntraced(function* (
       projectId: number,
       flag: Flag,
@@ -62,59 +92,69 @@ const FlagsHandlers = HttpApiBuilder.group(FlagsApi, 'flags', (handlers) =>
         Effect.andThen(
           checkProject(params.projectId),
           store.list(params.projectId),
-        ),
+        ).pipe(unavailable),
       )
       .handle('get', ({ params }) =>
         Effect.andThen(
           checkProject(params.projectId),
           store.get(params.projectId, params.id),
-        ),
+        ).pipe(unavailable),
       )
       .handle('create', ({ params, payload }) =>
         Effect.gen(function* () {
           yield* checkProject(params.projectId);
-          const flag = yield* store.create(params.projectId, payload);
+
+          const flag = yield* mayHaveWritten(
+            store.create(params.projectId, payload),
+          );
+
           yield* audit(params.projectId, flag);
+
           return flag;
-        }),
+        }).pipe(unavailable),
       )
       .handle('update', ({ params, payload }) =>
         Effect.gen(function* () {
           yield* checkProject(params.projectId);
           const before = yield* store.get(params.projectId, params.id);
+
           if (before.version !== payload.version) {
             return yield* FlagChanged.make({ id: before.id });
           }
+
           if (before.config === null) {
             return yield* FlagUnreadable.make({ id: before.id });
           }
+
           if (Equal.equals(before.config, payload.config)) {
             yield* (yield* AuditTrail).nothingChanged;
+
             return before;
           }
-          const after = yield* store.update(
-            params.projectId,
-            before.id,
-            payload,
+
+          const after = yield* mayHaveWritten(
+            store.update(params.projectId, before.id, payload),
           );
+
           yield* audit(
             params.projectId,
             after,
             describe(before.config, payload.config),
           );
+
           return after;
-        }),
+        }).pipe(unavailable),
       )
       .handle('remove', ({ params, query }) =>
         Effect.gen(function* () {
           yield* checkProject(params.projectId);
-          const flag = yield* store.remove(
-            params.projectId,
-            params.id,
-            query.version,
+
+          const flag = yield* mayHaveWritten(
+            store.remove(params.projectId, params.id, query.version),
           );
+
           yield* audit(params.projectId, flag);
-        }),
+        }).pipe(unavailable),
       );
   }),
 );

@@ -1,6 +1,7 @@
 import { Array, Effect, Option, pipe, Record, Schema, String } from 'effect';
 
 import { decodeJsonc, invokes, stripComments } from '../checks/workspace.ts';
+import { isJsonArray } from '../engine/json.ts';
 import type { Repo } from '../engine/repo.ts';
 import {
   OXFMT_RC,
@@ -18,6 +19,7 @@ const OXLINT_TS = 'oxlint.config.ts';
 const OXFMT_TS = 'oxfmt.config.ts';
 const SHARED_OXLINT = 'shoemaker-oxlint-config';
 const SHARED_OXFMT = 'shoemaker-oxfmt-config';
+
 const CATEGORIES = [
   'correctness',
   'perf',
@@ -30,11 +32,13 @@ const CATEGORIES = [
 const Severity = Schema.Union([
   Schema.String,
   Schema.Finite,
-  Schema.Array(Schema.Unknown),
+  Schema.Array(Schema.Json),
 ]);
+
 const Rules = Schema.Record(Schema.String, Severity);
+
 const OxlintRc = Schema.Struct({
-  categories: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
+  categories: Schema.optional(Schema.Record(Schema.String, Schema.Json)),
   options: Schema.optional(Schema.Record(Schema.String, Schema.Unknown)),
   rules: Schema.optional(Rules),
   overrides: Schema.Struct({ rules: Schema.optional(Rules) }).pipe(
@@ -43,10 +47,11 @@ const OxlintRc = Schema.Struct({
   ),
 });
 
-const isWarn = (severity: unknown): boolean =>
+// A rule or category setting, in any of oxlint's forms.
+const isWarn = (severity: Schema.Json | undefined): boolean =>
   severity === 'warn' ||
   severity === 1 ||
-  (Array.isArray(severity) && isWarn(severity[0]));
+  (isJsonArray(severity) && isWarn(severity[0]));
 
 const oxlintTs = (repo: Repo) =>
   repo
@@ -67,6 +72,7 @@ export const oxlintConfigFormat: DoctorCheck = {
   run: Effect.fnUntraced(function* (repo) {
     const rcs = yield* globAll(repo, OXLINT_RC);
     const hasTs = yield* repo.exists(OXLINT_TS);
+
     if (rcs.length > 0) {
       return Array.map(rcs, (path) =>
         fail(`${path} should be ${OXLINT_TS}`, {
@@ -75,6 +81,7 @@ export const oxlintConfigFormat: DoctorCheck = {
         }),
       );
     }
+
     return hasTs
       ? [pass(`${OXLINT_TS} present`)]
       : [
@@ -90,13 +97,16 @@ export const oxlintSharedConfig: DoctorCheck = {
   description: `oxlint uses ${SHARED_OXLINT}, or a hand-rolled config with all 6 categories at error and type-aware options`,
   run: Effect.fnUntraced(function* (repo) {
     const source = yield* oxlintTs(repo);
+
     if (source === undefined) {
       const rcSource = yield* repo.read('.oxlintrc.json');
       const rc = decodeJsonc(OxlintRc, rcSource);
+
       const missing = Array.filter(
         CATEGORIES,
         (c) => Option.getOrUndefined(rc)?.categories?.[c] !== 'error',
       );
+
       return [
         fail(
           missing.length > 0
@@ -106,13 +116,16 @@ export const oxlintSharedConfig: DoctorCheck = {
         ),
       ];
     }
+
     if (usesShared(source, SHARED_OXLINT))
       return [pass(`${OXLINT_TS} uses ${SHARED_OXLINT}`)];
     const findings: Array<Finding> = [];
+
     const missing = Array.filter(
       CATEGORIES,
       (c) => !new RegExp(`\\b${c}\\s*:\\s*['"]error['"]`, 'u').test(source),
     );
+
     if (missing.length > 0) {
       findings.push(
         fail(
@@ -124,10 +137,12 @@ export const oxlintSharedConfig: DoctorCheck = {
         ),
       );
     }
+
     const options = Array.filter(
       ['typeAware', 'typeCheck'],
       (option) => !new RegExp(`\\b${option}\\s*:\\s*true`, 'u').test(source),
     );
+
     if (options.length > 0) {
       findings.push(
         fail(
@@ -139,6 +154,7 @@ export const oxlintSharedConfig: DoctorCheck = {
         ),
       );
     }
+
     if (findings.length === 0) {
       findings.push(
         pass(
@@ -150,6 +166,7 @@ export const oxlintSharedConfig: DoctorCheck = {
         }),
       );
     }
+
     return findings;
   }),
 };
@@ -160,50 +177,70 @@ export const oxlintNoWarn: DoctorCheck = {
     'No `warn` severity in any oxlint config (zero warnings: rules are error or off)',
   run: Effect.fnUntraced(function* (repo) {
     const findings: Array<Finding> = [];
-    for (const path of yield* globAll(repo, OXLINT_RC)) {
-      const rcSource = yield* repo.read(path);
-      const rc = Option.getOrUndefined(decodeJsonc(OxlintRc, rcSource));
-      const rules = [
-        rc?.rules,
-        ...Array.map(rc?.overrides ?? [], (o) => o.rules),
-      ];
-      const warned = [
-        ...pipe(
-          Record.toEntries(rc?.categories ?? {}),
-          Array.filter(([, s]) => isWarn(s)),
-          Array.map(([c]) => `category ${c}`),
-        ),
-        ...Array.flatMap(rules, (r) =>
-          pipe(
-            Record.toEntries(r ?? {}),
+
+    const rcFiles = yield* globAll(repo, OXLINT_RC);
+
+    yield* Effect.forEach(
+      rcFiles,
+      Effect.fnUntraced(function* (path) {
+        const rcSource = yield* repo.read(path);
+        const rc = Option.getOrUndefined(decodeJsonc(OxlintRc, rcSource));
+
+        const rules = [
+          rc?.rules,
+          ...Array.map(rc?.overrides ?? [], (o) => o.rules),
+        ];
+
+        const warned = [
+          ...pipe(
+            Record.toEntries(rc?.categories ?? {}),
             Array.filter(([, s]) => isWarn(s)),
-            Array.map(([rule]) => rule),
+            Array.map(([c]) => `category ${c}`),
           ),
-        ),
-      ];
-      if (warned.length > 0) {
-        findings.push(
-          fail(`${path}: warn severity on ${listSome(warned)}`, {
-            path,
-            fix: 'set each rule to error or off',
-          }),
+          ...Array.flatMap(rules, (r) =>
+            pipe(
+              Record.toEntries(r ?? {}),
+              Array.filter(([, s]) => isWarn(s)),
+              Array.map(([rule]) => rule),
+            ),
+          ),
+        ];
+
+        if (warned.length > 0) {
+          findings.push(
+            fail(`${path}: warn severity on ${listSome(warned)}`, {
+              path,
+              fix: 'set each rule to error or off',
+            }),
+          );
+        }
+      }),
+      { concurrency: 1, discard: true },
+    );
+
+    const configFiles = yield* repo.glob('**/oxlint.config.{ts,mts,js,mjs}');
+
+    yield* Effect.forEach(
+      configFiles,
+      Effect.fnUntraced(function* (path) {
+        const source = stripComments((yield* repo.read(path)) ?? '');
+
+        const lines = Array.flatMap(String.split(source, '\n'), (line, index) =>
+          /['"]warn['"]/u.test(line) ? [`line ${index + 1}`] : [],
         );
-      }
-    }
-    for (const path of yield* repo.glob('**/oxlint.config.{ts,mts,js,mjs}')) {
-      const source = stripComments((yield* repo.read(path)) ?? '');
-      const lines = Array.flatMap(String.split(source, '\n'), (line, index) =>
-        /['"]warn['"]/u.test(line) ? [`line ${index + 1}`] : [],
-      );
-      if (lines.length > 0) {
-        findings.push(
-          fail(`${path}: 'warn' severity at ${listSome(lines)}`, {
-            path,
-            fix: "set each rule to 'error' or 'off' (with a reason comment)",
-          }),
-        );
-      }
-    }
+
+        if (lines.length > 0) {
+          findings.push(
+            fail(`${path}: 'warn' severity at ${listSome(lines)}`, {
+              path,
+              fix: "set each rule to 'error' or 'off' (with a reason comment)",
+            }),
+          );
+        }
+      }),
+      { concurrency: 1, discard: true },
+    );
+
     return findings.length > 0
       ? findings
       : [pass('no warn severity in oxlint configs')];
@@ -215,20 +252,25 @@ export const oxlintUnusedDirectives: DoctorCheck = {
   description: "options.reportUnusedDisableDirectives is 'error'",
   run: Effect.fnUntraced(function* (repo) {
     const source = yield* oxlintTs(repo);
+
     if (usesShared(source, SHARED_OXLINT))
       return [pass(`set by ${SHARED_OXLINT}`)];
+
     if (
       source !== undefined &&
       /reportUnusedDisableDirectives\s*:\s*['"]error['"]/u.test(source)
     ) {
       return [pass("reportUnusedDisableDirectives: 'error'")];
     }
+
     const manifests = yield* manifestsOf(repo);
+
     const viaCli = Array.some(scriptsOf(manifests), (s) =>
       String.includes('--report-unused-disable-directives-severity=error')(
         s.command,
       ),
     );
+
     return [
       fail(
         viaCli
@@ -251,12 +293,15 @@ export const oxlintCliFlags: DoctorCheck = {
     'Type-aware settings live in oxlint options, not in --type-aware/--type-check CLI flags',
   run: Effect.fnUntraced(function* (repo) {
     const manifests = yield* manifestsOf(repo);
+
     const flagged = Array.filter(
       scriptsOf(manifests),
       (s) => invokes(s.command, 'oxlint') && TYPE_AWARE_FLAGS.test(s.command),
     );
+
     if (flagged.length === 0)
       return [pass('no type-aware CLI flags in oxlint scripts')];
+
     return [
       fail(
         `${flagged.length} oxlint script(s) pass type-aware flags on the CLI: ${listSome(
@@ -276,6 +321,7 @@ export const oxfmtConfigFormat: DoctorCheck = {
   description: 'oxfmt is configured with oxfmt.config.ts, not .oxfmtrc.json(c)',
   run: Effect.fnUntraced(function* (repo) {
     const rcs = yield* globAll(repo, OXFMT_RC);
+
     if (rcs.length > 0) {
       return Array.map(rcs, (path) =>
         fail(`${path} should be ${OXFMT_TS}`, {
@@ -288,6 +334,7 @@ export const oxfmtConfigFormat: DoctorCheck = {
         }),
       );
     }
+
     return (yield* repo.exists(OXFMT_TS))
       ? [pass(`${OXFMT_TS} present`)]
       : [
@@ -309,10 +356,13 @@ export const oxfmtSortImports: DoctorCheck = {
     'oxfmt sorts imports (oxlint sort-imports is off because the formatter owns order)',
   run: Effect.fnUntraced(function* (repo) {
     const source = yield* repo.read(OXFMT_TS);
+
     if (source !== undefined) {
       const code = stripComments(source);
+
       if (usesShared(code, SHARED_OXFMT))
         return [pass(`set by ${SHARED_OXFMT}`)];
+
       return /\bsortImports\s*:\s*(?:true|\{)/u.test(code)
         ? [pass('sortImports enabled')]
         : [
@@ -322,24 +372,40 @@ export const oxfmtSortImports: DoctorCheck = {
             }),
           ];
     }
-    for (const path of ['.oxfmtrc.jsonc', '.oxfmtrc.json']) {
-      const rcSource = yield* repo.read(path);
-      const rc = decodeJsonc(OxfmtRc, rcSource);
-      if (Option.isSome(rc)) {
-        const enabled = Array.some(
-          [rc.value.sortImports, rc.value.experimentalSortImports],
-          (value) => value !== undefined && value !== false,
-        );
-        return enabled
-          ? [pass(`${path} enables import sorting`)]
-          : [
-              fail(`${path} does not enable sortImports`, {
+
+    // The first rc file that decodes decides; the ones after it are not read.
+    const found = yield* Effect.reduce(
+      ['.oxfmtrc.jsonc', '.oxfmtrc.json'],
+      () => Option.none<{ path: string; rc: typeof OxfmtRc.Type }>(),
+      (first, path) =>
+        Option.isSome(first)
+          ? Effect.succeed(first)
+          : Effect.map(repo.read(path), (rcSource) =>
+              Option.map(decodeJsonc(OxfmtRc, rcSource), (rc) => ({
                 path,
-                fix: `use ${OXFMT_TS} on shoemaker-oxfmt-config, which enables it`,
-              }),
-            ];
-      }
+                rc,
+              })),
+            ),
+    );
+
+    if (Option.isSome(found)) {
+      const { path, rc } = found.value;
+
+      const enabled = Array.some(
+        [rc.sortImports, rc.experimentalSortImports],
+        (value) => value !== undefined && value !== false,
+      );
+
+      return enabled
+        ? [pass(`${path} enables import sorting`)]
+        : [
+            fail(`${path} does not enable sortImports`, {
+              path,
+              fix: `use ${OXFMT_TS} on shoemaker-oxfmt-config, which enables it`,
+            }),
+          ];
     }
+
     return [
       fail('no oxfmt config', {
         fix: `add ${OXFMT_TS} with defineShoemakerFormat from ${SHARED_OXFMT}`,
@@ -350,6 +416,7 @@ export const oxfmtSortImports: DoctorCheck = {
 
 // Rules the shared config retired because upstream now covers them.
 const RETIRED = /['"](unknown-cast|prefer-effect)\/[\w-]+['"]/gu;
+
 const RETIRED_FILES =
   '**/{require-unknown-cast-comment,forbidden-unknown-cast,unknown-cast,prefer-effect}.{ts,js}';
 
@@ -359,26 +426,35 @@ export const retiredPlugins: DoctorCheck = {
     'Retired custom rules (unknown-cast/*, prefer-effect/*) are gone',
   run: Effect.fnUntraced(function* (repo) {
     const findings: Array<Finding> = [];
+
     const configs = [
       ...(yield* globAll(repo, OXLINT_RC)),
       ...(yield* repo.glob('**/oxlint.config.{ts,mts,js,mjs}')),
     ];
-    for (const path of configs) {
-      const source = stripComments((yield* repo.read(path)) ?? '');
-      const rules = Array.dedupe(
-        Array.map([...String.matchAll(RETIRED)(source)], (m) =>
-          String.slice(1, -1)(m[0]),
-        ),
-      );
-      if (rules.length > 0) {
-        findings.push(
-          fail(`${path} enables retired rules: ${listSome(rules)}`, {
-            path,
-            fix: 'delete them: anti-slop require-safety-comment-for-type-assertion and the @effect/tsgo presets cover them',
-          }),
+
+    yield* Effect.forEach(
+      configs,
+      Effect.fnUntraced(function* (path) {
+        const source = stripComments((yield* repo.read(path)) ?? '');
+
+        const rules = Array.dedupe(
+          Array.map([...String.matchAll(RETIRED)(source)], (m) =>
+            String.slice(1, -1)(m[0]),
+          ),
         );
-      }
-    }
+
+        if (rules.length > 0) {
+          findings.push(
+            fail(`${path} enables retired rules: ${listSome(rules)}`, {
+              path,
+              fix: 'delete them: anti-slop require-safety-comment-for-type-assertion and the @effect/tsgo presets cover them',
+            }),
+          );
+        }
+      }),
+      { concurrency: 1, discard: true },
+    );
+
     for (const path of yield* repo.glob(RETIRED_FILES)) {
       if (String.includes('/vendor/')(path)) continue;
       findings.push(
@@ -388,6 +464,7 @@ export const retiredPlugins: DoctorCheck = {
         }),
       );
     }
+
     return findings.length > 0 ? findings : [pass('no retired custom rules')];
   }),
 };

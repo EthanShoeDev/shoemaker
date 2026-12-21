@@ -17,8 +17,10 @@ const blocksOf = (source: string) => {
   const open: Array<{ readonly prelude: string; readonly start: number }> = [];
   const blocks: Array<Block> = [];
   let from = 0;
+
   for (let index = 0; index < css.length; index++) {
     const char = css[index];
+
     if (char === '{') {
       open.push({
         prelude: String.trim(String.slice(from, index)(css)),
@@ -27,6 +29,7 @@ const blocksOf = (source: string) => {
       from = index + 1;
     } else if (char === '}') {
       const block = open.pop();
+
       if (block !== undefined) {
         blocks.push({
           prelude: block.prelude,
@@ -34,11 +37,13 @@ const blocksOf = (source: string) => {
           body: String.slice(block.start, index)(css),
         });
       }
+
       from = index + 1;
     } else if (char === ';') {
       from = index + 1;
     }
   }
+
   return blocks;
 };
 
@@ -56,6 +61,7 @@ const VARIANT = /^@variant\s+([\w-]+)$/u;
 const themesOf = (blocks: ReadonlyArray<Block>) =>
   Array.flatMap(blocks, (block) => {
     const name = VARIANT.exec(block.prelude)?.[1];
+
     return name === undefined || block.parent !== ':root'
       ? []
       : [{ name, vars: customProperties(block.body) }];
@@ -73,10 +79,12 @@ const tokenProblems = (path: string, source: string) => {
   const themes = themesOf(blocks);
   const all = new Set(Array.flatMap(themes, (theme) => [...theme.vars]));
   const problems: Array<Finding> = [];
+
   for (const theme of themes) {
     const missing = sorted(
       Array.filter([...all], (name) => !theme.vars.has(name)),
     );
+
     if (missing.length > 0) {
       problems.push(
         fail(`${path}: theme ${theme.name} is missing ${listSome(missing)}`, {
@@ -86,16 +94,21 @@ const tokenProblems = (path: string, source: string) => {
       );
     }
   }
+
   if (path !== TOKENS) return problems;
+
   const themeBlocks = Array.filter(blocks, (block) =>
     /^@theme\b/u.test(block.prelude),
   );
+
   const declared = new Set(
     Array.flatMap(themeBlocks, (block) => [...customProperties(block.body)]),
   );
+
   const undeclared = sorted(
     Array.filter([...all], (name) => !declared.has(name)),
   );
+
   if (undeclared.length > 0) {
     problems.push(
       fail(`${path}: ${listSome(undeclared)} not declared in @theme`, {
@@ -104,10 +117,13 @@ const tokenProblems = (path: string, source: string) => {
       }),
     );
   }
+
   const stripped = String.replaceAll(/\/\*[\s\S]*?\*\//gu, '')(source);
+
   const webOnly = Array.filter([...WEB_ONLY, 'source('], (directive) =>
     String.includes(directive)(stripped),
   );
+
   if (webOnly.length > 0) {
     problems.push(
       fail(
@@ -119,6 +135,7 @@ const tokenProblems = (path: string, source: string) => {
       ),
     );
   }
+
   return problems;
 };
 
@@ -132,14 +149,23 @@ export const themeTokens: DoctorCheck = {
     const files = yield* globAll(repo, ['apps/**/*.css', 'packages/**/*.css']);
     const findings: Array<Finding> = [];
     let themed = 0;
-    for (const path of files) {
-      const source = yield* repo.read(path);
-      if (source === undefined) continue;
-      if (themesOf(blocksOf(source)).length === 0 && path !== TOKENS) continue;
-      themed++;
-      findings.push(...tokenProblems(path, source));
-    }
+
+    yield* Effect.forEach(
+      files,
+      Effect.fnUntraced(function* (path) {
+        const source = yield* repo.read(path);
+
+        if (source === undefined) return;
+
+        if (themesOf(blocksOf(source)).length === 0 && path !== TOKENS) return;
+        themed++;
+        findings.push(...tokenProblems(path, source));
+      }),
+      { concurrency: 1, discard: true },
+    );
+
     if (themed === 0 || findings.length > 0) return findings;
+
     return [
       pass(
         `theme tokens consistent in ${themed} stylesheet${themed === 1 ? '' : 's'}`,
@@ -157,43 +183,61 @@ export const themeImports: DoctorCheck = {
     'With a shared theme package, every Tailwind or Uniwind app imports its tokens',
   run: Effect.fnUntraced(function* (repo) {
     const manifests = yield* manifestsOf(repo);
+
     const theme = Array.findFirst(
       manifests,
       (manifest) => manifest.path === 'packages/theme/package.json',
     );
+
     if (Option.isNone(theme) || theme.value.pkg.name === undefined) return [];
     const name = theme.value.pkg.name;
+
     const apps = Array.filter(
       manifests,
       (manifest) =>
         String.startsWith('apps/')(manifest.dir) &&
         Array.some(STYLED_BY, (dep) => hasDep(manifest.pkg, dep)),
     );
+
     const findings: Array<Finding> = [];
-    for (const app of apps) {
-      const sheets = yield* repo.glob(`${app.dir}/**/*.css`);
-      let imports = false;
-      for (const sheet of sheets) {
-        const source = yield* repo.read(sheet);
-        if (
-          source !== undefined &&
-          (String.includes(`'${name}/`)(source) ||
-            String.includes(`"${name}/`)(source))
-        ) {
-          imports = true;
-        }
-      }
-      const native = hasDep(app.pkg, 'uniwind');
-      const entry = native ? 'tokens.css' : 'web.css';
-      if (!imports || !hasDep(app.pkg, name)) {
-        findings.push(
-          fail(`${app.dir} does not use the shared theme (${name})`, {
-            path: app.path,
-            fix: `add "${name}": "workspace:*" to its dependencies and \`@import '${name}/${entry}';\` after Tailwind${native ? ' and Uniwind' : ''} in its stylesheet`,
+
+    yield* Effect.forEach(
+      apps,
+      Effect.fnUntraced(function* (app) {
+        const sheets = yield* repo.glob(`${app.dir}/**/*.css`);
+        let imports = false;
+
+        yield* Effect.forEach(
+          sheets,
+          Effect.fnUntraced(function* (sheet) {
+            const source = yield* repo.read(sheet);
+
+            if (
+              source !== undefined &&
+              (String.includes(`'${name}/`)(source) ||
+                String.includes(`"${name}/`)(source))
+            ) {
+              imports = true;
+            }
           }),
+          { concurrency: 1, discard: true },
         );
-      }
-    }
+
+        const native = hasDep(app.pkg, 'uniwind');
+        const entry = native ? 'tokens.css' : 'web.css';
+
+        if (!imports || !hasDep(app.pkg, name)) {
+          findings.push(
+            fail(`${app.dir} does not use the shared theme (${name})`, {
+              path: app.path,
+              fix: `add "${name}": "workspace:*" to its dependencies and \`@import '${name}/${entry}';\` after Tailwind${native ? ' and Uniwind' : ''} in its stylesheet`,
+            }),
+          );
+        }
+      }),
+      { concurrency: 1, discard: true },
+    );
+
     return findings.length > 0
       ? findings
       : [

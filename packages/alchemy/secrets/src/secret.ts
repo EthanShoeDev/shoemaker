@@ -127,6 +127,7 @@ export function string<A>(name: string, options: Options<A>) {
 /** The same secret, but a missing value reads as `Option.none()` and `check` doesn't fail on it. */
 export const optional = <A>(secret: Secret<A>) => {
   const { parse: _parse, ...definition } = secret[TypeId];
+
   return make(Config.option(secret), { ...definition, optional: true });
 };
 
@@ -138,7 +139,9 @@ export const appliesTo = (definition: Definition, stage: string) =>
 export class StoreError extends Schema.TaggedError<
   StoreError,
   { readonly brand: unique symbol }
->()('StoreError', { message: Schema.String }) {}
+>()('shoemaker-alchemy/secrets/src/secret/StoreError', {
+  message: Schema.String,
+}) {}
 
 /** One value to write. */
 export interface WriteRequest {
@@ -195,35 +198,46 @@ export const isCollection = (u: unknown): u is Collection<unknown> =>
  * the stack itself still loads.
  */
 export const all = <R = never>(
-  modules: ReadonlyArray<Readonly<Record<string, unknown>>>,
+  /** Module namespace objects (`import * as`). */
+  modules: ReadonlyArray<object>,
   options: { readonly store?: Store<R> } = {},
 ): Collection<R> => {
   const byName = new Map<
     string,
     Array<{ readonly key: string; readonly definition: Definition }>
   >();
+
   for (const module of modules) {
+    if (!Predicate.isObject(module)) continue;
+
     for (const [key, value] of Rec.toEntries(module)) {
       if (!isSecret(value)) continue;
       const definition = value[TypeId];
       const seen = byName.get(definition.name) ?? [];
+
       if (!Arr.some(seen, (entry) => entry.definition === definition)) {
         seen.push({ key, definition });
       }
+
       byName.set(definition.name, seen);
     }
   }
+
   const definitions: Array<Definition> = [];
   const duplicates: Array<Duplicate> = [];
+
   for (const [name, entries] of byName) {
     const [first] = entries;
+
     if (first !== undefined) definitions.push(first.definition);
+
     if (entries.length > 1)
       duplicates.push({
         name,
         exports: Arr.map(entries, (entry) => entry.key),
       });
   }
+
   return {
     [CollectionTypeId]: CollectionTypeId,
     definitions: Arr.sort(definitions, (a: Definition, b: Definition) =>

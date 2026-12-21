@@ -14,6 +14,7 @@ export class FollowUps extends Domain.Policy('FollowUps', {
 export const FollowUpsLive = FollowUps.toLayer(
   Effect.gen(function* () {
     const threads = yield* Thread;
+
     return Effect.fn(function* ({ source, event }) {
       yield* threads.schedule(
         DeliverFollowUp.make({

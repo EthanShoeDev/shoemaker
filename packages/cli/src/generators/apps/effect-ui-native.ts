@@ -34,6 +34,7 @@ const dependencies = [
   'react',
   'react-native',
 ];
+
 const devDependencies = [
   ...toolchainDevDependencies,
   '@effect/vitest',
@@ -84,6 +85,7 @@ const tsconfig = (dir: string) =>
 // `<name>://about` opens the About screen.
 const appConfig = (app: App) => {
   const release = app.androidRelease !== undefined;
+
   return `import type { ExpoConfig } from 'expo/config';
 ${release ? "\nimport { withAndroidRelease } from './android-release.ts';\n" : ''}
 const config: ExpoConfig = {
@@ -373,6 +375,14 @@ ${app.androidRelease === undefined ? '' : androidReleaseReadme(ctx, app)}`;
 
 export const effectUiNativeApp = (ctx: GenContext, app: App): Contribution => {
   const dir = appDir(app);
+
+  const scripts = {
+    dev: 'expo start --dev-client',
+    ios: 'expo run:ios',
+    android: 'expo run:android',
+    clean: 'rm -rf .expo .turbo',
+  };
+
   const base: Contribution = {
     files: [
       workspacePackageJson(ctx, {
@@ -381,15 +391,10 @@ export const effectUiNativeApp = (ctx: GenContext, app: App): Contribution => {
         // Metro and the Expo CLI load this package as CommonJS.
         module: false,
         sharedTsconfig: false,
-        scripts: {
-          dev: 'expo start --dev-client',
-          ios: 'expo run:ios',
-          android: 'expo run:android',
-          clean: 'rm -rf .expo .turbo',
-          ...(app.androidRelease === undefined
-            ? {}
-            : { 'build:apk': apkScript }),
-        },
+        scripts:
+          app.androidRelease === undefined
+            ? scripts
+            : { ...scripts, 'build:apk': apkScript },
         dependencies,
         devDependencies,
         extra: { main: 'src/main.ts' },
@@ -425,6 +430,7 @@ export const effectUiNativeApp = (ctx: GenContext, app: App): Contribution => {
     catalog: catalogOf(dependencies, devDependencies),
     gitignore: ['.expo/', 'expo-env.d.ts', `${dir}/android/`, `${dir}/ios/`],
   };
+
   return app.androidRelease === undefined
     ? base
     : mergeContributions([base, androidRelease(ctx, app, app.androidRelease)]);

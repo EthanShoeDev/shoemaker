@@ -1,25 +1,27 @@
-import { Array, Option, pipe, String } from 'effect';
+import { Array, Option, pipe, Result, String } from 'effect';
 
 const MAX_DECODINGS = 8;
 
 // One round of percent-decoding. What does not decode stays as it is.
 const decodeOnce = (path: string) =>
   // oxlint-disable-next-line effecttsgo/prefer-effect-string -- each match needs decoding, which globalThis.String.replaceAll cannot do
-  path.replaceAll(/(?:%[0-9a-f]{2})+/giu, (escaped) => {
-    try {
-      return decodeURIComponent(escaped);
-    } catch {
-      return escaped;
-    }
-  });
+  path.replaceAll(/(?:%[0-9a-f]{2})+/giu, (escaped) =>
+    Result.getOrElse(
+      Result.try(() => decodeURIComponent(escaped)),
+      () => escaped,
+    ),
+  );
 
 const decode = (path: string) => {
   let current = path;
+
   for (let round = 0; round < MAX_DECODINGS; round += 1) {
     const next = decodeOnce(current);
+
     if (next === current) return Option.some(current);
     current = next;
   }
+
   return Option.none();
 };
 
@@ -30,6 +32,7 @@ const decode = (path: string) => {
 export const plainPath = (path: string) =>
   Option.map(decode(path), (decoded) => {
     const kept: Array<string> = [];
+
     const segments = String.split(
       pipe(
         decoded,
@@ -38,11 +41,14 @@ export const plainPath = (path: string) =>
       ),
       '/',
     );
+
     for (const raw of segments) {
       const segment = String.replace(/;.*$/u, '')(raw);
+
       if (segment === '..') kept.pop();
       else if (segment !== '' && segment !== '.') kept.push(segment);
     }
+
     return `/${String.toLowerCase(Array.join(kept, '/'))}`;
   });
 

@@ -13,10 +13,12 @@ const quote = (value: string) => {
   const singles = String.split(value, "'").length;
   const doubles = String.split(value, '"').length;
   const q = doubles < singles ? '"' : "'";
+
   const escaped = String.replaceAll(
     '\n',
     '\\n',
   )(String.replaceAll(q, `\\${q}`)(String.replaceAll('\\', '\\\\')(value)));
+
   return `${q}${escaped}${q}`;
 };
 
@@ -32,6 +34,7 @@ const prop =
   (key: string, value: string): Line =>
   (indent) => {
     const line = `${indent}${keyOf(key)}: ${quote(value)},`;
+
     return line.length <= PRINT_WIDTH
       ? line
       : `${indent}${keyOf(key)}:\n${indent}  ${quote(value)},`;
@@ -47,10 +50,12 @@ const object =
   (indent) => {
     const head = key === undefined ? indent : `${indent}${key}: `;
     const inner = `${indent}  `;
+
     const body = Array.join(
       Array.map(lines, (line) => line(inner)),
       '\n',
     );
+
     return `${head}{\n${body}\n${indent}},`;
   };
 
@@ -59,10 +64,13 @@ const strings =
   (indent) => {
     const head = `${indent}${key}: `;
     const inline = `[${Array.join(Array.map(values, quote), ', ')}]`;
+
     if (values.length === 0 || head.length + inline.length + 1 <= PRINT_WIDTH) {
       return `${head}${inline},`;
     }
+
     const items = Array.map(values, (value) => `${indent}  ${quote(value)},`);
+
     return `${head}[\n${Array.join(items, '\n')}\n${indent}],`;
   };
 
@@ -70,11 +78,14 @@ const objects =
   (key: string, items: ReadonlyArray<ReadonlyArray<Line>>): Line =>
   (indent) => {
     const head = `${indent}${key}: `;
+
     if (items.length === 0) return `${head}[],`;
     const inner = `${indent}  `;
+
     const rendered = Array.map(items, (lines) =>
       object(undefined, lines)(inner),
     );
+
     return `${head}[\n${Array.join(rendered, '\n')}\n${indent}],`;
   };
 

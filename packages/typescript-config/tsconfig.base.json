@@ -8,7 +8,7 @@
     "noUnusedLocals": true,
     "noUnusedParameters": false,
     "noFallthroughCasesInSwitch": true,
-    "noImplicitReturns": false,
+    "noImplicitReturns": true,
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "target": "ES2022",

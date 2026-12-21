@@ -35,11 +35,13 @@ export const accountRefusal = (
   ) {
     return Option.none();
   }
+
   const profile = Option.getOrElse(profileFlag(args), () =>
     env.ALCHEMY_PROFILE === undefined || env.ALCHEMY_PROFILE === ''
       ? 'default'
       : env.ALCHEMY_PROFILE,
   );
+
   return profile === PERSONAL_PROFILE
     ? Option.none()
     : Option.some(
@@ -50,5 +52,6 @@ export const accountRefusal = (
 /** Throws unless alchemy will deploy with the personal Cloudflare account. */
 export const refuseOtherAccounts = () => {
   const refusal = accountRefusal(process.env, process.argv);
+
   if (Option.isSome(refusal)) throw new Error(refusal.value);
 };

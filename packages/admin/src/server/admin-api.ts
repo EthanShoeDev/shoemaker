@@ -9,8 +9,8 @@ import {
 import { AdminAuth } from '../contract/admin-auth.ts';
 import { type Access, AccessRules } from '../core/access-rules.ts';
 import { Audited, RequiredPermissions } from '../core/annotations.ts';
+import { AdminSetupError } from '../core/errors.ts';
 import { AdminAuthLive } from './admin-auth.ts';
-import { AdminSetupError } from './setup-error.ts';
 
 const ID_PARAMETER = /(?<!:):id(?!\w)/u;
 
@@ -19,7 +19,9 @@ const middlewareFault = (endpoint: HttpApiEndpoint.Top) => {
     [...endpoint.middlewares],
     (middleware) => middleware.key,
   );
+
   if (!Array.contains(keys, AdminAuth.key)) return ['is not behind AdminAuth'];
+
   return keys.at(-1) === AdminAuth.key
     ? []
     : ['has a middleware outside AdminAuth, which must be added last'];
@@ -30,7 +32,9 @@ const middlewareFault = (endpoint: HttpApiEndpoint.Top) => {
 const faultsOf = (rules: Access, endpoint: HttpApiEndpoint.Top) => {
   const permissions =
     Context.get(endpoint.annotations, RequiredPermissions) ?? {};
+
   const kind = Context.get(endpoint.annotations, Audited)?.targetKind;
+
   return [
     ...middlewareFault(endpoint),
     ...Array.map(
@@ -74,10 +78,16 @@ export const adminApi = <
   Layer.unwrap(
     Effect.gen(function* () {
       const rules = yield* AccessRules;
+
       const services =
         yield* Effect.context<HttpApiGroup.ToService<Id, Groups>>();
+
       const faults = Array.flatMap(Record.values(api.groups), (group) => {
+        // SAFETY: the context is `HttpApiGroup.ToService<Id, Groups>`, which
+        // holds the value `HttpApiBuilder.group` provides under every group's
+        // key, and that value carries its `handlers`.
         const served = services.mapUnsafe.get(group.key) as ServedGroup;
+
         return Array.flatMap([...served.handlers.values()], ({ endpoint }) =>
           Array.map(
             faultsOf(rules, endpoint),
@@ -86,11 +96,13 @@ export const adminApi = <
           ),
         );
       });
+
       if (Array.isReadonlyArrayNonEmpty(faults)) {
-        return yield* Effect.die(
-          AdminSetupError.make({ message: Array.join(faults, '\n') }),
-        );
+        return yield* AdminSetupError.make({
+          message: Array.join(faults, '\n'),
+        });
       }
+
       return HttpApiBuilder.layer(api);
     }),
   ).pipe(

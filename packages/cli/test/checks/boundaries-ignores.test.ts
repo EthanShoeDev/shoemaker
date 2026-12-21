@@ -45,9 +45,11 @@ describe('package-boundaries check', () => {
         '@demo/api': 'workspace:*',
         '@tanstack/react-start': 'catalog:',
       });
+
       const result = yield* packageBoundariesCheck.run(
         makeMemoryRepo({ ...site, 'apps/web/src/routes/api.$.ts': '' }),
       );
+
       assert.isTrue(result.ok);
       assert.include(
         result.report,
@@ -62,6 +64,7 @@ describe('package-boundaries check', () => {
         '@demo/api': 'workspace:*',
         '@tanstack/react-start': 'catalog:',
       });
+
       const result = yield* packageBoundariesCheck.run(makeMemoryRepo(site));
       assert.isFalse(result.ok);
     }),
@@ -85,6 +88,7 @@ describe('lint-ignores check', () => {
         '\n',
       ),
     );
+
     assert.deepStrictEqual(
       Array.map(found, (d) => [d.line, d.name, d.described]),
       [
@@ -110,6 +114,7 @@ describe('lint-ignores check', () => {
           '.gitignore': 'dist\n',
         }),
       );
+
       assert.isFalse(result.ok);
       assert.include(result.report, '- Directives: 2');
       assert.include(result.report, 'MISSING REASON `src/a.ts:1`');

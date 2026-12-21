@@ -31,6 +31,7 @@ import {
   repoRoot,
 } from '../../../scripts/lib/packages.ts';
 import { run } from '../../../scripts/lib/run.ts';
+import { isJsonArray, isJsonRecord } from '../src/engine/json.ts';
 
 // Preview builds (scripts/pack-preview.ts), checked from the tarballs
 // e2e.test.ts packs: a second test file packing at the same time would race
@@ -60,7 +61,7 @@ const FROM_SOURCE: Readonly<Record<string, ReadonlyArray<string>>> = {
 };
 
 const PackageJson = Schema.fromJsonString(
-  Schema.Record(Schema.String, Schema.Unknown),
+  Schema.Record(Schema.String, Schema.Json),
 );
 
 const freshDir = Effect.fnUntraced(function* (out: string, name: string) {
@@ -69,6 +70,7 @@ const freshDir = Effect.fnUntraced(function* (out: string, name: string) {
   const dir = path.join(out, name);
   yield* fs.remove(dir, { recursive: true, force: true });
   yield* fs.makeDirectory(dir, { recursive: true });
+
   return dir;
 });
 
@@ -78,11 +80,13 @@ const hashes = (packages: ReadonlyArray<{ name: string; sha256: string }>) =>
   );
 
 // Every string inside a package.json value (exports maps nest).
-const strings = (value: unknown): ReadonlyArray<string> => {
+const strings = (value: Schema.Json | undefined): ReadonlyArray<string> => {
   if (Predicate.isString(value)) return [value];
-  if (Array.isArray(value)) return Array.flatMap(value, strings);
-  if (Predicate.isObject(value))
-    return Array.flatMap(Record.values(value), strings);
+
+  if (isJsonArray(value)) return Array.flatMap(value, strings);
+
+  if (isJsonRecord(value)) return Array.flatMap(Record.values(value), strings);
+
   return [];
 };
 
@@ -112,36 +116,51 @@ const previewBuildsMatchTheRelease = Effect.fnUntraced(function* (
     Array.map(decoded.packages, (pkg) => pkg.name),
     expected,
   );
+
   const urls = Record.map(hashes(packages), (sha256, name) =>
     tarballUrl(PREVIEW_REGISTRY, name, sha256),
   );
+
   let linked = 0;
+
   for (const pkg of packages) {
     const text = yield* run('tar', [
       '-xzOf',
       path.join(dir, pkg.file),
       'package/package.json',
     ]);
+
     const json = yield* Schema.decodeEffect(PackageJson)(text);
+
     for (const section of SECTIONS) {
       const specs = stringRecord(json[section]);
+
       for (const spec of Record.values(specs)) {
         assert.notMatch(spec, /^(workspace|catalog):/u, pkg.name);
       }
+
       if (!Array.contains(INSTALLED, section)) continue;
+
       for (const [name, spec] of Record.toEntries(specs)) {
         const url = urls[name];
+
         if (url === undefined) continue;
         assert.strictEqual(spec, url, `${pkg.name} ${section}.${name}`);
         linked += 1;
       }
     }
-    const entries = strings([json.exports, json.bin, json.main, json.types]);
+
+    const entries = Array.flatMap(
+      [json.exports, json.bin, json.main, json.types],
+      strings,
+    );
+
     for (const entry of entries) {
       if (Array.contains(FROM_SOURCE[pkg.name] ?? [], entry)) continue;
       assert.notInclude(entry, './src', pkg.name);
     }
   }
+
   // shoemaker -> oxfmt-config, oxlint-config -> oxlint-plugins, and
   // edgehog's peer on admin, at least.
   assert.isAtLeast(linked, 3);
@@ -157,6 +176,7 @@ const changedTarball = Effect.fnUntraced(function* (raw: string, dir: string) {
   yield* fs.writeFileString(path.join(unpacked, 'package', 'CHANGED'), 'x');
   const file = path.join(dir, path.basename(raw));
   yield* run('tar', ['-czf', file, '-C', unpacked, 'package']);
+
   return file;
 });
 
@@ -180,6 +200,7 @@ const previewBuildsAreReproducible = Effect.fnUntraced(function* (
   assert.deepStrictEqual(hashes(second), hashes(first));
 
   const scratch = yield* freshDir(out, 'preview-changed');
+
   const changed = yield* Effect.forEach(
     raws,
     (raw) =>
@@ -191,6 +212,7 @@ const previewBuildsAreReproducible = Effect.fnUntraced(function* (
         : Effect.succeed(raw),
     { concurrency: 1 },
   );
+
   const thirdDir = yield* freshDir(out, 'preview-third');
   const third = yield* repackAll(changed, PREVIEW_REGISTRY, thirdDir);
   const before = hashes(first);
@@ -226,29 +248,47 @@ const previewInstallsOutsideTheRepo = Effect.fnUntraced(function* (
   const flat = yield* freshDir(out, 'preview-flat');
   const raws = yield* rawTarballs(packs);
   const packages = yield* repackAll(raws, registry, flat);
+
   const urls = Record.map(hashes(packages), (sha256, name) =>
     tarballUrl(registry, name, sha256),
   );
+
   for (const pkg of packages) {
     const url = tarballUrl(registry, pkg.name, pkg.sha256);
     const target = String.replace(/^file:/u, '')(url);
     yield* fs.makeDirectory(path.dirname(target), { recursive: true });
     yield* fs.copyFile(path.join(flat, pkg.file), target);
   }
+
   const rootManifest = yield* readJsonObject(path.join(root, 'package.json'));
-  const catalog = Predicate.isObject(rootManifest.workspaces)
-    ? stringRecord(rootManifest.workspaces.catalog)
+
+  const { workspaces } = rootManifest;
+
+  const catalog = isJsonRecord(workspaces)
+    ? stringRecord(workspaces.catalog)
     : {};
+
+  // A missing entry fails here, as the manifest's encode would.
+  const shoemakerUrl = yield* Effect.fromOption(Record.get(urls, 'shoemaker'));
+
+  const adminUrl = yield* Effect.fromOption(
+    Record.get(urls, 'shoemaker-admin'),
+  );
+
+  const typescript = yield* Effect.fromOption(
+    Record.get(catalog, 'typescript'),
+  );
+
   const consumer = yield* freshDir(out, 'preview-consumer');
   yield* writeJson(path.join(consumer, 'package.json'), {
     name: 'preview-consumer',
     private: true,
     type: 'module',
     dependencies: {
-      shoemaker: urls.shoemaker,
-      'shoemaker-admin': urls['shoemaker-admin'],
+      shoemaker: shoemakerUrl,
+      'shoemaker-admin': adminUrl,
     },
-    devDependencies: { typescript: catalog.typescript },
+    devDependencies: { typescript },
   });
   yield* writeJson(path.join(consumer, 'tsconfig.json'), {
     compilerOptions: {
@@ -289,6 +329,7 @@ export const previewBuildTests = (
     Effect.gen(function* () {
       const { out, overridesFile } = yield* layout;
       const packed = yield* readJsonObject(overridesFile);
+
       return yield* check(stringRecord(packed), out);
     }).pipe(Effect.provide([BunServices.layer, Digest.layerWebCrypto]));
 

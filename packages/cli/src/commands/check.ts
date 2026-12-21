@@ -7,9 +7,13 @@ import { applyChanges, cwdFlag, fail, resolveRoot, style } from './shared.ts';
 
 const listChecks = Effect.gen(function* () {
   const s = yield* style;
-  for (const check of repoChecks) {
-    yield* Console.log(`  ${check.name} ${s.dim(`- ${check.description}`)}`);
-  }
+
+  yield* Effect.forEach(
+    repoChecks,
+    (check) =>
+      Console.log(`  ${check.name} ${s.dim(`- ${check.description}`)}`),
+    { concurrency: 1, discard: true },
+  );
 });
 
 export const runCheck = Effect.fnUntraced(function* (input: {
@@ -19,33 +23,44 @@ export const runCheck = Effect.fnUntraced(function* (input: {
   readonly cwd: string;
 }) {
   const s = yield* style;
+
   if (input.list) return yield* listChecks;
+
   if (Option.isNone(input.name)) {
     yield* listChecks;
+
     return yield* fail('Pass a check name.');
   }
+
   const name = input.name.value;
   const found = Array.findFirst(repoChecks, (c) => c.name === name);
+
   if (Option.isNone(found)) {
     yield* Console.error(`Unknown check ${name}. Available:`);
     yield* listChecks;
+
     return yield* fail(`Unknown check ${name}`);
   }
+
   const check = found.value;
 
   const root = yield* resolveRoot(input.cwd);
   const repo = yield* makeRepo(root);
   let result = yield* check.run(repo, { fix: input.fix });
+
   if (input.fix && result.fixes.length > 0) {
     yield* applyChanges(root, result.fixes);
     // Re-run so the exit code reflects the fixed repo.
     result = yield* check.run(repo, { fix: false });
   }
+
   if (result.report !== '') yield* Console.log(result.report);
+
   if (!result.ok) {
     if (!input.fix && result.fixes.length > 0) {
       yield* Console.log(s.dim(`Fixable: shoemaker check ${name} --fix`));
     }
+
     return yield* fail(`check ${name} failed`);
   }
 });

@@ -46,6 +46,7 @@ export const makeDirectoryStep = (
     policy: input.policy,
     check: Effect.gen(function* () {
       const actual = yield* inspect(step, input.path, options);
+
       if (actual !== undefined && actual.type !== 'directory') {
         return yield* StepFailed.make({
           message: `directory[${input.path}]: exists and is not a directory`,
@@ -53,18 +54,22 @@ export const makeDirectoryStep = (
           step: step.name,
         });
       }
+
       if (input.state === 'absent') {
         return actual === undefined
           ? converged(output)
           : diverged({ state: 'present' }, { state: 'absent' });
       }
+
       if (actual === undefined) {
         return diverged(
           { state: 'absent' },
           { state: 'present', ...declaredOwnership(input) },
         );
       }
+
       const ownership = ownershipDiff(input, actual);
+
       return ownership.differs
         ? diverged(ownership.current, ownership.desired)
         : converged(output);
@@ -84,6 +89,7 @@ export const makeDirectoryStep = (
             ),
         options,
       );
+
       return applied(output);
     }),
   };

@@ -45,15 +45,19 @@ const reported = (code: number, stdout = '', options?: { sudo?: boolean }) =>
 const fakeSsh = (respond: (call: Call) => Answer = () => ({})) => {
   const calls: Call[] = [];
   const encode = (text: string) => new TextEncoder().encode(text);
+
   const spawner = ChildProcessSpawner.make((command) =>
     Effect.gen(function* () {
       if (!ChildProcess.isStandardCommand(command)) {
         return yield* Effect.die('the client spawns no pipes');
       }
+
       const input = command.options.stdin;
+
       const stdin = Stream.isStream(input)
         ? yield* input.pipe(Stream.decodeText, Stream.mkString)
         : undefined;
+
       const call = {
         bin: command.command,
         args: Arr.map(command.args, (word) =>
@@ -62,8 +66,10 @@ const fakeSsh = (respond: (call: Call) => Answer = () => ({})) => {
         stdin,
         env: command.options.env,
       };
+
       calls.push(call);
       const answer = respond(call);
+
       return ChildProcessSpawner.makeHandle({
         pid: ChildProcessSpawner.ProcessId(1),
         exitCode: Effect.succeed(
@@ -85,6 +91,7 @@ const fakeSsh = (respond: (call: Call) => Answer = () => ({})) => {
       });
     }),
   );
+
   return {
     calls,
     layer: Layer.succeed(ChildProcessSpawner.ChildProcessSpawner, spawner),
@@ -101,8 +108,10 @@ describe('Ssh.Client', (it) => {
   it.effect("returns the remote exit code instead of ssh's", () =>
     Effect.gen(function* () {
       const fake = fakeSsh(() => ({ stdout: reported(3, 'out') }));
+
       const result = yield* Effect.gen(function* () {
         const client = yield* connect();
+
         return yield* client.exec('false', { cwd: '/srv' });
       }).pipe(Effect.scoped, Effect.provide(fake.layer));
 
@@ -123,8 +132,10 @@ describe('Ssh.Client', (it) => {
     Effect.gen(function* () {
       const failure = (stderr: string) => {
         const fake = fakeSsh(() => ({ code: 255, stderr }));
+
         return Effect.gen(function* () {
           const client = yield* connect();
+
           return yield* Effect.flip(client.exec('true'));
         }).pipe(Effect.scoped, Effect.provide(fake.layer));
       };
@@ -132,13 +143,22 @@ describe('Ssh.Client', (it) => {
       const denied = yield* failure(
         'ubuntu@203.0.113.5: Permission denied (publickey).',
       );
-      expect(denied._tag).toBe('Ssh.AuthenticationFailed');
+
+      expect(denied._tag).toBe(
+        'shoemaker-alchemy/ssh/src/errors/AuthenticationFailed',
+      );
       const mismatched = yield* failure('Host key verification failed.');
-      expect(mismatched._tag).toBe('Ssh.HostKeyMismatch');
+      expect(mismatched._tag).toBe(
+        'shoemaker-alchemy/ssh/src/errors/HostKeyMismatch',
+      );
+
       const refused = yield* failure(
         'ssh: connect to host 203.0.113.5: Connection refused',
       );
-      expect(refused._tag).toBe('Ssh.ConnectionLost');
+
+      expect(refused._tag).toBe(
+        'shoemaker-alchemy/ssh/src/errors/ConnectionLost',
+      );
     }),
   );
 
@@ -146,8 +166,10 @@ describe('Ssh.Client', (it) => {
     Effect.gen(function* () {
       const run = (answer: Answer) => {
         const fake = fakeSsh(() => answer);
+
         return Effect.gen(function* () {
           const client = yield* connect();
+
           return yield* Effect.result(client.exec('id -u', { sudo: true }));
         }).pipe(Effect.scoped, Effect.provide(fake.layer));
       };
@@ -159,9 +181,13 @@ describe('Ssh.Client', (it) => {
         stdout: reported(1),
         stderr: 'sudo: a password is required\n',
       });
+
       assert.isTrue(
         Result.isFailure(refused) &&
-          Predicate.isTagged(refused.failure, 'Ssh.SudoRefused'),
+          Predicate.isTagged(
+            refused.failure,
+            'shoemaker-alchemy/ssh/src/errors/SudoRefused',
+          ),
       );
     }),
   );
@@ -170,8 +196,10 @@ describe('Ssh.Client', (it) => {
     Effect.gen(function* () {
       const secret = 'hunter2-sentinel';
       const fake = fakeSsh(() => ({ code: 255, stderr: `echo ${secret}` }));
+
       const error = yield* Effect.gen(function* () {
         const client = yield* connect();
+
         return yield* Effect.flip(
           client.exec('deploy', { env: { TOKEN: Redacted.make(secret) } }),
         );
@@ -191,14 +219,17 @@ describe('Ssh.Client', (it) => {
     () =>
       Effect.gen(function* () {
         const password = 'sudo-password-sentinel';
+
         const fake = fakeSsh(() => ({
           code: 255,
           stderr: `sudo: ${password}`,
         }));
+
         const error = yield* Effect.gen(function* () {
           const client = yield* connect({
             sudoPassword: Redacted.make(password),
           });
+
           return yield* Effect.flip(
             client.exec('cat', { sudo: true, env: { A: '1' }, stdin: 'body' }),
           );
@@ -216,10 +247,12 @@ describe('Ssh.Client', (it) => {
       const fake = fakeSsh(() => ({
         stdout: reported(0, '', { sudo: true }),
       }));
+
       yield* Effect.gen(function* () {
         const client = yield* connect({
           sudoPassword: Redacted.make('unused'),
         });
+
         yield* client.exec('true', { stdin: 'body' });
       }).pipe(Effect.scoped, Effect.provide(fake.layer));
       yield* Effect.gen(function* () {
@@ -263,6 +296,7 @@ describe('Ssh.Client', (it) => {
           privateKey: Redacted.make('-----BEGIN KEY-----'),
           port: 2222,
         });
+
         yield* client.exec('true');
       }).pipe(Effect.scoped, Effect.provide(fake.layer));
 
@@ -281,6 +315,7 @@ describe('Ssh.Client', (it) => {
       const fake = fakeSsh(({ bin }) =>
         bin === 'ssh' ? { stdout: reported(0) } : {},
       );
+
       yield* Effect.gen(function* () {
         const client = yield* connect();
         yield* client.upload(new TextEncoder().encode('hi'), '/opt/app/env');
@@ -303,8 +338,10 @@ describe('Ssh.Client', (it) => {
         code: 255,
         stderr: 'Permission denied (publickey).',
       }));
+
       const error = yield* Effect.gen(function* () {
         const client = yield* connect();
+
         return yield* Effect.flip(
           Ssh.waitForSsh(client, {
             timeout: '1 minute',
@@ -313,7 +350,9 @@ describe('Ssh.Client', (it) => {
         );
       }).pipe(Effect.scoped, Effect.provide(fake.layer));
 
-      expect(error._tag).toBe('Ssh.AuthenticationFailed');
+      expect(error._tag).toBe(
+        'shoemaker-alchemy/ssh/src/errors/AuthenticationFailed',
+      );
       expect(fake.calls).toHaveLength(1);
     }),
   );

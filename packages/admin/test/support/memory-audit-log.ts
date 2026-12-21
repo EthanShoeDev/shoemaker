@@ -27,11 +27,13 @@ export const MemoryAuditLog = Layer.effect(
   Effect.gen(function* () {
     const outage = yield* AuditOutage;
     const entries = yield* Ref.make<ReadonlyArray<typeof AuditEntry.Type>>([]);
+
     return {
       record: Effect.fnUntraced(function* (entry) {
         if (yield* Ref.get(outage)) {
           return yield* AuditWriteFailed.make({ cause: 'down' });
         }
+
         const now = yield* DateTime.now;
         yield* Ref.update(entries, (all) =>
           Array.prepend(all, {
@@ -53,9 +55,11 @@ export const MemoryAuditLog = Layer.effect(
           Option.filter(Number.isNumber),
           Option.getOrNull,
         );
+
         if (from === null) return yield* InvalidCursor.make({});
         const all = yield* Ref.get(entries);
         const items = Array.take(Array.drop(all, from), limit);
+
         return {
           items,
           nextCursor: from + limit < all.length ? String(from + limit) : null,

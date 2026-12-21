@@ -50,6 +50,7 @@ export const makeHost = <E>(
     const services = yield* Layer.build(
       AccessLive.pipe(Layer.provideMerge(backend)),
     );
+
     const send = yield* serve(
       HttpRouter.toWebHandler(
         mountAt('/admin')(Layer.mergeAll(users, AuditLive)).pipe(
@@ -60,6 +61,7 @@ export const makeHost = <E>(
         { disableLogger: true },
       ),
     );
+
     return { services, send };
   });
 
@@ -70,6 +72,7 @@ export const serve = (app: {
 }) =>
   Effect.gen(function* () {
     yield* Effect.addFinalizer(() => Effect.promise(app.dispose));
+
     return (path: string, init: RequestInit = {}) =>
       Effect.promise(() => app.handler(new Request(`${SITE}${path}`, init)));
   });
@@ -84,18 +87,18 @@ export const as = (cookie: string, init: RequestInit = {}): RequestInit => ({
   },
 });
 
-const Json = Schema.fromJsonString(Schema.Unknown);
+const Json = Schema.fromJsonString(Schema.Json);
 
-export const post = (body?: unknown, method = 'POST'): RequestInit => ({
-  method,
-  ...(body === undefined
-    ? {}
+// Any JSON body, valid for the endpoint or not.
+export const post = (body?: Schema.Json, method = 'POST'): RequestInit =>
+  body === undefined
+    ? { method }
     : {
+        method,
         // oxlint-disable-next-line effecttsgo/schema-sync -- the bodies are literals in the tests
         body: Schema.encodeSync(Json)(body),
         headers: { 'content-type': 'application/json' },
-      }),
-});
+      };
 
 // The Cookie header a browser would send after these Set-Cookies.
 export const cookieFrom = (response: Response) =>

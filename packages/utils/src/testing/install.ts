@@ -22,16 +22,19 @@ const Manifest = Schema.Struct({
   dependencies: Schema.optional(Specs),
   optionalDependencies: Schema.optional(Specs),
   peerDependencies: Schema.optional(Specs),
-  peerDependenciesMeta: Schema.optional(
+  // A key, never `undefined`: the manifest is written back as JSON.
+  peerDependenciesMeta: Schema.optionalKey(
     Schema.Record(Schema.String, Schema.Struct({ optional: Schema.Boolean })),
   ),
 });
 
 const ManifestJson = Schema.fromJsonString(Manifest);
+
 const RootJson = Schema.fromJsonString(
   Schema.Struct({ workspaces: Schema.Struct({ catalog: Specs }) }),
 );
-const Json = Schema.fromJsonString(Schema.Unknown);
+
+const Json = Schema.fromJsonString(Schema.Json);
 
 const isWorkspace = String.startsWith('workspace:');
 
@@ -52,6 +55,7 @@ export const installed = Effect.fnUntraced(function* (options: {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const root = yield* fs.makeTempDirectoryScoped();
+
   // Each manifest is packages/<name>/package.json.
   const { catalog } = (yield* Effect.flatMap(
     fs.readFileString(
@@ -59,16 +63,23 @@ export const installed = Effect.fnUntraced(function* (options: {
     ),
     Schema.decodeEffect(RootJson),
   )).workspaces;
+
   const beside = Record.fromIterableWith(options.beside, (name) => {
     const version = catalog[name];
     assert.isDefined(version, `${name} is not in the catalog`);
+
     return [name, version];
   });
-  const write = Effect.fnUntraced(function* (dir: string, content: unknown) {
+
+  const write = Effect.fnUntraced(function* (
+    dir: string,
+    content: Schema.Json,
+  ) {
     const text = yield* Schema.encodeEffect(Json)(content);
     yield* fs.makeDirectory(path.join(root, dir), { recursive: true });
     yield* fs.writeFileString(path.join(root, dir, 'package.json'), text);
   });
+
   const names = yield* Effect.forEach(
     options.manifests,
     Effect.fnUntraced(function* (file) {
@@ -76,12 +87,14 @@ export const installed = Effect.fnUntraced(function* (options: {
         fs.readFileString(file),
         Schema.decodeEffect(ManifestJson),
       );
+
       const resolved = {
         ...manifest,
         dependencies: published(manifest.dependencies),
         optionalDependencies: published(manifest.optionalDependencies),
         peerDependencies: published(manifest.peerDependencies),
       };
+
       assert.isFalse(
         Array.some(
           [
@@ -94,10 +107,12 @@ export const installed = Effect.fnUntraced(function* (options: {
         'a spec only this repo can resolve',
       );
       yield* write(manifest.name, resolved);
+
       return manifest.name;
     }),
     { concurrency: 1 },
   );
+
   yield* write('project', {
     name: 'project',
     private: true,
@@ -107,18 +122,22 @@ export const installed = Effect.fnUntraced(function* (options: {
     },
   });
   const project = path.join(root, 'project');
+
   const handle = yield* ChildProcess.make(
     'bun',
     ['install', '--ignore-scripts', '--linker=hoisted', '--prefer-offline'],
     { cwd: project },
   );
+
   const [output, code] = yield* Effect.all(
     [handle.all.pipe(Stream.decodeText, Stream.mkString), handle.exitCode],
     { concurrency: 2 },
   );
+
   assert.strictEqual(Number(code), 0, output);
   const modules = path.join(project, 'node_modules');
   const found = yield* fs.readDirectory(modules);
+
   const scoped = yield* Effect.forEach(
     Array.filter(found, String.startsWith('@')),
     (scope) =>
@@ -128,5 +147,6 @@ export const installed = Effect.fnUntraced(function* (options: {
       ),
     { concurrency: 1 },
   );
+
   return [...found, ...Array.flatten(scoped)];
 }, Effect.scoped);

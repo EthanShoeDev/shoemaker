@@ -24,18 +24,23 @@ export const withCookie = (cookie: string) => Headers.fromInput({ cookie });
 export const worldOf = Effect.fnUntraced(function* (auth: TestAuth) {
   const services = yield* Layer.build(backend(auth));
   const entries: Array<NewAuditEntry> = [];
+
   const provide = Effect.provide(
     Layer.merge(Layer.succeedContext(services), recording(entries)),
   );
+
   const accounts = yield* Accounts.pipe(provide);
   const directory = yield* UserDirectory.pipe(provide);
   const sessions = yield* AdminSessions.pipe(provide);
+
   const ada = yield* accounts.create({
     email: 'ada@example.com',
     roles: 'admin',
   });
+
   const bob = yield* accounts.create({ email: 'bob@example.com' });
   const adaCookie = yield* accounts.signIn(ada.id);
+
   const impersonate = directory
     .impersonate({ id: bob.id, headers: withCookie(adaCookie) })
     .pipe(
@@ -43,6 +48,7 @@ export const worldOf = Effect.fnUntraced(function* (auth: TestAuth) {
         cookies.pipe(Cookies.toSetCookieHeaders, cookieHeader),
       ),
     );
+
   return {
     auth,
     accounts,
@@ -66,6 +72,7 @@ export const world = Effect.fnUntraced(function* (
 ) {
   const db: TestDb = { user: [], session: [], account: [] };
   const auth = yield* makeAuth(db, extra, beside);
+
   return { db, ...(yield* worldOf(auth)) };
 });
 

@@ -16,24 +16,30 @@ describe('an embedded project', () => {
   it.effect('evaluates what its admin set, and stops within a minute', () =>
     Effect.gen(function* () {
       const { send, entries, services } = yield* makeHost;
+
       const created = yield* send('admin', 'POST', FLAGS, {
         key: 'new-checkout',
         config: on,
       });
+
       const flag = yield* Schema.decodeEffect(FlagJson)(created.body);
       const provider = yield* Effect.provide(makeProvider(), services);
       const { client } = yield* register(provider);
+
       const ask = Effect.promise(() =>
         client.getBooleanDetails('new-checkout', false),
       );
+
       const before = yield* ask;
       assert.isTrue(before.value);
 
       yield* TestClock.adjust('1 second');
+
       const saved = yield* send('admin', 'PUT', `${FLAGS}/${flag.id}`, {
         version: 1,
         config: { ...on, enabled: false },
       });
+
       assert.strictEqual(saved.status, 200);
       yield* TestClock.adjust('59 seconds');
       const after = yield* ask;

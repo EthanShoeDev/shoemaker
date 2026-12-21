@@ -7,9 +7,10 @@ import { Unowned } from 'alchemy/AdoptPolicy';
 import { isResolved } from 'alchemy/Diff';
 import * as Provider from 'alchemy/Provider';
 import { Resource } from 'alchemy/Resource';
-import * as Arr from 'effect/Array';
 import * as Effect from 'effect/Effect';
+import * as Option from 'effect/Option';
 import type * as Redacted from 'effect/Redacted';
+import * as Stream from 'effect/Stream';
 import * as Str from 'effect/String';
 
 import {
@@ -67,6 +68,7 @@ export const SecretProvider = () =>
     read: Effect.fn(function* ({ olds, output }) {
       if (!(yield* secretExists(olds))) return undefined;
       const attributes = locationOf(olds);
+
       return output ? attributes : Unowned(attributes);
     }),
     diff: ({ news, olds }) =>
@@ -82,10 +84,12 @@ export const SecretProvider = () =>
         secretname: news.name,
         data: news.value,
       });
+
       // A move is normally a replacement. One whose new location was unknown
       // while planning arrives here instead.
       if (olds !== undefined && !isSameLocation(news, olds))
         yield* deleteSecret(olds);
+
       return locationOf(news);
     }),
     delete: Effect.fn(function* ({ olds }) {
@@ -99,16 +103,23 @@ const secretExists = Effect.fn(function* ({
   name,
 }: Location) {
   // Gitea caps the page size, so only an empty page says there are no more.
-  for (let page = 1; ; page++) {
-    const secrets = yield* repoListActionsSecrets({
-      owner,
-      repo: repository,
-      page,
-    }).pipe(Effect.catchTag('NotFound', () => Effect.succeed([])));
-    if (secrets.length === 0) return false;
-    if (Arr.some(secrets, (secret) => secret.name === Str.toUpperCase(name)))
-      return true;
-  }
+  const found = yield* Stream.paginate(1, (page) =>
+    repoListActionsSecrets({ owner, repo: repository, page }).pipe(
+      Effect.catchTag('NotFound', () => Effect.succeed([])),
+      Effect.map(
+        (secrets) =>
+          [
+            secrets,
+            secrets.length === 0 ? Option.none() : Option.some(page + 1),
+          ] as const,
+      ),
+    ),
+  ).pipe(
+    Stream.filter((secret) => secret.name === Str.toUpperCase(name)),
+    Stream.runHead,
+  );
+
+  return Option.isSome(found);
 });
 
 const deleteSecret = Effect.fn(function* (location: Location) {

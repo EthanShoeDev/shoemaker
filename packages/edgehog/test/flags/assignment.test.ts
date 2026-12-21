@@ -13,6 +13,7 @@ const digest = (bytes: Uint8Array) =>
     ),
     '',
   );
+
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
 // Another implementation to compare with.
@@ -36,6 +37,7 @@ describe('sha1', () => {
       ],
       ['', 'da39a3ee5e6b4b0d3255bfef95601890afd80709'],
     ] as const;
+
     for (const [input, expected] of known) {
       assert.strictEqual(digest(utf8(input)), expected);
     }
@@ -63,12 +65,14 @@ const Vector = Schema.Tuple([
   Schema.Literals(['', 'variant']),
   Schema.Finite,
 ]);
+
 const Vectors = Vector.pipe(Schema.Array, Schema.fromJsonString);
 
 const RolloutCheck = Schema.Struct({
   rollout_percentage: Schema.Finite,
   included: Schema.Boolean,
 });
+
 const Corpus = Schema.fromJsonString(
   Schema.Struct({
     vectors: Schema.Array(
@@ -95,9 +99,11 @@ describe('a share', () => {
       Array.makeBy(200, (n) => `id-${n}`),
       (id) => {
         const position = assignment('edge', id);
+
         return (position * 100) / 100 === position && position * 100 <= 100;
       },
     );
+
     const id = Option.getOrThrow(at);
     const edge = assignment('edge', id) * 100;
     assert.isTrue(inShare('edge', id, edge));
@@ -113,6 +119,7 @@ it.layer(NodeServices.layer)('assignment', (it) => {
       assert.strictEqual(sum, VECTORS_SHA256);
       const vectors = yield* Schema.decodeEffect(Vectors)(file);
       assert.isAbove(vectors.length, 300);
+
       for (const [key, id, salt, expected] of vectors) {
         assert.strictEqual(assignment(key, id, salt), expected, `${key} ${id}`);
       }
@@ -123,11 +130,14 @@ it.layer(NodeServices.layer)('assignment', (it) => {
     Effect.gen(function* () {
       const file = yield* readHere('vendor/posthog/hash_sha1_60_v1.json');
       const { vectors } = yield* Schema.decodeEffect(Corpus)(file);
+
       // Its holdouts have a prefix that is not a flag's key.
       const ours = Array.filter(vectors, (vector) =>
         String.endsWith('.')(vector.prefix),
       );
+
       assert.strictEqual(ours.length, vectors.length - 1);
+
       for (const vector of ours) {
         const key = String.slice(0, -1)(vector.prefix);
         assert.strictEqual(
@@ -135,6 +145,7 @@ it.layer(NodeServices.layer)('assignment', (it) => {
           vector.hash01,
           vector.id,
         );
+
         for (const check of vector.rollout_checks ?? []) {
           assert.strictEqual(
             inShare(key, vector.identifier, check.rollout_percentage),

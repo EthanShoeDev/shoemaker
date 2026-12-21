@@ -46,6 +46,7 @@ const Body = Schema.fromJsonString(
     value: Schema.optional(Schema.String),
   }),
 );
+
 const Json = Schema.fromJsonString(Schema.Unknown);
 
 interface Reply {
@@ -73,9 +74,12 @@ const makeGitea = () => {
       secrets: new Map(),
       variables: new Map(),
     };
+
     repos.push(made);
+
     return made;
   };
+
   const rename = (found: Repo, name: string) => {
     moved.set(Str.toLowerCase(`${found.owner}/${found.name}`), found);
     found.name = name;
@@ -90,6 +94,7 @@ const makeGitea = () => {
   ): Reply => {
     if (name === undefined) {
       const names = Arr.sort([...secrets.keys()], Order.String);
+
       return {
         status: 200,
         json: Arr.map(
@@ -102,13 +107,18 @@ const makeGitea = () => {
         ),
       };
     }
+
     const exists = secrets.has(name);
+
     if (method === 'DELETE') {
       secrets.delete(name);
+
       return exists ? { status: 204 } : failed(404, 'secret not found');
     }
+
     if (RESERVED.test(name)) return failed(400, 'name is reserved');
     secrets.set(name, data ?? '');
+
     return { status: exists ? 204 : 201 };
   };
 
@@ -119,20 +129,26 @@ const makeGitea = () => {
     value: string | undefined,
   ): Reply => {
     const data = variables.get(name);
+
     if (method === 'POST') {
       if (data !== undefined) return failed(409, 'variable already exists');
       variables.set(name, value ?? '');
+
       return { status: 201 };
     }
+
     if (data === undefined) return failed(404, 'variable not found');
+
     if (method === 'GET') {
       return {
         status: 200,
         json: { owner_id: 0, repo_id: 1, name, data, description: '' },
       };
     }
+
     if (method === 'PUT') variables.set(name, value ?? '');
     else variables.delete(name);
+
     return { status: 204 };
   };
 
@@ -141,15 +157,19 @@ const makeGitea = () => {
       Str.replace('/api/v1/repos/', '')(url.pathname),
       '/',
     );
+
     const path = Str.toLowerCase(`${owner}/${name}`);
+
     const found = Option.getOrUndefined(
       Arr.findFirst(
         repos,
         (each) => Str.toLowerCase(`${each.owner}/${each.name}`) === path,
       ),
     );
+
     if (found === undefined) {
       const target = moved.get(path);
+
       return target === undefined
         ? failed(404, 'repository not found')
         : {
@@ -160,15 +180,21 @@ const makeGitea = () => {
             )(url.pathname),
           };
     }
+
     const key = item === undefined ? undefined : Str.toUpperCase(item);
+
     if (kind === 'secrets') {
       const page = Number(url.searchParams.get('page') ?? '1');
+
       return secretRoute(found, method, key, page, body.data);
     }
+
     if (kind === 'variables' && key !== undefined) {
       return variableRoute(found, method, key, body.value);
     }
+
     const base = `https://gitea.test/${found.owner}/${found.name}`;
+
     return {
       status: 200,
       json: {
@@ -197,6 +223,7 @@ const makeGitea = () => {
           const method = request.method ?? '';
           const url = new URL(request.url ?? '', 'http://gitea.test');
           sent.push(`${method} ${url.pathname}`);
+
           const reply =
             request.headers.authorization === `token ${TOKEN}`
               ? answer(
@@ -205,12 +232,15 @@ const makeGitea = () => {
                   Option.getOrElse(Schema.decodeOption(Body)(text), () => ({})),
                 )
               : failed(401, 'invalid token');
-          response.writeHead(reply.status, {
-            'content-type': 'application/json',
-            ...(reply.location === undefined
-              ? {}
-              : { location: reply.location }),
-          });
+
+          const headers = { 'content-type': 'application/json' };
+
+          response.writeHead(
+            reply.status,
+            reply.location === undefined
+              ? headers
+              : { ...headers, location: reply.location },
+          );
           response.end(
             reply.json === undefined
               ? undefined
@@ -218,6 +248,7 @@ const makeGitea = () => {
           );
         });
       });
+
       http.listen(0, '127.0.0.1', () => resume(Effect.succeed(http)));
     }),
     (http) =>
@@ -237,6 +268,7 @@ const deployer = (fake: Fake) =>
   Effect.gen(function* () {
     const address = (yield* fake.server).address();
     const port = Predicate.hasProperty(address, 'port') ? address.port : 0;
+
     const services = yield* Layer.build(
       Layer.mergeAll(
         inMemoryState(),
@@ -244,6 +276,7 @@ const deployer = (fake: Fake) =>
         Layer.succeed(AuthProviders, {}),
       ),
     );
+
     return <A, E extends Config.ConfigError>(
       program: Effect.Effect<A, E, Gitea.Providers>,
       token = TOKEN,
@@ -274,6 +307,7 @@ const writes = ({ sent }: Fake) =>
   Arr.filter(sent, (request) => !Str.startsWith('GET ')(request));
 
 const API = { owner: 'acme', repository: 'api' };
+
 const TOKEN_SECRET = {
   ...API,
   name: 'DEPLOY_TOKEN',
@@ -318,13 +352,17 @@ describe('Gitea.Secret', () => {
     Effect.gen(function* () {
       const fake = makeGitea();
       const api = fake.repo('acme', 'api');
+
       for (const name of ['A', 'B', 'C', 'DEPLOY_TOKEN']) {
         api.secrets.set(name, 'by hand');
       }
+
       const deploy = yield* deployer(fake);
+
       const refused = yield* deploy(Gitea.Secret('Token', TOKEN_SECRET)).pipe(
         Effect.exit,
       );
+
       assert.isTrue(Exit.isFailure(refused));
       assert.include(String(refused), '--adopt');
       assert.lengthOf(writes(fake), 0);
@@ -395,9 +433,11 @@ describe('Gitea.Secret', () => {
       const fake = makeGitea();
       fake.repo('acme', 'api');
       const deploy = yield* deployer(fake);
+
       const exit = yield* deploy(
         Gitea.Secret('Token', { ...TOKEN_SECRET, name: 'GITEA_DEPLOY' }),
       ).pipe(Effect.exit);
+
       assert.include(String(exit), 'name is reserved');
     }).pipe(Effect.scoped),
   );
@@ -432,9 +472,11 @@ describe('Gitea.Variable', () => {
       const api = fake.repo('acme', 'api');
       api.variables.set('DEPLOY_STAGE', 'by hand');
       const deploy = yield* deployer(fake);
+
       const refused = yield* deploy(Gitea.Variable('Stage', STAGE)).pipe(
         Effect.exit,
       );
+
       assert.include(String(refused), '--adopt');
       yield* deploy(Gitea.Variable('Stage', STAGE).pipe(adopt(true)));
       assert.deepStrictEqual([...api.variables], [['DEPLOY_STAGE', 'prod']]);
@@ -464,6 +506,7 @@ describe('Gitea.Secrets and Gitea.Variables', () => {
       const fake = makeGitea();
       const api = fake.repo('acme', 'api');
       const deploy = yield* deployer(fake);
+
       const entries = (secrets: Gitea.SecretsProps['secrets']) =>
         Effect.gen(function* () {
           const stage = yield* Gitea.Variable('Stage', {
@@ -471,13 +514,16 @@ describe('Gitea.Secrets and Gitea.Variables', () => {
             name: 'STAGE',
             value: 'prod',
           });
+
           yield* Gitea.Variables({ ...API, variables: { COPY: stage.value } });
           yield* Gitea.Secrets({
             ...API,
             secrets: { ...secrets, FROM_OUTPUT: stage.value },
           });
+
           return {};
         });
+
       yield* deploy(
         entries({
           PLAIN: 'plain',
@@ -511,9 +557,11 @@ describe('Gitea.providers', () => {
       const fake = makeGitea();
       const api = fake.repo('acme', 'api');
       const deploy = yield* deployer(fake);
+
       const exit = yield* Effect.exit(
         deploy(Gitea.Secret('Token', TOKEN_SECRET), 'wrong'),
       );
+
       assert.include(String(exit), 'invalid token');
       assert.strictEqual(api.secrets.size, 0);
     }).pipe(Effect.scoped),

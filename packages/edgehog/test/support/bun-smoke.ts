@@ -32,10 +32,13 @@ await runtime.runPromise(
         }),
       ),
     );
+
     const details = yield* Effect.promise(() =>
       OpenFeature.getClient().getBooleanDetails('f', false),
     );
+
     yield* Console.log(`bun ${'bun' in process.versions} ${details.value}`);
   }),
 );
+
 await runtime.dispose();

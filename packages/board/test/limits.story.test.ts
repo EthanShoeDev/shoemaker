@@ -75,15 +75,19 @@ const task = {
   text: 'POST /checkout fails for EU carts',
   labels: [],
 };
+
 const taskCreated = TaskCreated.make({ ...task, author: sam, waitingOn: [] });
+
 /** What a conversation started by sam holds. */
 const started = { ...task, author: sam };
 const conversation = ThreadStarted.make(started);
+
 const claimed = TaskClaimed.make({
   by: fixer,
   claim: 'c-1',
   leaseUntil: T0 + HOUR,
 });
+
 const renewed = LeaseRenewed.make({
   by: fixer,
   claim: 'c-1',
@@ -186,6 +190,7 @@ describe('Every limit refuses what would pass it, and stores nothing', () => {
 
   it.effect('a thread from before the limits can still shed labels', () => {
     const many = times(LIMITS.labels + 8, (i) => `n=${i}`);
+
     return story(
       Story.given(t1, ThreadStarted.make({ ...started, labels: many })),
       as(sam),
@@ -295,7 +300,9 @@ describe('A board from before the limits', () => {
       LIMITS.labels + 8,
       (i) => `${chars(LIMITS.label)}${i}`,
     );
+
     const replies = LIMITS.entries + 100;
+
     return story(
       Story.given(
         t1,

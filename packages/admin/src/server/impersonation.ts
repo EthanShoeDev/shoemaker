@@ -9,5 +9,6 @@ export const impersonatedBy = Effect.gen(function* () {
   const sessions = yield* AdminSessions;
   const { headers } = yield* HttpServerRequest.HttpServerRequest;
   const session = yield* sessions.find(headers);
+
   return Option.flatMapNullishOr(session, (found) => found.impersonatedBy);
 }).pipe(Effect.withSpan('impersonatedBy'));

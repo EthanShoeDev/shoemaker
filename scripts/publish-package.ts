@@ -10,36 +10,45 @@
 // reads the root devEngines (bun) and refuses with EBADDEVENGINES.
 // SHOEMAKER_RELEASE_DRY_RUN=true packs with --dry-run instead, which needs no
 // npm auth.
-import { Config, Console, Effect, FileSystem, Path } from 'effect';
+import { Config, Console, Effect, FileSystem, Path, Schema } from 'effect';
 
 import { readJsonObject } from './lib/json.ts';
 import { publishStatus, repoRoot } from './lib/packages.ts';
 import { run, runInherit, runScript } from './lib/run.ts';
+
+// The name and version npm publishes under.
+const PublishedPackage = Schema.Struct({
+  name: Schema.String,
+  version: Schema.String,
+});
 
 const program = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const cwd = path.resolve('.');
   const manifest = yield* readJsonObject(path.join(cwd, 'package.json'));
-  const pkg = {
-    name: String(manifest.name),
-    version: String(manifest.version),
-  };
+  const pkg = yield* Schema.decodeUnknownEffect(PublishedPackage)(manifest);
+
   const dryRun = yield* Config.Boolean('SHOEMAKER_RELEASE_DRY_RUN').pipe(
     Config.withDefault(false),
   );
+
   const status = yield* publishStatus(pkg);
+
   if (status === 'published') {
     return yield* Console.log(`skip ${pkg.name}@${pkg.version} (on npm)`);
   }
+
   if (status === 'unclaimed') {
     return yield* Console.log(
       `skip ${pkg.name}@${pkg.version} (not on npm yet; publish it once by hand)`,
     );
   }
+
   if (dryRun) {
     return yield* runInherit('bun', ['pm', 'pack', '--dry-run'], { cwd });
   }
+
   const dir = yield* fs.makeTempDirectoryScoped();
   const tarball = path.join(dir, 'package.tgz');
   yield* run('bun', ['pm', 'pack', '--filename', tarball], { cwd });

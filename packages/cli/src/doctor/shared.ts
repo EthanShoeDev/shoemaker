@@ -13,11 +13,8 @@ interface Extra {
   readonly path?: string;
 }
 
-export const pass = (message: string, path?: string): Finding => ({
-  ok: true,
-  message,
-  ...(path === undefined ? {} : { path }),
-});
+export const pass = (message: string, path?: string): Finding =>
+  path === undefined ? { ok: true, message } : { ok: true, message, path };
 
 export const fail = (message: string, extra: Extra = {}): Finding => ({
   ok: false,
@@ -28,6 +25,7 @@ export const fail = (message: string, extra: Extra = {}): Finding => ({
 // Root plus workspace manifests; a repo without a root package.json has none.
 export const manifestsOf = Effect.fnUntraced(function* (repo: Repo) {
   const workspace = yield* readWorkspace(repo);
+
   return workspace === undefined ? [] : allManifests(workspace);
 });
 
@@ -57,8 +55,14 @@ export const globAll = Effect.fnUntraced(function* (
   patterns: ReadonlyArray<string>,
 ) {
   const found = new Set<string>();
-  for (const pattern of patterns) {
-    for (const file of yield* repo.glob(pattern)) found.add(file);
-  }
+
+  yield* Effect.forEach(
+    patterns,
+    Effect.fnUntraced(function* (pattern) {
+      for (const file of yield* repo.glob(pattern)) found.add(file);
+    }),
+    { concurrency: 1, discard: true },
+  );
+
   return Array.sort(found, Order.String);
 });

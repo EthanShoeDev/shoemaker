@@ -5,4 +5,5 @@ import { Schema } from 'effect';
  * middleware reads it from each request; events record it as `by` or `author`.
  */
 export const ActorName = Schema.String.pipe(Schema.brand('ActorName'));
+
 export type ActorName = typeof ActorName.Type;

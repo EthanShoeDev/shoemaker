@@ -18,6 +18,7 @@ export const TaskStatus = Schema.Union([
   }),
   Schema.TaggedStruct('Done', { by: ActorName }),
 ]).pipe(Schema.toTaggedUnion('_tag'));
+
 export type TaskStatus = typeof TaskStatus.Type;
 
 /** How long a claim lasts unless the command says otherwise: 30 minutes. */

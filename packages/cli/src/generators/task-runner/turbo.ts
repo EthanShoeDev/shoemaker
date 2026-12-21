@@ -44,6 +44,7 @@ const turboTask = (task: TaskDef): Jsonc => {
     task.name !== 'transit' &&
     task.cache !== false &&
     task.persistent !== true;
+
   const body: Record<string, Jsonc | undefined> = {
     command:
       task.command === undefined || task.command === null
@@ -57,6 +58,7 @@ const turboTask = (task: TaskDef): Jsonc => {
     persistent: task.persistent,
     outputLogs: quietLogs ? 'new-only' : undefined,
   };
+
   return task.comment === undefined ? body : commented(task.comment, body);
 };
 
@@ -72,15 +74,19 @@ export const turboRenderer: Renderer = (ctx, aggregate) => {
   if (ctx.config.taskRunner !== 'turbo') return [];
   const tasks = mergeTasks(aggregate.tasks);
   const shared = Array.filter(tasks, (task) => task.package === undefined);
+
   const ordered = [
     ...Array.filter(shared, (task) => task.root !== true),
     ...Array.filter(shared, (task) => task.root === true),
   ];
+
   const declaredEnv = Array.map(aggregate.env, (v) => v.key);
+
   const commands = Array.some(
     tasks,
     (task) => task.command !== undefined && task.command !== null,
   );
+
   const github = ctx.config.ci === 'github';
 
   const root = ownedJsonc('turbo.jsonc', {
@@ -129,16 +135,21 @@ export const turboRenderer: Renderer = (ctx, aggregate) => {
   const dirs = new Map(
     Array.map(workspaces(ctx), (w) => [w.name, w.dir] as const),
   );
+
   const byPackage = Map.groupBy(
     Array.filter(tasks, (task) => task.package !== undefined),
     (task) => task.package ?? '',
   );
+
   const overrides: Array<GeneratedFile> = [];
+
   for (const [pkg, pkgTasks] of byPackage) {
     const dir = dirs.get(pkg);
+
     if (dir === undefined) {
       throw new Error(`Task override for unknown workspace package ${pkg}`);
     }
+
     overrides.push(
       ownedJsonc(`${dir}/turbo.jsonc`, {
         $schema: schemaFrom(dir),
@@ -147,5 +158,6 @@ export const turboRenderer: Renderer = (ctx, aggregate) => {
       }),
     );
   }
+
   return [root, ...overrides];
 };

@@ -1,8 +1,18 @@
-import { Array, Effect, Predicate, Record, Result, String } from 'effect';
+import {
+  Array,
+  Effect,
+  Option,
+  Predicate,
+  Record,
+  Result,
+  Schema,
+  String,
+} from 'effect';
 import { Toml } from 'effect/encoding';
 
 import { isGitignored } from '../checks/sources.ts';
-import { parseJsonc } from '../engine/json.ts';
+import { isJsonArray, isJsonRecord, parseJsonc } from '../engine/json.ts';
+import type { JsonRecord } from '../engine/json.ts';
 import { fail, globAll, listSome, pass } from './shared.ts';
 import type { DoctorCheck, Finding } from './types.ts';
 
@@ -30,9 +40,11 @@ const ENV_NAMES = /env_?vars?$/iu;
 // Interpolations (`${VAR}`, `${env:VAR}`, `$VAR`, `{env:VAR}`) are references,
 // not secrets.
 const REFERENCE = /^\$\{?[\w:.-]+\}?$|\$\{[^}]+\}|\{env:[^}]+\}/u;
+
 // A path to a credentials file is not the credential.
 const FILE_PATH = /^(?:~|\.{1,2})?\/|\.(?:json|pem|key|p12)$/u;
-const TOKEN_SHAPES = [
+
+const TOKEN_PATTERNS = [
   /\bsk-[A-Za-z0-9_-]{20,}/u,
   /\bgh[pousr]_[A-Za-z0-9]{30,}/u,
   /\bgithub_pat_\w{20,}/u,
@@ -41,19 +53,24 @@ const TOKEN_SHAPES = [
   /\bglpat-[\w-]{20,}/u,
   /\bsntrys_[\w-]{20,}/u,
 ];
+
 const SECRET_KEY =
   /token|secret|api[-_]?key|password|passwd|auth|credential|bearer/iu;
+
 const SECRET_FLAG = /^--?[\w-]*(?:token|secret|key|password)[\w-]*=(.+)$/iu;
 
 // Returns why a string looks like a literal secret, never the value itself.
 export const secretKind = (key: string, value: string) => {
   const bearer = /^(?:Bearer|Basic|Token)\s+(\S+)/iu.exec(value);
+
   if (bearer?.[1] !== undefined) {
     return REFERENCE.test(bearer[1]) ? undefined : 'a literal bearer token';
   }
-  if (Array.some(TOKEN_SHAPES, (shape) => shape.test(value)))
+
+  if (Array.some(TOKEN_PATTERNS, (pattern) => pattern.test(value)))
     return 'an API key';
   const flag = SECRET_FLAG.exec(value);
+
   if (
     flag?.[1] !== undefined &&
     !REFERENCE.test(flag[1]) &&
@@ -61,6 +78,7 @@ export const secretKind = (key: string, value: string) => {
   ) {
     return 'a secret in a CLI argument';
   }
+
   if (
     SECRET_KEY.test(key) &&
     value.length >= 12 &&
@@ -71,29 +89,37 @@ export const secretKind = (key: string, value: string) => {
   ) {
     return 'a literal credential';
   }
+
   return undefined;
 };
 
 const findSecrets = (
-  value: unknown,
+  value: Schema.Json | undefined,
   path: ReadonlyArray<string>,
 ): Array<string> => {
   if (ENV_NAMES.test(path.at(-1) ?? '')) return [];
+
   if (Predicate.isString(value)) {
     const kind = secretKind(path.at(-1) ?? '', value);
+
     return kind === undefined
       ? []
       : [`${Array.join(path, '.')} contains ${kind}`];
   }
-  if (Array.isArray(value))
+
+  if (isJsonArray(value))
     return Array.flatMap(value, (item, index) =>
       findSecrets(item, [...path, globalThis.String(index)]),
     );
-  if (Predicate.isObject(value)) {
-    return Array.flatMap(Record.toEntries(value), ([key, item]) =>
+
+  if (isJsonRecord(value)) {
+    const table: JsonRecord = value;
+
+    return Array.flatMap(Record.toEntries(table), ([key, item]) =>
       findSecrets(item, [...path, key]),
     );
   }
+
   return [];
 };
 
@@ -104,6 +130,7 @@ export const mcpSecrets: DoctorCheck = {
     const gitignore = yield* repo.read('.gitignore');
     const findings: Array<Finding> = [];
     const paths = yield* globAll(repo, MCP_FILES);
+
     const json = yield* Effect.forEach(
       paths,
       (path) =>
@@ -113,7 +140,9 @@ export const mcpSecrets: DoctorCheck = {
         })),
       { concurrency: 16 },
     );
+
     const codex = yield* repo.read(CODEX_CONFIG);
+
     const documents = [
       ...json,
       ...(codex === undefined
@@ -122,15 +151,20 @@ export const mcpSecrets: DoctorCheck = {
             {
               path: CODEX_CONFIG,
               // The MCP table alone: the rest of the file is not about servers.
-              value: Result.match(Toml.parse(codex), {
-                onFailure: () => undefined,
-                onSuccess: (doc) => ({ [CODEX_SERVERS]: doc[CODEX_SERVERS] }),
-              }),
+              value: Result.getSuccess(Toml.parse(codex)).pipe(
+                Option.flatMap((doc) =>
+                  Schema.decodeUnknownOption(Schema.Json)(doc[CODEX_SERVERS]),
+                ),
+                Option.map((servers) => ({ [CODEX_SERVERS]: servers })),
+                Option.getOrUndefined,
+              ),
             },
           ]),
     ];
+
     for (const { path, value } of documents) {
       const hits = findSecrets(value, []);
+
       if (hits.length === 0) continue;
       const name = Array.lastNonEmpty(String.split(path, '/'));
       findings.push(
@@ -145,6 +179,7 @@ export const mcpSecrets: DoctorCheck = {
             }),
       );
     }
+
     return findings.length > 0
       ? findings
       : [pass('no literal secrets in MCP configs')];

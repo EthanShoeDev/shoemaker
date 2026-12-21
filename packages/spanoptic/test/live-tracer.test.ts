@@ -10,10 +10,13 @@ const record = Effect.fnUntraced(function* <A, E>(
   program: Effect.Effect<A, E>,
 ) {
   const spans = new Map<string, SpanInfo>();
+
   const tracer = liveTracer((event) => {
     applySpanEvent(spans, event);
   });
+
   yield* program.pipe(Effect.withTracer(tracer), Effect.exit);
+
   return Array.fromIterable(spans.values());
 });
 
@@ -28,6 +31,7 @@ describe('live tracer', () => {
           Effect.withSpan('root'),
         ),
       );
+
       const [root, child] = spans;
       assert.deepStrictEqual(
         Array.map(spans, (span) => [span.name, span.status]),
@@ -52,10 +56,13 @@ describe('live tracer', () => {
       const failed = yield* record(
         Effect.die(new Error('boom')).pipe(Effect.withSpan('failed')),
       );
+
       assert.deepInclude(failed[0], { status: 'error', errorMessage: 'boom' });
+
       const stopped = yield* record(
         Effect.interrupt.pipe(Effect.withSpan('stopped')),
       );
+
       assert.strictEqual(stopped[0]?.status, 'ok');
     }),
   );
@@ -68,6 +75,7 @@ describe('live tracer', () => {
           Effect.withSpan('hidden', { sampled: false }),
         ),
       );
+
       assert.deepStrictEqual(spans, []);
     }),
   );
@@ -75,9 +83,11 @@ describe('live tracer', () => {
   it.effect('keeps the first end of a span ended twice', () =>
     Effect.gen(function* () {
       const spans = new Map<string, SpanInfo>();
+
       const tracer = liveTracer((event) => {
         applySpanEvent(spans, event);
       });
+
       yield* Effect.gen(function* () {
         const span = yield* Effect.makeSpan('twice');
         span.end(0n, Exit.void);

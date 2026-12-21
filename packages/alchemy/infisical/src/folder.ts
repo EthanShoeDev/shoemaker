@@ -100,21 +100,27 @@ export const FolderProvider = () =>
     read: Effect.fn(function* ({ olds, output, previous }) {
       if (output) {
         const live = yield* getFolder(output.id);
+
         return live ? attributes(output, live) : undefined;
       }
+
       // Nothing records who made a folder, so one found at the declared path
       // is this stack's only when it is the generation being replaced.
       const key = keyOf(olds);
       const live = yield* findFolder(key, olds.name);
+
       return live
         ? unownedUnlessPrevious(attributes(key, live), previous, 'id')
         : undefined;
     }),
     diff: Effect.fn(function* ({ news, output }) {
       if (!output) return undefined;
+
       if (!isSameKey(news, output)) return { action: 'replace' } as const;
+
       if (!isResolved<FolderProps>(news)) return { action: 'update' } as const;
       const live = yield* getFolder(output.id);
+
       return live && isCurrent(attributes(output, live), news)
         ? undefined
         : ({ action: 'update' } as const);
@@ -122,6 +128,7 @@ export const FolderProvider = () =>
     reconcile: Effect.fn(function* ({ news, output }) {
       const key = keyOf(news);
       const observed = output ? yield* getFolder(output.id) : undefined;
+
       if (!observed) {
         const { folder } = yield* (
           infisical
@@ -133,16 +140,21 @@ export const FolderProvider = () =>
             // A retried create can fail on the name the first attempt took.
             .pipe(infisical.Retry.none)
         );
+
         return attributes(key, folder);
       }
+
       const live = attributes(key, observed);
+
       if (isCurrent(live, news)) return live;
+
       const { folder } = yield* infisical.updateSecretFolder({
         ...request(key),
         folderId: live.id,
         name: news.name,
         description: news.description ?? '',
       });
+
       return attributes(key, folder);
     }),
     delete: Effect.fn(function* ({ output }) {
@@ -167,7 +179,9 @@ const keyFields = ['project', 'environment', 'path'] as const;
 const isSameKey = (news: Input<FolderProps>, output: FolderAttributes) =>
   Arr.every(keyFields, (field) => {
     const value = Predicate.hasProperty(news, field) ? news[field] : undefined;
+
     if (!isResolved(value)) return false;
+
     return (field === 'path' ? (value ?? '/') : value) === output[field];
   });
 

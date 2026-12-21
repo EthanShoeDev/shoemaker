@@ -27,15 +27,21 @@ import {
 class CommandFailed extends Schema.TaggedError<
   CommandFailed,
   { readonly brand: unique symbol }
->()('CommandFailed', { command: Schema.String, exitCode: Schema.Finite }) {}
+>()('shoemaker-alchemy/distilled-grafana/scripts/prepare/CommandFailed', {
+  command: Schema.String,
+  exitCode: Schema.Finite,
+}) {}
 
 class CodegenVersionMismatch extends Schema.TaggedError<
   CodegenVersionMismatch,
   { readonly brand: unique symbol }
->()('CodegenVersionMismatch', {
-  codegen: Schema.String,
-  installed: Schema.String,
-}) {
+>()(
+  'shoemaker-alchemy/distilled-grafana/scripts/prepare/CodegenVersionMismatch',
+  {
+    codegen: Schema.String,
+    installed: Schema.String,
+  },
+) {
   override get message() {
     return `distilled ${DISTILLED_COMMIT} is core ${this.codegen}, but ${this.installed} is installed. Point DISTILLED_COMMIT in scripts/paths.ts at the commit that released ${this.installed}.`;
   }
@@ -47,9 +53,11 @@ const Manifest = Schema.fromJsonString(
 
 const git = Effect.fn(function* (args: ReadonlyArray<string>) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
   const exitCode = yield* spawner.exitCode(
     ChildProcess.make('git', args, { stdout: 'inherit', stderr: 'inherit' }),
   );
+
   if (Number(exitCode) !== 0) {
     return yield* CommandFailed.make({
       command: Arr.join(['git', ...args], ' '),
@@ -62,6 +70,7 @@ const coreVersion = Effect.fn(function* (manifest: string) {
   const fs = yield* FileSystem.FileSystem;
   const text = yield* fs.readFileString(manifest);
   const { version } = yield* Schema.decodeEffect(Manifest)(text);
+
   return version;
 });
 
@@ -72,6 +81,7 @@ const coreVersion = Effect.fn(function* (manifest: string) {
 const checkoutDistilled = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
+
   if (!(yield* fs.exists(path.join(DISTILLED_DIR, '.git')))) {
     yield* git([
       'clone',
@@ -81,6 +91,7 @@ const checkoutDistilled = Effect.gen(function* () {
       DISTILLED_DIR,
     ]);
   }
+
   yield* git([
     '-C',
     DISTILLED_DIR,
@@ -101,12 +112,14 @@ const checkoutDistilled = Effect.gen(function* () {
   const codegen = yield* coreVersion(
     path.join(DISTILLED_DIR, 'packages/core/package.json'),
   );
+
   const installed = yield* coreVersion(
     path.join(
       import.meta.dirname,
       '../../node_modules/@distilled.cloud/core/package.json',
     ),
   );
+
   if (codegen !== installed) {
     return yield* CodegenVersionMismatch.make({ codegen, installed });
   }

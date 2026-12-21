@@ -14,8 +14,10 @@ import { Board } from './board.ts';
 const signedInAs = Effect.gen(function* () {
   const client = yield* HttpClient.HttpClient;
   const response = yield* client.get('/api/session');
+
   if (response.status !== 200) return Option.none<ActorName>();
   const body = yield* response.json;
+
   return Schema.decodeUnknownOption(Schema.Struct({ actor: ActorName }))(
     body,
   ).pipe(Option.map(({ actor }) => actor));
@@ -35,6 +37,7 @@ const Main = Layer.unwrap(
   Effect.gen(function* () {
     const root = yield* Effect.fromNullishOr(document.querySelector('#root'));
     const random = yield* SecureRandom.SecureRandom;
+
     return BrowserHost.mount(
       Board,
       {

@@ -14,6 +14,7 @@ import { BoardToken } from '../server/src/session.ts';
 // The token a host Worker signs in with: the stage's (`BoardTokenLive`), or
 // its own `BoardToken` layer.
 export { BoardToken, BoardTokenLive } from '../server/src/session.ts';
+
 // Named in `layerBinding`'s type: a host that imports only `/client` can
 // still emit declarations for a layer built from it.
 export { BoardWorker } from '../server/src/board-worker.ts';
@@ -30,6 +31,7 @@ export interface ClientOptions {
 
 const signedIn = ({ token, actor }: ClientOptions) => {
   const secret = Effect.isEffect(token) ? token : Effect.succeed(token);
+
   return RpcMiddleware.layerClient(Session, ({ request, next }) =>
     Effect.flatMap(secret, (value) =>
       next({
@@ -64,6 +66,7 @@ export const layerBinding = (options: { readonly actor: string }) =>
     Effect.gen(function* () {
       const toBoard = yield* Cloudflare.Fetch(BoardWorker);
       const token = yield* BoardToken;
+
       const http = HttpClient.make((request) =>
         toBoard(request).pipe(
           Effect.mapError(
@@ -73,6 +76,7 @@ export const layerBinding = (options: { readonly actor: string }) =>
           Effect.provide(RuntimeContext.phantom),
         ),
       );
+
       return layer(BINDING_URL, { token, actor: options.actor }).pipe(
         Layer.provide(Layer.succeed(HttpClient.HttpClient, http)),
       );

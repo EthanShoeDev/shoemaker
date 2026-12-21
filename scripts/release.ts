@@ -40,9 +40,11 @@ const release = Command.make(
   },
   Effect.fnUntraced(function* ({ dryRun }) {
     const packages = yield* publishablePackages;
+
     const pending = yield* Effect.filter(packages, (pkg) =>
       Effect.map(publishStatus(pkg), (status) => status === 'pending'),
     );
+
     if (pending.length === 0) return yield* Console.log('Nothing to publish.');
 
     const root = yield* repoRoot;
@@ -50,12 +52,15 @@ const release = Command.make(
       cwd: root,
       env: dryRun ? { SHOEMAKER_RELEASE_DRY_RUN: 'true' } : {},
     });
+
     if (!dryRun)
       yield* runInherit('bunx', ['changeset', 'git-tag'], { cwd: root });
+
     const names = Array.join(
       Array.map(pending, (pkg) => `${pkg.name}@${pkg.version}`),
       ', ',
     );
+
     yield* Console.log(`${dryRun ? 'Would publish' : 'Published'}: ${names}`);
   }),
 ).pipe(Command.withDescription('Publish packages that are not on npm yet'));

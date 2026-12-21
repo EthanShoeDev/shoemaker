@@ -110,7 +110,7 @@ export interface ExecResult {
   stderr: string;
 }
 
-export interface ClientShape {
+export interface Session {
   readonly host: string;
   readonly user: string;
   /**
@@ -132,12 +132,13 @@ export interface ClientShape {
   readonly redact: (value: string) => string;
 }
 
-export class Client extends Context.Service<Client, ClientShape>()(
+export class Client extends Context.Service<Client, Session>()(
   'shoemaker-alchemy/ssh/src/client',
 ) {}
 
 const RC_MARKER = '__alchemy_ssh_rc=';
 const SUDO_MARKER = '__alchemy_ssh_sudo';
+
 // macOS caps a Unix socket path at 104 bytes; `%C` expands to 40 and OpenSSH
 // may add a 17-byte suffix.
 const CONTROL_PATH_LIMIT = 104 - 40 - 17;
@@ -171,26 +172,32 @@ export const remoteScript = (
   sudoWithPassword = false,
 ) => {
   const env = envPayload(options.env).length;
+
   const lines = [
     ...(options.sudo === true ? [`printf '%s\\n' ${SUDO_MARKER}`] : []),
     ...(env === 0 ? [] : [`eval "$(dd bs=1 count=${env} 2>/dev/null)"`]),
     ...(options.cwd === undefined ? [] : [`cd ${quote(options.cwd)} || exit`]),
     command,
   ];
+
   const script = `${options.shell ?? 'sh'} -c ${quote(Arr.join(lines, '\n'))}`;
   const sudo = sudoWithPassword ? "sudo -k -S -p '' -H" : 'sudo -n -H';
+
   return `${options.sudo === true ? `${sudo} ${script}` : script}; printf '\\n${RC_MARKER}%d\\n' "$?"`;
 };
 
 /** Split the sentinel off stdout; `undefined` when the shell never reported. */
 const parseSentinel = (stdout: string) => {
   const found = Str.lastIndexOf(stdout, `\n${RC_MARKER}`);
+
   if (Option.isNone(found)) return undefined;
   const at = found.value;
+
   const code = Number.parseInt(
     Str.slice(stdout, at + 1 + RC_MARKER.length),
     10,
   );
+
   return Number.isNaN(code)
     ? undefined
     : { code, stdout: Str.slice(stdout, 0, at) };
@@ -204,15 +211,18 @@ const sessionFailure = (input: {
   stderr: string;
 }): SessionError => {
   const detail = `ssh exited ${input.code}: ${Str.trim(input.stderr) || 'no output'}`;
+
   if (
     Str.includes(input.stderr, 'Host key verification failed') ||
     Str.includes(input.stderr, 'REMOTE HOST IDENTIFICATION HAS CHANGED')
   ) {
     return HostKeyMismatch.make({ message: detail, ...input });
   }
+
   if (Str.includes(input.stderr, 'Permission denied (')) {
     return AuthenticationFailed.make({ message: detail, ...input });
   }
+
   return ConnectionLost.make({ message: detail, ...input });
 };
 
@@ -248,25 +258,34 @@ export const connect = Effect.fn('Ssh.connect')(function* (
       options.password,
     ]),
   );
+
   let marker = redactionMarker([...secrets], '[REDACTED]');
-  const learn = (values: unknown) => {
+
+  const learn = (values: ExecOptions['env']) => {
     const known = secrets.size;
+
     for (const secret of collectRedactedSecrets(values)) secrets.add(secret);
+
     if (secrets.size !== known)
       marker = redactionMarker([...secrets], '[REDACTED]');
   };
+
   const redact = (value: string) => redactText(value, [...secrets], marker);
 
   const keyArgs: string[] = [];
+
   if (options.privateKey !== undefined) {
     const keyPath = path.join(dir, 'id');
+
     const privateKey = yield* options.privateKey.pipe(
       Redacted.value,
       openSshPrivateKey,
     );
+
     yield* fs.writeFileString(keyPath, `${Str.trimEnd(privateKey)}\n`);
     yield* fs.chmod(keyPath, 0o600);
     keyArgs.push('-i', keyPath);
+
     if (options.identitiesOnly !== false) {
       keyArgs.push('-o', 'IdentitiesOnly=yes');
     }
@@ -274,6 +293,7 @@ export const connect = Effect.fn('Ssh.connect')(function* (
 
   // Password login: ssh runs this instead of prompting (SSH_ASKPASS_REQUIRE).
   const askpassEnv: Record<string, string | Redacted.Redacted> = {};
+
   if (options.password !== undefined) {
     const askpass = path.join(dir, 'askpass');
     yield* fs.writeFileString(
@@ -290,6 +310,7 @@ export const connect = Effect.fn('Ssh.connect')(function* (
     `${dir}/cm-%C`.length - 2 <= CONTROL_PATH_LIMIT
       ? `${dir}/cm-%C`
       : '/tmp/alchemy-ssh-%C';
+
   const commonArgs = [
     ...(options.password === undefined
       ? ['-o', 'BatchMode=yes']
@@ -313,6 +334,7 @@ export const connect = Effect.fn('Ssh.connect')(function* (
         ]
       : []),
   ];
+
   const port = String(options.port ?? 22);
   const sshArgs = [...commonArgs, '-p', port];
   const scpArgs = [...commonArgs, '-P', port];
@@ -328,10 +350,10 @@ export const connect = Effect.fn('Ssh.connect')(function* (
           stdin: stdin.length === 0 ? 'ignore' : Stream.fromIterable(stdin),
           stdout: 'pipe',
           stderr: 'pipe',
-          // Without a password: no env given, the child inherits ours as is.
-          ...(options.password === undefined
-            ? {}
-            : { env: askpassEnv, extendEnv: true }),
+          // Without a password there is no env, and the child inherits ours
+          // as is.
+          env: options.password === undefined ? undefined : askpassEnv,
+          extendEnv: true,
           detached: false,
         }),
       )
@@ -356,36 +378,43 @@ export const connect = Effect.fn('Ssh.connect')(function* (
         ),
       );
 
-  const exec: ClientShape['exec'] = Effect.fn('Ssh.exec')(function* (
+  const exec: Session['exec'] = Effect.fn('Ssh.exec')(function* (
     command: string,
     execOptions: ExecOptions = {},
   ) {
     yield* Effect.annotateCurrentSpan({ host, command: redact(command) });
+
     const invalid = Arr.filter(
       Rec.keys(execOptions.env ?? {}),
       (name) => !ENV_NAME.test(name),
     );
+
     if (invalid.length > 0) {
       return yield* InvalidEnvName.make({
         message: `invalid environment variable name: ${Arr.join(invalid, ', ')}`,
         names: invalid,
       });
     }
+
     learn(execOptions.env);
     const env = envPayload(execOptions.env);
+
     const input = Predicate.isString(execOptions.stdin)
       ? new TextEncoder().encode(execOptions.stdin)
       : execOptions.stdin;
+
     const password =
       execOptions.sudo === true && options.sudoPassword !== undefined
         ? new TextEncoder().encode(`${Redacted.value(options.sudoPassword)}\n`)
         : undefined;
+
     // sudo reads the password's line first, then the script reads the env
     // payload by length, then the command gets the rest.
     const stdin = Arr.filter(
       [password, env, input],
       (chunk): chunk is Uint8Array => chunk !== undefined && chunk.length > 0,
     );
+
     const spawned = run(
       'ssh',
       [
@@ -396,7 +425,9 @@ export const connect = Effect.fn('Ssh.connect')(function* (
       ],
       stdin,
     );
+
     const timeout = execOptions.timeout;
+
     const raw = yield* timeout === undefined
       ? spawned
       : spawned.pipe(
@@ -413,7 +444,9 @@ export const connect = Effect.fn('Ssh.connect')(function* (
               ),
           }),
         );
+
     const reported = parseSentinel(raw.stdout);
+
     if (reported === undefined) {
       return yield* sessionFailure({
         host,
@@ -422,9 +455,11 @@ export const connect = Effect.fn('Ssh.connect')(function* (
         stderr: redact(raw.stderr),
       });
     }
+
     if (execOptions.sudo !== true) {
       return { ...reported, stderr: raw.stderr };
     }
+
     if (!Str.startsWith(reported.stdout, `${SUDO_MARKER}\n`)) {
       return yield* SudoRefused.make({
         message: `sudo -n refused to run as root: ${redact(Str.trim(raw.stderr)) || 'no output'}`,
@@ -433,6 +468,7 @@ export const connect = Effect.fn('Ssh.connect')(function* (
         stderr: redact(raw.stderr),
       });
     }
+
     return {
       code: reported.code,
       stdout: Str.slice(reported.stdout, SUDO_MARKER.length + 1),
@@ -455,11 +491,12 @@ export const connect = Effect.fn('Ssh.connect')(function* (
       stderr: redact(input.stderr),
     });
 
-  const upload: ClientShape['upload'] = Effect.fn('Ssh.upload')(function* (
+  const upload: Session['upload'] = Effect.fn('Ssh.upload')(function* (
     local: string | Uint8Array,
     remote: string,
   ) {
     yield* Effect.annotateCurrentSpan({ host, remote });
+
     const localPath = Predicate.isString(local)
       ? local
       : yield* fs
@@ -475,13 +512,16 @@ export const connect = Effect.fn('Ssh.connect')(function* (
               }),
             ),
           );
+
     const parent = Str.slice(
       remote,
       0,
       Option.getOrElse(Str.lastIndexOf(remote, '/'), () => -1),
     );
+
     if (parent !== '') {
       const made = yield* exec(`mkdir -p ${quote(parent)}`);
+
       if (made.code !== 0) {
         return yield* transferFailed({
           local: localPath,
@@ -491,17 +531,19 @@ export const connect = Effect.fn('Ssh.connect')(function* (
         });
       }
     }
+
     const result = yield* run('scp', [
       ...scpArgs,
       localPath,
       `${scpDest}:${remote}`,
     ]);
+
     if (result.code !== 0) {
       return yield* transferFailed({ local: localPath, remote, ...result });
     }
   }, Effect.scoped);
 
-  const ping: ClientShape['ping'] = run('ssh', [
+  const ping: Session['ping'] = run('ssh', [
     ...sshArgs,
     dest,
     '--',
@@ -537,7 +579,7 @@ export const connect = Effect.fn('Ssh.connect')(function* (
     upload,
     ping,
     redact,
-  } satisfies ClientShape;
+  } satisfies Session;
 });
 
 export type ConnectServices =
@@ -552,7 +594,7 @@ export type ConnectServices =
  * failures are not retried.
  */
 export const waitForSsh = Effect.fn('Ssh.waitForSsh')(function* (
-  client: Pick<ClientShape, 'host' | 'ping'>,
+  client: Pick<Session, 'host' | 'ping'>,
   options: {
     timeout: Duration.Input;
     /** @default "5 seconds" */
@@ -560,9 +602,12 @@ export const waitForSsh = Effect.fn('Ssh.waitForSsh')(function* (
   },
 ) {
   yield* Effect.annotateCurrentSpan({ host: client.host });
+
   return yield* client.ping.pipe(
     Effect.retry({
-      while: Predicate.isTagged('Ssh.ConnectionLost'),
+      while: Predicate.isTagged(
+        'shoemaker-alchemy/ssh/src/errors/ConnectionLost',
+      ),
       schedule: Schedule.spaced(options.interval ?? '5 seconds').pipe(
         Schedule.upTo({ duration: options.timeout }),
       ),

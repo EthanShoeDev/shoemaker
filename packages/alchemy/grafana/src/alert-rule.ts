@@ -121,29 +121,34 @@ const attributesOf = (
  * were written (`for: "5m"` reads back `"5m0s"`), so it compares equal to
  * the live one. The evaluation interval is stored as written.
  */
-const comparable = (
-  spec: Services.alertingRules.AlertRuleSpec,
-): Services.alertingRules.AlertRuleSpec => ({
-  ...spec,
-  ...(spec.for === undefined ? {} : { for: goDuration(spec.for) }),
-  ...(spec.keepFiringFor === undefined
-    ? {}
-    : { keepFiringFor: goDuration(spec.keepFiringFor) }),
-  expressions: Rec.map(spec.expressions, (expression) =>
-    expression?.relativeTimeRange === undefined
-      ? expression
-      : {
-          ...expression,
-          relativeTimeRange: {
-            from: goDuration(expression.relativeTimeRange.from),
-            to: goDuration(expression.relativeTimeRange.to),
+const comparable = (spec: Services.alertingRules.AlertRuleSpec) => {
+  const stored: Services.alertingRules.AlertRuleSpec = {
+    ...spec,
+    expressions: Rec.map(spec.expressions, (expression) =>
+      expression?.relativeTimeRange === undefined
+        ? expression
+        : {
+            ...expression,
+            relativeTimeRange: {
+              from: goDuration(expression.relativeTimeRange.from),
+              to: goDuration(expression.relativeTimeRange.to),
+            },
           },
-        },
-  ),
-});
+    ),
+  };
+
+  if (spec.for !== undefined) stored.for = goDuration(spec.for);
+
+  if (spec.keepFiringFor !== undefined) {
+    stored.keepFiringFor = goDuration(spec.keepFiringFor);
+  }
+
+  return stored;
+};
 
 const find = Effect.fn(function* (uid: string) {
   const ns = yield* namespace;
+
   return yield* Services.alertingRules
     .getAlertRule({ namespace: ns, name: uid })
     .pipe(
@@ -158,15 +163,19 @@ export const AlertRuleProvider = () =>
     stables: ['uid'],
     list: Effect.fn(function* () {
       const ns = yield* namespace;
+
       const rules = yield* allPages((page) =>
         Services.alertingRules.listAlertRule({ namespace: ns, ...page }),
       );
+
       return Arr.map(rules, attributesOf);
     }),
     read: Effect.fn(function* ({ olds, output }) {
       const live = yield* find(olds.uid);
+
       if (Option.isNone(live)) return undefined;
       const attributes = attributesOf(live.value);
+
       return output ? attributes : Unowned(attributes);
     }),
     diff: ({ news, olds }) =>
@@ -178,11 +187,14 @@ export const AlertRuleProvider = () =>
     reconcile: Effect.fn(function* ({ news }) {
       yield* Schema.decodeEffect(AlertRuleUid)(news.uid);
       const ns = yield* namespace;
+
       const metadata = {
         name: news.uid,
         annotations: folderAnnotation(news.folderUid),
       };
+
       const live = yield* find(news.uid);
+
       if (Option.isNone(live)) {
         const written = yield* Services.alertingRules.createAlertRule({
           namespace: ns,
@@ -191,15 +203,19 @@ export const AlertRuleProvider = () =>
           metadata,
           spec: news.spec,
         });
+
         return attributesOf(written);
       }
+
       const attributes = attributesOf(live.value);
+
       if (
         attributes.folderUid === news.folderUid &&
         subsetEqual(comparable(news.spec), comparable(live.value.spec))
       ) {
         return attributes;
       }
+
       const written = yield* Services.alertingRules.replaceAlertRule({
         namespace: ns,
         name: news.uid,
@@ -211,6 +227,7 @@ export const AlertRuleProvider = () =>
         },
         spec: news.spec,
       });
+
       return attributesOf(written);
     }),
     delete: Effect.fn(function* ({ olds }) {

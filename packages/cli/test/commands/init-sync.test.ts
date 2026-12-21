@@ -83,9 +83,11 @@ describe('init + sync', () => {
           { kind: 'effect-api', name: 'api' },
           { kind: 'effect-api', name: 'worker' },
         ]);
+
         const indexSource = yield* fs.readFileString(
           path.join(dir, 'src/index.ts'),
         );
+
         assert.strictEqual(indexSource, "export const name = 'my-repo';\n");
         const helloStat = yield* fs.stat(path.join(dir, 'scripts/hello.sh'));
         const mode = helloStat.mode;
@@ -180,7 +182,11 @@ describe('init + sync', () => {
             [],
           ),
         );
-        assert.strictEqual(error._tag, 'CommandFailed');
+
+        assert.strictEqual(
+          error._tag,
+          'shoemaker/commands/shared/CommandFailed',
+        );
       }),
     ),
   );
@@ -232,13 +238,18 @@ describe('init + sync', () => {
             : undefined,
           { forge: 'gitea', repository: 'acme/sample' },
         );
+
         const noRepository = yield* Effect.flip(
           run(
             ['init', '--yes', '--no-git', ...infra, ...forge, yield* scratch()],
             [],
           ),
         );
-        assert.strictEqual(noRepository._tag, 'CommandFailed');
+
+        assert.strictEqual(
+          noRepository._tag,
+          'shoemaker/commands/shared/CommandFailed',
+        );
 
         // --yes never asks, so no flag means no CI deploy.
         const plain = yield* scratch();
@@ -263,7 +274,11 @@ describe('init + sync', () => {
             [],
           ),
         );
-        assert.strictEqual(local._tag, 'CommandFailed');
+
+        assert.strictEqual(
+          local._tag,
+          'shoemaker/commands/shared/CommandFailed',
+        );
       }),
     ),
   );
@@ -313,10 +328,15 @@ describe('init + sync', () => {
         const dir = yield* scratch();
         yield* fs.makeDirectory(dir, { recursive: true });
         yield* fs.writeFileString(path.join(dir, 'existing.txt'), 'x');
+
         const error = yield* Effect.flip(
           run(['init', '--yes', '--no-git', dir], []),
         );
-        assert.strictEqual(error._tag, 'CommandFailed');
+
+        assert.strictEqual(
+          error._tag,
+          'shoemaker/commands/shared/CommandFailed',
+        );
       }),
     ),
   );
@@ -337,10 +357,15 @@ describe('init + sync', () => {
           );
 
           const out: Array<string> = [];
+
           const error = yield* Effect.flip(
             run(['sync', '--allow-dirty', '--cwd', dir], out),
           );
-          assert.strictEqual(error._tag, 'CommandFailed');
+
+          assert.strictEqual(
+            error._tag,
+            'shoemaker/commands/shared/CommandFailed',
+          );
           assert.match(Array.join(out, '\n'), /conflict\s+src\/index\.ts/u);
           // The conflict is left alone.
           const conflictSource = yield* fs.readFileString(target);
@@ -399,10 +424,15 @@ describe('init + sync', () => {
             "export default { name: 'legacy', secrets: 'varlock' };\n",
           );
           const out: Array<string> = [];
+
           const error = yield* Effect.flip(
             run(['sync', '--allow-dirty', '--cwd', dir], out),
           );
-          assert.strictEqual(error._tag, 'CommandFailed');
+
+          assert.strictEqual(
+            error._tag,
+            'shoemaker/commands/shared/CommandFailed',
+          );
           const printed = Array.join(out, '\n');
           assert.include(printed, 'secrets');
           assert.include(printed, "'infisical' | 'none'");

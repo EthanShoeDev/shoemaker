@@ -197,12 +197,13 @@ they're the setup I use for my own repos.
   `shell` pass it to `--profile`, and the managed region of `.envrc` exports
   it as `ALCHEMY_PROFILE`, so a bare `bunx alchemy` or `alchemy profile edit`
   in the dev shell uses it too (a `.env` file can't: alchemy reads
-  `ALCHEMY_PROFILE` only from the shell). Every stack calls
-  `refuseOtherProfiles()` from `infra/profile.ts` (owned) at import, before
+  `ALCHEMY_PROFILE` only from the shell). Every stack runs
+  `refuseOtherProfiles` from `infra/profile.ts` (owned) at import, with
+  `Effect.runSync`, before
   alchemy opens the state store or logs in to Infisical: under any other
   profile, from `--profile`, `ALCHEMY_PROFILE` or alchemy's `default`, they
   throw. CI is exempt, since alchemy reads no profile there. `doctor` fails
-  while `infra.profile` is unset or a stack doesn't call the guard. The guard
+  while `infra.profile` is unset or a stack doesn't run the guard. The guard
   checks the profile's name, not the account behind it, and credentials
   exported in the shell (`CLOUDFLARE_API_TOKEN`, AWS keys) still override
   any profile.

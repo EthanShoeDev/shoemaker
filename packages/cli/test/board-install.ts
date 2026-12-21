@@ -18,6 +18,7 @@ import {
 } from '../../../scripts/lib/json.ts';
 import { repoRoot } from '../../../scripts/lib/packages.ts';
 import { run } from '../../../scripts/lib/run.ts';
+import { isJsonRecord } from '../src/engine/json.ts';
 
 // shoemaker-board's packed tarball, installed into a project that has no UI
 // framework or bundler, as a host installs it. Checked from the tarballs
@@ -57,15 +58,19 @@ const readmeFiles = Effect.fnUntraced(function* (readme: string) {
     ),
     (match) => [match[1] ?? '', String.slice(6, -3)(match[0])] as const,
   );
+
   const paths = Array.map(blocks, ([file]) => file);
+
   if (Array.dedupe(paths).length !== paths.length) {
     return yield* Effect.die(
       `README.md names a file twice: ${Array.join(paths, ', ')}`,
     );
   }
+
   if (!Array.contains(paths, 'alchemy.run.ts')) {
     return yield* Effect.die('README.md has no alchemy.run.ts example');
   }
+
   return blocks;
 });
 
@@ -95,6 +100,7 @@ const specifiers = (list: string) =>
         String.replace(/^type /u, '')(item),
         ' as ',
       );
+
       return [name, local ?? name] as const;
     },
   );
@@ -116,6 +122,7 @@ const unnameable = Effect.fnUntraced(function* (pkg: string) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const manifest = yield* readJsonObject(path.join(pkg, 'package.json'));
+
   const entries = Array.filterMap(
     Record.values(Predicate.isObject(manifest.exports) ? manifest.exports : {}),
     (target) =>
@@ -123,16 +130,20 @@ const unnameable = Effect.fnUntraced(function* (pkg: string) {
         ? Result.succeed(path.normalize(path.join(pkg, target.types)))
         : Result.failVoid,
   );
+
   const dist = path.join(pkg, 'dist');
   const listing = yield* fs.readDirectory(dist);
   const files = Array.filter(listing, String.endsWith('.d.mts'));
   const problems: Array<string> = [];
+
   for (const file of files) {
     const text = yield* fs.readFileString(path.join(dist, file));
+
     const exported = Array.map(
       listed(/export \{([^}]*)\}/gu, text),
       ([name]) => name,
     );
+
     if (Array.contains(entries, path.join(dist, file))) {
       for (const [, local] of listed(/import \{([^}]*)\} from "\.\//gu, text)) {
         if (!Array.contains(exported, local)) {
@@ -144,6 +155,7 @@ const unnameable = Effect.fnUntraced(function* (pkg: string) {
         /^(?:declare )?(?:class|interface|type|const|function) ([\w$]+)/gmu,
       )(text)) {
         const name = match[1] ?? '';
+
         if (
           !String.endsWith('_base')(name) &&
           !Array.contains(exported, name)
@@ -153,6 +165,7 @@ const unnameable = Effect.fnUntraced(function* (pkg: string) {
       }
     }
   }
+
   return problems;
 });
 
@@ -181,23 +194,26 @@ export const boardInstallTests = (
             '-tzf',
             String.replace('file:', '')(tarball),
           ]);
+
           const files = String.split(listed, '\n');
+
           for (const file of SHIPPED) assert.include(files, file);
 
           const { workspaces } = yield* readJsonObject(
             path.join(root, 'package.json'),
           );
+
           const rootCatalog = stringRecord(
-            Predicate.hasProperty(workspaces, 'catalog')
-              ? workspaces.catalog
-              : {},
+            isJsonRecord(workspaces) ? workspaces.catalog : {},
           );
+
           const pinned = Record.fromEntries(
             Array.map(
               PEERS,
               (name) => [name, rootCatalog[name] ?? ''] as const,
             ),
           );
+
           const dir = path.join(out, 'board-host');
           yield* fs.remove(dir, { recursive: true, force: true });
           yield* fs.makeDirectory(dir, { recursive: true });
@@ -248,9 +264,11 @@ export const boardInstallTests = (
             include: [],
             files: ['shared/board.ts'],
           });
+
           const readme = yield* fs.readFileString(
             path.join(root, 'packages/board/README.md'),
           );
+
           for (const [file, text] of yield* readmeFiles(readme)) {
             const target = path.join(dir, file);
             yield* fs.makeDirectory(path.dirname(target), { recursive: true });
@@ -261,9 +279,11 @@ export const boardInstallTests = (
           const vite = yield* fs.exists(path.join(dir, 'node_modules', 'vite'));
           assert.isFalse(vite, 'vite is installed');
           yield* run('bunx', ['tsc', '--noEmit'], { cwd: dir });
+
           const problems = yield* unnameable(
             path.join(dir, 'node_modules', BOARD),
           );
+
           assert.deepStrictEqual(problems, []);
           yield* run('bunx', ['tsc', '-p', 'tsconfig.emit.json'], { cwd: dir });
         }).pipe(Effect.provide(BunServices.layer)),

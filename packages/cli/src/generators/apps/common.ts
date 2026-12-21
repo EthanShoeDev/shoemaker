@@ -15,6 +15,7 @@ import { owned } from '../shared.ts';
 export type Unit = App | Package;
 
 export const appDir = (app: Unit) => `apps/${app.name}`;
+
 export const packageDir = (pkg: { readonly name: string }) =>
   `packages/${pkg.name}`;
 
@@ -109,6 +110,7 @@ const testBlock = (options: VitestOptions, indent: string) => {
     Array.map((pattern) => `'${pattern}'`),
     Array.join(', '),
   );
+
   return `${indent}test: {
 ${pipe(
   [`include: [${include}]`, ...(options.extra ?? [])],
@@ -135,6 +137,7 @@ export const vitestConfig = (dir: string, options: VitestOptions = {}) => {
     Array.map((plugin) => `${plugin.imports}\n`),
     Array.join(''),
   );
+
   return owned(
     `${dir}/vitest.config.${options.extension ?? 'ts'}`,
     options.mergeViteConfig === true

@@ -34,6 +34,7 @@ import { KEY, scenarios, type Scenario } from './sentry/scenarios.ts';
 
 const PROJECT = '1';
 const READY_ATTEMPTS = 200;
+
 // Cloudflare's limit for `waitUntil`, which the SDK's flushes stay below.
 const FINISHING = '30 seconds';
 
@@ -47,9 +48,20 @@ interface Sent {
 class Drifted extends Schema.TaggedError<
   Drifted,
   { readonly brand: unique symbol }
->()('Drifted', { files: Schema.Array(Schema.String) }) {
+>()('shoemaker-edgehog/scripts/record-sentry/Drifted', {
+  files: Schema.Array(Schema.String),
+}) {
   override get message() {
     return `The SDK no longer sends what is recorded in ${Array.join(this.files, ', ')}. Review \`bun scripts/record-sentry.ts\`'s changes.`;
+  }
+}
+
+class NothingBundled extends Schema.TaggedError<
+  NothingBundled,
+  { readonly brand: unique symbol }
+>()('shoemaker-edgehog/scripts/record-sentry/NothingBundled', {}) {
+  override get message() {
+    return 'Bun bundled nothing from sentry/worker.ts.';
   }
 }
 
@@ -57,6 +69,7 @@ const json = Schema.fromJsonString(Schema.Unknown, { space: 2 });
 
 const bundle = Effect.gen(function* () {
   const path = yield* Path.Path;
+
   const built = yield* Effect.promise(() =>
     Bun.build({
       entrypoints: [path.join(import.meta.dirname, 'sentry/worker.ts')],
@@ -65,8 +78,11 @@ const bundle = Effect.gen(function* () {
       external: ['node:*', 'cloudflare:*'],
     }),
   );
+
   const [output] = built.outputs;
-  if (output === undefined) return yield* Effect.die('Nothing was bundled.');
+
+  if (output === undefined) return yield* NothingBundled.make();
+
   return yield* Effect.promise(() => output.text());
 });
 
@@ -89,10 +105,13 @@ const answering = (scenario: Scenario, inbox: Inbox) =>
     // A read that never ends leaves this up, and the recording Unfinished.
     inbox.reading -= 1;
     const { answer } = scenario;
+
     if (answer === 'hang') return yield* Effect.never;
+
     if (answer === undefined || Predicate.isString(answer)) {
       return new Response('{}');
     }
+
     return new Response('{}', answer);
   });
 
@@ -154,6 +173,7 @@ const call = Effect.fnUntraced(function* (
   request: NonNullable<Scenario['requests']>[number],
 ) {
   const socket: BunFetchRequestInit = { unix: place.listens };
+
   const response = yield* HttpClientRequest.make(request.method ?? 'GET')(
     `http://shop.test${request.path ?? '/'}`,
     { headers: { 'user-agent': 'recorder/1.0', ...request.headers } },
@@ -164,6 +184,7 @@ const call = Effect.fnUntraced(function* (
     HttpClient.execute,
     Effect.provideService(FetchHttpClient.RequestInit, socket),
   );
+
   return { status: response.status, text: yield* response.text };
 });
 
@@ -176,6 +197,7 @@ const toFixture = (sent: Sent, normalize: (text: string) => string) => {
   const text = Result.try(() =>
     new TextDecoder('utf-8', { fatal: true }).decode(sent.body),
   );
+
   return {
     method: sent.method,
     url: normalize(sent.url),
@@ -195,7 +217,9 @@ const toFixture = (sent: Sent, normalize: (text: string) => string) => {
 class Unfinished extends Schema.TaggedError<
   Unfinished,
   { readonly brand: unique symbol }
->()('Unfinished', { scenario: Schema.String }) {
+>()('shoemaker-edgehog/scripts/record-sentry/Unfinished', {
+  scenario: Schema.String,
+}) {
   override get message() {
     return `The SDK was not done with a request of ${this.scenario} within ${FINISHING}.`;
   }
@@ -204,36 +228,45 @@ class Unfinished extends Schema.TaggedError<
 const recordOne = (place: Place, inbox: Inbox, done: Queue.Dequeue<void>) =>
   Effect.gen(function* () {
     const normalize = normalizer();
-    const steps: Array<unknown> = [];
-    for (const request of place.scenario.requests ?? [{}]) {
-      const before = inbox.sent.length;
-      const answer = yield* call(place, request);
-      yield* Queue.take(done).pipe(
-        // Every request the Worker made is answered or hangs once the SDK is
-        // done, but it can still be on its way in.
-        Effect.andThen(
-          Effect.suspend(() =>
-            inbox.reading === 0 ? Effect.void : Effect.fail('reading' as const),
-          ).pipe(Effect.retry({ schedule: Schedule.spaced('10 millis') })),
-        ),
-        Effect.timeoutOrElse({
-          duration: FINISHING,
-          orElse: () => Unfinished.make({ scenario: place.name }),
-        }),
-      );
-      // Envelopes of one flush are sent at once, so they arrive in any order.
-      const sent = Array.sort(
-        Array.drop(inbox.sent, before),
-        Order.mapInput(String.Order, (one: Sent) =>
-          String.replaceAll(ids, '')(toLatin1(one.body)),
-        ),
-      );
-      steps.push({
-        request: { method: 'GET', path: '/', ...request },
-        worker: { status: answer.status, says: normalize(answer.text) },
-        sent: Array.map(sent, (one) => toFixture(one, normalize)),
-      });
-    }
+
+    const steps = yield* Effect.forEach(
+      place.scenario.requests ?? [{}],
+      Effect.fnUntraced(function* (request) {
+        const before = inbox.sent.length;
+        const answer = yield* call(place, request);
+        yield* Queue.take(done).pipe(
+          // Every request the Worker made is answered or hangs once the SDK is
+          // done, but it can still be on its way in.
+          Effect.andThen(
+            Effect.suspend(() =>
+              inbox.reading === 0
+                ? Effect.void
+                : Effect.fail('reading' as const),
+            ).pipe(Effect.retry({ schedule: Schedule.spaced('10 millis') })),
+          ),
+          Effect.timeoutOrElse({
+            duration: FINISHING,
+            orElse: () => Unfinished.make({ scenario: place.name }),
+          }),
+        );
+
+        // Envelopes of one flush are sent at once, so they arrive in any order.
+        const sent = Array.sort(
+          Array.drop(inbox.sent, before),
+          Order.mapInput(String.Order, (one: Sent) =>
+            String.replaceAll(ids, '')(toLatin1(one.body)),
+          ),
+        );
+
+        return {
+          request: { method: 'GET', path: '/', ...request },
+          worker: { status: answer.status, says: normalize(answer.text) },
+          sent: Array.map(sent, (one) => toFixture(one, normalize)),
+        };
+      }),
+      { concurrency: 1 },
+    );
+
     return {
       recordedFrom: '@sentry/cloudflare',
       answer: Match.value(place.scenario.answer).pipe(
@@ -248,8 +281,10 @@ const recordAll = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const dir = yield* fs.makeTempDirectoryScoped({ prefix: 'sentry' });
+
   const places = yield* Effect.forEach(
-    Record.toEntries(scenarios),
+    // Each read as a Scenario, so every one has the optional fields.
+    Record.toEntries<string, Scenario>(scenarios),
     ([name, scenario], index) =>
       Effect.map(Queue.unbounded<void>(), (finished) => ({
         name,
@@ -262,6 +297,7 @@ const recordAll = Effect.gen(function* () {
       })),
     { concurrency: 1 },
   );
+
   const source = yield* bundle;
   yield* fs.writeFileString(path.join(dir, 'worker.js'), source);
   const file = path.join(dir, 'config.capnp');
@@ -272,9 +308,11 @@ const recordAll = Effect.gen(function* () {
     Array.filter(places, (place) => place.scenario.answer !== 'unreachable'),
     ({ ingest, scenario, inbox }) => {
       const answer = answering(scenario, inbox);
+
       return listen(ingest, (request) => {
         // Before the body is read, so nothing arrives unseen.
         inbox.reading += 1;
+
         return runPromise(answer(request), { signal: request.signal });
       });
     },
@@ -285,15 +323,18 @@ const recordAll = Effect.gen(function* () {
     (place) =>
       listen(place.done, () => {
         Queue.offerUnsafe(place.finished, undefined);
+
         return Promise.resolve(new Response(null));
       }),
     { concurrency: 1 },
   );
+
   const spawned = yield* ChildProcess.make(workerd, ['serve', file], {
     stdout: 'ignore',
     // It also reports each error a scenario throws on purpose.
     stderr: 'ignore',
   });
+
   yield* Effect.forEach(
     places,
     (place) =>
@@ -306,6 +347,7 @@ const recordAll = Effect.gen(function* () {
       ),
     { concurrency: 1 },
   );
+
   const recorded = yield* Effect.forEach(
     places,
     (place) =>
@@ -315,7 +357,9 @@ const recordAll = Effect.gen(function* () {
       ),
     { concurrency: 8 },
   );
+
   yield* spawned.kill();
+
   return recorded;
 }).pipe(Effect.scoped);
 
@@ -332,17 +376,30 @@ const record = Command.make(
     const path = yield* Path.Path;
     const dir = path.resolve(import.meta.dirname, '../test/fixtures/sentry');
     const recorded = yield* recordAll;
-    const drifted: Array<string> = [];
-    for (const [name, fixture] of recorded) {
-      const file = path.join(dir, `${name}.gen.json`);
-      const text = `${yield* Schema.encodeEffect(json)(fixture)}\n`;
-      if (!check) {
-        yield* fs.writeFileString(file, text);
-        continue;
-      }
-      const before = yield* fs.readFileString(file).pipe(Effect.option);
-      if (!Option.contains(before, text)) drifted.push(`${name}.gen.json`);
-    }
+
+    const outcomes = yield* Effect.forEach(
+      recorded,
+      Effect.fnUntraced(function* ([name, fixture]) {
+        const file = path.join(dir, `${name}.gen.json`);
+        const text = `${yield* Schema.encodeEffect(json)(fixture)}\n`;
+
+        if (!check) {
+          yield* fs.writeFileString(file, text);
+
+          return Option.none();
+        }
+
+        const before = yield* fs.readFileString(file).pipe(Effect.option);
+
+        return Option.contains(before, text)
+          ? Option.none()
+          : Option.some(`${name}.gen.json`);
+      }),
+      { concurrency: 1 },
+    );
+
+    const drifted = Array.getSomes(outcomes);
+
     if (Array.isArrayNonEmpty(drifted))
       return yield* Drifted.make({ files: drifted });
     yield* Console.log(

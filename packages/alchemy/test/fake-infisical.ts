@@ -26,12 +26,17 @@ export interface Request {
   readonly method: string;
   readonly path: string;
   readonly query: URLSearchParams;
-  readonly body: Readonly<Record<string, unknown>>;
+  readonly body: Readonly<Record<string, Schema.Json>>;
 }
 
-const Body = Schema.fromJsonString(
-  Schema.Record(Schema.String, Schema.Unknown),
-);
+const Body = Schema.fromJsonString(Schema.JsonObject);
+
+/** A string field of the request body; any other value reads as `''`. */
+export const bodyString = (request: Request, field: string) => {
+  const value = request.body[field];
+
+  return Predicate.isString(value) ? value : '';
+};
 
 export const notFound = (message: string) =>
   Response.json(
@@ -44,27 +49,33 @@ export const fakeApi = <E>(
   route: (request: Request) => Effect.Effect<Response, E>,
 ) => {
   const sent: Array<Sent> = [];
+
   const client = HttpClient.make((request, url) =>
     Effect.gen(function* () {
       const text = Predicate.isTagged(request.body, 'Uint8Array')
         ? new TextDecoder().decode(request.body.body)
         : '';
+
       const body = yield* Schema.decodeEffect(Body)(text === '' ? '{}' : text);
       const path = url.pathname;
       sent.push({ method: request.method, path, body });
+
       const response = yield* route({
         method: request.method,
         path,
         query: url.searchParams,
         body,
       });
+
       return HttpClientResponse.fromWeb(request, response);
     }).pipe(Effect.orDie),
   );
+
   const layer = Layer.mergeAll(
     fromApiKey({ apiKey: Redacted.make('token'), apiBaseUrl: API }),
     Layer.succeed(HttpClient.HttpClient, client),
   );
+
   return { sent, layer };
 };
 
@@ -80,9 +91,11 @@ const hasDiffAndRead = <S extends { diff?: unknown; read?: unknown }>(
 export const providerOf = <R extends ResourceLike>(type: R['Type']) =>
   Effect.gen(function* () {
     const provider = yield* Provider.Provider<R>(type);
+
     if (!hasDiffAndRead(provider)) {
       return yield* Effect.die(`${type} has no diff or read`);
     }
+
     return provider;
   });
 

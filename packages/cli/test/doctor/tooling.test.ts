@@ -55,6 +55,7 @@ describe('tooling doctor checks', () => {
           },
         },
       });
+
       const found = yield* failures(shoemakerVersions, files);
       assert.deepStrictEqual(
         Array.map(found, (f) => [f.message, f.path]),
@@ -69,12 +70,14 @@ describe('tooling doctor checks', () => {
           ],
         ],
       );
+
       const pinned = yield* rootOnly({
         workspaces: {
           packages: [],
           catalog: { 'shoemaker-oxlint-config': `^${cliVersion}` },
         },
       });
+
       const pinnedVersionFailures = yield* failures(shoemakerVersions, pinned);
       assert.lengthOf(pinnedVersionFailures, 0);
     }),
@@ -86,13 +89,16 @@ describe('tooling doctor checks', () => {
         'turbo.jsonc': '{}',
         'apps/api/turbo.json': '{}',
       });
+
       assert.deepStrictEqual(
         Array.map(found, (f) => f.fix),
         ['rename it to turbo.jsonc'],
       );
+
       const rootTurboFailures = yield* failures(turboJsonc, {
         'turbo.jsonc': '{}',
       });
+
       assert.lengthOf(rootTurboFailures, 0);
       const nxOnlyFailures = yield* failures(turboJsonc, { 'nx.json': '{}' });
       assert.lengthOf(nxOnlyFailures, 0);
@@ -107,6 +113,7 @@ describe('tooling doctor checks', () => {
           name,
           scripts,
         });
+
         const copied = yield* jsonFiles({
           'package.json': rootWith({ scripts: { typecheck: 'tsc --noEmit' } }),
           'apps/web/package.json': pkg('@demo/web', {
@@ -116,11 +123,13 @@ describe('tooling doctor checks', () => {
             typecheck: 'tsc --noEmit -p tsconfig.app.json',
           }),
         });
+
         const copies = yield* failures(turboTaskCommands, {
           ...copied,
           'turbo.jsonc':
             '{\n  // shared\n  "tasks": { "typecheck": { "command": ["bun", "run", "tsc", "--noEmit"] } },\n}\n',
         });
+
         assert.deepStrictEqual(
           Array.map(copies, (f) => f.fix),
           ['delete the copies so the shared turbo.jsonc command applies'],
@@ -142,20 +151,24 @@ describe('tooling doctor checks', () => {
             build: 'tsdown',
           }),
         });
+
         const everywhere = yield* failures(turboTaskCommands, {
           'turbo.jsonc': '{ "tasks": {} }',
           ...packages,
         });
+
         assert.lengthOf(everywhere, 1);
         const [shared] = everywhere;
         assert.include(shared?.message, 'oxlint:check');
         assert.notInclude(shared?.message, 'prepack');
         assert.notInclude(shared?.message, 'build');
+
         // nx runs package scripts, so the copies are how it works there.
         const turboCommandFailures = yield* failures(turboTaskCommands, {
           'nx.json': '{}',
           ...packages,
         });
+
         assert.lengthOf(turboCommandFailures, 0);
       }),
   );
@@ -170,6 +183,7 @@ describe('tooling doctor checks', () => {
           'oxlint:check': 'oxlint .',
         },
       });
+
       const found = yield* failures(scriptNames, files);
       assert.include(
         found[0]?.message ?? '',
@@ -190,11 +204,13 @@ describe('tooling doctor checks', () => {
       const vitestScript = yield* rootOnly({ scripts: { test: 'vitest run' } });
       const vitestScriptFailures = yield* failures(bunTest, vitestScript);
       assert.lengthOf(vitestScriptFailures, 0);
+
       const onBun = yield* failures(bunTest, {
         ...bunScript,
         'shoemaker.config.ts':
           "export default defineConfig({ testRunner: 'bun' });\n",
       });
+
       assert.lengthOf(onBun, 0);
     }),
   );
@@ -205,19 +221,24 @@ describe('tooling doctor checks', () => {
         scripts: { prepare: 'effect-tsgo patch --oxlint' },
         devDependencies: { '@effect/tsgo': 'catalog:' },
       });
+
       const okTsgoFailures = yield* failures(effectTsgo, ok);
       assert.lengthOf(okTsgoFailures, 0);
+
       const noOxlint = yield* rootOnly({
         scripts: { prepare: 'effect-tsgo patch' },
         devDependencies: { '@effect/tsgo': 'catalog:' },
       });
+
       assert.include(
         (yield* failures(effectTsgo, noOxlint))[0]?.message ?? '',
         '"effect-tsgo patch"',
       );
+
       const ls = yield* rootOnly({
         devDependencies: { '@effect/language-service': '^0.1.0' },
       });
+
       assert.include(
         (yield* failures(effectTsgo, ls))[0]?.message ?? '',
         'without @effect/tsgo',
@@ -229,12 +250,15 @@ describe('tooling doctor checks', () => {
     Effect.gen(function* () {
       const effect = { dependencies: { effect: 'catalog:' } };
       const plugin = { name: '@effect/language-service', diagnostics: false };
+
       const inherits = yield* jsonFiles({
         'package.json': rootWith(effect),
         'tsconfig.json': { extends: 'shoemaker-typescript-config' },
       });
+
       const inheritsFailures = yield* failures(effectImportStyle, inherits);
       assert.lengthOf(inheritsFailures, 0);
+
       const namespace = yield* jsonFiles({
         'package.json': rootWith(effect),
         'pkg/tsconfig.json': {
@@ -243,21 +267,26 @@ describe('tooling doctor checks', () => {
           },
         },
       });
+
       const namespaceFailures = yield* failures(effectImportStyle, namespace);
       assert.lengthOf(namespaceFailures, 0);
+
       const dropped = yield* jsonFiles({
         'package.json': rootWith(effect),
         'tsconfig.json': { compilerOptions: { plugins: [plugin] } },
       });
+
       const droppedFailures = yield* failures(effectImportStyle, dropped);
       assert.deepStrictEqual(
         Array.map(droppedFailures, (f) => f.path),
         ['tsconfig.json'],
       );
+
       const noEffect = yield* jsonFiles({
         'package.json': rootWith({}),
         'tsconfig.json': { compilerOptions: { plugins: [plugin] } },
       });
+
       const noEffectFailures = yield* failures(effectImportStyle, noEffect);
       assert.lengthOf(noEffectFailures, 0);
     }),
@@ -273,6 +302,7 @@ describe('tooling doctor checks', () => {
         },
         workspaces: { packages: [], catalog: { typescript: '~5.9.3' } },
       });
+
       const found = yield* failures(typescript7, files);
       assert.deepStrictEqual(
         Array.map(found, (f) => f.fix),
@@ -283,10 +313,12 @@ describe('tooling doctor checks', () => {
         ],
       );
       assert.include(found[2]?.message ?? '', '~5.9.3');
+
       const current = yield* rootOnly({
         scripts: { typecheck: 'tsc --noEmit' },
         devDependencies: { typescript: '^7.0.2' },
       });
+
       const typescript7Failures = yield* failures(typescript7, current);
       assert.lengthOf(typescript7Failures, 0);
     }),
@@ -298,12 +330,14 @@ describe('tooling doctor checks', () => {
       const bunVersionFailures = yield* failures(bunVersion, root);
       assert.lengthOf(bunVersionFailures, 0);
       const oldBun = yield* rootOnly({ packageManager: 'bun@1.3.5' });
+
       const found = yield* failures(bunVersion, {
         ...oldBun,
         'flake.nix':
           'url = "https://github.com/oven-sh/bun/releases/download/bun-v1.3.14/bun-linux-x64.zip";',
         'apps/api/Dockerfile': 'FROM oven/bun:1.3.5\n',
       });
+
       assert.deepStrictEqual(
         Array.map(found, (f) => f.path),
         ['package.json', 'flake.nix'],
@@ -316,6 +350,7 @@ describe('tooling doctor checks', () => {
       const files = yield* jsonFiles({
         'package.json': Record.remove(rootWith({}), 'devEngines'),
       });
+
       const found = yield* failures(bunVersion, files);
       assert.deepStrictEqual(
         Array.map(found, (f) => f.message),
@@ -342,8 +377,10 @@ describe('tooling doctor checks', () => {
           tasks: { 'oxlint:fix': { command: null } },
         },
       });
+
       const found = yield* failures(turboFixUncached, files);
       assert.lengthOf(found, 1);
+
       for (const task of [
         'turbo.jsonc#oxlint:fix',
         'turbo.jsonc#//#knip:fix:danger',
@@ -351,6 +388,7 @@ describe('tooling doctor checks', () => {
       ]) {
         assert.include(found[0]?.message, task);
       }
+
       assert.notInclude(found[0]?.message, 'oxfmt');
       assert.notInclude(found[0]?.message, 'packages/config');
     }),
@@ -359,22 +397,26 @@ describe('tooling doctor checks', () => {
   it.effect('nix-dev-shell: flake.lock, .envrc, copied description', () =>
     Effect.gen(function* () {
       const portfolio = yield* rootOnly({ name: 'portfolio' });
+
       const found = yield* failures(nixDevShell, {
         ...portfolio,
         'flake.nix':
           '{ description = "Elden Ring Compass development environment"; }',
       });
+
       assert.deepStrictEqual(
         Array.map(found, (f) =>
           f.fix === undefined ? undefined : String.slice(0, 12)(f.fix),
         ),
         ['run `nix fla', 'add `use fla', 'update the f'],
       );
+
       const nixShellFailures = yield* failures(nixDevShell, {
         'flake.nix': '{ description = "Expo RN devshells"; }',
         'flake.lock': '{}',
         '.envrc': 'use flake\n',
       });
+
       assert.lengthOf(nixShellFailures, 0);
     }),
   );
@@ -385,21 +427,27 @@ describe('tooling doctor checks', () => {
         '.jscpd.json': { threshold: 0, minTokens: 40, minLines: 33 },
         'package.json': rootWith({ scripts: { 'jscpd:check': 'jscpd' } }),
       });
+
       const jscpdFound = yield* failures(jscpd, jscpdFiles);
       assert.include(jscpdFound[0]?.message ?? '', 'minTokens 40 (want 50)');
       const knipScript = yield* rootOnly({ scripts: { 'knip:check': 'knip' } });
+
       const knipFound = yield* failures(knip, {
         'knip.json': '{}',
         ...knipScript,
       });
+
       assert.lengthOf(knipFound, 2);
+
       const knipFlags = yield* rootOnly({
         scripts: { 'knip:check': 'knip --no-config-hints --cache' },
       });
+
       const knipFailures = yield* failures(knip, {
         'knip.ts': '',
         ...knipFlags,
       });
+
       assert.lengthOf(knipFailures, 0);
     }),
   );
@@ -421,6 +469,7 @@ describe('tooling doctor checks', () => {
         'scripts/catalog-check.ts': '',
         'scripts/lint/effect-versions-check.ts': '',
       });
+
       assert.include(found[0]?.fix ?? '', 'shoemaker check catalog');
       assert.include(
         found[1]?.message ?? '',
@@ -436,6 +485,7 @@ describe('tooling doctor checks', () => {
         (yield* failures(monorepoLayout, single))[0]?.message ?? '',
         'not a monorepo',
       );
+
       const files = yield* jsonFiles({
         'package.json': rootWith({
           devDependencies: {
@@ -448,6 +498,7 @@ describe('tooling doctor checks', () => {
           name: '@repo/typescript-config',
         },
       });
+
       const found = yield* failures(monorepoLayout, files);
       assert.deepStrictEqual(
         Array.map(found, (f) => f.message),
@@ -475,6 +526,7 @@ describe('tooling doctor checks', () => {
           'packages/layout/package.json': { name: '@acme/layout' },
           'packages/config/package.json': { name: '@acme/config' },
         });
+
         const found = yield* failures(monorepoLayout, files);
         assert.lengthOf(found, 1);
         assert.include(found[0]?.message ?? '', '@acme/model');
@@ -488,15 +540,19 @@ describe('tooling doctor checks', () => {
   it.effect('no-git-hooks and vscode', () =>
     Effect.gen(function* () {
       const husky = yield* rootOnly({ devDependencies: { husky: '^9' } });
+
       const huskyFailures = yield* failures(gitHooks, {
         ...husky,
         '.husky/pre-commit': '',
       });
+
       assert.lengthOf(huskyFailures, 1);
+
       const vscodeFormatterFailures = yield* failures(vscode, {
         '.vscode/settings.json':
           '{ "editor.defaultFormatter": "oxc.oxc-vscode" }',
       });
+
       assert.lengthOf(vscodeFormatterFailures, 0);
       const emptyVscodeFailures = yield* failures(vscode, {});
       assert.lengthOf(emptyVscodeFailures, 1);

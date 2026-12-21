@@ -62,7 +62,9 @@ const assignedKeys = (text: string) =>
       const match = ASSIGNMENT.exec(line);
       const key = match?.[1];
       const value = String.trim(match?.[2] ?? '');
+
       if (key === undefined || /^(?:#.*|""|'')?$/u.test(value)) return [];
+
       return [key];
     }),
     Array.dedupe,
@@ -71,6 +73,7 @@ const assignedKeys = (text: string) =>
 const retiredFindings = Effect.fnUntraced(function* (repo: Repo) {
   const findings: Array<Finding> = [];
   const leftover = yield* globAll(repo, RETIRED_FILES);
+
   for (const path of leftover) {
     findings.push(
       fail(`${path} belongs to a retired secrets manager`, {
@@ -79,6 +82,7 @@ const retiredFindings = Effect.fnUntraced(function* (repo: Repo) {
       }),
     );
   }
+
   for (const path of yield* globAll(repo, INFISICAL_CLI_CONFIG)) {
     findings.push(
       fail(
@@ -90,7 +94,9 @@ const retiredFindings = Effect.fnUntraced(function* (repo: Repo) {
       ),
     );
   }
+
   const envrc = yield* repo.read('.envrc');
+
   if (envrc !== undefined && retiredToolLines(envrc).length > 0) {
     findings.push(
       fail('.envrc runs a retired secrets manager, which now loads nothing', {
@@ -99,7 +105,9 @@ const retiredFindings = Effect.fnUntraced(function* (repo: Repo) {
       }),
     );
   }
+
   const flake = yield* repo.read('flake.nix');
+
   if (flake !== undefined && retiredToolLines(flake).length > 0) {
     findings.push(
       fail('flake.nix installs a retired secrets manager', {
@@ -108,20 +116,26 @@ const retiredFindings = Effect.fnUntraced(function* (repo: Repo) {
       }),
     );
   }
+
   const manifests = yield* manifestsOf(repo);
+
   for (const manifest of manifests) {
     const manifestPath =
       manifest.dir === '' || manifest.dir === '.'
         ? 'package.json'
         : `${manifest.dir}/package.json`;
+
     const deps = Array.filter(Record.keys(allDeps(manifest.pkg)), isVarlockDep);
     const { workspaces } = manifest.pkg;
+
     const catalogMap =
       workspaces !== undefined && 'catalog' in workspaces
         ? (workspaces.catalog ?? {})
         : {};
+
     const catalog = Array.filter(Record.keys(catalogMap), isVarlockDep);
     const found = Array.dedupe([...deps, ...catalog]);
+
     if (found.length > 0) {
       findings.push(
         fail(
@@ -134,6 +148,7 @@ const retiredFindings = Effect.fnUntraced(function* (repo: Repo) {
       );
     }
   }
+
   return findings;
 });
 
@@ -142,6 +157,7 @@ const retiredFindings = Effect.fnUntraced(function* (repo: Repo) {
 // can't live in Infisical.
 const isCheckedDotenv = (filePath: string) => {
   const base = Array.lastNonEmpty(String.split(filePath, '/'));
+
   return (
     (base === '.env' || String.startsWith('.env.')(base)) &&
     base !== '.env.example' &&
@@ -158,11 +174,13 @@ const dotenvFindings = Effect.fnUntraced(function* (
   const manifests = yield* manifestsOf(repo);
   const dirs = Array.dedupe(['', ...Array.map(manifests, (m) => m.dir)]);
   const candidates = new Set<string>();
+
   for (const dir of dirs) {
     for (const file of DOTENV_NAMES) {
       candidates.add(dir === '' || dir === '.' ? file : `${dir}/${file}`);
     }
   }
+
   for (const matched of yield* globAll(repo, ['.env*', '**/.env*'])) {
     if (isCheckedDotenv(matched)) candidates.add(matched);
   }
@@ -172,39 +190,55 @@ const dotenvFindings = Effect.fnUntraced(function* (
     : "set `secrets: 'infisical'` in shoemaker.config.ts, store each value in Infisical (or a Config default in code for non-secrets), and delete the dotenv file";
 
   const findings: Array<Finding> = [];
-  for (const path of Array.sort([...candidates], String.Order)) {
-    const text = yield* repo.read(path);
-    if (text === undefined) continue;
-    const keys = assignedKeys(text);
-    if (keys.length === 0) continue;
-    findings.push(
-      fail(`${path} assigns env variables: ${listSome(keys, 5)}`, {
-        path,
-        fix,
-      }),
-    );
-  }
+
+  yield* Effect.forEach(
+    Array.sort([...candidates], String.Order),
+    Effect.fnUntraced(function* (path) {
+      const text = yield* repo.read(path);
+
+      if (text === undefined) return;
+      const keys = assignedKeys(text);
+
+      if (keys.length === 0) return;
+      findings.push(
+        fail(`${path} assigns env variables: ${listSome(keys, 5)}`, {
+          path,
+          fix,
+        }),
+      );
+    }),
+    { concurrency: 1, discard: true },
+  );
+
   return findings;
 });
 
 const stackDotenvFindings = Effect.fnUntraced(function* (repo: Repo) {
   const stacks = yield* globAll(repo, ['alchemy.run.ts', 'infra/**/*.ts']);
   const findings: Array<Finding> = [];
-  for (const path of stacks) {
-    const text = yield* repo.read(path);
-    if (text === undefined) continue;
-    if (
-      STACK_DOTENV.test(text) ||
-      (SECRETS_IMPORT.test(text) && DIRECT_DOTENV.test(text))
-    ) {
-      findings.push(
-        fail(`${path} loads secrets from a dotenv file (Secrets.DotEnv)`, {
-          path,
-          fix: 'remove Secrets.DotEnv from the stack and load values from Infisical (infra/infisical.ts) instead',
-        }),
-      );
-    }
-  }
+
+  yield* Effect.forEach(
+    stacks,
+    Effect.fnUntraced(function* (path) {
+      const text = yield* repo.read(path);
+
+      if (text === undefined) return;
+
+      if (
+        STACK_DOTENV.test(text) ||
+        (SECRETS_IMPORT.test(text) && DIRECT_DOTENV.test(text))
+      ) {
+        findings.push(
+          fail(`${path} loads secrets from a dotenv file (Secrets.DotEnv)`, {
+            path,
+            fix: 'remove Secrets.DotEnv from the stack and load values from Infisical (infra/infisical.ts) instead',
+          }),
+        );
+      }
+    }),
+    { concurrency: 1, discard: true },
+  );
+
   return findings;
 });
 
@@ -215,11 +249,13 @@ export const secretsBackend: DoctorCheck = {
   run: Effect.fnUntraced(function* (repo) {
     const configText = yield* repo.read('shoemaker.config.ts');
     const infisical = isInfisicalConfig(configText);
+
     const findings: Array<Finding> = [
       ...(yield* retiredFindings(repo)),
       ...(yield* dotenvFindings(repo, infisical)),
       ...(yield* stackDotenvFindings(repo)),
     ];
+
     return findings.length > 0
       ? findings
       : [pass('values live only in the secrets backend')];

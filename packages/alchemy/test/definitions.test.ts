@@ -22,6 +22,7 @@ const definitionsStackPath = (path: Path.Path) =>
   path.resolve(import.meta.dirname, './fixtures/definitions-stack.ts');
 
 const evaluations = () =>
+  // SAFETY: the fixture stack sets this counter on globalThis; an unset one reads as undefined, which the default covers
   (globalThis as { definitionsStackEvaluations?: number })
     .definitionsStackEvaluations ?? 0;
 
@@ -34,11 +35,13 @@ describe('secretDefinitions loading', () => {
         // This file imports the fixture itself (for its fake store), which
         // may count once in vitest's own module graph.
         const before = evaluations();
+
         const first = yield* loadStackSecrets({
           entrypoint: definitionsStackPath(path),
           stage: 'prod',
           shellEnv: { USER: 'alice' },
         });
+
         const afterFirst = evaluations();
         yield* loadStackSecrets({
           entrypoint: definitionsStackPath(path),
@@ -66,6 +69,7 @@ describe('secretDefinitions loading', () => {
   it.effect('loads a stack without secretDefinitions as before', () =>
     Effect.gen(function* () {
       const path = yield* Path.Path;
+
       const result = yield* loadStackSecrets({
         entrypoint: path.resolve(
           import.meta.dirname,
@@ -74,6 +78,7 @@ describe('secretDefinitions loading', () => {
         stage: 'prod',
         shellEnv: { USER: 'alice' },
       });
+
       assert.isUndefined(result.definitions);
       assert.strictEqual(result.loaded.API_KEY, 'prod-secret-key-987654');
     }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
@@ -91,6 +96,7 @@ const run = (
     const path = yield* Path.Path;
     let stdout = '';
     let stderr = '';
+
     const code = yield* runCli(['-c', definitionsStackPath(path), ...argv], {
       shellEnv: { ...readProcessEnv(), USER: 'alice', ...options.shellEnv },
       stdoutIsTty: false,
@@ -104,6 +110,7 @@ const run = (
       forwardSignals: false,
       readValue: () => Effect.succeed(options.value ?? ''),
     });
+
     return { code, stdout, stderr };
   });
 
@@ -168,6 +175,7 @@ describe('alchemy-shell check', () => {
       const { stdout } = yield* run(['check', '--stage', 'dev_alice'], {
         shellEnv: { SENTRY_AUTH_TOKEN: 'shell-token-value-0000' },
       });
+
       assert.match(stdout, /empty +SENTRY_AUTH_TOKEN/u);
       assert.notInclude(stdout, 'shell-token-value-0000');
     }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
@@ -177,6 +185,7 @@ describe('alchemy-shell check', () => {
     Effect.gen(function* () {
       const path = yield* Path.Path;
       let stderr = '';
+
       const code = yield* runCli(
         [
           'check',
@@ -192,6 +201,7 @@ describe('alchemy-shell check', () => {
           },
         },
       );
+
       assert.strictEqual(code, 1);
       assert.include(stderr, 'defines no secrets');
       assert.include(stderr, 'secretDefinitions');
@@ -210,6 +220,7 @@ describe('alchemy-shell checks before running', () => {
         '--',
         ...marker,
       ]);
+
       assert.strictEqual(code, 1);
       assert.notInclude(stdout, 'started');
       assert.include(stderr, 'MAC_SIGNING_P12_BASE64');
@@ -229,6 +240,7 @@ describe('alchemy-shell checks before running', () => {
         '--',
         ...marker,
       ]);
+
       assert.strictEqual(code, 0);
       assert.include(stdout, 'started');
     }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
@@ -244,6 +256,7 @@ describe('alchemy-shell checks before running', () => {
         '--',
         ...marker,
       ]);
+
       assert.strictEqual(code, 1);
       assert.notInclude(stdout, 'started');
       assert.match(stderr, /empty +SENTRY_AUTH_TOKEN/u);
@@ -259,6 +272,7 @@ describe('alchemy-shell checks before running', () => {
         '--',
         ...marker,
       ]);
+
       assert.strictEqual(code, 0);
       assert.include(stdout, 'started');
     }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
@@ -271,10 +285,12 @@ describe('alchemy-shell set', () => {
     () =>
       Effect.gen(function* () {
         const before = fakeWrites().length;
+
         const { code, stdout, stderr } = yield* run(
           ['set', 'SENTRY_AUTH_TOKEN', '--stage', 'prod', '--replace'],
           { value: 'new-sentry-token-555\n' },
         );
+
         assert.strictEqual(code, 0, stderr);
         assert.deepStrictEqual(fakeWrites().slice(before), [
           {
@@ -295,10 +311,12 @@ describe('alchemy-shell set', () => {
   it.effect('keeps the newline with --raw', () =>
     Effect.gen(function* () {
       const before = fakeWrites().length;
+
       const { code } = yield* run(
         ['set', 'DISCORD_WEBHOOK_URL', '--stage', 'prod', '--raw'],
         { value: 'https://hooks.example/abc\n' },
       );
+
       assert.strictEqual(code, 0);
       assert.strictEqual(
         fakeWrites()[before]?.value,
@@ -356,6 +374,7 @@ describe('alchemy-shell set', () => {
         assert.strictEqual(code, 1);
         assert.match(stderr, message);
         assert.strictEqual(fakeWrites().length, before);
+
         if (Str.trim(value) !== '') {
           assert.notInclude(stdout + stderr, Str.trim(value));
         }

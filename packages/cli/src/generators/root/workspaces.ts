@@ -28,12 +28,17 @@ export interface Workspace {
 // Every workspace package shoemaker generates, in a stable order. Renderers that
 // list packages (vitest projects, nx project.json stubs, knip) read this.
 export const workspaces = (ctx: GenContext): ReadonlyArray<Workspace> => [
-  ...Array.map(ctx.config.apps, (app) => ({
-    dir: `apps/${app.name}`,
-    name: ctx.pkg(app.name),
-    kind: app.kind,
-    ...(app.kind === 'effect-ui' ? { rendering: renderingOf(app) } : {}),
-  })),
+  ...Array.map(ctx.config.apps, (app) => {
+    const workspace = {
+      dir: `apps/${app.name}`,
+      name: ctx.pkg(app.name),
+      kind: app.kind,
+    };
+
+    return app.kind === 'effect-ui'
+      ? { ...workspace, rendering: renderingOf(app) }
+      : workspace;
+  }),
   ...Array.map(ctx.config.packages, (pkg) => ({
     dir: `packages/${pkg.name}`,
     name: ctx.pkg(pkg.name),

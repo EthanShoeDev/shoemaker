@@ -31,17 +31,21 @@ export const makeAuthorizedKeyStep = (
   input: AuthorizedKeyInput,
 ): Step<AuthorizedKeyOutput> => {
   const key = Str.trim(input.key);
+
   const step = {
     kind: 'authorizedKey',
     name: `${input.user ?? '~'}:${Arr.lastNonEmpty(Str.split(key, ' '))}`,
   };
+
   const options = { sudo: input.sudo };
   const output = { user: input.user };
+
   // Resolved from the account, not `$HOME`, which is root's under `sudo -H`.
   // An unknown user fails instead of resolving to `/.ssh`.
   const account = Effect.map(Client, (client) =>
     quote(input.user ?? client.user),
   );
+
   const home = Effect.map(
     account,
     (user) =>
@@ -53,11 +57,13 @@ export const makeAuthorizedKeyStep = (
     policy: input.policy,
     check: Effect.gen(function* () {
       const resolveHome = yield* home;
+
       const { stdout } = yield* runOrFail(
         step,
         `${resolveHome}; if grep -qxF ${quote(key)} "$home/.ssh/authorized_keys" 2>/dev/null; then echo yes; else echo no; fi`,
         options,
       );
+
       return Str.trim(stdout) === 'yes'
         ? converged(output)
         : diverged({ authorized: false }, { authorized: true });
@@ -85,6 +91,7 @@ export const makeAuthorizedKeyStep = (
         ),
         options,
       );
+
       return applied(output);
     }),
   };

@@ -1,4 +1,3 @@
-#!/usr/bin/env bun
 /**
  * Spanoptic CLI - TUI trace visualizer for Effect programs
  *
@@ -7,8 +6,7 @@
  *   spanoptic replay <file>           - Replay a previously exported trace
  */
 
-import { BunRuntime, BunServices } from '@effect/platform-bun';
-import { Clock, Console, Effect, FileSystem, Option, References } from 'effect';
+import { Clock, Console, Effect, FileSystem, Option } from 'effect';
 import { Argument, Command, Flag } from 'effect/cli';
 
 import { demoProgram } from './demo-program.ts';
@@ -32,19 +30,19 @@ const writeTrace = Effect.fnUntraced(function* (
   yield* Console.log(`\nTrace exported to ${filename}`);
 });
 
-// onExport is a plain callback fired from a key press, so the write is
-// forked with the command's services rather than awaited by the TUI.
-const exportHandler = Effect.fnUntraced(function* (
+// The TUI's options take an Effect that needs nothing, so the export carries
+// the command's FileSystem with it. A failed export is reported and the TUI
+// stays open.
+const exportTrace = Effect.fnUntraced(function* (
   output: Option.Option<string>,
 ) {
   const context = yield* Effect.context<FileSystem.FileSystem>();
-  return (data: TraceExport) => {
-    Effect.runForkWith(context)(
-      writeTrace(data, output).pipe(
-        Effect.catch((error) => Console.error(String(error))),
-      ),
+
+  return (data: TraceExport) =>
+    writeTrace(data, output).pipe(
+      Effect.catch((error) => Console.error(String(error))),
+      Effect.provideContext(context),
     );
-  };
 });
 
 const demoCommand = Command.make(
@@ -59,7 +57,7 @@ const demoCommand = Command.make(
   Effect.fnUntraced(function* ({ output }) {
     yield* traceVisualize(demoProgram, {
       serviceName: 'spanoptic-demo',
-      onExport: yield* exportHandler(output),
+      onExport: yield* exportTrace(output),
     });
   }),
 ).pipe(Command.withDescription('Run a demo trace visualization'));
@@ -84,23 +82,16 @@ const replayCommand = Command.make(
     yield* Effect.sleep('500 millis');
 
     yield* replayVisualize(data, {
-      onExport: yield* exportHandler(Option.none()),
+      onExport: yield* exportTrace(Option.none()),
     });
   }),
 ).pipe(Command.withDescription('Replay a previously exported trace'));
 
-const spanoptic = Command.make('spanoptic', {}, () =>
+export const spanoptic = Command.make('spanoptic', {}, () =>
   Console.log(
     'Spanoptic - TUI trace visualizer for Effect programs\n\nUse --help to see available commands.',
   ),
 ).pipe(
   Command.withDescription('TUI trace visualizer for Effect programs'),
   Command.withSubcommands([demoCommand, replayCommand]),
-);
-
-Command.run(spanoptic, { version: '0.0.1' }).pipe(
-  // Effect logs would paint over the TUI; traceVisualize captures its own.
-  Effect.provideService(References.MinimumLogLevel, 'None'),
-  Effect.provide(BunServices.layer),
-  BunRuntime.runMain,
 );

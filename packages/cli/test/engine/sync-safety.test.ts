@@ -22,7 +22,9 @@ const planned = (plan: Plan, path: string) => {
   const found = Option.getOrUndefined(
     Array.findFirst(plan.files, (f) => f.path === path),
   );
+
   assert.isDefined(found, `${path} is in the plan`);
+
   return {
     action: found?.action,
     reason: found?.reason,
@@ -42,14 +44,18 @@ const sync = (
     const plan = yield* makePlan(makeMemoryRepo(disk), generated, lock, {
       force,
     });
-    const after: Record<string, string> = { ...disk };
+
+    const after = { ...disk };
+
     for (const p of plan.files) {
       if (p.action === 'create' || p.action === 'update')
         after[p.path] = p.after;
     }
+
     const written = yield* nextLock(lock, plan, '0.0.0');
     const text = yield* renderLock(written);
     const next = yield* parseLock(text);
+
     return { plan, disk: after, lock: next };
   });
 
@@ -66,26 +72,31 @@ describe('dependency versions are a floor', () => {
   it.effect('a raised version survives a sync that changes the file', () =>
     Effect.gen(function* () {
       const first = yield* sync({}, [generated('vitest', '^0.1.0')], undefined);
+
       const raised = {
         'package.json': String.replace(
           '^0.1.0',
           '^0.2.1',
         )(read(first.disk, 'package.json')),
       };
+
       const unchanged = yield* sync(
         raised,
         [generated('vitest', '^0.1.0')],
         first.lock,
       );
+
       assert.strictEqual(
         planned(unchanged.plan, 'package.json').action,
         'unchanged',
       );
+
       const next = yield* sync(
         raised,
         [generated('vitest run', '^0.1.0')],
         first.lock,
       );
+
       const { action, after } = planned(next.plan, 'package.json');
       assert.strictEqual(action, 'update');
       assert.include(after, '"test": "vitest run"');
@@ -96,11 +107,13 @@ describe('dependency versions are a floor', () => {
   it.effect('a newer generated version replaces an older one', () =>
     Effect.gen(function* () {
       const first = yield* sync({}, [generated('vitest', '^0.2.1')], undefined);
+
       const next = yield* sync(
         first.disk,
         [generated('vitest', '^0.3.0')],
         first.lock,
       );
+
       const { action, after } = planned(next.plan, 'package.json');
       assert.strictEqual(action, 'update');
       assert.include(after, '"shoemaker-oxlint-config": "^0.3.0"');
@@ -110,17 +123,20 @@ describe('dependency versions are a floor', () => {
   it.effect('turning a version into another kind of spec is a hand edit', () =>
     Effect.gen(function* () {
       const first = yield* sync({}, [generated('vitest', '^0.1.0')], undefined);
+
       const edited = {
         'package.json': String.replace(
           '^0.1.0',
           'file:../oxlint-config',
         )(read(first.disk, 'package.json')),
       };
+
       const next = yield* sync(
         edited,
         [generated('vitest run', '^0.1.0')],
         first.lock,
       );
+
       assert.strictEqual(planned(next.plan, 'package.json').action, 'conflict');
     }),
   );
@@ -144,12 +160,14 @@ describe('owned key / region set changes between versions', () => {
       Effect.gen(function* () {
         const v1 = [jsonMerge('package.json', { scripts: { a: 'x' } })];
         const first = yield* sync({}, v1, undefined);
+
         const edited = {
           'package.json': String.replace(
             '"x"',
             '"mine"',
           )(read(first.disk, 'package.json')),
         };
+
         const v2 = [jsonMerge('package.json', { scripts: { a: 'x', b: 'y' } })];
         const second = yield* sync(edited, v2, first.lock);
         assert.strictEqual(
@@ -170,10 +188,13 @@ describe('owned key / region set changes between versions', () => {
             'managed',
           ),
         ];
+
         const first = yield* sync({}, v1, undefined);
+
         const v2 = [
           file('a.ts', `${region('one', 'const a = 2;')}\n`, 'managed'),
         ];
+
         const second = yield* sync(first.disk, v2, first.lock);
         assert.strictEqual(planned(second.plan, 'a.ts').action, 'update');
         assert.include(read(second.disk, 'a.ts'), 'const a = 2;');
@@ -191,8 +212,10 @@ describe('owned key / region set changes between versions', () => {
             'managed',
           ),
         ];
+
         const first = yield* sync({}, v1, undefined);
         const mine = `${read(first.disk, 'AGENTS.md')}\n## My notes\nkeep me\n`;
+
         const v2 = [
           file(
             'AGENTS.md',
@@ -200,6 +223,7 @@ describe('owned key / region set changes between versions', () => {
             'managed',
           ),
         ];
+
         const second = yield* sync({ 'AGENTS.md': mine }, v2, first.lock);
         const agents = planned(second.plan, 'AGENTS.md');
         assert.strictEqual(agents.action, 'update');
@@ -220,12 +244,15 @@ describe('owned key / region set changes between versions', () => {
     () =>
       Effect.gen(function* () {
         const generated = jsonMerge('package.json', { scripts: { a: 'x' } });
+
         const disk = {
           'package.json': '{\n  "scripts": {\n    "a": "x"\n  }\n}\n',
         };
+
         const canonical = yield* canonicalJson(
           ownedProjection({ scripts: { a: 'x' } }, { scripts: { a: 'x' } }),
         );
+
         // What a lock written before owned sets were recorded holds.
         const legacy: Lock = {
           cliVersion: '0.0.0',
@@ -236,6 +263,7 @@ describe('owned key / region set changes between versions', () => {
             },
           },
         };
+
         const same = yield* sync(disk, [generated], legacy);
         assert.strictEqual(
           planned(same.plan, 'package.json').action,
@@ -264,17 +292,21 @@ describe('managed regions', () => {
             'managed',
           ),
         ];
+
         const first = yield* sync({}, generated, undefined);
         const duplicated = `${read(first.disk, 'AGENTS.md')}\n${region('rules', 'generated v1', '<!--')}\n`;
+
         const edited = String.replace(
           'generated v1',
           'MY HAND EDIT',
         )(duplicated);
+
         const second = yield* sync(
           { 'AGENTS.md': edited },
           generated,
           first.lock,
         );
+
         const agents = planned(second.plan, 'AGENTS.md');
         assert.strictEqual(agents.action, 'conflict');
         assert.include(agents.reason ?? '', 'more than once: rules');
@@ -287,10 +319,13 @@ describe('managed regions', () => {
       const generated = [
         file('AGENTS.md', `# A\n${region('rules', 'v2', '<!--')}\n`, 'managed'),
       ];
+
       const example = `\`\`\`md\n${region('rules', 'an example', '<!--')}\n\`\`\``;
+
       const disk = {
         'AGENTS.md': `# A\n${example}\n${region('rules', 'v1', '<!--')}\n`,
       };
+
       const first = yield* sync(disk, generated, undefined, ['AGENTS.md']);
       assert.strictEqual(
         read(first.disk, 'AGENTS.md'),
@@ -308,6 +343,7 @@ describe('managed regions', () => {
           'managed',
         ),
       ];
+
       const first = yield* sync({}, generated, undefined);
       // The user deleted region `two` and wrote their own notes.
       const mine = `# A\n\n${region('one', 'gen one', '<!--')}\n\n## My notes\nkeep me\n`;
@@ -315,9 +351,11 @@ describe('managed regions', () => {
       const agents = planned(blocked.plan, 'AGENTS.md');
       assert.strictEqual(agents.action, 'conflict');
       assert.include(agents.reason ?? '', 'missing shoemaker region(s): two');
+
       const forced = yield* sync({ 'AGENTS.md': mine }, generated, first.lock, [
         'AGENTS.md',
       ]);
+
       assert.strictEqual(
         read(forced.disk, 'AGENTS.md'),
         `# A\n\n${region('one', 'gen one', '<!--')}\n\n${region('two', 'gen two', '<!--')}\n\n## My notes\nkeep me\n`,
@@ -408,6 +446,7 @@ describe('a seed that moved', () => {
         after,
         third.lock,
       );
+
       assert.strictEqual(planned(renamed.plan, moved).action, 'skip');
       assert.strictEqual(read(renamed.disk, moved), 'export default 3;\n');
       assert.deepStrictEqual(renamed.plan.orphans, []);
@@ -500,10 +539,12 @@ describe('line endings', () => {
           'managed',
         ),
       ];
+
       const disk = {
         '.gitignore':
           '# shoemaker:begin shoemaker\r\nnode_modules\r\n# shoemaker:end shoemaker\r\n\r\nmine\r\n',
       };
+
       const first = yield* sync(disk, generated, undefined, ['**']);
       assert.strictEqual(
         read(first.disk, '.gitignore'),
@@ -521,12 +562,14 @@ describe('line endings', () => {
     Effect.gen(function* () {
       const v1 = [jsonMerge('package.json', { name: 'x' })];
       const first = yield* sync({}, v1, undefined);
+
       const crlf = {
         'package.json': String.replaceAll(
           '\n',
           '\r\n',
         )(read(first.disk, 'package.json')),
       };
+
       const v2 = [jsonMerge('package.json', { name: 'x', type: 'module' })];
       const second = yield* sync(crlf, v2, first.lock);
       assert.strictEqual(planned(second.plan, 'package.json').action, 'update');

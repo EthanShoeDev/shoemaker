@@ -14,15 +14,15 @@ import { Headers } from 'effect/http';
 import { AccessRules } from '../core/access-rules.ts';
 import type { AuditedAction, Permissions } from '../core/annotations.ts';
 import {
+  ActionUnaudited,
   AuditLog,
   AuditTrail,
   type AuditTarget,
   type NewAuditEntry,
 } from '../core/audit.ts';
 import { type AdminCaller, CurrentAdmin } from '../core/caller.ts';
-import { Forbidden, Unauthorized } from '../core/errors.ts';
+import { AdminSetupError, Forbidden, Unauthorized } from '../core/errors.ts';
 import { AdminSessions, isBanActive } from '../core/ports.ts';
-import { AdminSetupError } from './setup-error.ts';
 
 // One call, whatever transport it came by.
 export interface AdminRequest {
@@ -43,10 +43,11 @@ const refuse = (message: string) => Effect.fail(Forbidden.make({ message }));
 // What a browser would send as `Origin` for a listed address.
 const originOf = (listed: string) => {
   const origin = URL.canParse(listed) ? new URL(listed) : undefined;
+
   return origin === undefined ||
     origin.origin === 'null' ||
     origin.href !== `${origin.origin}/`
-    ? Effect.die(
+    ? Effect.fail(
         AdminSetupError.make({
           message: `"${listed}" is not an origin: a scheme, a host and a port`,
         }),
@@ -60,31 +61,38 @@ const make = Effect.fnUntraced(function* (options: {
   const rules = yield* AccessRules;
   const sessions = yield* AdminSessions;
   const log = yield* AuditLog;
+
   const origins = yield* Effect.forEach(options.origins, originOf, {
     concurrency: 1,
   }).pipe(Effect.map((listed) => new Set(listed)));
 
   const findCaller = Effect.fnUntraced(function* (headers: Headers.Headers) {
     const found = yield* sessions.find(headers);
+
     if (Option.isNone(found)) {
       return yield* Unauthorized.make({ message: 'Sign in to use the admin.' });
     }
+
     const { user, impersonatedBy } = found.value;
     // Better Auth checks a ban only when a session is created, so a session
     // that outlived one is caught here.
     const now = yield* DateTime.now;
+
     if (isBanActive(user.ban, now)) {
       return yield* Unauthorized.make({ message: 'This account is banned.' });
     }
+
     if (impersonatedBy !== null) {
       return yield* refuse('Stop impersonating to use the admin.');
     }
+
     const caller: AdminCaller = {
       id: user.id,
       email: user.email,
       roles: user.roles,
       credential: { kind: 'session' },
     };
+
     return caller;
   });
 
@@ -94,15 +102,19 @@ const make = Effect.fnUntraced(function* (options: {
   ) {
     const caller = yield* findCaller(request.headers);
     const { permissions } = request;
+
     if (permissions === null) {
       return yield* refuse('This endpoint declares no permissions.');
     }
+
     if (caller.credential.kind === 'session' && request.unsafeMethod) {
       const origin = Headers.get(request.headers, 'origin');
+
       if (Option.isNone(origin) || !origins.has(origin.value)) {
         return yield* refuse('This did not come from the admin’s own pages.');
       }
     }
+
     // Startup refuses both, unless an API was mounted around it.
     if (
       Array.isReadonlyArrayNonEmpty(rules.undefinedIn(permissions)) ||
@@ -111,9 +123,11 @@ const make = Effect.fnUntraced(function* (options: {
     ) {
       return yield* refuse('Your account can’t do that.');
     }
+
     if (request.unsafeMethod && request.audited === null && !request.readOnly) {
       return yield* refuse('This endpoint names no action to record.');
     }
+
     return caller;
   });
 
@@ -148,14 +162,17 @@ const make = Effect.fnUntraced(function* (options: {
     Effect.gen(function* () {
       const caller = yield* authorize(request);
       const { audited, targetId } = request;
+
       const target = yield* Ref.make<AuditTarget | null>(
         audited?.targetKind === undefined || targetId === undefined
           ? null
           : { kind: audited.targetKind, id: targetId },
       );
+
       const detail = yield* Ref.make<string | null>(null);
       const unchanged = yield* Ref.make(false);
       const acted = yield* Ref.make(false);
+
       const provided = operation.pipe(
         Effect.provideService(CurrentAdmin, caller),
         Effect.provideService(AuditTrail, {
@@ -165,7 +182,9 @@ const make = Effect.fnUntraced(function* (options: {
           nothingChanged: Ref.set(unchanged, true),
         }),
       );
+
       if (audited === null) return yield* provided;
+
       const currentEntry = Effect.gen(function* () {
         const entry: NewAuditEntry = {
           actorId: caller.id,
@@ -174,8 +193,10 @@ const make = Effect.fnUntraced(function* (options: {
           target: yield* Ref.get(target),
           detail: yield* Ref.get(detail),
         };
+
         return entry;
       });
+
       const record = Effect.fnUntraced(function* (value: A) {
         if (!succeeded(value) || (yield* Ref.get(unchanged))) return;
         const entry = yield* currentEntry;
@@ -187,9 +208,10 @@ const make = Effect.fnUntraced(function* (options: {
               cause,
             ),
           ),
-          Effect.orDie,
+          Effect.mapError(() => ActionUnaudited.make({ action: entry.action })),
         );
       });
+
       const logUncertain = Effect.fnUntraced(function* (cause: Cause.Cause<E>) {
         const known =
           !(yield* Ref.get(acted)) &&
@@ -197,6 +219,7 @@ const make = Effect.fnUntraced(function* (options: {
             cause.reasons,
             (reason) => Cause.isFailReason(reason) && !uncertain(reason.error),
           );
+
         if (known) return;
         const entry = yield* currentEntry;
         yield* logUnrecorded(
@@ -205,6 +228,7 @@ const make = Effect.fnUntraced(function* (options: {
           cause,
         );
       });
+
       // A client that hangs up must not separate an action from its entry.
       return yield* Effect.uninterruptible(
         provided.pipe(Effect.tapCause(logUncertain), Effect.tap(record)),

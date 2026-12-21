@@ -43,6 +43,9 @@ export class ReadyTasks extends Domain.Query(
     },
     success: Schema.Array(ReadyTask),
     waitsFor: [ChannelBoard],
+    // The handler's own read of the board can time out as the wait before it
+    // can.
+    rejects: [Domain.ConsistencyTimeout],
     middleware: [Session],
   },
   {
@@ -54,18 +57,23 @@ export class ReadyTasks extends Domain.Query(
 export const ReadyTasksLive = ReadyTasks.toLayer(
   Effect.gen(function* () {
     const boards = yield* ChannelBoard;
+
     return Effect.fn(function* ({ channel, labels }) {
-      const board = yield* boards.get(channel).pipe(Effect.orDie);
+      const board = yield* boards.get(channel);
       const now = yield* Clock.currentTimeMillis;
+
       const threads = Option.match(board, {
         onNone: () => ({}),
         onSome: (b) => b.threads,
       });
+
       return Array.flatMap(Record.toEntries(threads), ([threadId, card]) => {
         const task = card.task;
+
         const claimable =
           Predicate.isTagged(task, 'Ready') ||
           (Predicate.isTagged(task, 'Claimed') && task.leaseUntil <= now);
+
         return claimable && hasAll(card.labels, labels ?? [])
           ? [
               {

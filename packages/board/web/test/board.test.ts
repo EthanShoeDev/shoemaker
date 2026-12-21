@@ -54,6 +54,7 @@ it.effect('signing in sends the token and name; a wrong token says so', () =>
       ...signedIn,
       actor: Option.none(),
     });
+
     // Signed out, nothing is read.
     expect(s.subscriptions).toEqual([]);
     s.send(BoardMessage.ChangedName({ value: ' fixer ' }))
@@ -206,6 +207,7 @@ it.effect('a task claimed by this actor offers its lease actions', () =>
       ...ready,
       task: { _tag: 'Claimed', by: fixer, claim: 'k-1', leaseUntil: 0 },
     };
+
     const s = yield* HtmlScene.make(BoardNoDeps, signedIn);
     s.given((model) => ({
       ...model,

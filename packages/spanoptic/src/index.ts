@@ -51,8 +51,11 @@ export {
 
 export type TraceVisualizeOptions = {
   readonly serviceName: string;
-  /** Called when the user presses `e` to export the trace. */
-  readonly onExport?: (data: TraceExport) => void;
+  /**
+   * Run when the user presses `e` to export the trace, alongside the TUI, and
+   * interrupted when it closes.
+   */
+  readonly onExport?: (data: TraceExport) => Effect.Effect<void>;
 };
 
 const SPINNER_FRAMES = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
@@ -77,20 +80,27 @@ const colors = {
 
 const levelColor = (level: string) => {
   if (level === 'ERROR') return colors.logError;
+
   if (level === 'WARN') return colors.logWarn;
+
   if (level === 'DEBUG') return colors.logDebug;
+
   return colors.logInfo;
 };
 
 const statusColor = (status: SpanInfo['status']) => {
   if (status === 'running') return colors.running;
+
   if (status === 'error') return colors.error;
+
   return colors.success;
 };
 
 const statusLabel = (status: SpanInfo['status']) => {
   if (status === 'running') return 'Running...';
+
   if (status === 'error') return 'Error';
+
   return 'Success';
 };
 
@@ -122,7 +132,7 @@ class SpanopticTUI {
 
   constructor(renderer: CliRenderer, serviceName: string, now: number) {
     this.#renderer = renderer;
-    // The renderer is the context renderables take. Since @opentui/core 0.9.8
+    // SAFETY: the renderer is the context renderables take. Since @opentui/core 0.9.8
     // its `selectionBg` getter returns `RGBA | undefined`, which the context's
     // `selectionBg?: RGBA` refuses under exactOptionalPropertyTypes; a context
     // without one reads as undefined all the same.
@@ -182,7 +192,9 @@ class SpanopticTUI {
       fg: colors.dimText,
       zIndex: 50,
     });
+
     this.#container.add(text);
+
     return text;
   }
 
@@ -199,6 +211,7 @@ class SpanopticTUI {
       this.#logsBox.remove(line);
       line.destroy();
     }
+
     this.#logLines = [];
 
     const selected = this.#selected;
@@ -230,6 +243,7 @@ class SpanopticTUI {
         fg: line.fg,
         zIndex: 151,
       });
+
       this.#logsBox.add(text);
       this.#logLines.push(text);
     }
@@ -237,9 +251,11 @@ class SpanopticTUI {
 
   handleEvent(event: SpanEvent) {
     if (event.type === 'start') this.#now = event.span.startTime;
+
     if (event.type === 'end') this.#now = event.endTime;
     applySpanEvent(this.#spans, event);
     this.#updateFlatSpans();
+
     // An attribute changes only the details: Effect sets a span's attributes
     // one by one as it starts, and the tree costs more to draw.
     if (event.type !== 'attribute') this.render();
@@ -255,6 +271,7 @@ class SpanopticTUI {
 
   #updateFlatSpans() {
     this.#flatSpans = flattenTree(buildSpanTree(this.#spans));
+
     if (this.#selectedIndex >= this.#flatSpans.length) {
       this.#selectedIndex = Math.max(0, this.#flatSpans.length - 1);
     }
@@ -278,42 +295,51 @@ class SpanopticTUI {
   #depth(span: SpanInfo) {
     let depth = 0;
     let current = span;
+
     while (current.parentSpanId !== undefined) {
       const parent = this.#spans.get(current.parentSpanId);
+
       if (parent === undefined) break;
       depth += 1;
       current = parent;
     }
+
     return depth;
   }
 
   #renderSpanLine(span: SpanInfo, index: number, y: number) {
     const isSelected = index === this.#selectedIndex;
+
     const siblings = this.#isTracked(span.parentSpanId)
       ? Array.filter(
           this.#flatSpans,
           (s) => s.parentSpanId === span.parentSpanId,
         )
       : Array.filter(this.#flatSpans, (s) => !this.#isTracked(s.parentSpanId));
+
     const isLast = siblings.at(-1)?.spanId === span.spanId;
 
     const prefix = String.repeat(this.#depth(span))('   ');
     const connector = isLast ? '└─' : '├─';
     let icon = '✓';
+
     if (span.status === 'running') {
       icon = SPINNER_FRAMES[this.#spinnerFrame % SPINNER_FRAMES.length] ?? '';
     } else if (span.status === 'error') {
       icon = '✗';
     }
+
     const duration =
       span.endTime === null
         ? ` ${formatDuration(this.#elapsed(span))}...`
         : ` ${formatDuration(this.#elapsed(span))}`;
+
     const logIndicator = span.logs.length > 0 ? ` 📝${span.logs.length}` : '';
     const content = `${prefix}${connector} ${icon} ${span.name}${duration}${logIndicator}`;
     const fg = isSelected ? colors.selected : statusColor(span.status);
 
     const line = this.#spanLines.get(span.spanId);
+
     if (line === undefined) {
       const created = new TextRenderable(this.#context, {
         id: `span-${span.spanId}`,
@@ -324,6 +350,7 @@ class SpanopticTUI {
         fg,
         zIndex: 50,
       });
+
       this.#container.add(created);
       this.#spanLines.set(span.spanId, created);
     } else {
@@ -333,6 +360,7 @@ class SpanopticTUI {
     }
 
     const indicator = this.#indicators.get(span.spanId);
+
     if (!isSelected) {
       if (indicator !== undefined) indicator.visible = false;
     } else if (indicator === undefined) {
@@ -345,6 +373,7 @@ class SpanopticTUI {
         fg: colors.selected,
         zIndex: 51,
       });
+
       this.#container.add(created);
       this.#indicators.set(span.spanId, created);
     } else {
@@ -357,12 +386,14 @@ class SpanopticTUI {
     for (const [i, span] of this.#flatSpans.entries()) {
       this.#renderSpanLine(span, i, SPANS_TOP + i);
     }
+
     const y = SPANS_TOP + this.#flatSpans.length;
 
     const spans = [...this.#spans.values()];
     const running = Array.filter(spans, (s) => s.status === 'running').length;
     const errors = Array.filter(spans, (s) => s.status === 'error').length;
     const totalLogs = Array.reduce(spans, 0, (sum, s) => sum + s.logs.length);
+
     const summary = Array.join(
       [
         `${spans.length} spans`,
@@ -385,8 +416,10 @@ class SpanopticTUI {
     if (this.#detailsBox !== undefined) {
       this.#detailsBox.x = x;
       this.#detailsBox.height = height;
+
       return this.#detailsBox;
     }
+
     const box = new BoxRenderable(this.#context, {
       id: 'details-box',
       position: 'absolute',
@@ -402,24 +435,30 @@ class SpanopticTUI {
       titleAlignment: 'center',
       zIndex: 200,
     });
+
     this.#container.add(box);
     this.#detailsBox = box;
+
     return box;
   }
 
   renderDetails() {
     const selected = this.#selected;
+
     if (selected === undefined) return;
 
     const height = Math.min(25, this.#renderer.terminalHeight - 4);
+
     const box = this.#detailsBoxFor(
       this.#renderer.terminalWidth - DETAILS_WIDTH - 2,
       height,
     );
+
     for (const line of this.#detailLines) {
       box.remove(line);
       line.destroy();
     }
+
     this.#detailLines = [];
 
     const lines: Array<{ content: string; fg: RGBA }> = [
@@ -438,16 +477,19 @@ class SpanopticTUI {
             fg: colors.text,
           },
     ];
+
     if (selected.errorMessage !== undefined && selected.errorMessage !== '') {
       lines.push(
         { content: '', fg: colors.dimText },
         { content: `Error: ${selected.errorMessage}`, fg: colors.error },
       );
     }
+
     const attributes = Array.filter(
       Record.toEntries(selected.attributes),
       ([key]) => !String.startsWith('code.')(key),
     );
+
     if (attributes.length > 0) {
       lines.push(
         { content: '', fg: colors.dimText },
@@ -458,6 +500,7 @@ class SpanopticTUI {
         })),
       );
     }
+
     if (selected.logs.length > 0) {
       lines.push(
         { content: '', fg: colors.dimText },
@@ -479,6 +522,7 @@ class SpanopticTUI {
         fg: line.fg,
         zIndex: 201,
       });
+
       box.add(text);
       this.#detailLines.push(text);
     }
@@ -487,6 +531,7 @@ class SpanopticTUI {
   tick(now: number) {
     this.#now = now;
     this.#spinnerFrame += 1;
+
     if (Array.some(this.#flatSpans, (s) => s.status === 'running')) {
       this.render();
       this.renderDetails();
@@ -518,6 +563,7 @@ class SpanopticTUI {
 
   loadTrace(data: TraceExport) {
     this.#spans.clear();
+
     for (const span of data.spans) this.#spans.set(span.spanId, span);
     this.#updateFlatSpans();
     this.render();
@@ -531,6 +577,7 @@ const tuiLoggerLayer = (tui: SpanopticTUI) =>
   Logger.layer([
     Logger.make(({ logLevel, message, fiber, date }) => {
       const span = fiber.cache.span;
+
       if (!Predicate.isTagged(span, 'Span')) return;
       tui.handleLog(span.spanId, {
         timestamp: date.getTime(),
@@ -549,11 +596,14 @@ const acquireTui = (serviceName: string) =>
       ),
       (r) => Effect.sync(() => r.destroy()),
     );
+
     const now = yield* Clock.currentTimeMillis;
+
     const tui = yield* Effect.acquireRelease(
       Effect.sync(() => new SpanopticTUI(renderer, serviceName, now)),
       (t) => Effect.sync(() => t.destroy()),
     );
+
     return { renderer, tui };
   });
 
@@ -568,9 +618,11 @@ const runKeys = (
 ) =>
   Effect.gen(function* () {
     const keys = yield* Queue.unbounded<KeyEvent>();
+
     const onKey = (key: KeyEvent) => {
       Queue.offerUnsafe(keys, key);
     };
+
     yield* Effect.acquireRelease(
       Effect.sync(() => renderer.keyInput.on('keypress', onKey)),
       () => Effect.sync(() => renderer.keyInput.off('keypress', onKey)),
@@ -578,12 +630,16 @@ const runKeys = (
     const quit = yield* Deferred.make<void>();
     yield* Effect.gen(function* () {
       const key = yield* Queue.take(keys);
+
       if (key.name === 'up' || key.name === 'k') tui.moveSelection(-1);
       else if (key.name === 'down' || key.name === 'j') tui.moveSelection(1);
-      else if (key.name === 'e') onExport?.(tui.exportTrace());
+      // In a fiber of its own, so an export that dies leaves the keys read.
+      else if (key.name === 'e' && onExport !== undefined)
+        yield* Effect.forkScoped(onExport(tui.exportTrace()));
       else if ((key.name === 'q' || key.name === 'escape') && tui.complete)
         yield* Deferred.succeed(quit, undefined);
     }).pipe(Effect.forever, Effect.forkScoped);
+
     return { quit };
   });
 
@@ -625,7 +681,9 @@ export const traceVisualize = <A, E, R>(
       const tracer = liveTracer((event) => {
         tui.handleEvent(event);
       });
+
       const services = yield* Layer.build(tuiLoggerLayer(tui));
+
       const result = yield* effect.pipe(
         Effect.withTracer(tracer),
         Effect.provideContext(services),
@@ -636,6 +694,7 @@ export const traceVisualize = <A, E, R>(
       yield* Effect.sleep('200 millis');
       tui.setComplete();
       yield* Deferred.await(quit);
+
       return result;
     }),
   );

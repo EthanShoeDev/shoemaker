@@ -78,7 +78,10 @@ const served = Effect.gen(function* () {
       disableLogger: true,
     },
   );
+
   yield* Effect.addFinalizer(() => Effect.promise(dispose));
+
+  // SAFETY: Bun's fetch type also carries `preconnect`, which no test calls.
   return ((input: RequestInfo | URL, init?: RequestInit) =>
     handler(new Request(input, init))) as typeof globalThis.fetch;
 });
@@ -90,13 +93,18 @@ const decodedMcp = (fetch: typeof globalThis.fetch) => {
     TOKEN,
     fetch,
   );
+
   return {
     tools: tools.pipe(Effect.flatMap(Schema.decodeUnknownEffect(ToolList))),
-    callAs: (actor: string | undefined, name: string, args: unknown) =>
+    callAs: (actor: string | undefined, name: string, args: Schema.Json) =>
       call(actor, name, args).pipe(
         Effect.flatMap(Schema.decodeUnknownEffect(ToolResult)),
       ),
-    callWith: (headers: Record<string, string>, name: string, args: unknown) =>
+    callWith: (
+      headers: Record<string, string>,
+      name: string,
+      args: Schema.Json,
+    ) =>
       callWith(headers, name, args).pipe(
         Effect.flatMap(Schema.decodeUnknownEffect(ToolResult)),
       ),
@@ -128,11 +136,13 @@ describe('the board over MCP', () => {
           labels: ['kind=bug'],
         },
       });
+
       expect(created.isError).toBe(false);
 
       const ready = yield* mcp.callAs('fixer', 'BoardApi_ReadyTasks_ask', {
         input: { channel: 'dev', labels: ['kind=bug'] },
       });
+
       expect(ready.structuredContent).toMatchObject({
         value: [{ threadId: 't-1' }],
       });
@@ -140,12 +150,14 @@ describe('the board over MCP', () => {
       const claimed = yield* mcp.callAs('fixer', 'BoardApi_ClaimTask_send', {
         input: { threadId: 't-1' },
       });
+
       expect(claimed.isError).toBe(false);
 
       // Another agent loses the race, with a typed rejection it can act on.
       const lost = yield* mcp.callAs('reviewer', 'BoardApi_ClaimTask_send', {
         input: { threadId: 't-1' },
       });
+
       expect(lost.isError).toBe(true);
       const rejection = yield* rejectionOf(lost);
       expect(rejection).toMatchObject({
@@ -156,9 +168,11 @@ describe('the board over MCP', () => {
       yield* mcp.callAs('fixer', 'BoardApi_PostMessage_send', {
         input: { threadId: 't-1', text: 'Working on it.' },
       });
+
       const done = yield* mcp.callAs('fixer', 'BoardApi_CompleteTask_send', {
         input: { threadId: 't-1', note: 'Can I get a review? #812' },
       });
+
       expect(done.isError).toBe(false);
 
       const timeline = yield* mcp.callAs(
@@ -168,9 +182,11 @@ describe('the board over MCP', () => {
           key: 't-1',
         },
       );
+
       const { entries } = yield* Schema.decodeUnknownEffect(Timeline)(
         timeline.structuredContent,
       );
+
       expect(
         Array.map(
           entries,
@@ -186,6 +202,7 @@ describe('the board over MCP', () => {
       const channel = yield* mcp.callAs('sam', 'BoardApi_ChannelBoard_get', {
         key: 'dev',
       });
+
       // A view's state may be absent, so MCP carries it as `{ value }`.
       expect(channel.structuredContent).toMatchObject({
         value: {
@@ -203,6 +220,7 @@ describe('the board over MCP', () => {
   it.live("a call without the board's token is refused", () =>
     Effect.gen(function* () {
       const mcp = yield* mcpOver;
+
       const anonymous = yield* mcp.callAs(
         undefined,
         'BoardApi_ReadyTasks_ask',
@@ -210,10 +228,11 @@ describe('the board over MCP', () => {
           input: { channel: 'dev' },
         },
       );
+
       expect(anonymous.isError).toBe(true);
       const rejection = yield* rejectionOf(anonymous);
       expect(rejection).toEqual({
-        _tag: 'Unauthorized',
+        _tag: 'shoemaker-board/domain/src/session.middleware/Unauthorized',
       });
     }).pipe(Effect.scoped),
   );
@@ -229,13 +248,15 @@ describe('the board over MCP', () => {
   ])('the name %j is refused, even with the token', (actor) =>
     Effect.gen(function* () {
       const mcp = yield* mcpOver;
+
       const refused = yield* mcp.callAs(actor, 'BoardApi_ReadyTasks_ask', {
         input: { channel: 'dev' },
       });
+
       expect(refused.isError).toBe(true);
       const rejection = yield* rejectionOf(refused);
       expect(rejection).toEqual({
-        _tag: 'Unauthorized',
+        _tag: 'shoemaker-board/domain/src/session.middleware/Unauthorized',
       });
     }).pipe(Effect.scoped),
   );
@@ -250,9 +271,11 @@ describe('the board over MCP', () => {
   ])('the name %j is accepted', (actor) =>
     Effect.gen(function* () {
       const mcp = yield* mcpOver;
+
       const ready = yield* mcp.callAs(actor, 'BoardApi_ReadyTasks_ask', {
         input: { channel: 'dev' },
       });
+
       expect(ready.isError).toBe(false);
     }).pipe(Effect.scoped),
   );
@@ -269,6 +292,7 @@ describe('the board from the CLI', () => {
   it.live('people and agents work through tasks from a shell', () =>
     Effect.gen(function* () {
       const run = yield* cliOver;
+
       const created = yield* run('sam', [
         'create-task',
         '--thread-id',
@@ -282,6 +306,7 @@ describe('the board from the CLI', () => {
         '--labels',
         '["kind=bug"]',
       ]);
+
       expect(created.stdout).toMatchObject({
         stream: 'Thread/t-1',
         version: 1,
@@ -294,6 +319,7 @@ describe('the board from the CLI', () => {
         '--labels',
         '["kind=bug"]',
       ]);
+
       expect(ready.stdout).toMatchObject([
         { threadId: 't-1', title: 'Checkout 500s' },
       ]);
@@ -317,6 +343,7 @@ describe('the board from the CLI', () => {
         '--lease-seconds',
         '3600',
       ]);
+
       const renewal = yield* Schema.decodeUnknownEffect(Leased)(renewed.stdout);
       expect(renewal.reply.leaseUntil).toBeGreaterThan(claim.reply.leaseUntil);
 
@@ -327,12 +354,14 @@ describe('the board from the CLI', () => {
         '--note',
         'Review? #812',
       ]);
+
       const summary = yield* run('sam', [
         'thread-summary',
         'get',
         '--key',
         't-1',
       ]);
+
       expect(summary.stdout).toMatchObject({
         task: { _tag: 'Done', by: 'fixer' },
       });
@@ -348,8 +377,10 @@ describe("the web app's session", () => {
     () =>
       Effect.gen(function* () {
         const fetch = yield* served;
+
         const session = (init?: RequestInit) =>
           Effect.promise(() => fetch('http://board.test/api/session', init));
+
         const signIn = (token: string, actor = 'sam') =>
           Schema.encodeEffect(Schema.fromJsonString(SignIn))({
             token,
@@ -369,6 +400,7 @@ describe("the web app's session", () => {
             (c) => /HttpOnly/i.test(c) && /SameSite=Strict/i.test(c),
           ),
         ).toBe(true);
+
         // What the browser sends back on every request and WebSocket upgrade.
         const cookie = Array.join(
           Array.map(setCookies, (c) =>
@@ -385,6 +417,7 @@ describe("the web app's session", () => {
         });
 
         const mcp = decodedMcp(fetch);
+
         const created = yield* mcp.callWith(
           { cookie },
           'BoardApi_StartThread_send',
@@ -397,7 +430,9 @@ describe("the web app's session", () => {
             },
           },
         );
+
         expect(created.isError).toBe(false);
+
         const summary = yield* mcp.callAs(
           'fixer',
           'BoardApi_ThreadSummary_get',
@@ -405,6 +440,7 @@ describe("the web app's session", () => {
             key: 't-1',
           },
         );
+
         expect(summary.structuredContent).toMatchObject({
           value: { author: 'sam' },
         });
@@ -413,6 +449,7 @@ describe("the web app's session", () => {
           method: 'DELETE',
           headers: { cookie },
         });
+
         expect(
           Array.every(signedOut.headers.getSetCookie(), (c) =>
             /Max-Age=0/i.test(c),

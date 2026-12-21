@@ -16,16 +16,26 @@ const packAndReport = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const root = yield* repoRoot;
+
   const { packages, artifact } = yield* packPreview(
     path.join(root, OUT),
     PREVIEW_REGISTRY,
   );
-  for (const pkg of packages) {
-    const short = String.slice(0, 12)(pkg.sha256);
-    yield* Effect.log(`${pkg.name}@${pkg.version} ${short} ${pkg.size} bytes`);
-  }
+
+  yield* Effect.forEach(
+    packages,
+    Effect.fnUntraced(function* (pkg) {
+      const short = String.slice(0, 12)(pkg.sha256);
+      yield* Effect.log(
+        `${pkg.name}@${pkg.version} ${short} ${pkg.size} bytes`,
+      );
+    }),
+    { concurrency: 1, discard: true },
+  );
+
   yield* Effect.log(`Manifest artifact name: ${artifact}`);
   const output = yield* Config.option(Config.String('GITHUB_OUTPUT'));
+
   if (Option.isSome(output)) {
     yield* fs.writeFileString(
       output.value,

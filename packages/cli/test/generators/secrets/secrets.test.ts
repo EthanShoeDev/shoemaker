@@ -11,12 +11,10 @@ import { preset, render } from '../root/fixtures.ts';
 const infisicalConfig = (profile?: string): ShoemakerConfig => ({
   ...defaultConfig('demo'),
   secrets: 'infisical',
-  infra: {
-    kind: 'alchemy',
-    deploy: 'cloudflare',
-    state: 'cloudflare',
-    ...(profile === undefined ? {} : { profile }),
-  },
+  infra:
+    profile === undefined
+      ? { kind: 'alchemy', deploy: 'cloudflare', state: 'cloudflare' }
+      : { kind: 'alchemy', deploy: 'cloudflare', state: 'cloudflare', profile },
 });
 
 describe('withSecrets', () => {

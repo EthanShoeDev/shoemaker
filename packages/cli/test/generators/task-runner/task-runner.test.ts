@@ -21,7 +21,7 @@ import {
 import { jsonOf, printed, record, stringOf } from '../files.ts';
 import { preset, render } from '../root/fixtures.ts';
 
-const strings = (value: unknown) =>
+const strings = (value: Schema.Json | undefined) =>
   Array.isArray(value) ? Array.filter(value, Predicate.isString) : [];
 
 // Each file's printed text parses back to the value it was printed from.
@@ -59,6 +59,7 @@ const configs = [
 describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
   const { files, byPath, file, json } = render(withRunner(base, 'turbo'));
   const tasks = record(json('turbo.jsonc').tasks);
+
   const overrides = new Map(
     pipe(
       files,
@@ -69,6 +70,7 @@ describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
       Array.map((f) => {
         const dir = String.replace(/\/turbo\.jsonc$/u, '')(f.path);
         const name = json(`${dir}/package.json`).name;
+
         return [stringOf(name), record(jsonOf(f))] as const;
       }),
     ),
@@ -84,13 +86,16 @@ describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
 
   const defined = (ref: string) => {
     const parsed = parseRef(ref);
+
     if (parsed.kind === 'root') return `//#${parsed.task}` in tasks;
+
     if (parsed.kind === 'package') {
       return (
         parsed.task in tasks ||
         parsed.task in record(overrides.get(parsed.pkg)?.tasks)
       );
     }
+
     return parsed.task in tasks;
   };
 
@@ -126,11 +131,13 @@ describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
         Record.values(record(o.tasks)),
       ),
     ];
+
     const dangling = pipe(
       all,
       Array.flatMap((task) => strings(record(task).dependsOn)),
       Array.filter((ref) => !defined(ref)),
     );
+
     assert.deepStrictEqual(dangling, []);
   });
 
@@ -140,6 +147,7 @@ describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
       '//#lint:check:root',
     );
     const rootChecks = strings(record(tasks['//#lint:check:root']).dependsOn);
+
     for (const check of [
       '//#oxfmt:check',
       '//#knip:check',
@@ -148,6 +156,7 @@ describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
     ]) {
       assert.include(rootChecks, check);
     }
+
     assert.deepStrictEqual(
       Array.every(
         strings(record(tasks['//#catalog:check']).inputs),
@@ -160,6 +169,7 @@ describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
   it('keys the root typecheck and lint on every TypeScript file', () => {
     for (const task of ['//#typecheck', '//#oxlint:check', '//#oxlint:fix']) {
       const inputs = strings(record(tasks[task]).inputs);
+
       for (const input of [...TS_INPUTS, 'tsconfig.json'])
         assert.include(inputs, input, task);
       assert.isFalse(Array.some(inputs, String.startsWith('!')), task);
@@ -176,6 +186,7 @@ describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
       record(turbo.futureFlags).githubActionsRemoteBaseRefFallback,
       base.ci === 'github' ? true : undefined,
     );
+
     for (const [name, argv] of Record.toEntries(packageCommands)) {
       assert.deepStrictEqual(
         strings(record(tasks[name]).command),
@@ -183,6 +194,7 @@ describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
         name,
       );
     }
+
     // A package script would override the command; only real overrides
     // (Expo's `clean`) remain.
     for (const [path, scripts] of workspaceScripts(files)) {
@@ -194,12 +206,15 @@ describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
 
   it('never caches a fixer and runs fixers of the same files in order', () => {
     const fixers = Array.filter(Record.keys(tasks), isFixTask);
+
     for (const key of fixers) {
       assert.strictEqual(record(tasks[key]).cache, false, key);
     }
+
     const oxfmt = strings(record(tasks['//#oxfmt:fix']).dependsOn);
     assert.include(oxfmt, '//#oxlint:fix');
     assert.include(oxfmt, '//#catalog:fix');
+
     for (const pkg of packageNames) {
       // The CSS-only theme package has no oxlint:fix.
       if (String.endsWith('/theme')(pkg)) {
@@ -210,6 +225,7 @@ describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
         assert.include(oxfmt, `${pkg}#oxlint:fix`);
       }
     }
+
     assert.deepStrictEqual(
       strings(record(tasks['//#knip:fix:danger']).dependsOn),
       ['//#oxfmt:fix'],
@@ -228,12 +244,15 @@ describe.each(configs)('nx.json (%s preset)', (_name, base) => {
   const { files, byPath, file, json } = render(config);
   const nx = json('nx.json');
   const defaults = record(nx.targetDefaults);
+
   const projectFiles = Array.filter(files, (f) =>
     String.endsWith('project.json')(f.path),
   );
+
   const projects = new Map(
     Array.map(projectFiles, (f) => {
       const project = record(jsonOf(f));
+
       return [stringOf(project.name), record(project.targets)] as const;
     }),
   );
@@ -246,6 +265,7 @@ describe.each(configs)('nx.json (%s preset)', (_name, base) => {
       ),
       Array.map((f) => {
         const manifest = record(jsonOf(f));
+
         return [stringOf(manifest.name), record(manifest.scripts)] as const;
       }),
     ),
@@ -267,6 +287,7 @@ describe.each(configs)('nx.json (%s preset)', (_name, base) => {
   it('keys the root typecheck on every TypeScript file', () => {
     const root = projects.get(config.name);
     const inputs = strings(record(root?.typecheck).inputs);
+
     for (const input of TS_INPUTS)
       assert.include(inputs, `{workspaceRoot}/${input}`);
     assert.include(
@@ -285,6 +306,7 @@ describe.each(configs)('nx.json (%s preset)', (_name, base) => {
         String.replace(/package\.json$/u, 'project.json')(f.path),
       ),
     );
+
     for (const path of manifests) assert.isTrue(byPath.has(path), path);
     assert.isTrue(projects.has(config.name));
   });
@@ -292,11 +314,14 @@ describe.each(configs)('nx.json (%s preset)', (_name, base) => {
   it('only depends on targets that exist', () => {
     const rootScripts = record(json('package.json').scripts);
     const rootTargets = projects.get(config.name) ?? {};
+
     const check = (target: Schema.Json | undefined, inRoot: boolean) => {
       const dependsOn = record(target).dependsOn;
+
       const deps = Array.isArray<Schema.Json | undefined>(dependsOn)
         ? dependsOn
         : [];
+
       for (const dep of deps) {
         if (Predicate.isString(dep)) {
           assert.isTrue(
@@ -305,8 +330,10 @@ describe.each(configs)('nx.json (%s preset)', (_name, base) => {
           );
           continue;
         }
+
         const entry = record(dep);
         const name = stringOf(entry.target);
+
         if (entry.dependencies === true) {
           assert.isTrue(name in defaults, `^${name}`);
         } else {
@@ -322,10 +349,13 @@ describe.each(configs)('nx.json (%s preset)', (_name, base) => {
         }
       }
     };
+
     for (const target of Record.values(defaults)) check(target, false);
+
     for (const [name, target] of Record.toEntries(rootTargets)) {
       check(target, true);
       const entry = record(target);
+
       if (entry.executor === 'nx:run-script') {
         assert.isTrue(name in rootScripts, `root script ${name}`);
       } else {
@@ -338,6 +368,7 @@ describe.each(configs)('nx.json (%s preset)', (_name, base) => {
     Effect.gen(function* () {
       const printedNx = yield* printed(file('nx.json'));
       assert.notInclude(printedNx, '"command"');
+
       for (const [path, scripts] of workspaceScripts(files)) {
         // The CSS-only theme package opts out of them.
         if (path === 'packages/theme/package.json') {
@@ -348,6 +379,7 @@ describe.each(configs)('nx.json (%s preset)', (_name, base) => {
           );
           continue;
         }
+
         assert.strictEqual(scripts.typecheck, 'tsc --noEmit', path);
         assert.isDefined(scripts.test, path);
       }
@@ -356,6 +388,7 @@ describe.each(configs)('nx.json (%s preset)', (_name, base) => {
 
   it('models aggregates as nx:noop and stubs them in every project', () => {
     assert.strictEqual(record(defaults['lint:check']).executor, 'nx:noop');
+
     for (const [name, targets] of projects) {
       if (name !== config.name) assert.isTrue('lint:check' in targets, name);
     }

@@ -95,11 +95,14 @@ describe('add', () => {
           // Seeds are written once and never updated, so they may differ.
           const freshRepo = yield* makeRepo(fresh);
           const lock = yield* readLock(freshRepo);
+
           const files = Array.flatMap(
             Record.toEntries(lock?.files ?? {}),
             ([file, entry]) => (entry.strategy === 'seed' ? [] : [file]),
           );
+
           assert.isAbove(files.length, 20);
+
           for (const file of files) {
             const target = path.join(fresh, file);
             const upgradedText = yield* readText(dir, file);
@@ -156,6 +159,7 @@ describe('add', () => {
       withBun(
         Effect.gen(function* () {
           const dir = yield* scratch();
+
           const computed = String.replace(
             / {2}apps: \[[\s\S]*?\n {2}\],/u,
             '  apps: APPS,',
@@ -165,15 +169,21 @@ describe('add', () => {
               "const APPS = [{ name: 'api', kind: 'effect-api' as const }];\nconst DESC",
             )(handWritten),
           );
+
           yield* writeText(dir, 'shoemaker.config.ts', computed);
           const out: Array<string> = [];
+
           const error = yield* Effect.flip(
             run(
               ['add', 'app', 'effect-cli', '--allow-dirty', '--cwd', dir],
               out,
             ).pipe(Effect.provideService(Generate, scriptGenerate('x', 'y'))),
           );
-          assert.strictEqual(error._tag, 'CommandFailed');
+
+          assert.strictEqual(
+            error._tag,
+            'shoemaker/commands/shared/CommandFailed',
+          );
           const configText = yield* readText(dir, 'shoemaker.config.ts');
           assert.strictEqual(configText, computed);
           assert.include(
@@ -200,7 +210,10 @@ describe('clean-tree check', () => {
           yield* ensureCleanTree(dir);
           yield* writeText(dir, '.git/index', 'not an index');
           const error = yield* Effect.flip(ensureCleanTree(dir));
-          assert.strictEqual(error._tag, 'DirtyTreeError');
+          assert.strictEqual(
+            error._tag,
+            'shoemaker/engine/apply/DirtyTreeError',
+          );
           assert.include(error.message, 'Could not check');
         }),
       ),

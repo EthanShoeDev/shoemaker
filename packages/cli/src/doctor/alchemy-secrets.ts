@@ -23,8 +23,10 @@ export const alchemySecrets: DoctorCheck = {
     const stack = yield* repo.read('alchemy.run.ts');
     const config = (yield* repo.read('shoemaker.config.ts')) ?? '';
     const infisical = /\bsecrets\s*:\s*['"]infisical['"]/u.test(config);
+
     if (stack === undefined || !infisical) return [];
     const findings: Array<Finding> = [];
+
     if (
       !String.includes('stageSecrets')(stack) &&
       !String.includes('Infisical.Secrets(')(stack)
@@ -36,7 +38,9 @@ export const alchemySecrets: DoctorCheck = {
         }),
       );
     }
+
     const modules = yield* repo.read('infra/infisical.ts');
+
     if (modules === undefined || String.includes(UNSET_PROJECT)(modules)) {
       findings.push(
         fail('infra.infisicalProject is unset', {
@@ -45,7 +49,9 @@ export const alchemySecrets: DoctorCheck = {
         }),
       );
     }
+
     const github = (yield* repo.read('infra/github.run.ts')) ?? '';
+
     if (
       String.includes('INFISICAL_CLIENT_ID')(github) ||
       String.includes('INFISICAL_CLIENT_SECRET')(github)
@@ -60,6 +66,7 @@ export const alchemySecrets: DoctorCheck = {
         ),
       );
     }
+
     return findings.length === 0
       ? [pass('the alchemy stacks read Infisical themselves')]
       : findings;

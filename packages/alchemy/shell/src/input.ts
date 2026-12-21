@@ -8,7 +8,7 @@ import * as Str from 'effect/String';
 export class SecretInputError extends Schema.TaggedError<
   SecretInputError,
   { readonly brand: unique symbol }
->()('SecretInputError', {
+>()('shoemaker-alchemy/shell/src/input/SecretInputError', {
   message: Schema.String,
 }) {
   readonly [UserFacingError] = true;
@@ -28,16 +28,20 @@ export const readPipedStdin = (
 ) =>
   Effect.suspend(() => {
     let started = false;
+
     const read = Effect.callback<string, SecretInputError>((resume) => {
       const chunks: Array<Buffer> = [];
+
       const onData = (chunk: Buffer | string) => {
         started = true;
         chunks.push(Predicate.isString(chunk) ? Buffer.from(chunk) : chunk);
       };
+
       const onEnd = () => {
         cleanup();
         resume(Effect.succeed(Buffer.concat(chunks).toString('utf-8')));
       };
+
       const onError = (error: Error) => {
         cleanup();
         resume(
@@ -48,18 +52,22 @@ export const readPipedStdin = (
           ),
         );
       };
+
       const cleanup = () => {
         stdin.off('data', onData);
         stdin.off('end', onEnd);
         stdin.off('error', onError);
         stdin.pause();
       };
+
       stdin.on('data', onData);
       stdin.on('end', onEnd);
       stdin.on('error', onError);
       stdin.resume();
+
       return Effect.sync(cleanup);
     });
+
     // Once a byte has arrived the read may take as long as the pipe does.
     const idle = Effect.sleep(Duration.millis(firstByteTimeoutMs)).pipe(
       Effect.andThen(
@@ -75,6 +83,7 @@ export const readPipedStdin = (
         ),
       ),
     );
+
     return Effect.raceFirst(read, idle);
   });
 
@@ -94,6 +103,7 @@ export const readHiddenLine = (
     const wasRaw = stdin.isRaw;
     write(prompt);
     stdin.setRawMode?.(true);
+
     const finish = (effect: Effect.Effect<string, SecretInputError>) => {
       stdin.off('data', onData);
       stdin.setRawMode?.(wasRaw);
@@ -101,26 +111,32 @@ export const readHiddenLine = (
       write('\n');
       resume(effect);
     };
+
     const onData = (chunk: Buffer | string) => {
       for (const char of Predicate.isString(chunk)
         ? chunk
         : chunk.toString('utf-8')) {
         if (char === '\r' || char === '\n')
           return finish(Effect.succeed(value));
+
         if (char === '\u0003' || char === '\u0004') {
           return SecretInputError.make({
             message: 'Cancelled; nothing was written.',
           }).pipe(Effect.fail, finish);
         }
+
         if (char === '\u007F' || char === '\b') {
           value = Str.slice(0, -1)(value);
           continue;
         }
+
         value += char;
       }
     };
+
     stdin.on('data', onData);
     stdin.resume();
+
     return Effect.sync(() => {
       stdin.off('data', onData);
       stdin.setRawMode?.(wasRaw);

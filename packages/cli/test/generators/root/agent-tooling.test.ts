@@ -47,7 +47,9 @@ const config: ShoemakerConfig = {
     providers: ['cloudflare'],
   },
 };
+
 const { agentToolingSync: _on, ...older } = config.features;
+
 const withFeatures = (features: ShoemakerConfig['features']) => ({
   ...config,
   features,
@@ -57,9 +59,12 @@ const withFeatures = (features: ShoemakerConfig['features']) => ({
 const serverIds = (text: string) => {
   const parsed = Json5.parse(text);
   assert.isTrue(Result.isSuccess(parsed), 'valid JSONC');
-  const servers = Result.isSuccess(parsed)
-    ? (parsed.success as { readonly mcpServers?: unknown }).mcpServers
-    : undefined;
+
+  const servers =
+    Result.isSuccess(parsed) && Predicate.isObject(parsed.success)
+      ? parsed.success.mcpServers
+      : undefined;
+
   return Predicate.isObject(servers) ? Record.keys(servers) : [];
 };
 
@@ -68,6 +73,7 @@ const sync = (dir: string, next: ShoemakerConfig) =>
     yield* writeText(dir, 'shoemaker.config.ts', renderConfigFile(next));
     const out: Array<string> = [];
     yield* run(['sync', '--allow-dirty', '--cwd', dir], out);
+
     return out;
   });
 
@@ -75,6 +81,7 @@ const exists = (dir: string, file: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+
     return yield* fs.exists(path.join(dir, file));
   });
 
@@ -82,6 +89,7 @@ const lockedPaths = (dir: string) =>
   Effect.gen(function* () {
     const repo = yield* makeRepo(dir);
     const lock = yield* readLock(repo);
+
     return Record.keys(lock?.files ?? {});
   });
 
@@ -90,9 +98,11 @@ describe('agent tooling sync', () => {
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
+
       const text = yield* fs.readFileString(
         path.resolve(import.meta.dirname, '../../../../../package.json'),
       );
+
       const root = yield* Schema.decodeEffect(RootManifest)(text);
       assert.strictEqual(
         root.workspaces.catalog[RULESYNC_PACKAGE],
@@ -145,6 +155,7 @@ describe('agent tooling sync', () => {
       Array.map(files, (f) => f.path),
       '.mcp.json',
     );
+
     for (const ignored of [MCP_SOURCE, '.mcp.json', '.codex/config.toml']) {
       assert.include(text('oxfmt.config.ts'), `'${ignored}'`);
     }
@@ -177,6 +188,7 @@ describe('agent tooling sync', () => {
 
   it('documents sources, commands and the import workflow in AGENTS.md', () => {
     const agents = render(config).text('AGENTS.md');
+
     for (const expected of [
       '.rulesync/mcp.jsonc',
       '.rulesync/skills/',
@@ -206,6 +218,7 @@ describe('agent tooling sync', () => {
         '//#agents:check',
       );
       assert.notProperty(record(json('package.json').scripts), 'agents:sync');
+
       if (features.agents) {
         assert.include(paths, '.mcp.json');
         assert.notInclude(text('AGENTS.md'), '.rulesync');
@@ -227,9 +240,11 @@ describe('agent tooling sync on disk', () => {
         const written = yield* readText(on, 'shoemaker.config.ts');
         assert.include(written, 'agentToolingSync: true');
         const lines = Array.flatMap(out, (entry) => String.split(entry, '\n'));
+
         const steps = Array.filter(lines, (line) =>
           /bun (?:install|run agents:sync)/u.test(line),
         );
+
         assert.deepStrictEqual(Array.map(steps, String.trim), [
           'bun install',
           'bun run agents:sync',
@@ -257,10 +272,12 @@ describe('agent tooling sync on disk', () => {
         const legacyLock = yield* lockedPaths(dir);
         assert.include(legacyLock, '.mcp.json');
         const skill = '---\nname: mine\ndescription: x\n---\n';
+
         const skills = [
           '.claude/skills/mine/SKILL.md',
           '.agents/skills/mine/SKILL.md',
         ];
+
         for (const file of skills) yield* writeText(dir, file, skill);
 
         yield* sync(dir, config);
@@ -268,10 +285,12 @@ describe('agent tooling sync on disk', () => {
         assert.strictEqual(after, before);
         const lock = yield* lockedPaths(dir);
         assert.notInclude(lock, '.mcp.json');
+
         for (const file of skills) {
           const text = yield* readText(dir, file);
           assert.strictEqual(text, skill, file);
         }
+
         const source = yield* exists(dir, MCP_SOURCE);
         assert.isTrue(source);
       }).pipe(Effect.provide(BunServices.layer)),
@@ -285,11 +304,13 @@ describe('agent tooling sync on disk', () => {
         const dir = yield* scratch();
         yield* sync(dir, config);
         const generated = yield* readText(dir, MCP_SOURCE);
+
         // A project server after the region, as the file's header asks.
         const withDocs = String.replace(
           '// shoemaker:end mcp-servers\n',
           '// shoemaker:end mcp-servers\n    "docs": { "type": "http", "url": "https://docs.example.com/mcp" },\n',
         )(generated);
+
         yield* writeText(dir, MCP_SOURCE, withDocs);
 
         yield* sync(dir, { ...config, infra: { kind: 'none' } });
@@ -313,12 +334,14 @@ describe('agent tooling sync on disk', () => {
       Effect.gen(function* () {
         const dir = yield* scratch();
         yield* sync(dir, config);
+
         // What `bun run agents:sync` would have written.
         const native = {
           '.mcp.json': `{\n  "mcpServers": {\n    "cloudflare-observability": {\n      "type": "http",\n      "url": "${CLOUDFLARE_OBSERVABILITY_MCP}"\n    }\n  }\n}\n`,
           '.agents/mcp_config.json': `{\n  "mcpServers": {\n    "cloudflare-observability": {\n      "serverUrl": "${CLOUDFLARE_OBSERVABILITY_MCP}"\n    }\n  }\n}\n`,
           '.codex/config.toml': `[mcp_servers.cloudflare-observability]\nurl = "${CLOUDFLARE_OBSERVABILITY_MCP}"\n`,
         };
+
         for (const [file, content] of Record.toEntries(native)) {
           yield* writeText(dir, file, content);
         }
@@ -326,10 +349,12 @@ describe('agent tooling sync on disk', () => {
         yield* sync(dir, withFeatures({ ...older, agentToolingSync: false }));
         const turbo = yield* readText(dir, 'turbo.jsonc');
         assert.notInclude(turbo, 'agents:check');
+
         for (const file of ['rulesync.jsonc', MCP_SOURCE]) {
           const kept = yield* exists(dir, file);
           assert.isTrue(kept, file);
         }
+
         for (const [file, content] of Record.toEntries(native)) {
           const text = yield* readText(dir, file);
           assert.strictEqual(text, content, file);

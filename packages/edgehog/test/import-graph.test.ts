@@ -77,11 +77,14 @@ it.layer(NodeServices.layer)('the import graph', (it) => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const files = yield* fs.readDirectory(src, { recursive: true });
+
       for (const file of Array.filter(files, String.endsWith('.ts'))) {
         const [top] = String.split(/[./]/u)(file);
         const source = yield* fs.readFileString(path.join(src, file));
+
         for (const { specifier } of importsIn(source)) {
           const [name, entry] = String.split(specifier, '/');
+
           if (name !== 'shoemaker-admin' || entry === undefined) continue;
           assert.include(ADMIN[top] ?? [], entry, `${file}: ${specifier}`);
         }
@@ -94,9 +97,11 @@ it.layer(NodeServices.layer)('the import graph', (it) => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const root = yield* fs.makeTempDirectoryScoped();
+
       for (const name of Record.keys(rules)) {
         yield* fs.writeFileString(path.join(root, `${name}.ts`), '');
       }
+
       yield* fs.writeFileString(
         path.join(root, 'index.ts'),
         "export * from './flags.ts';\nimport '@openfeature/server-sdk';\n",
@@ -128,6 +133,7 @@ it.layer(NodeServices.layer)('the import graph', (it) => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const files = yield* fs.readDirectory(src, { recursive: true });
+
       for (const file of Array.filter(files, (name) =>
         /^(?:flags|openfeature|sql\/flag|server\/flags|contract\/flags|core\/flag)/u.test(
           name,
@@ -135,6 +141,7 @@ it.layer(NodeServices.layer)('the import graph', (it) => {
       )) {
         if (!String.endsWith('.ts')(file)) continue;
         const source = yield* fs.readFileString(path.join(src, file));
+
         for (const { specifier } of importsIn(source)) {
           assert.notMatch(specifier, /limits|ingest|event-store|analytics/u);
         }

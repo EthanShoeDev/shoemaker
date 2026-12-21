@@ -12,6 +12,7 @@ const ENTRIES = { initial: 50, maximum: 200 };
 const AuditHandlers = HttpApiBuilder.group(AuditApi, 'audit', (handlers) =>
   Effect.gen(function* () {
     const log = yield* AuditLog;
+
     return handlers.handle('list', ({ query }) =>
       log.list({ limit: pageSize(query.limit, ENTRIES), cursor: query.cursor }),
     );

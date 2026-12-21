@@ -251,7 +251,7 @@ With `state: 'postgres'`, the credentials stack SHALL keep its state in Postgres
 - **THEN** `infra/github.run.ts` uses the Postgres state store, its header says `STATE_DATABASE_URL` comes from the shell for `infra:github`, and the repo typechecks
 
 ### Requirement: Each repo deploys with one alchemy profile
-`init` SHALL ask which alchemy profile a repo with Alchemy infra deploys with (`--alchemy-profile`, default `personal`) and write it to `infra.profile`. With `infra.profile` set, the managed `.envrc` region SHALL export it as `ALCHEMY_PROFILE`, and every generated stack SHALL call `refuseOtherProfiles()` from the owned `infra/profile.ts` at import, which throws unless the profile alchemy would select (`--profile`, else `ALCHEMY_PROFILE`, else `default`) is `infra.profile`. With `CI` set, alchemy reads no profile and the guard SHALL pass. `doctor` SHALL fail while `infra.profile` is unset or a stack (`alchemy.run.ts`, `infra/**/*.run.ts`) does not call the guard.
+`init` SHALL ask which alchemy profile a repo with Alchemy infra deploys with (`--alchemy-profile`, default `personal`) and write it to `infra.profile`. With `infra.profile` set, the managed `.envrc` region SHALL export it as `ALCHEMY_PROFILE`, and every generated stack SHALL run `refuseOtherProfiles` from the owned `infra/profile.ts` at import with `Effect.runSync(refuseOtherProfiles)`, an Effect that fails with a typed `ProfileRefused` error (so `runSync` throws) unless the profile alchemy would select (`--profile`, else `ALCHEMY_PROFILE`, else `default`) is `infra.profile`. With `CI` set, alchemy reads no profile and the guard SHALL pass. `doctor` SHALL fail while `infra.profile` is unset or a stack (`alchemy.run.ts`, `infra/**/*.run.ts`) does not run the guard.
 
 #### Scenario: A bare alchemy command outside the dev shell
 - **WHEN** a repo with `infra.profile: 'personal'` runs `bunx alchemy deploy --stage prod` in a shell without `ALCHEMY_PROFILE`
@@ -267,4 +267,4 @@ With `state: 'postgres'`, the credentials stack SHALL keep its state in Postgres
 
 #### Scenario: An older repo
 - **WHEN** a repo synced before the guard existed runs `shoemaker doctor`
-- **THEN** it fails on the unset profile or on each stack that doesn't call `refuseOtherProfiles()`, pointing at the changeset's steps
+- **THEN** it fails on the unset profile or on each stack that doesn't run `Effect.runSync(refuseOtherProfiles)`, pointing at the changeset's steps

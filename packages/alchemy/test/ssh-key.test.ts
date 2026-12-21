@@ -23,14 +23,17 @@ const crypto = Signature.layerWebCrypto.pipe(
 const keyPairPems = Effect.gen(function* () {
   const signature = yield* Signature.Signature;
   const pair = yield* signature.generateKeyPair(Signature.ed25519);
+
   const privateKey = yield* KeyFormat.encode(
     KeyFormat.pem(KeyFormat.pkcs8),
     pair.privateKey,
   );
+
   const publicKey = yield* KeyFormat.encode(
     KeyFormat.pem(KeyFormat.spki),
     pair.publicKey,
   );
+
   return { privateKey, publicKey };
 });
 
@@ -42,9 +45,11 @@ const sshKeygenPublic = Effect.fn(function* (privateKey: string) {
   const file = path.join(dir, 'id');
   yield* fs.writeFileString(file, privateKey, { mode: 0o600 });
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+
   const line = yield* spawner.string(
     ChildProcess.make('ssh-keygen', ['-y', '-f', file]),
   );
+
   return Str.trim(line);
 }, Effect.scoped);
 
@@ -67,8 +72,10 @@ describe('Ssh keys from Alchemy.KeyPair', () => {
         const line = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIExample user@host';
         const publicKey = yield* Ssh.openSshPublicKey(line);
         expect(publicKey).toBe(line);
+
         const file =
           '-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----\n';
+
         const privateKey = yield* Ssh.openSshPrivateKey(file);
         expect(privateKey).toBe(file);
       }),
@@ -93,14 +100,17 @@ describe('Ssh keys from Alchemy.KeyPair', () => {
     Effect.gen(function* () {
       const signature = yield* Signature.Signature;
       const pair = yield* signature.generateKeyPair(Signature.ecdsaP256);
+
       const privateKey = yield* KeyFormat.encode(
         KeyFormat.pem(KeyFormat.pkcs8),
         pair.privateKey,
       );
+
       const publicKey = yield* KeyFormat.encode(
         KeyFormat.pem(KeyFormat.spki),
         pair.publicKey,
       );
+
       const error = yield* Effect.flip(Ssh.openSshPrivateKey(privateKey));
       expect(error).toBeInstanceOf(Ssh.InvalidKey);
       // Made for Output.mapEffect, so it dies rather than fails.

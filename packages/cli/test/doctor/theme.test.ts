@@ -14,6 +14,7 @@ const generated = render(
     ],
   }),
 );
+
 const tokens = generated.text('packages/theme/tokens.css');
 
 const messages = (found: ReadonlyArray<{ readonly message: string }>) =>
@@ -25,6 +26,7 @@ describe('theme-tokens doctor check', () => {
       const tailwindOnlyFailures = yield* runCheck(themeTokens, {
         'apps/web/src/styles.css': "@import 'tailwindcss';\n",
       });
+
       assert.deepStrictEqual(tailwindOnlyFailures, []);
     }),
   );
@@ -34,6 +36,7 @@ describe('theme-tokens doctor check', () => {
       const findings = yield* runCheck(themeTokens, {
         'packages/theme/tokens.css': tokens,
       });
+
       assert.deepStrictEqual(
         Array.map(findings, (f) => [f.ok, f.message]),
         [[true, 'theme tokens consistent in 1 stylesheet']],
@@ -47,9 +50,11 @@ describe('theme-tokens doctor check', () => {
         /(@variant dark \{[^}]*?)\s*--color-ring: [^;]*;/u,
         '$1',
       )(tokens);
+
       const brokenTokenFailures = yield* failures(themeTokens, {
         'packages/theme/tokens.css': broken,
       });
+
       assert.deepStrictEqual(messages(brokenTokenFailures), [
         'packages/theme/tokens.css: theme dark is missing --color-ring',
       ]);
@@ -66,9 +71,11 @@ describe('theme-tokens doctor check', () => {
   }
 }
 `;
+
       const mobileSheetFailures = yield* failures(themeTokens, {
         'apps/mobile/src/global.css': sheet,
       });
+
       assert.deepStrictEqual(messages(mobileSheetFailures), [
         'apps/mobile/src/global.css: theme dark is missing --color-text',
       ]);
@@ -81,9 +88,11 @@ describe('theme-tokens doctor check', () => {
       Effect.gen(function* () {
         const broken = `@plugin '@tailwindcss/typography';
 ${String.replace('--color-ring: unset;', '')(tokens)}`;
+
         const brokenPluginFailures = yield* failures(themeTokens, {
           'packages/theme/tokens.css': broken,
         });
+
         assert.deepStrictEqual(messages(brokenPluginFailures), [
           'packages/theme/tokens.css: --color-ring not declared in @theme',
           'packages/theme/tokens.css uses @plugin, which Uniwind cannot parse',
@@ -105,6 +114,7 @@ const workspace = Effect.fnUntraced(function* (
       ]),
     ),
   });
+
   return {
     ...manifests,
     ...Record.fromEntries(
@@ -122,6 +132,7 @@ describe('theme-imports doctor check', () => {
       const files = yield* jsonFiles({
         'package.json': { name: 'sample', workspaces: ['apps/*'] },
       });
+
       const workspaceImportFailures = yield* runCheck(themeImports, files);
       assert.deepStrictEqual(workspaceImportFailures, []);
     }),
@@ -136,6 +147,7 @@ describe('theme-imports doctor check', () => {
         },
         api: { deps: { effect: 'catalog:' }, css: '' },
       });
+
       const findings = yield* runCheck(themeImports, files);
       assert.deepStrictEqual(
         Array.map(findings, (f) => [f.ok, f.message]),
@@ -152,6 +164,7 @@ describe('theme-imports doctor check', () => {
           css: "@import 'tailwindcss';\n@import 'uniwind';\n",
         },
       });
+
       const found = yield* failures(themeImports, files);
       assert.deepStrictEqual(messages(found), [
         'apps/mobile does not use the shared theme (@sample/theme)',

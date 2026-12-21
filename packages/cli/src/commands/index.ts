@@ -24,13 +24,15 @@ export const shoemaker = Command.make('shoemaker').pipe(
   ]),
 );
 
-const toFailure = (error: unknown) =>
+// Whatever a command fails with, at the CLI's edge.
+const toFailure = <E>(error: E) =>
   CliError.isCliError(error) || Schema.is(CommandFailed)(error)
     ? Effect.fail(error)
     : Effect.gen(function* () {
         const s = yield* style;
         const message = error instanceof Error ? error.message : String(error);
         yield* Console.error(s.red(`error: ${message}`));
+
         return yield* CommandFailed.make({ message });
       });
 
@@ -43,6 +45,7 @@ export const runShoemaker = Effect.fnUntraced(function* (
 ) {
   const capabilities = yield* TerminalCapabilities.TerminalCapabilities;
   const yes = args.includes('--yes') || args.includes('-y');
+
   return yield* Command.runWith(shoemaker, { version: cliVersion })(args).pipe(
     Effect.provideService(TerminalCapabilities.TerminalCapabilities, {
       canColor: capabilities.canColor,

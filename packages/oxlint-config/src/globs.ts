@@ -29,6 +29,24 @@ export const toolingFiles = [
   '**/*.config.{ts,mts,js,mjs,cjs}',
 ];
 
+/**
+ * Where a program starts, named as shoemaker names entry points: a bin, an
+ * app's main or Worker, a page's entry, a runtime a framework calls into
+ * (loaders, event handlers), a stack, a script, a benchmark. Only these run an
+ * Effect (effect-edges/effect-run-at-edges).
+ */
+export const entryFiles = [
+  '**/bin.ts',
+  '**/src/main.{ts,tsx}',
+  '**/src/worker.ts',
+  '**/entry.ts',
+  '**/entry.*.ts',
+  '**/*.runtime.ts',
+  '**/*.run.ts',
+  '**/scripts/**',
+  '**/bench/**',
+];
+
 /** Hand-written scaffolding around vendored upstream code. */
 export const vendoredFiles = ['**/vendor/**'];
 

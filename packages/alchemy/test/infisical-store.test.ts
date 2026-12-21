@@ -10,14 +10,16 @@ import * as Str from 'effect/String';
 
 import { InfisicalStore } from '../infisical/src/index.ts';
 import { secretsServices } from '../stack-secrets/src/load.ts';
-import { fakeApi, notFound, writes } from './fake-infisical.ts';
+import { bodyString, fakeApi, notFound, writes } from './fake-infisical.ts';
 
 const PROJECT = '00000000-0000-4000-8000-000000000000';
 
 class GuardRejected extends Schema.TaggedError<
   GuardRejected,
   { readonly brand: unique symbol }
->()('GuardRejected', { message: Schema.String }) {}
+>()('shoemaker-alchemy/test/infisical-store.test/GuardRejected', {
+  message: Schema.String,
+}) {}
 
 interface Options {
   readonly existing?: ReadonlyArray<string>;
@@ -30,6 +32,7 @@ const fakeInfisical = (options: Options = {}) => {
   const secrets = new Map<string, string>(
     Arr.map(options.existing ?? [], (key) => [key, 'old-value-123456']),
   );
+
   const item = (environment: string, name: string, comment: string) => ({
     id: `id-${name}`,
     _id: `id-${name}`,
@@ -45,14 +48,18 @@ const fakeInfisical = (options: Options = {}) => {
     secretValueHidden: true,
     secretPath: '/',
   });
+
   return fakeApi((request) =>
     Effect.sync(() => {
       const name = Str.replace('/api/v4/secrets/', '')(request.path);
+
       const environment =
         request.method === 'GET'
           ? (request.query.get('environment') ?? '')
-          : String(request.body.environment);
+          : bodyString(request, 'environment');
+
       const key = `${environment}/${name}`;
+
       if (options.forbid === true && request.method !== 'GET') {
         return Response.json(
           {
@@ -63,19 +70,23 @@ const fakeInfisical = (options: Options = {}) => {
           { status: 403 },
         );
       }
+
       if (request.method === 'GET') {
         return secrets.has(key)
           ? Response.json({ secret: item(environment, name, '') })
           : notFound(`Secret ${name} not found`);
       }
+
       if (options.approval === true) {
         return Response.json({
           approval: { id: 'approval-7', policyId: 'policy-1', slug: 'change' },
         });
       }
-      secrets.set(key, String(request.body.secretValue));
+
+      secrets.set(key, bodyString(request, 'secretValue'));
+
       return Response.json({
-        secret: item(environment, name, String(request.body.secretComment)),
+        secret: item(environment, name, bodyString(request, 'secretComment')),
       });
     }),
   );
@@ -84,15 +95,19 @@ const fakeInfisical = (options: Options = {}) => {
 const storeFor = (
   api: ReturnType<typeof fakeInfisical>,
   guard?: Parameters<typeof InfisicalStore>[0]['guard'],
-) =>
-  InfisicalStore({
-    target: (stage) => ({
+) => {
+  const options = {
+    target: (stage: string) => ({
       project: PROJECT,
       environment: stage === 'prod' ? 'prod' : 'dev',
     }),
     credentials: api.layer,
-    ...(guard === undefined ? {} : { guard }),
-  });
+  };
+
+  return guard === undefined
+    ? InfisicalStore(options)
+    : InfisicalStore({ ...options, guard });
+};
 
 // A store's requirements are the secrets services plus Alchemist's, which
 // `Store<unknown>` can't name; the shell provides them the same way.
@@ -100,8 +115,11 @@ const provided = <A, E>(effect: Effect.Effect<A, E, unknown>) => {
   const withServices = effect.pipe(
     Effect.provide(secretsServices('app', 'prod', undefined)),
   );
+
+  // SAFETY: secretsServices and Alchemist.layer provide everything a store needs (see the comment above); Store<unknown> just can't name it
   // oxlint-disable-next-line effecttsgo/unsafe-effect-type-assertion -- see the comment above
   const typed = withServices as Effect.Effect<A, E, Alchemist.Services>;
+
   return typed.pipe(Effect.provide(Alchemist.layer()), Effect.scoped);
 };
 
@@ -148,9 +166,11 @@ describe('InfisicalStore', () => {
       const api = fakeInfisical({ existing: ['prod/SENTRY_AUTH_TOKEN'] });
       const store = storeFor(api);
       const inProd = yield* provided(store.exists('SENTRY_AUTH_TOKEN', 'prod'));
+
       const inDev = yield* provided(
         store.exists('SENTRY_AUTH_TOKEN', 'dev_alice'),
       );
+
       assert.isTrue(inProd);
       assert.isFalse(inDev);
       yield* provided(store.write(write('prod')));
@@ -163,6 +183,7 @@ describe('InfisicalStore', () => {
       const exit = yield* storeFor(fakeInfisical({ approval: true }))
         .write(write('prod'))
         .pipe(provided, Effect.exit);
+
       assert.isTrue(Exit.isFailure(exit));
       assert.include(String(exit), 'approval-7');
     }),
@@ -175,6 +196,7 @@ describe('InfisicalStore', () => {
         const exit = yield* storeFor(fakeInfisical({ forbid: true }))
           .write(write('prod'))
           .pipe(provided, Effect.exit);
+
         const text = String(exit);
         assert.isTrue(Exit.isFailure(exit));
         assert.include(text, `project ${PROJECT} environment prod`);
@@ -186,12 +208,15 @@ describe('InfisicalStore', () => {
   it.effect('runs the guard first, and sends nothing when it fails', () =>
     Effect.gen(function* () {
       const api = fakeInfisical();
+
       const guard = ConfigProvider.layer(
         GuardRejected.make({ message: 'wrong Infisical host' }),
       );
+
       const exit = yield* storeFor(api, guard)
         .write(write('prod'))
         .pipe(provided, Effect.exit);
+
       assert.isTrue(Exit.isFailure(exit));
       assert.include(String(exit), 'wrong Infisical host');
       assert.deepStrictEqual(api.sent, []);

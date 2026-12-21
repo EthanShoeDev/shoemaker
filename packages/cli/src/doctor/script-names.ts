@@ -7,13 +7,18 @@ import { Array, Option, pipe, String } from 'effect';
 // flags are not guessed.)
 const FIX_FLAG =
   /(?:^|\s)(?:--fix\b|--fix-dangerously\b|--write\b|--edit\b|-e\b)/u;
+
 const FMT_CHECK = /--check\b|--\s+-c\b/u;
 
 const fmtTool = (command: string) => {
   if (/\bnix\b|nix-fmt/u.test(command)) return 'nix:fmt';
+
   if (/\boxfmt\b/u.test(command)) return 'oxfmt';
+
   if (/\bprettier\b/u.test(command)) return 'prettier';
+
   if (/\bbiome\b/u.test(command)) return 'biome';
+
   return 'fmt';
 };
 
@@ -32,9 +37,12 @@ const TOOLS = [
   'shellcheck',
   'tsc',
 ];
+
 const toolOf = (base: string, command: string) => {
   const [first, ...rest] = String.split(base, ':');
+
   if (TOOLS.includes(first) || first === 'nix') return base;
+
   return Option.match(
     Array.findFirst(TOOLS, (name) =>
       new RegExp(`(?:^|[\\s/])${name}(?=\\s|$)`, 'u').test(command),
@@ -50,6 +58,7 @@ export const renameScript = (name: string, command: string) => {
   // Aggregates belong to the task runner; a root `lint` script is left alone.
   if (name === 'lint' || name === 'lint:check' || name === 'lint:fix')
     return undefined;
+
   if (String.startsWith('lint:')(name)) {
     const base = toolOf(
       pipe(
@@ -59,14 +68,21 @@ export const renameScript = (name: string, command: string) => {
       ),
       command,
     );
+
     if (/(?:^|:)(?:check|fix)(?::|$)/u.test(base)) return base;
+
     return `${base}:${FIX_FLAG.test(command) ? 'fix' : 'check'}`;
   }
+
   if (/^fmt(?::|$)/u.test(name)) {
     const check = String.includes('check')(name) || FMT_CHECK.test(command);
+
     return `${fmtTool(command)}:${check ? 'check' : 'fix'}`;
   }
+
   if (name === 'nix:fmt') return 'nix:fmt:fix';
+
   if (name === 'knip:fix') return 'knip:fix:danger';
+
   return undefined;
 };

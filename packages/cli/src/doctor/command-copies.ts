@@ -9,25 +9,27 @@ import {
 } from 'effect';
 
 import { decodeJsonc, readWorkspace } from '../checks/workspace.ts';
+import { isJsonArray, isJsonRecord } from '../engine/json.ts';
 import type { Repo } from '../engine/repo.ts';
 
 const TurboJsonc = Schema.Struct({
   tasks: Schema.optional(
     Schema.Record(
       Schema.String,
-      Schema.Struct({ command: Schema.optional(Schema.Unknown) }),
+      Schema.Struct({ command: Schema.optional(Schema.Json) }),
     ),
   ),
 });
 
 // A task `command` is an argv, or a per-toolchain map of them.
-const argvOf = (command: unknown) => {
-  const argv = Array.isArray(command)
+const argvOf = (command: Schema.Json | undefined) => {
+  const argv = isJsonArray(command)
     ? command
-    : Predicate.isObject(command)
+    : isJsonRecord(command)
       ? command.javascript
       : undefined;
-  return Array.isArray(argv) && Array.every(argv, Predicate.isString)
+
+  return isJsonArray(argv) && Array.every(argv, Predicate.isString)
     ? argv
     : undefined;
 };
@@ -50,15 +52,19 @@ export const commandCopies = Effect.fnUntraced(function* (repo: Repo) {
   const workspace = yield* readWorkspace(repo);
   const turboSource = yield* repo.read('turbo.jsonc');
   const turbo = decodeJsonc(TurboJsonc, turboSource);
+
   if (workspace === undefined || Option.isNone(turbo)) return [];
+
   const commands = new Map(
     Array.flatMap(Record.toEntries(turbo.value.tasks ?? {}), ([name, task]) => {
       const argv = argvOf(task.command);
+
       return String.includes('#')(name) || argv === undefined
         ? []
         : [[name, normalize(argv)] as const];
     }),
   );
+
   return Array.flatMap(workspace.packages, (manifest) =>
     Array.flatMap(
       Record.toEntries(manifest.pkg.scripts ?? {}),

@@ -25,6 +25,7 @@ export const Flag = Schema.Struct({
   createdAt: Schema.DateTimeUtcFromString,
   updatedAt: Schema.DateTimeUtcFromString,
 });
+
 export type Flag = typeof Flag.Type;
 
 export const NewFlag = Schema.Struct({ key: FlagName, config: FlagConfig });
@@ -48,20 +49,25 @@ export class FlagDefinitions extends Context.Service<
   }
 >()('shoemaker-edgehog/core/flag-store/FlagDefinitions') {}
 
-// Where the admin keeps them. A storage failure is a defect here.
+// Where the admin keeps them.
 export class FlagStore extends Context.Service<
   FlagStore,
   {
     // By key.
-    readonly list: (projectId: number) => Effect.Effect<ReadonlyArray<Flag>>;
+    readonly list: (
+      projectId: number,
+    ) => Effect.Effect<ReadonlyArray<Flag>, FlagsUnavailable>;
     readonly get: (
       projectId: number,
       id: string,
-    ) => Effect.Effect<Flag, FlagNotFound>;
+    ) => Effect.Effect<Flag, FlagNotFound | FlagsUnavailable>;
     readonly create: (
       projectId: number,
       flag: typeof NewFlag.Type,
-    ) => Effect.Effect<Flag, FlagKeyTaken | FlagLimitReached>;
+    ) => Effect.Effect<
+      Flag,
+      FlagKeyTaken | FlagLimitReached | FlagsUnavailable
+    >;
     // Only over the version the caller read.
     readonly update: (
       projectId: number,
@@ -74,12 +80,13 @@ export class FlagStore extends Context.Service<
       | FlagNotFound
       | FlagTypeFixed
       | FlagUnreadable
+      | FlagsUnavailable
     >;
     readonly remove: (
       projectId: number,
       id: string,
       version: number,
-    ) => Effect.Effect<Flag, FlagChanged | FlagNotFound>;
+    ) => Effect.Effect<Flag, FlagChanged | FlagNotFound | FlagsUnavailable>;
   }
 >()('shoemaker-edgehog/core/flag-store/FlagStore') {}
 

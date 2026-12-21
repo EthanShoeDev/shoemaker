@@ -4,7 +4,6 @@ import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Formatter from 'effect/Formatter';
 import * as Option from 'effect/Option';
-import * as Predicate from 'effect/Predicate';
 import * as Rec from 'effect/Record';
 import * as Result from 'effect/Result';
 import * as Str from 'effect/String';
@@ -34,20 +33,16 @@ export const isFailure = (finding: Finding) =>
  * URL string"), with every occurrence of the value replaced. Effect's own
  * messages don't repeat the input, but a custom schema's might.
  */
-export const describeIssue = (error: unknown, raw: string) => {
-  const message =
-    Predicate.hasProperty(error, 'cause') &&
-    Predicate.hasProperty(error.cause, 'message') &&
-    Predicate.isString(error.cause.message)
-      ? error.cause.message
-      : String(error);
+export const describeIssue = (message: string, raw: string) => {
   const [first] = Str.split(message, '\n');
+
   // Effect quotes a value in a message as Formatter.format does, escaped, so
   // that form is redacted too.
   const variants = Arr.filter(
     [raw, Str.slice(Formatter.format(raw), 1, -1)],
     Str.isNonEmpty,
   );
+
   return Arr.reduce(variants, Str.trim(first), (text, variant) =>
     Str.replaceAll(text, variant, REDACTED),
   );
@@ -57,11 +52,14 @@ export const describeIssue = (error: unknown, raw: string) => {
 export const formatFinding = (finding: Finding) => {
   const { name, description, filledBy } = finding.definition;
   const reason = finding.reason === undefined ? '' : ` (${finding.reason})`;
+
   const filler =
     filledBy === 'stack' && isFailure(finding)
       ? ' [the stack writes it: deploy that stack]'
       : '';
+
   const padding = Str.repeat(' ', Math.max(1, 9 - finding.status.length));
+
   return `  ${finding.status}${padding}${name} - ${description}${reason}${filler}`;
 };
 
@@ -71,18 +69,32 @@ export const checkOne = Effect.fn('secrets.checkOne')(function* (
   raw: string | undefined,
 ) {
   const exit = yield* Effect.exit(definition.parse(raw));
+
   if (Exit.isSuccess(exit)) {
     const status: Status =
       definition.optional && raw === undefined ? 'unset' : 'present';
+
     return { definition, status } satisfies Finding;
   }
+
   if (raw === undefined)
     return { definition, status: 'missing' } satisfies Finding;
+
   if (raw === '') return { definition, status: 'empty' } satisfies Finding;
+
   return {
     definition,
     status: 'invalid',
-    reason: describeIssue(exit.cause.pipe(Cause.findError, Result.merge), raw),
+    reason: describeIssue(
+      exit.cause.pipe(
+        Cause.findError,
+        Result.match({
+          onSuccess: (error) => error.cause.message,
+          onFailure: String,
+        }),
+      ),
+      raw,
+    ),
   } satisfies Finding;
 });
 
@@ -95,6 +107,7 @@ export const checkAll = Effect.fn('secrets.checkAll')(function* (
   const applicable = Arr.filter(definitions, (definition) =>
     appliesTo(definition, stage),
   );
+
   return yield* Effect.forEach(
     applicable,
     (definition) =>

@@ -4,6 +4,7 @@ import {
   Option,
   Order,
   pipe,
+  Predicate,
   Record,
   RegExp,
   Result,
@@ -12,8 +13,9 @@ import {
   SemVerRange,
   String,
 } from 'effect';
+import { Json5 } from 'effect/encoding';
 
-import { mergeJson, parseJsonc, parseJsonObject } from '../engine/json.ts';
+import { mergeJson, parseJsonObject } from '../engine/json.ts';
 import type { Repo } from '../engine/repo.ts';
 
 // Shared readers for doctor checks, repo checks and adopt: they all
@@ -25,7 +27,10 @@ export const decodeJsonc = <S extends Schema.ConstraintDecoder<unknown>>(
 ) =>
   text === undefined
     ? Option.none<S['Type']>()
-    : Schema.decodeUnknownOption(schema)(parseJsonc(text));
+    : Json5.parse(text).pipe(
+        Result.getOrUndefined,
+        Schema.decodeUnknownOption(schema),
+      );
 
 const StringRecord = Schema.Record(Schema.String, Schema.String);
 
@@ -57,6 +62,7 @@ export const PackageJson = Schema.Struct({
   catalogSkip: Schema.String.pipe(Schema.Array, Schema.optional),
   patchedDependencies: Schema.optional(StringRecord),
 });
+
 export type PackageJson = typeof PackageJson.Type;
 
 export const DEP_TYPES = [
@@ -64,6 +70,7 @@ export const DEP_TYPES = [
   'devDependencies',
   'peerDependencies',
 ] as const;
+
 export type DepType = (typeof DEP_TYPES)[number];
 
 export interface Manifest {
@@ -87,18 +94,23 @@ export const readManifest = Effect.fnUntraced(function* (
 ) {
   const text = yield* repo.read(path);
   const pkg = decodeJsonc(PackageJson, text);
+
   if (text === undefined || Option.isNone(pkg)) return undefined;
   const manifest: Manifest = { path, dir: dirOf(path), text, pkg: pkg.value };
+
   return manifest;
 });
 
 type Workspaces = NonNullable<PackageJson['workspaces']>;
+
 const isList = (workspaces: Workspaces): workspaces is ReadonlyArray<string> =>
   Array.isArray(workspaces);
 
 export const workspacePatterns = (pkg: PackageJson) => {
   const { workspaces } = pkg;
+
   if (workspaces === undefined) return [];
+
   return isList(workspaces) ? workspaces : (workspaces.packages ?? []);
 };
 
@@ -128,29 +140,44 @@ export interface Workspace {
 
 export const readWorkspace = Effect.fnUntraced(function* (repo: Repo) {
   const root = yield* readManifest(repo, 'package.json');
+
   if (root === undefined) return undefined;
   const patterns = workspacePatterns(root.pkg);
   const excluded = new Set<string>();
   const included = new Set<string>();
-  for (const pattern of patterns) {
-    const negated = String.startsWith('!')(pattern);
-    const base = String.replace(
-      /\/$/u,
-      '',
-    )(negated ? String.slice(1)(pattern) : pattern);
-    const matches = yield* repo.glob(`${base}/package.json`);
-    for (const match of matches) (negated ? excluded : included).add(match);
-  }
+
+  yield* Effect.forEach(
+    patterns,
+    Effect.fnUntraced(function* (pattern) {
+      const negated = String.startsWith('!')(pattern);
+
+      const base = String.replace(
+        /\/$/u,
+        '',
+      )(negated ? String.slice(1)(pattern) : pattern);
+
+      const matches = yield* repo.glob(`${base}/package.json`);
+
+      for (const match of matches) (negated ? excluded : included).add(match);
+    }),
+    { concurrency: 1, discard: true },
+  );
+
   const paths = Array.sort(
     Array.filter(included, (path) => !excluded.has(path)),
     Order.String,
   );
-  const packages: Array<Manifest> = [];
-  for (const path of paths) {
-    const manifest = yield* readManifest(repo, path);
-    if (manifest !== undefined) packages.push(manifest);
-  }
+
+  const manifests = yield* Effect.forEach(
+    paths,
+    (path) => readManifest(repo, path),
+    { concurrency: 1 },
+  );
+
+  const packages = Array.filter(manifests, Predicate.isNotUndefined);
+
   const workspace: Workspace = { root, packages, catalog: catalogOf(root.pkg) };
+
   return workspace;
 });
 
@@ -186,6 +213,7 @@ export const kebab = (value: string) => {
     splitRegExp: /([a-z0-9])([A-Z])/gu,
     stripRegExp: /[^A-Za-z0-9]+/gu,
   });
+
   return /^[a-z]/u.test(slug) ? slug : `x-${slug}`;
 };
 
@@ -232,22 +260,29 @@ export const editJson = (
   value: string,
 ) => {
   const existing = parseJsonObject(text);
+
   if (existing === undefined) return text;
   const [first = '', ...rest] = path;
+
   const owned = {
-    [first]: Array.reduceRight(rest, value as unknown, (inner, key) => ({
-      [key]: inner,
-    })),
+    [first]: Array.reduceRight(
+      rest,
+      value,
+      (inner: Schema.Json, key): Schema.Json => ({ [key]: inner }),
+    ),
   };
+
   const JsonText = Schema.fromJsonString(Schema.Json, {
     space: indentOf(text),
   });
+
   return Option.match(
     Schema.encodeUnknownOption(JsonText)(mergeJson(existing, owned)),
     {
       onNone: () => text,
       onSome: (json) => {
         const edited = String.endsWith('\n')(text) ? `${json}\n` : json;
+
         return String.includes('\r\n')(text)
           ? String.replaceAll('\n', '\r\n')(edited)
           : edited;
@@ -266,10 +301,12 @@ export const makeEditor = (
 ) => {
   const original = new Map<string, string | typeof UNREAD>();
   const current = new Map<string, string | undefined>();
+
   for (const file of initial) {
     original.set(file.path, file.text);
     current.set(file.path, file.text);
   }
+
   return {
     get: (path: string) => current.get(path),
     set: (path: string, text: string | undefined) => {
@@ -278,6 +315,7 @@ export const makeEditor = (
     },
     update: (path: string, f: (text: string) => string) => {
       const text = current.get(path);
+
       if (text !== undefined) current.set(path, f(text));
     },
     changes: () =>
@@ -330,10 +368,13 @@ export const countsOf = (values: ReadonlyArray<string>) =>
 export const scopeFor = (workspace: Workspace) => {
   const scopes = Array.flatMap(workspace.packages, (manifest) => {
     const scope = scopeOf(manifest.pkg.name);
+
     return scope === undefined || scope === 'repo' ? [] : [scope];
   });
+
   const [best] = countsOf(scopes);
   const rootName = workspace.root.pkg.name ?? 'project';
+
   return kebab(
     best?.[0] ??
       scopeOf(rootName) ??

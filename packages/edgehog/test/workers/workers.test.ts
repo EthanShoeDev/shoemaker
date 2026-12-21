@@ -14,6 +14,7 @@ const run = Effect.fnUntraced(function* (worker: string) {
     `${import.meta.dirname}/run.ts`,
     worker,
   ]);
+
   const [out, errors, code] = yield* Effect.all(
     [
       handle.stdout.pipe(Stream.decodeText, Stream.mkString),
@@ -22,6 +23,7 @@ const run = Effect.fnUntraced(function* (worker: string) {
     ],
     { concurrency: 'unbounded' },
   );
+
   assert.strictEqual(Number(code), 0, `${out}${errors}`);
   const report = yield* Schema.decodeEffect(Report)(String.trim(out));
   // What workerd says when a request waits for another's, or uses what is its.
@@ -37,6 +39,7 @@ const run = Effect.fnUntraced(function* (worker: string) {
     after: [OFF],
     loads: '2',
   });
+
   return report;
 }, Effect.scoped);
 
@@ -47,6 +50,7 @@ it.layer(NodeServices.layer)('in workerd', (it) => {
       Effect.gen(function* () {
         const { aborted, early, refresh } = yield* run('plain');
         assert.strictEqual(aborted.first, 'gone');
+
         for (const { loads, next } of [aborted, early]) {
           assert.strictEqual(next.body, ON);
           // It waited for the load to be given up on, and made its own.
@@ -54,6 +58,7 @@ it.layer(NodeServices.layer)('in workerd', (it) => {
           assert.isBelow(next.millis, 11_000);
           assert.strictEqual(loads, '2');
         }
+
         // With something held, it waits only as long as a load may take.
         assert.strictEqual(refresh.next.body, ON);
         assert.isBelow(refresh.next.millis, 6000);
@@ -67,10 +72,12 @@ it.layer(NodeServices.layer)('in workerd', (it) => {
       Effect.gen(function* () {
         const { aborted, early, refresh } = yield* run(worker);
         assert.strictEqual(aborted.first, 'gone');
+
         for (const { next } of [aborted, early, refresh]) {
           assert.strictEqual(next.body, ON);
           assert.isBelow(next.millis, 4500);
         }
+
         assert.deepStrictEqual(
           [aborted.loads, early.loads, refresh.loads],
           ['1', '1', '2'],

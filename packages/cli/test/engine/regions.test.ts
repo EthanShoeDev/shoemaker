@@ -19,6 +19,7 @@ describe('regions', () => {
       ],
       '\n',
     );
+
     const regions = parseRegions(text);
     assert.deepStrictEqual(
       Array.map(regions, (r) => [r.id, r.body]),
@@ -58,6 +59,7 @@ describe('regions', () => {
       '// shoemaker:begin a\n// shoemaker:end a\n',
       '// shoemaker:begin a\nfilled\n// shoemaker:end a\n',
     );
+
     assert.strictEqual(
       result.content,
       '// shoemaker:begin a\nfilled\n// shoemaker:end a\n',

@@ -45,6 +45,7 @@ type Cloud = 'cloudflare' | 'aws';
 // (oxfmt sorts imports).
 const providerImports = (config: ShoemakerConfig, state: StateStore) => {
   const providers = alchemyProviders(config);
+
   return Array.filter(
     PROVIDERS,
     (provider) => providers.includes(provider) || provider === state,
@@ -69,13 +70,17 @@ export const providersExpression = (
     ),
     ...extra,
   ];
+
   const [only] = rest;
+
   const merged =
     rest.length > 1 ? `Layer.mergeAll(${Array.join(rest, ', ')})` : only;
+
   if (!providers.includes('aws')) {
     // No provider yet: add one here with the first resource that needs it.
     return merged ?? 'Layer.empty';
   }
+
   return merged === undefined
     ? providerCall('aws')
     : `${merged}.pipe(Layer.provideMerge(${providerCall('aws')}))`;
@@ -214,12 +219,15 @@ const domainApps = (config: ShoemakerConfig) =>
 
 const deployed = (config: ShoemakerConfig): ReadonlyArray<Deployed> => {
   const target = deployTarget(config);
+
   if (target === 'none') return [];
   const workers = new Set(workerApps(config));
   const isShared = domainApps(config).length > 1;
+
   return Array.flatMap(config.apps, (app): ReadonlyArray<Deployed> => {
     if (workers.has(app)) return [{ app, kind: 'worker' }];
     const declare = websites[target][app.kind];
+
     return declare === undefined
       ? []
       : [
@@ -251,11 +259,13 @@ export const stateExpression = (state: StateStore, definedUrl = false) => {
     case 'local': {
       return 'Alchemy.localState()';
     }
+
     case 'postgres': {
       return definedUrl
         ? 'postgresState({ url: StateDatabaseUrl })'
         : "postgresState({ url: Config.Redacted('STATE_DATABASE_URL') })";
     }
+
     case 'cloudflare':
     case 'aws': {
       return `${providerModules[state].name}.state()`;
@@ -268,7 +278,9 @@ export const stateExpression = (state: StateStore, definedUrl = false) => {
 // state-encryption layer, so the comment says so where the store is chosen.
 export const POSTGRES_STATE_IMPORT =
   "import { postgresState } from '@alchemy.run/sql/PostgresState';";
+
 export const POSTGRES_STATE_PACKAGES = ['@alchemy.run/sql', '@effect/sql-pg'];
+
 export const postgresStateComment = (infisical: boolean) =>
   infisical
     ? `    // State lives in Postgres at STATE_DATABASE_URL. It holds the values stacks
@@ -290,6 +302,7 @@ const LOCAL_STATE_COMMENT = `    // Local state (.alchemy/, gitignored) holds no
 
 const stateComment = (state: StateStore, infisical: boolean) => {
   if (state === 'postgres') return postgresStateComment(infisical);
+
   return state === 'local' && infisical ? LOCAL_STATE_COMMENT : '';
 };
 
@@ -303,32 +316,58 @@ export const bindsDomain = (config: ShoemakerConfig) =>
 // https://alchemy.run/environments/ci/
 const commentStatements = (list: ReadonlyArray<Deployed>) => [
   '    const github = yield* GitHub.GitHubEnv;',
-  '    if (github?.pr !== undefined) {',
-  "      yield* GitHub.Comment('PreviewComment', {",
-  '        owner: github.owner,',
-  '        repository: github.repository,',
-  '        issueNumber: github.pr,',
-  `        body: Output.interpolate\`Preview stage \\\`\${stage}\\\`:\\n${Array.join(
-    Array.map(
-      list,
-      ({ app }) => `- ${app.name}: \${${camelCase(app.name)}.url}`,
-    ),
-    '\\n',
-  )}\`,`,
-  '      });',
-  '    }',
+  Array.join(
+    [
+      '    if (github?.pr !== undefined) {',
+      "      yield* GitHub.Comment('PreviewComment', {",
+      '        owner: github.owner,',
+      '        repository: github.repository,',
+      '        issueNumber: github.pr,',
+      `        body: Output.interpolate\`Preview stage \\\`\${stage}\\\`:\\n${Array.join(
+        Array.map(
+          list,
+          ({ app }) => `- ${app.name}: \${${camelCase(app.name)}.url}`,
+        ),
+        '\\n',
+      )}\`,`,
+      '      });',
+      '    }',
+    ],
+    '\n',
+  ),
 ];
+
+const spansLines = String.includes('\n');
+
+// One statement per entry, with a blank line where anti-slop's
+// require-readable-spacing wants one: around a statement that spans lines,
+// and before control flow.
+const spaced = (statements: ReadonlyArray<string>) =>
+  Array.join(
+    Array.map(statements, (statement, index) =>
+      index > 0 &&
+      (spansLines(statement) ||
+        spansLines(statements[index - 1] ?? '') ||
+        String.startsWith('    if ')(statement))
+        ? `\n${statement}`
+        : statement,
+    ),
+    '\n',
+  );
 
 const runSource = (config: ShoemakerConfig, state: StateStore) => {
   const list = deployed(config);
   const hasWebsite = Array.some(list, (entry) => entry.kind === 'website');
   const providers = alchemyProviders(config);
   const deployment = ciDeploy(config);
+
   const comment =
     deployment !== undefined && previewsOn(deployment.ci) && list.length > 0;
+
   const domain = bindsDomain(config);
   const needsStage = comment || domain;
   const infisical = readsInfisical(config);
+
   const effectImports = [
     ...(state === 'postgres' && !infisical ? ['Config'] : []),
     'Effect',
@@ -336,6 +375,7 @@ const runSource = (config: ShoemakerConfig, state: StateStore) => {
     ...(hasWebsite ? ['Path'] : []),
     ...(domain ? ['String'] : []),
   ];
+
   const imports = [
     ...Array.map(
       providerImports(config, state),
@@ -360,6 +400,7 @@ const runSource = (config: ShoemakerConfig, state: StateStore) => {
       : []),
     `import { refuseOtherProfiles } from './${PROFILE_MODULE}';`,
   ];
+
   const statements = [
     ...(hasWebsite ? ['    const path = yield* Path.Path;'] : []),
     ...(needsStage ? ['    const stage = yield* Alchemy.Stage;'] : []),
@@ -371,17 +412,20 @@ const runSource = (config: ShoemakerConfig, state: StateStore) => {
     ),
     ...(comment ? commentStatements(list) : []),
   ];
+
   const outputs = Array.map(
     list,
     ({ app }) => `      ${camelCase(app.name)}: ${camelCase(app.name)}.url,`,
   );
+
   const program =
     list.length === 0
       ? 'Effect.succeed({})'
-      : `Effect.gen(function* () {\n${Array.join(statements, '\n')}\n    return {\n${Array.join(outputs, '\n')}\n    };\n  })`;
+      : `Effect.gen(function* () {\n${spaced(statements)}\n\n    return {\n${Array.join(outputs, '\n')}\n    };\n  })`;
+
   return `${Array.join(imports, '\n')}
 
-refuseOtherProfiles();
+Effect.runSync(refuseOtherProfiles);
 
 // The repo's app Stack. \`infra:dev\` runs it locally as stage dev,
 // \`infra:deploy\` deploys stage prod. Paths are anchored to this file because
@@ -465,23 +509,32 @@ export const workstationCommand = (
     ? `${alchemyCommand(args, stage)} --profile ${config.infra.profile}`
     : alchemyCommand(args, stage);
 
-const infraScripts = (config: ShoemakerConfig) => ({
-  ...(hasInfraScripts(config)
-    ? {
-        'infra:dev': workstationCommand(config, 'dev', DEV_STAGE),
-        'infra:plan': workstationCommand(config, 'plan', PROD_STAGE),
-        'infra:deploy': workstationCommand(config, 'deploy --yes', PROD_STAGE),
-        'infra:destroy': workstationCommand(config, 'destroy', PROD_STAGE),
-      }
-    : {}),
-  ...(readsInfisical(config)
-    ? {
-        shell: shellRunner(config),
-        'secrets:check': `${shellRunner(config)} check`,
-        'secrets:set': `${shellRunner(config)} set`,
-      }
-    : {}),
-});
+const infraScripts = (config: ShoemakerConfig) => {
+  const scripts: Record<string, string> = {};
+
+  if (hasInfraScripts(config)) {
+    scripts['infra:dev'] = workstationCommand(config, 'dev', DEV_STAGE);
+    scripts['infra:plan'] = workstationCommand(config, 'plan', PROD_STAGE);
+    scripts['infra:deploy'] = workstationCommand(
+      config,
+      'deploy --yes',
+      PROD_STAGE,
+    );
+    scripts['infra:destroy'] = workstationCommand(
+      config,
+      'destroy',
+      PROD_STAGE,
+    );
+  }
+
+  if (readsInfisical(config)) {
+    scripts.shell = shellRunner(config);
+    scripts['secrets:check'] = `${shellRunner(config)} check`;
+    scripts['secrets:set'] = `${shellRunner(config)} set`;
+  }
+
+  return scripts;
+};
 
 const rootTasks = (config: ShoemakerConfig): ReadonlyArray<TaskDef> => {
   // The root typecheck and lint read alchemy.run.ts, which imports each
@@ -493,6 +546,7 @@ const rootTasks = (config: ShoemakerConfig): ReadonlyArray<TaskDef> => {
     `packages/${contractName(app)}/package.json`,
     `packages/${contractName(app)}/src/**`,
   ]);
+
   return inputs.length === 0
     ? []
     : Array.map(['typecheck', 'oxlint:check', 'oxlint:fix'], (name) => ({
@@ -504,14 +558,17 @@ const rootTasks = (config: ShoemakerConfig): ReadonlyArray<TaskDef> => {
 
 export const alchemyInfra = (ctx: GenContext): Contribution => {
   const { config } = ctx;
+
   if (config.infra.kind !== 'alchemy') return {};
   const { state } = config.infra;
+
   // A static site deploys its own build; every other website needs the
   // framework builders.
   const buildsFramework = Array.some(
     deployed(config),
     (entry) => entry.kind === 'website' && entry.app.kind !== 'effect-ui',
   );
+
   // The CLI runs from the root, so alchemy.run.ts's imports (and alchemy's
   // Bun runtime peer) are root dependencies.
   const devDependencies = [
@@ -530,6 +587,7 @@ export const alchemyInfra = (ctx: GenContext): Contribution => {
       ? ['@alchemy.run/infisical', 'shoemaker-alchemy']
       : []),
   ];
+
   return {
     files: [
       seed('alchemy.run.ts', runSource(config, state)),

@@ -9,15 +9,19 @@ import { adminMigrations } from '../../src/sql/admin-migrations.ts';
 
 const program = Effect.gen(function* () {
   const filename = yield* Config.String('DEPLOY_DATABASE');
+
   const killAt = yield* Config.String('DEPLOY_KILL_AT').pipe(
     Config.withDefault(''),
   );
+
   yield* runMigrations(adminMigrations).pipe(
     Effect.provideService(Statement.CurrentTransformer, (statement) => {
       const [text] = statement.compile();
+
       if (killAt !== '' && String.includes(killAt)(text)) {
         process.kill(process.pid, 'SIGKILL');
       }
+
       return Effect.succeed(statement);
     }),
     Effect.provide(SqliteClient.layer({ filename })),

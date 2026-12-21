@@ -14,7 +14,9 @@ const HTTP_NOT_FOUND = 404;
 export class UnsafeAuthOptions extends Schema.TaggedError<
   UnsafeAuthOptions,
   { readonly brand: unique symbol }
->()('UnsafeAuthOptions', { message: Schema.String }) {}
+>()('shoemaker-admin/better-auth/plugin/UnsafeAuthOptions', {
+  message: Schema.String,
+}) {}
 
 // Marks the one admin plugin the ports accept.
 const BRAND = 'shoemaker-admin';
@@ -47,11 +49,13 @@ const refuseUnsafe = (options: BetterAuthOptions) => {
     options.plugins ?? [],
     (plugin) => plugin.id === 'admin',
   );
+
   if (plugins.length !== 1) {
     throw UnsafeAuthOptions.make({
       message: 'Better Auth has a second admin plugin beside adminPlugin().',
     });
   }
+
   // Ending such a session is neither immediate nor complete.
   if (
     options.secondaryStorage !== undefined &&
@@ -94,6 +98,7 @@ export const adminPlugin = <
     adminRoles: [...access.adminRoles],
     impersonationSessionDuration: IMPERSONATION_SECONDS,
   });
+
   const brand: AdminPluginBrand &
     Required<Pick<BetterAuthPlugin, 'onRequest'>> = {
     guardedBy: BRAND,
@@ -101,6 +106,7 @@ export const adminPlugin = <
     onRequest: (request, context) => {
       const { pathname } = new URL(request.url);
       const bases = [new URL(context.baseURL).pathname];
+
       return Promise.resolve(
         isAdminPath(pathname, bases) && !isStop(request.method, pathname, bases)
           ? { response: new Response(null, { status: HTTP_NOT_FOUND }) }
@@ -108,14 +114,17 @@ export const adminPlugin = <
       );
     },
   };
+
   return {
     ...plugin,
     ...brand,
     init: (context: AuthContext) => {
       refuseUnsafe(context.options);
+
       if (context.secondaryStorage !== undefined) {
         guardStorage(context.secondaryStorage);
       }
+
       return {
         ...plugin.init(context),
         context: { adapter: guardAdapter(context.adapter) },

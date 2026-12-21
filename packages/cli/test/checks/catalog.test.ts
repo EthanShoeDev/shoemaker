@@ -40,6 +40,7 @@ describe('catalog check', () => {
           dependencies: { zod: 'catalog:' },
         },
       });
+
       const result = yield* catalogCheck.run(makeMemoryRepo(files));
       assert.isTrue(result.ok);
       assert.deepStrictEqual(result.fixes, []);
@@ -58,6 +59,7 @@ describe('catalog check', () => {
           },
           'packages/lib/package.json': { name: '@demo/lib' },
         });
+
         const result = yield* catalogCheck.run(makeMemoryRepo(files));
         assert.isFalse(result.ok);
         assert.include(
@@ -96,6 +98,7 @@ describe('catalog check', () => {
             peerDependencies: { react: '^19.2.0' },
           },
         });
+
         const result = yield* catalogCheck.run(makeMemoryRepo(files));
         assert.isFalse(result.ok);
         assert.include(result.report, '"react": "^19.2.0" (used in 2 packages');
@@ -128,6 +131,7 @@ describe('catalog check', () => {
           dependencies: { effect: '4.0.0', 'electron-updater': '6.0.0' },
         },
       });
+
       const result = yield* catalogCheck.run(makeMemoryRepo(files));
       assert.isTrue(result.ok);
     }),
@@ -136,13 +140,16 @@ describe('catalog check', () => {
   it.effect('keeps the file formatting (tabs) when fixing', () =>
     Effect.gen(function* () {
       const files = yield* jsonFiles({ 'package.json': root });
+
       const tabbed = yield* Schema.encodeUnknownEffect(TabbedJson)({
         name: '@demo/web',
         dependencies: { effect: '4.0.1' },
       });
+
       const result = yield* catalogCheck.run(
         makeMemoryRepo({ ...files, 'apps/web/package.json': tabbed }),
       );
+
       const web =
         Option.getOrUndefined(
           Array.findFirst(
@@ -150,6 +157,7 @@ describe('catalog check', () => {
             (fix) => fix.path === 'apps/web/package.json',
           ),
         )?.content ?? '';
+
       assert.include(web, '\t"dependencies": {\n\t\t"effect": "catalog:"');
       assert.strictEqual(web, String.replace('"4.0.1"', '"catalog:"')(tabbed));
     }),
