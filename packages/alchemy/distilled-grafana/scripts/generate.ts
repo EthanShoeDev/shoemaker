@@ -13,7 +13,9 @@ import { CODEGEN_DIR, DISTILLED_DIR, ROOT, SPECS, specFile } from './paths.ts';
 import {
   anyPluginDataSource,
   dropMethods,
+  type JsonRecord,
   keepPaths,
+  nullableProperties,
   pipeline,
   statusErrors,
   structUnions,
@@ -30,7 +32,8 @@ interface OpenApiCli {
     readonly specs: ReadonlyArray<{
       readonly name: string;
       readonly specPath: string;
-      readonly preprocess: (spec: { paths: Record<string, unknown> }) => void;
+      // The document parsed from its JSON file; what it returns replaces it.
+      readonly preprocess: (spec: Schema.Json) => JsonRecord;
       readonly options: {
         readonly namespace: string;
         readonly serviceName: string;
@@ -52,13 +55,14 @@ interface GeneratorCli {
     readonly outDir: string;
     readonly convert: () => Promise<void>;
     readonly patchesDir: false;
-    readonly finalize: (dir: string) => unknown;
-    readonly spec: () => unknown;
+    readonly finalize: (dir: string) => Effect.Effect<void>;
+    // distilled's SdkSpec, which it exports no type for: ours is one.
+    readonly spec: () => typeof grafanaSpec;
   }) => void;
 }
 
 interface Format {
-  readonly runTool: (argv: ReadonlyArray<string>) => unknown;
+  readonly runTool: (argv: ReadonlyArray<string>) => Effect.Effect<void>;
 }
 
 const exports =
@@ -69,7 +73,10 @@ const exports =
 class CodegenChanged extends Schema.TaggedError<
   CodegenChanged,
   { readonly brand: unique symbol }
->()('CodegenChanged', { file: Schema.String, cause: Schema.Unknown }) {
+>()('shoemaker-alchemy/distilled-grafana/scripts/generate/CodegenChanged', {
+  file: Schema.String,
+  cause: Schema.Unknown,
+}) {
   override get message() {
     return `distilled's ${this.file} at DISTILLED_COMMIT doesn't export what this script calls`;
   }
@@ -118,6 +125,10 @@ const convert = () =>
           keepPaths(/^\/dashboards(\/\{name\})?$/u),
           statusErrors(['dashboards']),
           structUnions,
+          nullableProperties({
+            DashboardThreshold: ['value'],
+            DashboardV2RangeMapOptions: ['from', 'to'],
+          }),
           underNamespace('dashboard.grafana.app', 'v2'),
         ),
       },
@@ -203,8 +214,8 @@ const grafanaSpec = {
     tsRef,
   }: {
     readonly name: string;
-    readonly caseTargets: ReadonlyArray<unknown>;
-    readonly tsRef: (target: unknown) => string;
+    readonly caseTargets: ReadonlyArray<string>;
+    readonly tsRef: (target: string) => string;
   }) => [
     `export type ${name} = ${Arr.join(Arr.map(caseTargets, tsRef), ' | ') || 'unknown'};`,
     `export const ${name} = S.Unknown as any as S.Schema<${name}>;\n`,

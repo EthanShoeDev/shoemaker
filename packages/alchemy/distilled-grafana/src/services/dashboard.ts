@@ -376,11 +376,11 @@ export interface DashboardValueMappingResult {
 }
 export interface DashboardV2RangeMapOptions {
   /** Min value of the range. It can be null which means -Infinity */
-  from: number;
+  from: number | null;
   /** Config to apply when the value is within the range */
   result: DashboardValueMappingResult;
   /** Max value of the range. It can be null which means +Infinity */
-  to: number;
+  to: number | null;
 }
 /** Maps numerical ranges to a display text and color. For example, if a value is within a certain range, you can configure a range value mapping to display Low or High rather than the number. */
 export interface DashboardRangeMap {
@@ -432,7 +432,7 @@ export type DashboardFieldConfigMappingsList =
 export interface DashboardThreshold {
   color: string;
   /** Value null means -Infinity */
-  value: number;
+  value: number | null;
   /** Optional dashboard-variable expression (e.g. `$myVar`) resolved at render time; `value` is the numeric fallback when the expression cannot be resolved to a single finite number. */
   valueExpr?: string | undefined;
 }

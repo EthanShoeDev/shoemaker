@@ -1,5 +1,5 @@
 import { NodeServices } from '@effect/platform-node';
-import { assert, describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@effect/vitest';
 import { provideFreshArtifactStore } from 'alchemy/Artifacts';
 import { AuthProviders } from 'alchemy/Auth/AuthProvider';
 import * as Deploy from 'alchemy/Deploy';
@@ -13,31 +13,17 @@ import { inMemoryState } from 'alchemy/State';
 import * as Arr from 'effect/Array';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
-import * as ChildProcess from 'effect/process/ChildProcess';
-import * as ChildProcessSpawner from 'effect/process/ChildProcessSpawner';
 import * as Redacted from 'effect/Redacted';
 import * as Str from 'effect/String';
 
 import * as Ssh from '../ssh/src/index.ts';
+import { docker, dockerAvailable } from './docker.ts';
 import { Sandbox } from './fixtures/ssh-recipe/recipe.ts';
 
 const FIXTURES = `${import.meta.dirname}/fixtures`;
 const PASSWORD = 'password-sentinel';
 
 const providers = Ssh.providers().pipe(Layer.provideMerge(NodeServices.layer));
-
-const docker = (...args: ReadonlyArray<string>) =>
-  Effect.flatMap(ChildProcessSpawner.ChildProcessSpawner, (spawner) =>
-    spawner.string(ChildProcess.make('docker', args)),
-  );
-
-const dockerAvailable = await Effect.runPromise(
-  docker('info').pipe(
-    Effect.as(true),
-    Effect.orElseSucceed(() => false),
-    Effect.provide(NodeServices.layer),
-  ),
-);
 
 /**
  * An sshd container for `distro`, removed with the scope. It accepts
@@ -50,6 +36,7 @@ const sandbox = Effect.fn(function* (
 ) {
   const image = `shoemaker-alchemy-test-sshd-${distro}`;
   yield* docker('build', '-q', '-t', image, `${FIXTURES}/ssh-${distro}`);
+
   const id = yield* docker(
     'run',
     '-d',
@@ -62,8 +49,10 @@ const sandbox = Effect.fn(function* (
     '127.0.0.1::22',
     image,
   ).pipe(Effect.map(Str.trim));
+
   yield* Effect.addFinalizer(() => docker('rm', '-f', id).pipe(Effect.ignore));
   const mapped = yield* docker('port', id, '22').pipe(Effect.map(Str.trim));
+
   return Number(
     Arr.lastNonEmpty(Str.split(Arr.headNonEmpty(Str.split(mapped, '\n')), ':')),
   );
@@ -78,8 +67,10 @@ const stack = Effect.gen(function* () {
       Layer.succeed(AuthProviders, {}),
     ),
   );
+
   const name = 'ssh';
   const stage = 'test';
+
   return {
     deploy: <A>(
       program: Effect.Effect<
@@ -125,9 +116,11 @@ describe('Ssh.Provision', () => {
   it.effect('fails the read of a row whose recipe module was removed', () =>
     Effect.gen(function* () {
       const provider = yield* Provider.findProvider(Ssh.Provision);
+
       if (provider.read === undefined) {
         return yield* Effect.die('Ssh.Provision has no read');
       }
+
       // Returning nothing would tell drift the host is gone and recreate it;
       // a failure is reported on this row alone.
       const error = yield* Effect.flip(
@@ -136,6 +129,8 @@ describe('Ssh.Provision', () => {
           fqn: 'Recipe',
           instanceId: 'instance',
           // Props read back from state carry no recipe: it is code.
+          // SAFETY: read checks `olds.recipe` with isRecipe and, without one,
+          // loads the recipe `output` recorded, as for any state read back.
           olds: {
             host: '127.0.0.1',
             user: 'alchemy',
@@ -148,6 +143,7 @@ describe('Ssh.Provision', () => {
           },
         }),
       );
+
       expect(error).toBeInstanceOf(Ssh.RecipeNotFound);
     }).pipe(
       Effect.provide(providers),
@@ -161,16 +157,20 @@ describe('Ssh.Provision', () => {
   it.effect('re-runs on every deploy with memo: false', () =>
     Effect.gen(function* () {
       const provider = yield* Provider.findProvider(Ssh.Provision);
+
       // Decided before the recipe is located, so none is needed here.
+      // SAFETY: with memo: false, diff returns before it reads `recipe`.
       const props = {
         host: '127.0.0.1',
         user: 'alchemy',
         vars: {},
         memo: false,
       } as Ssh.ProvisionProps;
+
       if (provider.diff === undefined) {
         return yield* Effect.die('Ssh.Provision has no diff');
       }
+
       const diff = yield* provider.diff({
         id: 'Recipe',
         fqn: 'Recipe',
@@ -188,6 +188,7 @@ describe('Ssh.Provision', () => {
           pending: [],
         },
       });
+
       expect(diff).toEqual({ action: 'update' });
     }).pipe(Effect.provide(providers)),
   );
@@ -211,6 +212,7 @@ describe.skipIf(!dockerAvailable)('Ssh.Provision, with Docker', () => {
             deploy(
               Effect.gen(function* () {
                 const pair = yield* KeyPair('Key');
+
                 return yield* Ssh.Provision('Recipe', {
                   host: '127.0.0.1',
                   port,
@@ -241,8 +243,10 @@ describe.skipIf(!dockerAvailable)('Ssh.Provision, with Docker', () => {
                 privateKey: key.privateKey,
                 hostKeyPolicy: 'off',
               });
+
               return (yield* client.exec(command, { sudo: true })).stdout;
             }).pipe(Effect.scoped);
+
           const expectHost = (command: string, stdout: string) =>
             Effect.map(sh(command), (actual) => {
               expect(actual).toBe(stdout);
@@ -296,6 +300,7 @@ describe.skipIf(!dockerAvailable)('Ssh.Provision, with Docker', () => {
         // Password login only: no key is authorized.
         const port = yield* sandbox('ubuntu', '');
         const password = Redacted.make(PASSWORD);
+
         const login = {
           host: '127.0.0.1',
           port,
@@ -303,6 +308,7 @@ describe.skipIf(!dockerAvailable)('Ssh.Provision, with Docker', () => {
           password,
           hostKeyPolicy: 'off',
         } as const;
+
         const client = yield* Ssh.connect({ ...login, sudoPassword: password });
         yield* Ssh.waitForSsh(client, { timeout: '30 seconds' });
 
@@ -315,7 +321,7 @@ describe.skipIf(!dockerAvailable)('Ssh.Provision, with Docker', () => {
 
         const plain = yield* Ssh.connect(login);
         const refused = yield* Effect.flip(plain.exec('id -u', { sudo: true }));
-        assert.strictEqual(refused._tag, 'Ssh.SudoRefused');
+        expect(refused).toBeInstanceOf(Ssh.SudoRefused);
       }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
     { timeout: 300_000 },
   );
