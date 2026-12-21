@@ -7,7 +7,6 @@
 'shoemaker-board': patch
 'shoemaker-edgehog': patch
 'shoemaker-spanoptic': patch
-'shoemaker-utils': patch
 ---
 
 New Effect rules in `shoemaker-oxlint-plugins`, on at `error` in the shared

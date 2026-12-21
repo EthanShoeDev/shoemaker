@@ -9,7 +9,7 @@ import { cliVersion } from './engine/meta.ts';
 // npm's latest.
 
 const effect = '4.2.1';
-const oxlint = '1.97.0';
+const oxlint = '1.98.0';
 
 // Alchemy releases every package at one version, and its packages pin the
 // @distilled.cloud SDKs at one version of theirs. Exact pins: a beta moves
@@ -93,16 +93,16 @@ export const versions = {
   '@effect/opentelemetry': effect,
   '@effect/atom-react': effect,
   '@effect/sql-pg': effect,
-  // @effect/tsgo 0.78.0 supports oxlint 1.96 and 1.97, tsgolint 7.0.2009, TS 7.0.2.
-  '@effect/tsgo': '0.78.0',
+  // @effect/tsgo 0.79.0 supports oxlint 1.97 and 1.98, tsgolint 7.1.2000, TS 7.1.2.
+  '@effect/tsgo': '0.79.0',
   '@effect/language-service': '^0.87.5',
 
   // Lint / format family: oxlint, its plugin API and tsgolint move together.
   oxlint,
   '@oxlint/plugins': oxlint,
-  'oxlint-tsgolint': '7.0.2009',
+  'oxlint-tsgolint': '7.1.2000',
   oxfmt: '0.83.0',
-  knip: '^6.56.2',
+  knip: '^6.57.0',
   jscpd: '^5.4.4',
   '@tanstack/eslint-plugin-query': '^5.108.9',
   'eslint-plugin-playwright': '^2.12.3',
@@ -111,7 +111,7 @@ export const versions = {
   // Toolchain
   // Exact: installing fails on a TypeScript @effect/tsgo does not support (its
   // `prepare` patch refuses it), and a range lets a new repo resolve to one.
-  typescript: '7.0.2',
+  typescript: '7.1.2',
   turbo: '^2.11.17',
   nx: '^24.1.1',
   tsdown: '^0.23.11',
@@ -128,7 +128,7 @@ export const versions = {
   // Project MCP servers and skills for Claude Code, Antigravity CLI and Codex
   // (.rulesync/). Exact: a release can change what its adapters write, which
   // `agents:check` would report as drift.
-  rulesync: '51.0.0',
+  rulesync: '52.0.0',
 
   // Infra: every Alchemy package at one release.
   alchemy,
@@ -171,7 +171,7 @@ export const versions = {
   '@effect/ui-native': effect,
   // @effect/ui-native's Node tests (NativeVitest) strip React Native's Flow
   // and JSX with these.
-  'flow-remove-types': '^2.348.0',
+  'flow-remove-types': '^2.349.0',
   sucrase: '^3.35.1',
 
   // Expo family: let `expo install --fix` own the exact RN-side versions.

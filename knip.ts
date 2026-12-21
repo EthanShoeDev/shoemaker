@@ -1,6 +1,9 @@
+import type { KnipConfiguration } from 'knip';
 import { defineKnipConfig } from 'shoemaker-knip-config';
 
-export default defineKnipConfig({
+// Annotated: TypeScript 7.1 names the inferred type by shoemaker-knip-config's
+// own node_modules/knip, which a declaration cannot reference (TS2883).
+const config: KnipConfiguration = defineKnipConfig({
   ignore: [
     // Reference clones of the repos shoemaker standardizes; read-only.
     '.external/**',
@@ -56,3 +59,5 @@ export default defineKnipConfig({
     },
   },
 });
+
+export default config;

@@ -4,7 +4,6 @@
 'shoemaker-admin': patch
 'shoemaker-edgehog': patch
 'shoemaker-alchemy': patch
-'shoemaker-utils': patch
 'shoemaker-spanoptic': patch
 ---
 

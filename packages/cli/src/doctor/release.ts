@@ -46,10 +46,10 @@ export const androidRelease: DoctorCheck = {
 
     const changesetSource = yield* repo.read('.changeset/config.json');
 
-    const tagged = Option.match(decodeJsonc(ChangesetConfig, changesetSource), {
-      onNone: () => false,
-      onSome: (config) => config.privatePackages?.tag === true,
-    });
+    const tagged = Option.exists(
+      decodeJsonc(ChangesetConfig, changesetSource),
+      (config) => config.privatePackages?.tag === true,
+    );
 
     if (!tagged) {
       findings.push(
