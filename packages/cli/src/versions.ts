@@ -103,7 +103,7 @@ export const versions = {
   oxlint,
   '@oxlint/plugins': oxlint,
   'oxlint-tsgolint': '7.1.2000',
-  oxfmt: '0.83.0',
+  oxfmt: '0.84.0',
   knip: '^6.57.0',
   jscpd: '^5.4.4',
   '@tanstack/eslint-plugin-query': '^5.108.9',
@@ -125,7 +125,7 @@ export const versions = {
 
   // Spec-driven changes (openspec/)
   // Exact: generators/openspec/skills.gen.ts is this version's skills.
-  '@fission-ai/openspec': '2.4.1',
+  '@fission-ai/openspec': '2.4.2',
 
   // Project MCP servers and skills for Claude Code, Antigravity CLI and Codex
   // (.rulesync/). Exact: a release can change what its adapters write, which
@@ -149,7 +149,7 @@ export const versions = {
   'react-dom': '^19.3.1',
   '@types/react': '^19.3.4',
   '@types/react-dom': '^19.3.0',
-  vite: '^8.4.4',
+  vite: '^8.4.5',
   '@vitejs/plugin-react': '^6.3.1',
   '@rolldown/plugin-babel': '^0.3.2',
   'babel-plugin-react-compiler': '^1.0.0',
@@ -175,7 +175,7 @@ export const versions = {
   '@effect/ui-native': effect,
   // @effect/ui-native's Node tests (NativeVitest) strip React Native's Flow
   // and JSX with these.
-  'flow-remove-types': '^2.349.0',
+  'flow-remove-types': '^2.350.0',
   sucrase: '^3.35.1',
 
   // shoemaker-wiki highlights code blocks with it at build time. The root
@@ -288,11 +288,11 @@ export const androidLockNodes = {
       nixpkgs: ['nixpkgs'],
     },
     locked: {
-      lastModified: 1793575374,
-      narHash: 'sha256-O54fgRT+pGzUtNOsz/JBM29NqiB5LZo1S93pLjuCXfY=',
+      lastModified: 1797904849,
+      narHash: 'sha256-oUManmCBwSCMEEZEa3WmXQt3VCn33HkEr05hu9txH/M=',
       owner: 'tadfisher',
       repo: 'android-nixpkgs',
-      rev: '37100dff199a34fcce56518facbc75321b379468',
+      rev: '08aaf91c2043e4a2a47716a34477e1d66f5fcf0b',
       type: 'github',
     },
     original: {
@@ -324,11 +324,11 @@ export const androidLockNodes = {
       systems: 'systems',
     },
     locked: {
-      lastModified: 1791914995,
-      narHash: 'sha256-Zf/xfQEAasnwnmEfHqW/4hjDE/s44yn2hD4RuVIZRjA=',
+      lastModified: 1794427683,
+      narHash: 'sha256-o7ey9gEilsxaifqJWnBDlYSKbNWYQYtKwDyXeZU2kaU=',
       owner: 'numtide',
       repo: 'flake-utils',
-      rev: 'b7a79d3fea1e214f6d668d521cecec0c01e26544',
+      rev: 'cd489559845d81f673a12885576016c65cbe9363',
       type: 'github',
     },
     original: {
@@ -339,11 +339,11 @@ export const androidLockNodes = {
   },
   systems: {
     locked: {
-      lastModified: 1681028828,
-      narHash: 'sha256-Vy1rq5AaRuLzOxct8nz4T6wlgyUR7zLU309k9mBC768=',
+      lastModified: 1791244623,
+      narHash: 'sha256-uuanbkFk8a313Zfrxdcz8Us/yQtaxNnKJtX8v0ZPpd8=',
       owner: 'nix-systems',
       repo: 'default',
-      rev: 'da67096a3b9bf56a91d16901293e51ba5b49a27e',
+      rev: 'd36eeed142f88b5a636f2e3856a53c61654cf29b',
       type: 'github',
     },
     original: {

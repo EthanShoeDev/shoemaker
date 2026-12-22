@@ -194,135 +194,152 @@ describe('Ssh.Provision', () => {
   );
 });
 
-describe.skipIf(!dockerAvailable)('Ssh.Provision, with Docker', () => {
-  for (const distro of ['ubuntu', 'fedora'] as const) {
-    it.live(
-      `converges a ${distro} host, detects drift, and re-runs on changed vars`,
-      () =>
-        Effect.gen(function* () {
-          const token = Redacted.make('token-sentinel');
-          const { deploy, drift } = yield* stack;
-          // The key as a stack makes one: Alchemy.KeyPair's PEMs, passed as
-          // they are, with the public one made an authorized_keys line.
-          const key = yield* deploy(KeyPair('Key'));
-          const authorized = yield* Ssh.openSshPublicKey(key.publicKey);
-          const port = yield* sandbox(distro, authorized);
+// Concurrent: each test has a container of its own and mostly waits on it.
+describe
+  .skipIf(!dockerAvailable)
+  .concurrent('Ssh.Provision, with Docker', () => {
+    for (const distro of ['ubuntu', 'fedora'] as const) {
+      it.live(
+        `converges a ${distro} host, detects drift, and re-runs on changed vars`,
+        () =>
+          Effect.gen(function* () {
+            const token = Redacted.make('token-sentinel');
+            const { deploy, drift } = yield* stack;
+            // The key as a stack makes one: Alchemy.KeyPair's PEMs, passed as
+            // they are, with the public one made an authorized_keys line.
+            const key = yield* deploy(KeyPair('Key'));
+            const authorized = yield* Ssh.openSshPublicKey(key.publicKey);
+            const port = yield* sandbox(distro, authorized);
 
-          const provision = (greeting: string) =>
-            deploy(
+            const provision = (greeting: string) =>
+              deploy(
+                Effect.gen(function* () {
+                  const pair = yield* KeyPair('Key');
+
+                  return yield* Ssh.Provision('Recipe', {
+                    host: '127.0.0.1',
+                    port,
+                    user: 'alchemy',
+                    privateKey: pair.privateKey,
+                    // A fresh container has a fresh host key; keep the
+                    // developer's known_hosts out of it.
+                    hostKeyPolicy: 'off',
+                    recipe: Sandbox,
+                    vars: {
+                      greeting,
+                      token,
+                      publicKey: pair.publicKey.pipe(
+                        Output.mapEffect(Ssh.openSshPublicKey),
+                      ),
+                    },
+                  });
+                }),
+              );
+
+            // One session for out-of-band checks, as root.
+            const sh = (command: string) =>
               Effect.gen(function* () {
-                const pair = yield* KeyPair('Key');
-
-                return yield* Ssh.Provision('Recipe', {
+                const client = yield* Ssh.connect({
                   host: '127.0.0.1',
                   port,
                   user: 'alchemy',
-                  privateKey: pair.privateKey,
-                  // A fresh container has a fresh host key; keep the
-                  // developer's known_hosts out of it.
+                  privateKey: key.privateKey,
                   hostKeyPolicy: 'off',
-                  recipe: Sandbox,
-                  vars: {
-                    greeting,
-                    token,
-                    publicKey: pair.publicKey.pipe(
-                      Output.mapEffect(Ssh.openSshPublicKey),
-                    ),
-                  },
                 });
-              }),
-            );
 
-          // One session for out-of-band checks, as root.
-          const sh = (command: string) =>
-            Effect.gen(function* () {
-              const client = yield* Ssh.connect({
-                host: '127.0.0.1',
-                port,
-                user: 'alchemy',
-                privateKey: key.privateKey,
-                hostKeyPolicy: 'off',
+                return (yield* client.exec(command, { sudo: true })).stdout;
+              }).pipe(Effect.scoped);
+
+            const expectHost = (command: string, stdout: string) =>
+              Effect.map(sh(command), (actual) => {
+                expect(actual).toBe(stdout);
               });
 
-              return (yield* client.exec(command, { sudo: true })).stdout;
-            }).pipe(Effect.scoped);
+            const first = yield* provision('hello');
+            expect(first?.pending).toEqual([]);
 
-          const expectHost = (command: string, stdout: string) =>
-            Effect.map(sh(command), (actual) => {
-              expect(actual).toBe(stdout);
+            yield* expectHost('cat /srv/app/greeting', 'hello\n');
+            yield* expectHost('stat -c %a /srv/app/token', '600\n');
+            yield* expectHost('git -C /srv/checkout describe --tags', 'v1\n');
+            yield* expectHost('wc -l < /srv/app/greeted', '1\n');
+
+            // Every step converged: a dry run from state finds nothing to do.
+            const clean = yield* drift();
+            expect(clean?.action).toBe('unchanged');
+
+            // A change on the host is drift, with the handler a repair notifies.
+            yield* sh('echo tampered > /srv/app/greeting');
+            const tampered = yield* drift();
+            expect(tampered).toMatchObject({
+              action: 'drifted',
+              attr: {
+                pending: ['file[/srv/app/greeting]', 'handler[greeted]'],
+              },
             });
 
-          const first = yield* provision('hello');
-          expect(first?.pending).toEqual([]);
+            // Same recipe, same vars: the deploy is a noop and never opens a
+            // session, so the tampered file is left as it is.
+            yield* provision('hello');
+            yield* expectHost('cat /srv/app/greeting', 'tampered\n');
 
-          yield* expectHost('cat /srv/app/greeting', 'hello\n');
-          yield* expectHost('stat -c %a /srv/app/token', '600\n');
-          yield* expectHost('git -C /srv/checkout describe --tags', 'v1\n');
-          yield* expectHost('wc -l < /srv/app/greeted', '1\n');
+            // Repairing reloads the recipe from state and converges the host.
+            const repaired = yield* drift(true);
+            expect(repaired?.action).toBe('repaired');
+            yield* expectHost('cat /srv/app/greeting', 'hello\n');
+            yield* expectHost('wc -l < /srv/app/greeted', '2\n');
 
-          // Every step converged: a dry run from state finds nothing to do.
-          const clean = yield* drift();
-          expect(clean?.action).toBe('unchanged');
+            // A changed var re-runs the recipe.
+            const changed = yield* provision('bonjour');
+            expect(changed?.pending).toEqual([]);
+            yield* expectHost('cat /srv/app/greeting', 'bonjour\n');
+            yield* expectHost('wc -l < /srv/app/greeted', '3\n');
+          }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+        { timeout: 300_000 },
+      );
+    }
 
-          // A change on the host is drift, with the handler a repair notifies.
-          yield* sh('echo tampered > /srv/app/greeting');
-          const tampered = yield* drift();
-          expect(tampered).toMatchObject({
-            action: 'drifted',
-            attr: { pending: ['file[/srv/app/greeting]', 'handler[greeted]'] },
+    it.live(
+      'logs in with a password, and runs sudo for a user whose sudo always asks',
+      () =>
+        Effect.gen(function* () {
+          // Password login only: no key is authorized.
+          const port = yield* sandbox('ubuntu', '');
+          const password = Redacted.make(PASSWORD);
+
+          const login = {
+            host: '127.0.0.1',
+            port,
+            user: 'asker',
+            password,
+            hostKeyPolicy: 'off',
+          } as const;
+
+          const client = yield* Ssh.connect({
+            ...login,
+            sudoPassword: password,
           });
 
-          // Same recipe, same vars: the deploy is a noop and never opens a
-          // session, so the tampered file is left as it is.
-          yield* provision('hello');
-          yield* expectHost('cat /srv/app/greeting', 'tampered\n');
+          yield* Ssh.waitForSsh(client, { timeout: '30 seconds' });
 
-          // Repairing reloads the recipe from state and converges the host.
-          const repaired = yield* drift(true);
-          expect(repaired?.action).toBe('repaired');
-          yield* expectHost('cat /srv/app/greeting', 'hello\n');
-          yield* expectHost('wc -l < /srv/app/greeted', '2\n');
+          const asRoot = yield* client.exec('id -u', { sudo: true });
+          expect(asRoot).toEqual({ code: 0, stdout: '0\n', stderr: '' });
 
-          // A changed var re-runs the recipe.
-          const changed = yield* provision('bonjour');
-          expect(changed?.pending).toEqual([]);
-          yield* expectHost('cat /srv/app/greeting', 'bonjour\n');
-          yield* expectHost('wc -l < /srv/app/greeted', '3\n');
+          // sudo reads only the password line, so the rest reaches the command.
+          const piped = yield* client.exec('cat', {
+            sudo: true,
+            stdin: 'hi\n',
+          });
+
+          expect(piped.stdout).toBe('hi\n');
+
+          const plain = yield* Ssh.connect(login);
+
+          const refused = yield* Effect.flip(
+            plain.exec('id -u', { sudo: true }),
+          );
+
+          expect(refused).toBeInstanceOf(Ssh.SudoRefused);
         }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
       { timeout: 300_000 },
     );
-  }
-
-  it.live(
-    'logs in with a password, and runs sudo for a user whose sudo always asks',
-    () =>
-      Effect.gen(function* () {
-        // Password login only: no key is authorized.
-        const port = yield* sandbox('ubuntu', '');
-        const password = Redacted.make(PASSWORD);
-
-        const login = {
-          host: '127.0.0.1',
-          port,
-          user: 'asker',
-          password,
-          hostKeyPolicy: 'off',
-        } as const;
-
-        const client = yield* Ssh.connect({ ...login, sudoPassword: password });
-        yield* Ssh.waitForSsh(client, { timeout: '30 seconds' });
-
-        const asRoot = yield* client.exec('id -u', { sudo: true });
-        expect(asRoot).toEqual({ code: 0, stdout: '0\n', stderr: '' });
-
-        // sudo reads only the password line, so the rest reaches the command.
-        const piped = yield* client.exec('cat', { sudo: true, stdin: 'hi\n' });
-        expect(piped.stdout).toBe('hi\n');
-
-        const plain = yield* Ssh.connect(login);
-        const refused = yield* Effect.flip(plain.exec('id -u', { sudo: true }));
-        expect(refused).toBeInstanceOf(Ssh.SudoRefused);
-      }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
-    { timeout: 300_000 },
-  );
-});
+  });

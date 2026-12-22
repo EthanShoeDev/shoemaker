@@ -193,7 +193,8 @@ const checkPreset = Effect.fnUntraced(function* (name: keyof typeof presets) {
   assert.strictEqual(`${changed}${added}`, '');
 });
 
-describe('generated repos install and pass their own checks', () => {
+// Concurrent: each preset has a folder of its own.
+describe.concurrent('generated repos install and pass their own checks', () => {
   for (const name of Record.keys(presets)) {
     it.live(
       name,

@@ -22,8 +22,21 @@ jobs:
       - uses: ./.github/actions/setup
       - run: bunx turbo run lint:check '//#lint:check:root' --continue=dependencies-successful
 
+  # Apart from the other tests: it is the longest file, and vitest would start
+  # it only after most of them.
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup
+      - run: bun run test packages/cli/test/e2e.test.ts
+
   test:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     # packages/admin's tests need two connections, which PGlite does not have,
     # and fail in CI without a server.
     services:
@@ -43,4 +56,4 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup
-      - run: bun run test
+      - run: bun run test --exclude '**/e2e.test.ts' --shard=${{ matrix.shard }}/2

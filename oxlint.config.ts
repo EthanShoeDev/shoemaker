@@ -87,6 +87,7 @@ export default defineConfig(
         // stacks and their check: none has a package of its own to test it
         // in.
         files: [
+          'packages/cli/test/changelogs.test.ts',
           'packages/cli/test/e2e.test.ts',
           'packages/cli/test/preview-builds.ts',
           'packages/cli/test/board-install.ts',

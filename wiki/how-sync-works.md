@@ -3,7 +3,7 @@ title: How sync works
 description: What happens when shoemaker sync runs, why it never overwrites an edit, and how a generator change is proven before it ships.
 order: 3
 sources: packages/cli/src/engine/types.ts, packages/cli/src/engine/plan.ts, packages/cli/src/commands/sync.ts, packages/cli/test/e2e.test.ts
-verified: 05d7e2ae2875191e69c19eb84c70d64341398651
+verified: f3ee33bb027768095505c4c4adeacf09ba4fea92
 ---
 
 # How sync works

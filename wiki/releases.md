@@ -2,8 +2,8 @@
 title: Releases and previews
 description: How a change becomes an npm release, how every push and pull request gets installable preview builds, and how to install one.
 order: 4
-sources: .github/workflows/release.yml, .github/workflows/preview.yml, .changeset/config.json, scripts/release.ts, scripts/pack-preview.ts, alchemy.run.ts
-verified: 05d7e2ae2875191e69c19eb84c70d64341398651
+sources: .github/workflows/release.yml, .github/workflows/preview.yml, .changeset/config.json, scripts/release.ts, scripts/share-changelog-notes.ts, scripts/pack-preview.ts, alchemy.run.ts
+verified: f3ee33bb027768095505c4c4adeacf09ba4fea92
 ---
 
 # Releases and previews
@@ -54,6 +54,13 @@ sequenceDiagram
   each package with Bun and publishes the tarball, in dependency order
   through turbo. It publishes only versions npm doesn't have yet, so a rerun
   is harmless.
+- **Shared notes appear once.** Changesets copies a changeset into the
+  changelog of every package it lists, and from there into the version pull
+  request and the GitHub releases. `bun run changeset:version` keeps the text
+  in `shoemaker`'s changelog (or the first package's, when `shoemaker` isn't
+  listed) and leaves the first sentence and a link in the others
+  ([`scripts/share-changelog-notes.ts`](../scripts/share-changelog-notes.ts)).
+  Start a changeset with a sentence that stands on its own.
 - **No npm token.** CI publishes through npm's trusted publishing, from
   this repo's `release.yml` only. The version pull request is pushed with a
   fine-grained token (`RELEASE_TOKEN`), because GitHub holds CI on a pull
