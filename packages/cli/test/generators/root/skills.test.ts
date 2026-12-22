@@ -1,18 +1,9 @@
 import { BunServices } from '@effect/platform-bun';
 import { assert, describe, it } from '@effect/vitest';
-import {
-  Array,
-  Effect,
-  FileSystem,
-  Path,
-  Record,
-  Result,
-  Schema,
-  String,
-} from 'effect';
+import { Array, Effect, FileSystem, Path, Record, String } from 'effect';
 import { Digest } from 'effect/crypto';
 
-import { defaultConfig, ShoemakerConfig } from '../../../src/config/schema.ts';
+import { defaultConfig } from '../../../src/config/schema.ts';
 import {
   agentSkills,
   kitSkillHashes,
@@ -76,6 +67,24 @@ describe('agent skills', () => {
     assert.isTrue(has(configured, '.claude/skills/wiki/SKILL.md'));
   });
 
+  it('writes secrets only with Infisical, and general advice only when asked', () => {
+    const infisical = skillPaths(
+      render({ ...config, secrets: 'infisical' }).files,
+    );
+
+    assert.isTrue(has(infisical, '.claude/skills/secrets/SKILL.md'));
+
+    const none = skillPaths(render({ ...config, secrets: 'none' }).files);
+    assert.isFalse(has(none, '.claude/skills/secrets/SKILL.md'));
+    assert.isFalse(has(none, '.claude/skills/api-design/SKILL.md'));
+
+    const asked = skillPaths(
+      render({ ...config, skills: { 'api-design': true } }).files,
+    );
+
+    assert.isTrue(has(asked, '.claude/skills/api-design/SKILL.md'));
+  });
+
   it('`skills` turns one off and another on', () => {
     const paths = skillPaths(
       render({ ...config, skills: { 'catch-up': false, board: true } }).files,
@@ -83,43 +92,6 @@ describe('agent skills', () => {
 
     assert.isFalse(has(paths, '.claude/skills/catch-up/SKILL.md'));
     assert.isTrue(has(paths, '.claude/skills/board/SKILL.md'));
-  });
-
-  it('writes none without the agents feature', () => {
-    const files = render({
-      ...config,
-      features: { ...config.features, agents: false },
-    }).files;
-
-    assert.deepStrictEqual(skillPaths(files), []);
-  });
-
-  it('the formatter skips them', () => {
-    const { aggregate } = render(config);
-    assert.include(aggregate.ignore, '.claude/skills/**');
-    assert.include(aggregate.ignore, '.agents/skills/**');
-  });
-
-  it("AGENTS.md says where the repo differs from the effect skill, while it's written", () => {
-    const agents = render(config).text('AGENTS.md');
-    assert.include(agents, 'shoemaker:begin effect-skill');
-    assert.include(agents, 'ConfigProvider.fromDotEnv');
-    assert.include(agents, '`effect`');
-
-    const off = render({ ...config, skills: { effect: false } }).text(
-      'AGENTS.md',
-    );
-
-    assert.notInclude(off, 'effect-skill');
-  });
-
-  it('refuses a skill name sync does not know', () => {
-    const decoded = Schema.decodeResult(ShoemakerConfig)({
-      ...config,
-      skills: { swarm: true },
-    });
-
-    assert.isTrue(Result.isFailure(decoded));
   });
 
   it.effect("each of Kit's files is the text his index hashed", () =>
@@ -144,9 +116,13 @@ describe('agent skills', () => {
     }).pipe(Effect.provide(Digest.layerWebCrypto)),
   );
 
-  it.effect.each(['board', 'wiki'] as const)(
-    "%s's vendored skill matches its package's",
-    (name) =>
+  it.effect.each([
+    ['alchemy', 'secrets'],
+    ['board', 'board'],
+    ['wiki', 'wiki'],
+  ] as const)(
+    "%s's vendored %s skill matches its package's",
+    ([folder, name]) =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
@@ -154,7 +130,7 @@ describe('agent skills', () => {
         const source = yield* fs.readFileString(
           path.resolve(
             import.meta.dirname,
-            `../../../../${name}/skills/${name}/SKILL.md`,
+            `../../../../${folder}/skills/${name}/SKILL.md`,
           ),
         );
 

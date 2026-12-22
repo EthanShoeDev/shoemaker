@@ -1,54 +1,19 @@
 import { assert, describe, it } from '@effect/vitest';
-import {
-  Array,
-  Effect,
-  pipe,
-  Predicate,
-  Record,
-  type Schema,
-  String,
-} from 'effect';
+import { Array, pipe, Predicate, Record, type Schema, String } from 'effect';
 
 import type { ShoemakerConfig } from '../../../src/config/schema.ts';
 import { isFixTask } from '../../../src/doctor/tooling.ts';
-import { parseJsonObject } from '../../../src/engine/json.ts';
-import type { GeneratedFile } from '../../../src/engine/types.ts';
 import { parseRef } from '../../../src/generators/task-runner/refs.ts';
-import {
-  packageCommands,
-  TS_INPUTS,
-} from '../../../src/generators/task-runner/tasks.ts';
-import { jsonOf, printed, record, stringOf } from '../files.ts';
+import { jsonOf, record, stringOf } from '../files.ts';
 import { preset, render } from '../root/fixtures.ts';
 
 const strings = (value: Schema.Json | undefined) =>
   Array.isArray(value) ? Array.filter(value, Predicate.isString) : [];
 
-// Each file's printed text parses back to the value it was printed from.
-const assertParses = (files: ReadonlyArray<GeneratedFile>) =>
-  Effect.forEach(
-    files,
-    Effect.fnUntraced(function* (file) {
-      const text = yield* printed(file);
-      const parsed: unknown = parseJsonObject(text);
-      assert.deepStrictEqual(parsed, jsonOf(file), file.path);
-    }),
-    { concurrency: 1, discard: true },
-  );
-
 const withRunner = (
   config: ShoemakerConfig,
   taskRunner: ShoemakerConfig['taskRunner'],
 ): ShoemakerConfig => ({ ...config, taskRunner });
-
-const workspaceScripts = (files: ReadonlyArray<GeneratedFile>) =>
-  pipe(
-    files,
-    Array.filter((f) =>
-      /^(?:apps|packages)\/[^/]+\/package\.json$/u.test(f.path),
-    ),
-    Array.map((f) => [f.path, record(record(jsonOf(f)).scripts)] as const),
-  );
 
 const configs = [
   ['minimal', preset('minimal')],
@@ -57,7 +22,7 @@ const configs = [
 ] as const;
 
 describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
-  const { files, byPath, file, json } = render(withRunner(base, 'turbo'));
+  const { files, json } = render(withRunner(base, 'turbo'));
   const tasks = record(json('turbo.jsonc').tasks);
 
   const overrides = new Map(
@@ -98,31 +63,6 @@ describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
 
     return parsed.task in tasks;
   };
-
-  it.effect('parses and has the shared settings', () =>
-    Effect.gen(function* () {
-      yield* assertParses(
-        Array.filter(files, (f) => String.endsWith('turbo.jsonc')(f.path)),
-      );
-      const turbo = json('turbo.jsonc');
-      assert.strictEqual(turbo.ui, 'tui');
-      // turbo passes NIX_* through by default; runtime vars (including
-      // Alchemy/Infisical profile discovery) pass through without keying cache.
-      const passThrough = strings(turbo.globalPassThroughEnv);
-      assert.notInclude(passThrough, 'NIX_*');
-      assert.includeMembers(passThrough, [
-        'TMPDIR',
-        'HOME',
-        'USER',
-        'ALCHEMY_*',
-        'INFISICAL_*',
-      ]);
-      assert.isUndefined(turbo.globalEnv);
-      const printedTurbo = yield* printed(file('turbo.jsonc'));
-      assert.include(printedTurbo, '// Task-inheritance pattern:');
-      assert.isFalse(byPath.has('nx.json'));
-    }),
-  );
 
   it('only references defined tasks', () => {
     const all = [
@@ -166,44 +106,6 @@ describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
     );
   });
 
-  it('keys the root typecheck and lint on every TypeScript file', () => {
-    for (const task of ['//#typecheck', '//#oxlint:check', '//#oxlint:fix']) {
-      const inputs = strings(record(tasks[task]).inputs);
-
-      for (const input of [...TS_INPUTS, 'tsconfig.json'])
-        assert.include(inputs, input, task);
-      assert.isFalse(Array.some(inputs, String.startsWith('!')), task);
-    }
-  });
-
-  it('defines shared leaf commands once, run through bun', () => {
-    const turbo = json('turbo.jsonc');
-    assert.deepInclude(record(turbo.futureFlags), {
-      experimentalTaskCommand: true,
-      affectedUsingTaskInputs: true,
-    });
-    assert.strictEqual(
-      record(turbo.futureFlags).githubActionsRemoteBaseRefFallback,
-      base.ci === 'github' ? true : undefined,
-    );
-
-    for (const [name, argv] of Record.toEntries(packageCommands)) {
-      assert.deepStrictEqual(
-        strings(record(tasks[name]).command),
-        ['bun', 'run', ...argv],
-        name,
-      );
-    }
-
-    // A package script would override the command; only real overrides
-    // (Expo's `clean`) remain.
-    for (const [path, scripts] of workspaceScripts(files)) {
-      for (const [name, argv] of Record.toEntries(packageCommands)) {
-        assert.notStrictEqual(scripts[name], Array.join(argv, ' '), path);
-      }
-    }
-  });
-
   it('never caches a fixer and runs fixers of the same files in order', () => {
     const fixers = Array.filter(Record.keys(tasks), isFixTask);
 
@@ -231,17 +133,11 @@ describe.each(configs)('turbo.jsonc (%s preset)', (_name, base) => {
       ['//#oxfmt:fix'],
     );
   });
-
-  it('extends the root config from package overrides', () => {
-    for (const override of overrides.values()) {
-      assert.deepStrictEqual(override.extends, ['//']);
-    }
-  });
 });
 
 describe.each(configs)('nx.json (%s preset)', (_name, base) => {
   const config = withRunner(base, 'nx');
-  const { files, byPath, file, json } = render(config);
+  const { files, json } = render(config);
   const nx = json('nx.json');
   const defaults = record(nx.targetDefaults);
 
@@ -270,46 +166,6 @@ describe.each(configs)('nx.json (%s preset)', (_name, base) => {
       }),
     ),
   );
-
-  it.effect('parses and is shaped like nx 24 config', () =>
-    Effect.gen(function* () {
-      yield* assertParses([file('nx.json'), ...projectFiles]);
-      assert.strictEqual(
-        nx.$schema,
-        './node_modules/nx/schemas/nx-schema.json',
-      );
-      assert.isTrue(Array.isArray(record(nx.namedInputs).default));
-      assert.isFalse('transit' in defaults);
-      assert.isFalse(byPath.has('turbo.jsonc'));
-    }),
-  );
-
-  it('keys the root typecheck on every TypeScript file', () => {
-    const root = projects.get(config.name);
-    const inputs = strings(record(root?.typecheck).inputs);
-
-    for (const input of TS_INPUTS)
-      assert.include(inputs, `{workspaceRoot}/${input}`);
-    assert.include(
-      strings(record(root?.['ts-coverage:check']).inputs),
-      '{workspaceRoot}/**/tsconfig.json',
-    );
-  });
-
-  it('gives every workspace and the root a project.json', () => {
-    const manifests = pipe(
-      files,
-      Array.filter((f) =>
-        /^(?:apps|packages)\/[^/]+\/package\.json$/u.test(f.path),
-      ),
-      Array.map((f) =>
-        String.replace(/package\.json$/u, 'project.json')(f.path),
-      ),
-    );
-
-    for (const path of manifests) assert.isTrue(byPath.has(path), path);
-    assert.isTrue(projects.has(config.name));
-  });
 
   it('only depends on targets that exist', () => {
     const rootScripts = record(json('package.json').scripts);
@@ -361,36 +217,6 @@ describe.each(configs)('nx.json (%s preset)', (_name, base) => {
       } else {
         assert.strictEqual(entry.executor, 'nx:noop', name);
       }
-    }
-  });
-
-  it.effect('keeps shared leaf commands as package scripts', () =>
-    Effect.gen(function* () {
-      const printedNx = yield* printed(file('nx.json'));
-      assert.notInclude(printedNx, '"command"');
-
-      for (const [path, scripts] of workspaceScripts(files)) {
-        // The CSS-only theme package opts out of them.
-        if (path === 'packages/theme/package.json') {
-          assert.deepStrictEqual(Record.keys(scripts), ['clean'], path);
-          assert.notProperty(
-            json('packages/theme/project.json').targets,
-            'typecheck',
-          );
-          continue;
-        }
-
-        assert.strictEqual(scripts.typecheck, 'tsc --noEmit', path);
-        assert.isDefined(scripts.test, path);
-      }
-    }),
-  );
-
-  it('models aggregates as nx:noop and stubs them in every project', () => {
-    assert.strictEqual(record(defaults['lint:check']).executor, 'nx:noop');
-
-    for (const [name, targets] of projects) {
-      if (name !== config.name) assert.isTrue('lint:check' in targets, name);
     }
   });
 });

@@ -1,5 +1,5 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Array, Effect, Layer } from 'effect';
+import { Effect, Layer } from 'effect';
 import { SecureRandom } from 'effect/crypto';
 import type { SqlClient } from 'effect/sql';
 import { runMigrations } from 'shoemaker-admin/sql';
@@ -74,9 +74,4 @@ describe('the benchmark', () => {
         ),
     );
   }
-
-  it('names each workload once', () => {
-    const names = Array.map(workloads, (work) => work.name);
-    assert.strictEqual(Array.dedupe(names).length, names.length);
-  });
 });

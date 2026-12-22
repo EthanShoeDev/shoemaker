@@ -56,7 +56,7 @@ export const addressOf = (path: string) => {
     : '/';
 };
 
-export const groupOf = (path: string) => {
+const groupOf = (path: string) => {
   const segments = segmentsOf(path);
 
   return segments.length > 1 ? Array.head(segments) : Option.none();

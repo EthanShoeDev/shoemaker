@@ -35,7 +35,7 @@ A page's `sources` frontmatter names the files it describes, as paths or globs. 
 
 ## Lessons
 
-When a mistake is caught (by review, a test, CI or a person), add an entry to `wiki/lessons.md`: what went wrong, how it was caught and the fix. End the entry with the rule it added: an AGENTS.md line, a lint rule or a check. An entry with no rule is a story, not a lesson; add the rule in the same change.
+When a mistake is caught (by review, a test, CI or a person), add an entry to `wiki/lessons.md`: what went wrong, how it was caught and the fix. If a lint rule, test or check can catch it next time, add that in the same change and name it in the entry. If none can, the entry alone is enough. Add an AGENTS.md line only for something a capable agent would still get wrong without it: every line there is read on every task.
 
 ## Writing pages
 

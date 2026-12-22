@@ -1,8 +1,6 @@
 import { assert } from '@effect/vitest';
-import { Array, Effect, Predicate, Record, Result, Schema } from 'effect';
+import { Array, Predicate, Record, Result, Schema } from 'effect';
 
-import { renderFile } from '../../src/engine/format.ts';
-import { renderJson } from '../../src/engine/json.ts';
 import { GeneratedFile } from '../../src/engine/types.ts';
 import {
   Commented,
@@ -85,12 +83,3 @@ export const lookup = (files: ReadonlyArray<GeneratedFile>) => {
     json: (path: string) => record(jsonOf(file(path))),
   };
 };
-
-// The text sync renders for `file`, before formatting.
-export const printed = Effect.fnUntraced(function* (file: GeneratedFile) {
-  const rendered = yield* renderFile(file);
-
-  return GeneratedFile.$is('Text')(rendered)
-    ? rendered.content
-    : yield* renderJson(rendered.json);
-});

@@ -21,15 +21,22 @@ The generated AGENTS.md SHALL tell agents not to move or rename the user's files
 - **THEN** its tooling region tells agents to keep the user's chosen file locations and to report a tooling blocker up front, with the `shoemaker.config.ts` then `unmanaged` order
 
 ### Requirement: Agents learn where to edit shared skills and MCP servers
-For repositories using project agent tooling sync, the generated AGENTS.md tooling region SHALL identify the shared source paths, the generation and drift check commands, and the project-local import workflow for native additions. It SHALL direct agents to check in both the source and generated files.
+For repositories using project agent tooling sync, the generated AGENTS.md tooling region SHALL identify the shared source paths, the generation and drift check commands, and that native additions are imported first, linking shoemaker's README for the steps. It SHALL direct agents to check in both the source and generated files.
 
 #### Scenario: Tooling region documents agent tooling sync
 - **WHEN** Shoemaker writes AGENTS.md for a repo with agent tooling sync enabled
-- **THEN** the tooling region directs agents to `.rulesync/mcp.jsonc` and `.rulesync/skills/`, names `bun run agents:sync` and the root lint check's `bun run agents:check`, and points to the documented import steps
+- **THEN** the tooling region directs agents to `.rulesync/mcp.jsonc` and `.rulesync/skills/`, names `bun run agents:sync` and the root lint check's `bun run agents:check`, and links the import steps in shoemaker's README
 
 ### Requirement: Agents learn where the repo differs from the effect skill
-When sync writes the `effect` skill, the generated AGENTS.md SHALL carry a shoemaker region listing where the repo differs from it: deterministic `package/path/Name` error tags, named service classes instead of `export * as` self-exports, no dotenv files or `ConfigProvider.fromDotEnv`, and lint from `shoemaker-oxlint-config` instead of the pack its `LINT.md` describes.
+When sync writes the `effect` skill, the generated AGENTS.md SHALL carry a shoemaker region listing where the repo differs from it: deterministic `package/path/Name` error tags, named service classes instead of `export * as` self-exports, no `ConfigProvider.fromDotEnv`, and lint from `shoemaker-oxlint-config` instead of the pack its `LINT.md` describes.
 
 #### Scenario: Region follows the skill
 - **WHEN** sync writes AGENTS.md for a repo whose config turns the `effect` skill off
 - **THEN** AGENTS.md has no `effect-skill` region
+
+### Requirement: AGENTS.md holds only what a capable agent would get wrong
+The generated AGENTS.md SHALL NOT carry general engineering advice. Detail that only some tasks need (defining and publishing secrets, keeping the wiki, importing an MCP server) SHALL live in a skill or in shoemaker's README, with one line in AGENTS.md naming it.
+
+#### Scenario: Secrets detail loads on demand
+- **WHEN** sync runs for a repo with `secrets: 'infisical'` and the agents feature
+- **THEN** AGENTS.md's secrets region covers where values live, how to run with them and what to do when one is missing, and names the `secrets` skill for the rest

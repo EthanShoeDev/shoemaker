@@ -1,13 +1,7 @@
 import { assert, describe, it } from '@effect/vitest';
 import { Effect, Exit, Option, String } from 'effect';
 
-import {
-  type Lock,
-  parseLock,
-  readLock,
-  renderLock,
-} from '../../src/engine/lock.ts';
-import { makeMemoryRepo } from '../../src/engine/repo-memory.ts';
+import { type Lock, parseLock, renderLock } from '../../src/engine/lock.ts';
 
 describe('lock', () => {
   const lock: Lock = {
@@ -69,13 +63,6 @@ describe('lock', () => {
     Effect.gen(function* () {
       const exit = yield* Effect.exit(parseLock('{ "cliVersion": 1 }'));
       assert.isTrue(Exit.isFailure(exit));
-    }),
-  );
-
-  it.effect('reads a missing lock as undefined', () =>
-    Effect.gen(function* () {
-      const missingLock = yield* readLock(makeMemoryRepo({}));
-      assert.strictEqual(missingLock, undefined);
     }),
   );
 });

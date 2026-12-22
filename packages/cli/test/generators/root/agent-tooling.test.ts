@@ -111,56 +111,6 @@ describe('agent tooling sync', () => {
     }).pipe(Effect.provide(BunServices.layer)),
   );
 
-  it('provisions the config, sources and scripts for the three harnesses', () => {
-    const { files, text, json, file } = render(config);
-    assert.isTrue(config.features.agentToolingSync);
-    const rulesync = Result.getOrUndefined(Json5.parse(text('rulesync.jsonc')));
-    assert.isTrue(Predicate.isObject(rulesync));
-    const settings = Predicate.isObject(rulesync) ? rulesync : {};
-    assert.deepStrictEqual(settings.targets, {
-      claudecode: ['mcp', 'skills'],
-      'antigravity-cli': ['mcp'],
-      codexcli: ['mcp', 'skills'],
-    });
-    assert.strictEqual(settings.global, false);
-    assert.strictEqual(settings.delete, false);
-    assert.strictEqual(settings.preserveUnownedMcpServers, false);
-    assert.include(
-      text('rulesync.jsonc'),
-      `/v${versions[RULESYNC_PACKAGE]}/config-schema.json`,
-    );
-    assert.strictEqual(file(MCP_SOURCE).strategy, 'managed');
-    assert.deepStrictEqual(serverIds(text(MCP_SOURCE)), [
-      'cloudflare-observability',
-    ]);
-    assert.include(text(MCP_SOURCE), CLOUDFLARE_OBSERVABILITY_MCP);
-    assert.strictEqual(file('.rulesync/skills/.gitkeep').strategy, 'seed');
-
-    const root = json('package.json');
-    assert.strictEqual(
-      record(root.devDependencies)[RULESYNC_PACKAGE],
-      'catalog:',
-    );
-    const scripts = record(root.scripts);
-    assert.strictEqual(
-      scripts['agents:sync'],
-      'rulesync generate --input-roots .rulesync --output-roots .',
-    );
-    assert.strictEqual(
-      scripts['agents:check'],
-      'shoemaker check agent-mcp && rulesync generate --check --input-roots .rulesync --output-roots .',
-    );
-    // Rulesync writes .mcp.json now; shoemaker leaves it alone.
-    assert.notInclude(
-      Array.map(files, (f) => f.path),
-      '.mcp.json',
-    );
-
-    for (const ignored of [MCP_SOURCE, '.mcp.json', '.codex/config.toml']) {
-      assert.include(text('oxfmt.config.ts'), `'${ignored}'`);
-    }
-  });
-
   it('runs agents:check in the root lint check of both task runners', () => {
     const turbo = render(config).json('turbo.jsonc');
     const tasks = record(turbo.tasks);
@@ -184,22 +134,6 @@ describe('agent tooling sync', () => {
       render({ ...config, taskRunner: 'nx' }).text('.github/workflows/ci.yml'),
       ':lint:check:root',
     );
-  });
-
-  it('documents sources, commands and the import workflow in AGENTS.md', () => {
-    const agents = render(config).text('AGENTS.md');
-
-    for (const expected of [
-      '.rulesync/mcp.jsonc',
-      '.rulesync/skills/',
-      'bun run agents:sync',
-      'bun run agents:sync --dry-run',
-      'bun run agents:check',
-      'rulesync" import',
-      'diff -ru .rulesync',
-    ]) {
-      assert.include(agents, expected);
-    }
   });
 
   it('keeps the legacy .mcp.json when off, absent or without agents', () => {

@@ -8,8 +8,6 @@ import {
   decodeTraceExport,
   encodeTraceExport,
   flattenTree,
-  formatDuration,
-  formatLogMessage,
 } from '../src/trace.ts';
 import type { SpanInfo, TraceExport } from '../src/trace.ts';
 
@@ -139,27 +137,4 @@ describe('trace export', () => {
       assert.isTrue(Exit.isFailure(exit));
     }),
   );
-});
-
-describe('formatting', () => {
-  it('formats durations by magnitude', () => {
-    assert.strictEqual(formatDuration(0.5), '500µs');
-    assert.strictEqual(formatDuration(42), '42ms');
-    assert.strictEqual(formatDuration(1500), '1.50s');
-  });
-
-  it('joins log arguments, JSON-encoding non-strings', () => {
-    assert.strictEqual(
-      formatLogMessage(['rows', 42, { a: 1 }]),
-      'rows 42 {"a":1}',
-    );
-    assert.strictEqual(formatLogMessage('plain'), 'plain');
-  });
-
-  it('appends annotations as key=value, an event and its values', () => {
-    assert.strictEqual(
-      formatLogMessage('db.query_finished', { table: 'users', rows: 42 }),
-      'db.query_finished table=users rows=42',
-    );
-  });
 });

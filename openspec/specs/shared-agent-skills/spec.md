@@ -7,7 +7,7 @@ TBD - created by archiving change distribute-agent-skills. Update Purpose after 
 ## Requirements
 
 ### Requirement: Sync writes shoemaker's skills into the repo
-For a repo with the agents feature, sync SHALL write each skill the catalog enables into the repo's own skill folders, as owned files recorded in the lock, and never into a home directory or user scope. Kit Langton's skills SHALL be enabled by default; the board skill SHALL be enabled when the repo depends on `shoemaker-board`.
+For a repo with the agents feature, sync SHALL write each skill the catalog enables into the repo's own skill folders, as owned files recorded in the lock, and never into a home directory or user scope. Kit Langton's skills SHALL be enabled by default, except `api-design` and `first-principles`, which are general advice and SHALL be written only when `skills` names them. The board skill SHALL be enabled when the repo depends on `shoemaker-board`, and the secrets skill when the config has `secrets: 'infisical'`.
 
 #### Scenario: A new repo gets the skills
 - **WHEN** sync runs for a config with the agents feature

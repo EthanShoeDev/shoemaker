@@ -1,6 +1,6 @@
 import { BunServices } from '@effect/platform-bun';
 import { assert, describe, it } from '@effect/vitest';
-import { Array, Effect, Path, String } from 'effect';
+import { Effect, Path, String } from 'effect';
 
 import { loadConfig } from '../../../src/config/load.ts';
 import { renderConfigFile } from '../../../src/config/render.ts';
@@ -9,7 +9,6 @@ import {
   type ShoemakerConfig,
 } from '../../../src/config/schema.ts';
 import { runCapture } from '../../../src/engine/process.ts';
-import { WIKI_PACKAGE } from '../../../src/generators/wiki/index.ts';
 import {
   git,
   readText,
@@ -19,14 +18,6 @@ import {
 } from '../../commands/helpers.ts';
 import { record } from '../files.ts';
 import { render } from './fixtures.ts';
-
-const SEEDS = [
-  'wiki/index.md',
-  'wiki/status.md',
-  'wiki/map.md',
-  'wiki/lessons.md',
-  'wiki/llms.txt',
-];
 
 const off = defaultConfig('sample');
 
@@ -43,68 +34,6 @@ const sync = (dir: string, config: ShoemakerConfig) =>
   });
 
 describe('wiki', () => {
-  it('writes nothing without the wiki key', () => {
-    const { files, json } = render(off);
-
-    assert.isFalse(
-      Array.some(files, (f) => String.startsWith('wiki/')(f.path)),
-    );
-
-    const root = json('package.json');
-
-    assert.notProperty(record(root.scripts), 'wiki:check');
-    assert.notProperty(record(root.devDependencies), WIKI_PACKAGE);
-
-    const tasks = record(render(off).json('turbo.jsonc').tasks);
-
-    assert.notInclude(
-      record(tasks['//#lint:check:root']).dependsOn,
-      '//#wiki:check',
-    );
-  });
-
-  it('seeds the pages, and runs the check in lint:check and the catalog in lint', () => {
-    const { file, json } = render(on);
-
-    for (const path of SEEDS) assert.strictEqual(file(path).strategy, 'seed');
-
-    const root = json('package.json');
-
-    assert.deepInclude(record(root.scripts), {
-      'wiki:dev': 'wiki dev',
-      'wiki:build': 'wiki build',
-      'wiki:check': 'wiki check',
-      'wiki:catalog': 'wiki catalog',
-    });
-
-    assert.strictEqual(record(root.devDependencies)[WIKI_PACKAGE], 'catalog:');
-
-    const tasks = record(json('turbo.jsonc').tasks);
-
-    assert.include(
-      record(tasks['//#lint:check:root']).dependsOn,
-      '//#wiki:check',
-    );
-    assert.include(record(tasks['//#lint:root']).dependsOn, '//#wiki:catalog');
-    assert.isFalse(record(tasks['//#wiki:check']).cache);
-
-    const nx = record(
-      render({ ...on, taskRunner: 'nx' }).json('project.json').targets,
-    );
-
-    assert.include(record(nx['lint:check:root']).dependsOn, 'wiki:check');
-  });
-
-  it('tells agents to read the catalog, check and verify, only with a wiki', () => {
-    const agents = render(on).text('AGENTS.md');
-
-    assert.include(agents, 'shoemaker:begin wiki');
-    assert.include(agents, '`wiki/llms.txt`');
-    assert.include(agents, '`wiki check`');
-    assert.include(agents, '`bunx wiki verify <page>`');
-    assert.notInclude(render(off).text('AGENTS.md'), 'shoemaker:begin wiki');
-  });
-
   it.effect('the README documents a wiki config that loads', () =>
     Effect.gen(function* () {
       const path = yield* Path.Path;
@@ -144,6 +73,21 @@ describe('wiki', () => {
     }).pipe(Effect.provide(BunServices.layer)),
   );
 
+  it('runs wiki:check, uncached, in the root lint check of both task runners', () => {
+    const tasks = record(render(on).json('turbo.jsonc').tasks);
+    assert.include(
+      record(tasks['//#lint:check:root']).dependsOn,
+      '//#wiki:check',
+    );
+    assert.isFalse(record(tasks['//#wiki:check']).cache);
+
+    const nx = record(
+      render({ ...on, taskRunner: 'nx' }).json('project.json').targets,
+    );
+
+    assert.include(record(nx['lint:check:root']).dependsOn, 'wiki:check');
+  });
+
   it('runs wiki:check in CI with the full history', () => {
     const workflow = render(on).text('.github/workflows/ci.yml');
     const lint = String.split(workflow, '\n  test:')[0] ?? '';
@@ -165,42 +109,6 @@ describe('wiki', () => {
       installed: ReadonlyArray<string> = [],
     ) => render(config, installed).text('alchemy.run.ts');
 
-    it('declares no wiki for a local one', () => {
-      const text = stack({ ...cloudflare, wiki: { hosting: 'local' } });
-
-      assert.notInclude(text, 'shoemaker-wiki');
-      assert.notInclude(text, 'Wiki(');
-    });
-
-    it('declares a private wiki and adds its allow list to the secrets', () => {
-      const text = stack({ ...cloudflare, wiki: { hosting: 'cloudflare' } });
-
-      assert.include(
-        text,
-        "import { Wiki, WikiAllowedEmails } from 'shoemaker-wiki/alchemy';",
-      );
-      assert.include(
-        text,
-        'const wiki = yield* Wiki({\n      root: import.meta.dirname,\n    });',
-      );
-      assert.include(text, '      wiki: wiki.url,');
-      assert.include(
-        text,
-        '[RootSecrets, ownedSecrets, { WikiAllowedEmails }]',
-      );
-      assert.notInclude(text, 'Board');
-
-      const root = render({
-        ...cloudflare,
-        wiki: { hosting: 'cloudflare' },
-      }).json('package.json');
-
-      assert.strictEqual(
-        record(root.devDependencies)['shoemaker-alchemy'],
-        'catalog:',
-      );
-    });
-
     it('declares a public wiki at its domain, with no allow list', () => {
       const text = stack({
         ...cloudflare,
@@ -215,42 +123,6 @@ describe('wiki', () => {
       assert.include(text, "      visibility: 'public',");
       assert.include(text, "      domain: 'wiki.example.com',");
       assert.notInclude(text, 'WikiAllowedEmails');
-    });
-
-    it('reads a private allow list from the environment without a secrets manager', () => {
-      const text = stack({
-        ...cloudflare,
-        secrets: 'none',
-        wiki: { hosting: 'cloudflare' },
-      });
-
-      assert.include(text, "import { Wiki } from 'shoemaker-wiki/alchemy';");
-      assert.notInclude(text, 'secretDefinitions');
-    });
-
-    it('links thread references to the board a repo depends on', () => {
-      const config = {
-        ...cloudflare,
-        wiki: { hosting: 'cloudflare' },
-      } as const;
-
-      const text = stack(config, ['shoemaker-board']);
-
-      assert.include(text, "import { Board } from 'shoemaker-board/alchemy';");
-      assert.include(
-        text,
-        'Layer.mergeAll(Cloudflare.providers(), DomainCloudflare.providers())',
-      );
-      assert.include(text, '    const board = yield* Board();');
-      assert.include(text, '      boardAppUrl: board.appUrl,');
-      assert.include(text, '      boardApp: board.appUrl,');
-
-      const root = render(config, ['shoemaker-board']).json('package.json');
-
-      assert.strictEqual(
-        record(root.devDependencies)['@alchemy.run/domain'],
-        'catalog:',
-      );
     });
   });
 

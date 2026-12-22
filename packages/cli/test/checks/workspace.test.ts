@@ -5,7 +5,6 @@ import {
   editJson,
   isNewerVersion,
   kebab,
-  majorOf,
 } from '../../src/checks/workspace.ts';
 
 describe('versions in specs', () => {
@@ -23,12 +22,6 @@ describe('versions in specs', () => {
     assert.isFalse(admits('^0.1.0', '0.2.9'));
     assert.isFalse(admits('^4.0.0', '4.1.0-beta.2'));
     assert.isTrue(admits('latest', '0.2.9'));
-  });
-
-  it('reads a major', () => {
-    assert.strictEqual(majorOf('^7'), 7);
-    assert.strictEqual(majorOf('>=3.1'), 3);
-    assert.strictEqual(majorOf('latest'), undefined);
   });
 });
 

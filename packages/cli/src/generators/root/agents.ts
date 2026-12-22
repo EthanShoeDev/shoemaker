@@ -68,9 +68,6 @@ const workflow = (config: ShoemakerConfig) => {
 
   return `## Workflow
 
-- Work in focused, reviewable steps. Do not silently expand the current task
-  into a broader refactor.
-- Never use \`git stash\` without the user's permission.
 - ${infraRule(config)}${profileRule(config)}${stackFilesRule(config)}
 - Before creating a pull request or declaring a code-changing task complete,
   run lint and typecheck on each affected package:
@@ -79,9 +76,7 @@ const workflow = (config: ShoemakerConfig) => {
   ${verifyCommand}
   \`\`\`
 
-- Do not rerun lint and typecheck after every intermediate edit.
-- Use \`lint:check\` for verification. \`lint\` runs fixers and may modify the
-  working tree; run it only when intentionally applying fixes.
+- \`lint:check\` only checks; \`lint\` runs fixers that modify the working tree.
 ${
   config.testRunner === 'bun'
     ? "- Tests run on Bun's built-in runner: `bun run test` at the root, or\n  `bun test` in a package."
@@ -104,85 +99,36 @@ const noWrapRule = (config: ShoemakerConfig) =>
     : `Never wrap Alchemy in
   the runner: it loads \`infra/infisical.ts\` itself.`;
 
-const secretsRegion = (config: ShoemakerConfig) => {
+const secretsRegion = (
+  config: ShoemakerConfig,
+  skills: ReadonlyArray<string>,
+) => {
   if (config.secrets !== 'infisical') return '';
 
   const rule = `## Secrets
 
-- The Alchemy stack's \`secrets\` list (\`infra/infisical.ts\`) is the only
-  source of secrets for deploys, local app processes and one-off commands.
-- Define each secret once with \`Secret\` (\`shoemaker-alchemy/secrets\`),
-  with a description, beside the code that reads it:
-  \`Secret.redacted('NAME', { description })\`, plus \`schema\`, \`stages\` or
-  \`Secret.optional(...)\` when the value needs them. Effect code reads it by
-  yielding the definition (\`yield* DatabaseUrl\`), never with an inline
-  \`Config\` read of the same name, and never with raw \`process.env\`
-  (\`effecttsgo/process-env-in-effect\` enforces it). Code outside Effect
-  (Vite, Expo, plain scripts) reads \`process.env\`, which the runner fills.
-  \`secretDefinitions\` in \`alchemy.run.ts\` collects every module that
-  defines one: add a new package's module there.
-- \`bun run secrets:check --stage <stage>\` proves every definition a stage
-  needs has a valid value in Infisical, without printing any. Run it when a
-  command fails for a missing value; \`bun run shell\` runs it before starting
-  a command.
-- An Effect script reads a stage's secrets in its own process: provide
-  \`StackSecrets.layer({ stage: 'prod', require: [...] })\`
-  (\`shoemaker-alchemy/stack-secrets\`), listing every definition it reads so
-  a missing value fails before any work, and run it directly with \`bun\`.
-  Never wrap an Effect script in \`bun run shell\`. The layer never reads the
-  shell's environment, so a dev value exported there can't stand in for
-  prod's. A script that reads two stages provides \`StackSecrets.loader()\`
-  and reads each value with \`StackSecrets.at(stage)\`.
-- Run commands outside Effect (shell scripts, Vite, build tools) with a
-  stage's secrets via
-  \`bun run shell --stage <stage> -- <command>\` (default stage \`dev_$USER\`;
-  pass \`--stage prod\` for production). A \`$VAR\` in that command line is
-  expanded by your shell before the runner loads anything, so reference
-  loaded values inside \`sh -c '...'\` (\`-- sh -c 'psql "$DATABASE_URL"'\`).
-  Piped output shows loaded values as \`<redacted>\`. ${noWrapRule(config)}
-- Who writes a value and who reads it decides how it is named and passed:
-  - A value only a person holds (a third-party API key, a database URL) is
-    defined with \`Secret\` in the module or layer that uses it (the database
-    URL in the database package), or in root \`secrets.ts\` for scripts,
-    builds, tools and CI. Other code imports the definition or that layer
-    instead of repeating the name. If a value is missing, ask the user to set
-    it with \`bun run secrets:set NAME --stage <stage> < file\` or in the
-    Infisical UI. Pipe the value from a file or let the user type it at the
-    prompt; never \`echo\` it or put it on a command line, where it lands in
-    shell history and this transcript.
-  - A value a stack creates for a runtime the same stack deploys (a Worker, a
-    Lambda) is bound, not published: pass the resource's \`Output\` in that
-    Worker's \`env\`. A process \`bun run shell\` starts (a Bun app's \`dev\`,
-    a script) is not such a runtime.
-  - A value a stack creates for our own code outside its bindings is written
-    by that stack with \`Infisical.Secret\`. The module that reads it owns the
-    definition, with \`filledBy: 'stack'\` (\`BoardToken =
-    Secret.redacted('BOARD_TOKEN', { description, filledBy: 'stack' })\`),
-    and the stack imports it downward (from a root \`infra/\` file, by
-    relative path) and writes under \`Secret.nameOf(BoardToken)\`, never the
-    other way round. \`secrets:set\` refuses such a value: deploy the stack.
-    Never add a central secrets file beyond root \`secrets.ts\`.
-  - A value a stack creates for someone else's code (Alchemy's providers in
-    CI, a GitHub Action) is written with \`Infisical.Secret\` under the name
-    that reader expects, as \`infra/github.run.ts\` writes
-    \`CLOUDFLARE_API_TOKEN\`.
-- Never put a secret or setting in a dotenv file (\`.env\`, \`.env.local\`,
-  etc.) or list \`Alchemy.Secrets.DotEnv\` in a stack.
-- Infisical's URL comes from \`INFISICAL_DOMAIN\`, which every machine of the
-  user's sets. Never write it in the repo, or its commits, issues and pull
-  requests. If the variable is unset, ask: do not guess, and do not fall back
-  to Infisical's cloud.
-- On a workstation, Alchemy authenticates through the user's alchemy profile
-  (\`~/.alchemy\`, outside every repo, the one credential file allowed); in CI
-  through GitHub's OIDC token.
-- \`bunx shoemaker doctor\` checks all of this.`;
+- Secrets live in Infisical, loaded by the Alchemy stack's \`secrets\` list
+  (\`infra/infisical.ts\`): never in a dotenv file, the repo, a command line or
+  this transcript.
+- Run a command that needs them with
+  \`bun run shell --stage <stage> -- <command>\`. An Effect script loads them
+  itself with \`StackSecrets.layer\`. ${noWrapRule(config)}
+- When a value is missing, \`bun run secrets:check --stage <stage>\` names it.
+  Ask the user to set it (\`bun run secrets:set\`).
+- Infisical's URL comes from \`INFISICAL_DOMAIN\`. Never write it in the repo,
+  commits, issues or pull requests. If it is unset, ask: do not fall back to
+  Infisical's cloud.${
+    skills.includes('secrets')
+      ? `
+- Before defining, reading or publishing a secret, read the \`secrets\` skill.`
+      : ''
+  }`;
 
   return `\n${region('secrets', rule, '<!--')}\n`;
 };
 
 const codeStyle = (config: ShoemakerConfig) => `## Code style
 
-- Prefer concise, simple solutions. Propose a simpler approach when one exists.
 - Prefer inferred TypeScript types. Do not add return types or annotations the
   compiler can infer.
 - Comments only for a non-obvious *why*. Lint directives and the reason text a
@@ -248,33 +194,17 @@ everywhere; removing a skill leaves its copies in \`.claude/skills/\` and
 \`.agents/skills/\`, so delete those too.
 
 A server or skill added through a harness (\`claude mcp add\`, \`codex mcp
-add\`, Antigravity's MCP settings) is overwritten by the next sync. Import it
-first, one harness at a time:
-
-1. Import into a scratch folder, naming the harness (\`claudecode\`,
-   \`antigravity-cli\` or \`codexcli\`; skills from \`.agents/skills/\` come
-   in through \`codexcli\`):
-
-   \`\`\`sh
-   repo=$PWD scratch=$(mktemp -d)
-   (cd "$scratch" && "$repo/node_modules/.bin/rulesync" import \\
-     --targets codexcli --features mcp,skills --output-root "$repo")
-   diff -ru .rulesync "$scratch/.rulesync"
-   \`\`\`
-
-2. Review the diff: keep what is new, and compare a server or skill whose
-   name both sides define but differently.
-3. Copy what you keep into \`.rulesync/\` (a harness-only difference into
-   that harness's block), then run \`bun run agents:sync --dry-run\`, \`bun run
-   agents:sync\` and \`bun run agents:check\`.${
-     Array.isReadonlyArrayNonEmpty(shoemakerSkillNames(config, skills))
-       ? `
+add\`) is overwritten by the next sync. Run \`rulesync import\` into a scratch
+folder first, copy what is new into \`.rulesync/\`, then sync. The steps are in
+[shoemaker's README](https://github.com/EthanShoeDev/shoemaker#importing-a-server-or-skill).${
+  Array.isReadonlyArrayNonEmpty(shoemakerSkillNames(config, skills))
+    ? `
 
 These skills are shoemaker's, and \`shoemaker sync\` rewrites them:
 ${Array.join(shoemakerSkillNames(config, skills), ', ')}. An import brings them
 in too, but never move them into \`.rulesync/\`.`
-       : ''
-   }`;
+    : ''
+}`;
 
 const tooling = (
   config: ShoemakerConfig,
@@ -321,17 +251,9 @@ const openspec = `## OpenSpec
 // What agents do with the wiki; the `wiki` skill holds the detail.
 const wiki = `## Wiki
 
-- \`wiki/\` holds what stays true for months: what the project is, where it
-  stands (\`wiki/status.md\`), the repository map, plans and lessons. Read
-  \`wiki/llms.txt\` first, then open only the pages the task needs.
-- Before calling a task done, update the pages the change makes wrong, then
-  run \`bun run wiki:catalog\` and \`bun run wiki:check\` (\`wiki check\`).
-- When \`wiki check\` reports a page's sources changed, read
-  \`git diff <verified>..HEAD -- <sources>\`, update the page, and only then
-  run \`bunx wiki verify <page>\`.
-- Propose plans under \`wiki/plans/\`; a person approves them. Record a
-  caught mistake in \`wiki/lessons.md\`, ending with the rule it added. The
-  \`wiki\` skill says how.`;
+- Read \`wiki/llms.txt\` first, then open only the pages the task needs.
+- Before calling a task done, update the pages the change makes wrong and run
+  \`bun run wiki:check\`. The \`wiki\` skill has the rest.`;
 
 // Effect UI ships in `effect`, and so does its guide: `effect`'s AGENTS.md
 // links one per topic, matched to the installed version. Bun's isolated
@@ -372,12 +294,11 @@ Where it and this repo disagree, this repo wins:
 - Services: a named class (\`class UserRepo extends Context.Service<UserRepo,
   ...>()(...)\`), with its layers beside it. No \`export * as UserRepo\`
   self-export and no file-local \`Service\` name.
-- Configuration: never \`ConfigProvider.fromDotEnv\` or a dotenv file
-  (\`.env\`, \`.env.local\`).${
-    config.secrets === 'infisical'
-      ? ' Values come from the environment the secrets runner fills (Secrets above).'
-      : ''
-  }
+- Configuration: never \`ConfigProvider.fromDotEnv\`${
+  config.secrets === 'infisical'
+    ? '.'
+    : ' or a dotenv file\n  (`.env`, `.env.local`).'
+}
 - Lint: \`oxlint.config.ts\` extends \`shoemaker-oxlint-config\`. Ignore the
   pack its \`LINT.md\` describes (\`scripts/lint\`, \`recommended.json\`,
   \`kit-effect/*\`) and its \`edges\` list: entry points are known by file name
@@ -400,7 +321,7 @@ ${region('workflow', workflow(config), '<!--')}
 ${region('code-style', codeStyle(config), '<!--')}
 
 ${region('tooling', tooling(config, skills), '<!--')}
-${secretsRegion(config)}${hasOpenspec(config) ? `\n${region('openspec', openspec, '<!--')}\n` : ''}${hasWiki(config) ? `\n${region('wiki', wiki, '<!--')}\n` : ''}${hasEffectUi(config) ? `\n${region('effect-ui', effectUi(config), '<!--')}\n` : ''}${skills.includes('effect') ? `\n${region('effect-skill', effectSkill(config), '<!--')}\n` : ''}
+${secretsRegion(config, skills)}${hasOpenspec(config) ? `\n${region('openspec', openspec, '<!--')}\n` : ''}${hasWiki(config) ? `\n${region('wiki', wiki, '<!--')}\n` : ''}${hasEffectUi(config) ? `\n${region('effect-ui', effectUi(config), '<!--')}\n` : ''}${skills.includes('effect') ? `\n${region('effect-skill', effectSkill(config), '<!--')}\n` : ''}
 ## Project notes
 
 Project-specific rules go here; shoemaker never touches this section.

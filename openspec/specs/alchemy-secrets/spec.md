@@ -182,36 +182,36 @@ A config whose `secrets` is `'varlock'` or `'secretspec'` SHALL fail to load. Th
 - **THEN** no generated file reports the rule
 
 ### Requirement: A value a person holds is read once, where it is used
-A value only a person holds SHALL be defined once with `Secret`, in the module or package that uses it, or in root `secrets.ts` when no package reads it. Effect code SHALL read it by yielding that definition, and several readers SHALL share the definition, not repeat the name. It SHALL be entered with `bun run secrets:set` or the Infisical UI. The generated AGENTS.md SHALL say so.
+A value only a person holds SHALL be defined once with `Secret`, in the module or package that uses it, or in root `secrets.ts` when no package reads it. Effect code SHALL read it by yielding that definition, and several readers SHALL share the definition, not repeat the name. It SHALL be entered with `bun run secrets:set` or the Infisical UI. The generated `secrets` skill SHALL say so.
 
 #### Scenario: Agent instructions
-- **WHEN** sync generates AGENTS.md for a repo with `secrets: 'infisical'`
-- **THEN** its secrets region says to define a hand-entered value with `Secret` beside the code that reads it (a database URL in the database package, say), or in root `secrets.ts` for scripts, builds and tools, to set it with `bun run secrets:set` piping a file and never echoing a value, and to prove a stage with `bun run secrets:check`
+- **WHEN** sync writes the `secrets` skill for a repo with `secrets: 'infisical'`
+- **THEN** it says to define a hand-entered value with `Secret` beside the code that reads it (a database URL in the database package, say), or in root `secrets.ts` for scripts, builds and tools, to set it with `bun run secrets:set` piping a file and never echoing a value, and to prove a stage with `bun run secrets:check`
 
 ### Requirement: A value the stack makes for a runtime it binds is bound, not published
-A value a stack creates for a runtime the same stack deploys and binds (a Worker, a Lambda) SHALL reach it through the resource's bindings (the `Output` in its `env`), not through the backend. The generated AGENTS.md SHALL say so. It SHALL also say that a process the runner starts (a Bun app's `dev`, a script) is not such a runtime.
+A value a stack creates for a runtime the same stack deploys and binds (a Worker, a Lambda) SHALL reach it through the resource's bindings (the `Output` in its `env`), not through the backend. The generated `secrets` skill SHALL say so. It SHALL also say that a process the runner starts (a Bun app's `dev`, a script) is not such a runtime.
 
 #### Scenario: Agent instructions
-- **WHEN** sync generates AGENTS.md for a repo with `secrets: 'infisical'`
-- **THEN** its secrets region says to pass a stack-created value to a Worker through its `env`, and to publish it instead when a process under `bun run shell` needs it
+- **WHEN** sync writes the `secrets` skill for a repo with `secrets: 'infisical'`
+- **THEN** it says to pass a stack-created value to a Worker through its `env`, and to publish it instead when a process under `bun run shell` needs it
 
 ### Requirement: A published value's name belongs to its reader
-A value a stack creates for our own code outside its bindings SHALL be written to the backend by that stack with `Infisical.Secret`. The module that reads it SHALL export its `Secret` definition with `filledBy: 'stack'`. The stack SHALL take the name from that definition instead of repeating it. A root `infra/` file SHALL import it by relative path. The generated AGENTS.md SHALL say so.
+A value a stack creates for our own code outside its bindings SHALL be written to the backend by that stack with `Infisical.Secret`. The module that reads it SHALL export its `Secret` definition with `filledBy: 'stack'`. The stack SHALL take the name from that definition instead of repeating it. A root `infra/` file SHALL import it by relative path. The generated `secrets` skill SHALL say so.
 
 #### Scenario: Agent instructions
-- **WHEN** sync generates AGENTS.md for a repo with `secrets: 'infisical'`
-- **THEN** its secrets region says that the reading package exports a `Secret` with `filledBy: 'stack'`, and that the stack imports it downward and writes the value under its name with `Infisical.Secret`
+- **WHEN** sync writes the `secrets` skill for a repo with `secrets: 'infisical'`
+- **THEN** it says that the reading package exports a `Secret` with `filledBy: 'stack'`, and that the stack imports it downward and writes the value under its name with `Infisical.Secret`
 
 #### Scenario: A renamed secret
 - **WHEN** a developer renames the secret in the reading package's definition
 - **THEN** the stack writes the value under the new name with no edit to the stack file, and removing the definition fails the stack's typecheck
 
 ### Requirement: A value for someone else's code keeps that reader's name
-A value a stack creates for code the repo doesn't own (Alchemy's providers in CI, a GitHub Action) SHALL be written with the name that reader expects, as `infra/github.run.ts` writes `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to the `/ci` folder. The generated AGENTS.md SHALL say so. It SHALL also keep the rules to run local commands with `bun run shell` and never put a value in a file.
+A value a stack creates for code the repo doesn't own (Alchemy's providers in CI, a GitHub Action) SHALL be written with the name that reader expects, as `infra/github.run.ts` writes `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` to the `/ci` folder. The generated `secrets` skill SHALL say so. It SHALL also keep the rules to run local commands with `bun run shell` and never put a value in a file.
 
 #### Scenario: Agent instructions
-- **WHEN** sync generates AGENTS.md for a repo with `secrets: 'infisical'`
-- **THEN** its secrets region says such a value keeps the reader's name, and names `bun run shell --stage <stage> -- <command>` for running and no value in any file
+- **WHEN** sync writes the `secrets` skill for a repo with `secrets: 'infisical'`
+- **THEN** it says such a value keeps the reader's name, and names `bun run shell --stage <stage> -- <command>` for running and no value in any file
 
 ### Requirement: Local state says what it can hold
 When a repo with `secrets: 'infisical'` uses local state, the generated stack SHALL say beside its state store that local state holds nothing while the stack makes no resources, and that adding a resource means moving to a remote state store.

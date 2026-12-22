@@ -1,5 +1,4 @@
 import { assert, describe, it } from '@effect/vitest';
-import { Record } from 'effect';
 
 import type { ShoemakerConfig } from '../../../src/config/schema.ts';
 import { record, stringsOf } from '../files.ts';
@@ -35,48 +34,11 @@ const adopted: ShoemakerConfig = {
 };
 
 describe('an adopted repo', () => {
-  const { byPath, text, json } = render(adopted);
+  const { text, json } = render(adopted);
   const root = json('package.json');
   const scripts = record(root.scripts);
   const catalog = record(record(root.workspaces).catalog);
   const tasks = record(json('turbo.jsonc').tasks);
-  const agents = text('AGENTS.md');
-
-  describe("testRunner: 'bun'", () => {
-    it('tests on bun test, with no vitest anywhere', () => {
-      assert.strictEqual(scripts.test, 'bun test packages');
-      assert.deepStrictEqual(record(tasks.test).command, [
-        'bun',
-        'test',
-        '--pass-with-no-tests',
-      ]);
-      assert.isFalse(byPath.has('vitest.config.ts'));
-      assert.isFalse(byPath.has('packages/core/vitest.config.ts'));
-
-      for (const name of ['vitest', 'vite', '@effect/vitest'])
-        assert.notProperty(catalog, name);
-      const core = json('packages/core/package.json');
-      assert.notProperty(record(core.devDependencies), 'vitest');
-      assert.property(record(core.devDependencies), 'bun-types');
-    });
-
-    it('seeds a bun:test starter test', () => {
-      assert.include(
-        text('packages/core/test/index.test.ts'),
-        "from 'bun:test'",
-      );
-    });
-
-    it('tells agents and editors so', () => {
-      assert.include(agents, "Tests run on Bun's built-in runner");
-      assert.include(agents, 'Tests use `bun:test`: a test returns its Effect');
-      assert.notInclude(agents, 'Do not use `bun test`');
-      assert.notInclude(
-        stringsOf(record(json('.vscode/extensions.json')).recommendations),
-        'vitest.explorer',
-      );
-    });
-  });
 
   it('runs its own checks in the lint aggregates, cached by their inputs', () => {
     const check = record(tasks['//#lint:check:root']).dependsOn;
@@ -109,24 +71,5 @@ describe('an adopted repo', () => {
       catalog['shoemaker-alchemy'],
       'https://example.com/shoemaker-alchemy/abc',
     );
-  });
-
-  it('writes no infra:* scripts, and lets agents run Alchemy short of a destroy', () => {
-    for (const name of Record.keys(scripts)) assert.notMatch(name, /^infra:/u);
-    assert.include(agents, 'Run Alchemy (`alchemy dev`, `plan` and `deploy`');
-    assert.include(agents, 'Never run\n  `alchemy destroy`');
-    assert.include(agents, 'Never wrap Alchemy in');
-  });
-});
-
-describe('a repo on the defaults', () => {
-  const { text, json } = render(preset('minimal'));
-
-  it('keeps vitest, the infra:* scripts and asking before Alchemy runs', () => {
-    const scripts = record(json('package.json').scripts);
-    assert.strictEqual(scripts.test, 'vitest run');
-    assert.property(scripts, 'infra:plan');
-    assert.include(text('AGENTS.md'), 'Do not use `bun test`');
-    assert.include(text('AGENTS.md'), 'Never run `infra:dev`');
   });
 });

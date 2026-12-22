@@ -23,7 +23,11 @@ const MODULE = 'packages/cli/src/generators/skills/skills.gen.ts';
 const INDEX = 'https://skills.kitlangton.com/.well-known/skills.json';
 
 // The packages that ship their own skills, each in its `skills` folder.
-const PACKAGE_SKILLS = ['packages/board/skills', 'packages/wiki/skills'];
+const PACKAGE_SKILLS = [
+  'packages/alchemy/skills',
+  'packages/board/skills',
+  'packages/wiki/skills',
+];
 
 const IndexFile = Schema.Struct({
   name: Schema.String,
@@ -68,6 +72,11 @@ interface Vendored {
 const kitNames = Array.filter(
   Record.keys(skillCatalog),
   (name) => skillCatalog[name].source === 'kit',
+);
+
+const ownKitNames = Array.filter(
+  kitNames,
+  (name) => skillCatalog[name].when === 'always',
 );
 
 const download = Effect.fnUntraced(function* (url: string, sha256: string) {
@@ -139,8 +148,7 @@ const fetchKitSkills = Effect.gen(function* () {
   return Array.flatten(entries);
 });
 
-// shoemaker-board's and shoemaker-wiki's skills, from each package's own
-// folder.
+// Each package's skills, from its own folder.
 const readPackageSkills = Effect.forEach(
   PACKAGE_SKILLS,
   Effect.fnUntraced(function* (folder) {
@@ -219,7 +227,7 @@ const renderModule = Effect.fnUntraced(function* (vendored: Vendored) {
   return `// Written by scripts/update-agent-skills.ts; do not edit.
 // Kit Langton's skills from ${INDEX}, each file
 // checked against the SHA-256 it lists, and the packages' own from
-// ${Array.join(PACKAGE_SKILLS, ' and ')}. Skill -> file in its folder -> lines.
+// ${Array.join(PACKAGE_SKILLS, ', ')}. Skill -> file in its folder -> lines.
 export const agentSkills: Readonly<
   Record<string, Readonly<Record<string, ReadonlyArray<string>>>>
 > = {
@@ -234,14 +242,14 @@ ${Array.join(hashes, '\n')}
 });
 
 // This repo has no shoemaker.config.ts for `sync` to write its skills from,
-// so Kit's, and the wiki's for its own wiki/, go straight into its skill
+// so Kit's default ones, and the wiki's for its own wiki/, go straight into its skill
 // folders. Each folder is replaced, so a file upstream dropped goes too.
 const writeOwnSkills = Effect.fnUntraced(function* (skills: Skills) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const root = yield* repoRoot;
 
-  const targets = Array.flatMap([...kitNames, 'wiki'], (name: SkillName) =>
+  const targets = Array.flatMap([...ownKitNames, 'wiki'], (name: SkillName) =>
     Array.map(skillCatalog[name].roots, (skillRoot) => ({ name, skillRoot })),
   );
 

@@ -113,7 +113,8 @@ they're the setup I use for my own repos.
   names the project, and the stacks load it through `@alchemy.run/infisical`
   (`infra/infisical.ts`, which sync rewrites). Stage `prod` reads Infisical's
   `prod` environment, every other stage `dev`. Who writes a value and who
-  reads it decides how it is named, and AGENTS.md gives agents the rules:
+  reads it decides how it is named, and the `secrets` skill gives agents the
+  rules:
   a value only a person holds is defined once with `Secret` beside the code
   that reads it, and set with `bun run secrets:set` or the Infisical UI; a value a stack creates for a Worker
   it deploys is bound through the Worker's `env`, never published; one it
@@ -281,8 +282,8 @@ they're the setup I use for my own repos.
   leaves its copies, which you delete by hand. Cloudflare's observability
   server (Workers logs and traces) sits in a shoemaker region of
   `mcp.jsonc` when the Stack registers Cloudflare. A server or skill added
-  through a harness is imported first, into a scratch folder you review: the
-  generated AGENTS.md has the steps. New repos with `agents` get this
+  through a harness is imported first: see
+  [Importing a server or skill](#importing-a-server-or-skill). New repos with `agents` get this
   (`features.agentToolingSync`). A config without the option keeps the older
   `.mcp.json`, which sync merges the Cloudflare server into; the CHANGELOG
   entry that added the option lists the steps to adopt it. To stop, set it
@@ -319,13 +320,14 @@ they're the setup I use for my own repos.
   whose thread references then open the board's app.
 - **Agent skills**: with `agents`, sync writes
   [Kit Langton's skills](https://skills.kitlangton.com) (`effect`,
-  `api-design`, `first-principles`, `decisions`, `catch-up`, `pr-brief`,
-  `simplify`) into `.agents/skills` and `.claude/skills`, and board's and
-  wiki's skills in a repo that depends on `shoemaker-board` or
-  `shoemaker-wiki`. `simplify` goes only to
+  `decisions`, `catch-up`, `pr-brief`, `simplify`) into `.agents/skills` and
+  `.claude/skills`, board's and wiki's skills in a repo that depends on
+  `shoemaker-board` or `shoemaker-wiki`, and a `secrets` skill with
+  `secrets: 'infisical'`. His `api-design` and `first-principles` are general
+  advice, so they are written only when `skills` turns them on. `simplify` goes only to
   `.agents/skills`, so Claude Code keeps its own `/simplify`. AGENTS.md gets a
   region saying where the repo differs from the `effect` skill (error tags,
-  services, dotenv, lint). `skills: { 'catch-up': false, board: true }` in
+  services, dotenv, lint). `skills: { 'catch-up': false, 'api-design': true }` in
   `shoemaker.config.ts` turns one off or on. Sync deletes a skill file it
   stops writing unless someone edited it, and `doctor` reports an edited
   copy: put the repo's own rules in AGENTS.md instead.
@@ -338,6 +340,31 @@ they're the setup I use for my own repos.
   [Obtainium](https://obtainium.imranr.dev) installs and keeps updated.
   `bun run apk:<app>` builds the same APK locally. The app's README covers
   creating the upload key.
+
+## Importing a server or skill
+
+With `features.agentToolingSync`, a server or skill added through a harness
+(`claude mcp add`, `codex mcp add`, Antigravity's MCP settings) is overwritten
+by the next `bun run agents:sync`. Import it into `.rulesync/` first, one
+harness at a time:
+
+1. Import into a scratch folder, naming the harness (`claudecode`,
+   `antigravity-cli` or `codexcli`; skills from `.agents/skills/` come in
+   through `codexcli`):
+
+   ```sh
+   repo=$PWD scratch=$(mktemp -d)
+   (cd "$scratch" && "$repo/node_modules/.bin/rulesync" import \
+     --targets codexcli --features mcp,skills --output-root "$repo")
+   diff -ru .rulesync "$scratch/.rulesync"
+   ```
+
+2. Review the diff: keep what is new, and compare a server or skill whose name
+   both sides define differently. Skills `shoemaker sync` writes come along
+   too: never move those into `.rulesync/`.
+3. Copy what you keep into `.rulesync/` (a harness-only difference into that
+   harness's block), then run `bun run agents:sync --dry-run`,
+   `bun run agents:sync` and `bun run agents:check`.
 
 ## Secrets and state
 

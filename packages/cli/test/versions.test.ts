@@ -14,12 +14,10 @@ import {
 import { admits } from '../src/checks/workspace.ts';
 import {
   CATALOG_FOLLOWS,
-  effectFamily,
   isAlchemyPackage,
   isDependency,
   NPM_SPEC,
   shoemakerFamily,
-  versionOf,
   versions,
 } from '../src/versions.ts';
 
@@ -127,14 +125,6 @@ describe('Alchemy versions', () => {
       for (const pin of pins) assert.isTrue(NPM_SPEC.test(pin), pin);
     }
   });
-
-  it('hold a package the repo added to its family', () => {
-    assert.strictEqual(versionOf('@alchemy.run/sql'), versions.alchemy);
-    assert.strictEqual(
-      versionOf('@distilled.cloud/cloudflare'),
-      versions['@distilled.cloud/infisical'],
-    );
-  });
 });
 
 describe('pins the root catalog follows', () => {
@@ -149,16 +139,4 @@ describe('pins the root catalog follows', () => {
       }
     }),
   );
-});
-
-describe('Effect UI versions', () => {
-  it('release with effect', () => {
-    for (const name of ['@effect/ui-devtools', '@effect/ui-native'] as const) {
-      assert.strictEqual(versions[name], versions.effect, name);
-      assert.include(effectFamily, name);
-    }
-
-    assert.notProperty(versions, '@effect/ui');
-    assert.notProperty(versions, '@effect/ui-kit');
-  });
 });

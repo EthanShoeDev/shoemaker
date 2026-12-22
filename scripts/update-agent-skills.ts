@@ -1,7 +1,8 @@
 // Vendors the agent skills sync writes into
 // packages/cli/src/generators/skills/skills.gen.ts: Kit Langton's from his
 // site, each file checked against the SHA-256 its index lists, and
-// shoemaker-board's and shoemaker-wiki's from their skills folders. Also
+// shoemaker-alchemy's, shoemaker-board's and shoemaker-wiki's from their
+// skills folders. Also
 // rewrites this repo's copies of Kit's.
 //
 //   bun scripts/update-agent-skills.ts

@@ -328,7 +328,7 @@ describe('the agents:* scripts with the pinned Rulesync', () => {
         );
         yield* expectScript(sandbox, false, 'agents:check');
 
-        // AGENTS.md's import steps.
+        // The README's import steps.
         const scratchDir = yield* fs.makeTempDirectoryScoped();
 
         const imported = yield* exec(

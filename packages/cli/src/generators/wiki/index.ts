@@ -90,15 +90,15 @@ const MAP = lines(
 const LESSONS = lines(
   '---',
   'title: Lessons',
-  'description: Mistakes made while building the project, how each was caught, and the rule it added.',
+  'description: Mistakes made while building the project, how each was caught, and the fix.',
   'order: 3',
   '---',
   '',
   '# Lessons',
   '',
   'One entry per mistake worth not repeating: what went wrong, how it was',
-  'caught and the fix. Each entry ends with the rule it added: an AGENTS.md',
-  'line, a lint rule or a check.',
+  'caught and the fix, with the lint rule, test or check that catches it next',
+  'time when there is one.',
   '',
   '```md',
   '## Migrations ran against the wrong database',
@@ -106,7 +106,7 @@ const LESSONS = lines(
   'A script read the production URL from a stale shell variable. Caught in',
   'review. The fix reads it from the secrets manager.',
   '',
-  'Rule: `db:migrate` refuses a URL that is not the current stage’s.',
+  'Check: `db:migrate` refuses a URL that is not the current stage’s.',
   '```',
 );
 
@@ -122,7 +122,7 @@ const catalog = (config: ShoemakerConfig) =>
     '',
     '- [Status](/status/): Where the work stands, one milestone per line with its state and date.',
     '- [Map](/map/): Where things live in the repository, and which folder to open for a given change.',
-    '- [Lessons](/lessons/): Mistakes made while building the project, how each was caught, and the rule it added.',
+    '- [Lessons](/lessons/): Mistakes made while building the project, how each was caught, and the fix.',
   );
 
 export const wikiGenerator: Generator = (ctx) =>

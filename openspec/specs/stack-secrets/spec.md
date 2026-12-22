@@ -121,8 +121,8 @@ For a repo with Alchemy infra, the generated `infra/profile.ts` SHALL export `al
 - **THEN** the owned `infra/profile.ts` changes and the seed's re-export picks the new value up unchanged
 
 ### Requirement: Agents are told how Effect scripts read secrets
-The generated AGENTS.md secrets region SHALL say that Effect scripts read a stage's secrets with the stack-secrets layer and list the definitions they require, and that `bun run shell` is for commands outside Effect.
+The generated AGENTS.md secrets region and the `secrets` skill SHALL say that Effect scripts read a stage's secrets with the stack-secrets layer and that `bun run shell` is for commands outside Effect.
 
 #### Scenario: An agent writes a release script
 - **WHEN** an agent in a generated repo writes an Effect script that needs prod's signing values
-- **THEN** AGENTS.md has told it to provide the stack-secrets layer for `prod` with those definitions required, not to wrap the script in `bun run shell`
+- **THEN** the `secrets` skill has told it to provide the stack-secrets layer for `prod` with those definitions required, not to wrap the script in `bun run shell`

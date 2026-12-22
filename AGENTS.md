@@ -25,7 +25,7 @@ instead of a codemod.
 
 - Bun only: never npm, npx, pnpm or yarn. `bunx` for binaries.
 - Tests: `bun run test` (vitest + `@effect/vitest`). Never `bun test`.
-- Verify before a PR, not after every edit:
+- Verify before a PR:
   `bunx turbo run lint:check --filter=<pkg>` and `bunx turbo run test`.
   `lint` mutates; `lint:check` does not.
 - Effect v4 everywhere, at the one exact version `versions.ts` and the root
@@ -50,17 +50,17 @@ instead of a codemod.
   `effect/ui/kit`). `@effect/ui-native` and `@effect/ui-devtools` release
   with `effect`, at its version: they are in `effectFamily`.
 - Changesets are `patch` unless Ethan asks for `minor` or `major`.
-- Don't `git stash`, reset or commit without being asked.
+- Don't commit without being asked.
 - Never run `infra:plan`/`deploy`/`destroy` in a generated sample: alchemy
   creates its state bucket even on a plan, and this machine has real cloud
   credentials. Prove infra templates with typecheck and tests only.
 
 ## Agent skills
 
-Kit Langton's skills (`.claude/skills`, `.agents/skills`), board's and wiki's
-are vendored by `bun run update:agent-skills`, which checks Kit's against his
+Kit Langton's skills (`.claude/skills`, `.agents/skills`) and the alchemy,
+board and wiki packages' own are vendored by `bun run update:agent-skills`, which checks Kit's against his
 site's hashes, and `sync` writes them into generated repos. This repo gets
-Kit's and wiki's. Never edit the copies: put a difference here or in the
+Kit's default ones and wiki's. Never edit the copies: put a difference here or in the
 generator's AGENTS.md region.
 `simplify` lives only in `.agents/skills`, so Claude Code keeps its own.
 
@@ -77,18 +77,11 @@ Where this repo differs from the `effect` skill, this repo wins:
 
 ## Wiki
 
-- `wiki/` holds this repo's status, map and lessons. Read `wiki/llms.txt`
-  first, then open only the pages the task needs.
-- This repo runs the `wiki` bin from source, as it runs its own CLI: where
-  the `wiki` skill says `bunx wiki <command>`, run `bun run wiki <command>`.
-- Before calling a task done, update the pages the change makes wrong, then
-  run `bun run wiki:catalog` and `bun run wiki:check` (`wiki check`, also in
-  `lint:check`).
-- When `wiki check` reports a page's sources changed, read
-  `git diff <verified>..HEAD -- <sources>`, update the page, and only then
-  run `bun run wiki verify <page>`.
-- Record a caught mistake in `wiki/lessons.md`, ending with the rule it
-  added. The `wiki` skill says how.
+- Read `wiki/llms.txt` first, then open only the pages the task needs. Before
+  calling a task done, update the pages the change makes wrong and run
+  `bun run wiki:check`. The `wiki` skill has the rest.
+- This repo runs the `wiki` bin from source: where the skill says
+  `bunx wiki <command>`, run `bun run wiki <command>`.
 
 ## OpenSpec
 

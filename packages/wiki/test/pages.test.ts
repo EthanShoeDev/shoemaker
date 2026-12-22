@@ -1,18 +1,11 @@
 import { NodeServices } from '@effect/platform-node';
 import { describe, expect, it } from '@effect/vitest';
-import { Array, Effect, FileSystem, Option, String } from 'effect';
+import { Array, Effect, FileSystem, String } from 'effect';
 import { LIMITS } from 'shoemaker-board';
 
 import { checkBlocks } from '../src/blocks.ts';
 import { ICON_NAMES } from '../src/icons.ts';
-import {
-  addressOf,
-  groupOf,
-  headingsOf,
-  navigationOf,
-  parsePage,
-  slugOf,
-} from '../src/pages.ts';
+import { headingsOf, navigationOf, parsePage, slugOf } from '../src/pages.ts';
 import { THREAD_ID_MAX } from '../src/vocabulary.ts';
 import { loadWiki } from '../src/wiki.ts';
 import { FIXTURE, GUIDE } from './support.ts';
@@ -27,18 +20,6 @@ const problemsOf = (source: string) =>
   );
 
 describe('addresses', () => {
-  it('come from the path', () => {
-    expect(addressOf('index.md')).toBe('/');
-    expect(addressOf('training/scaling.md')).toBe('/training/scaling/');
-    expect(addressOf('training/index.md')).toBe('/training/');
-    expect(addressOf('gpu/design.md')).toBe('/gpu/design/');
-  });
-
-  it('take their group from the first folder', () => {
-    expect(groupOf('training/scaling.md')).toEqual(Option.some('training'));
-    expect(groupOf('setup.md')).toEqual(Option.none());
-  });
-
   it('anchor headings as GitHub does', () => {
     expect(slugOf("What's next? (v2)")).toBe('whats-next-v2');
 

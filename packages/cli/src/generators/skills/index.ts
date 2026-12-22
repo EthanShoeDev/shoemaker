@@ -9,21 +9,28 @@ import { agentSkills } from './skills.gen.ts';
 
 // A dependency counts once installed, or once the config adds it (the wiki
 // key adds shoemaker-wiki), so the first sync writes its skill.
-const isOn = (ctx: GenContext, name: SkillName) => {
+const isOnByDefault = (ctx: GenContext, name: SkillName) => {
   const { when } = skillCatalog[name];
 
+  if (when === 'always') return true;
+
+  if (when === 'asked') return false;
+
+  if ('secrets' in when) return ctx.config.secrets === when.secrets;
+
   return (
-    ctx.config.skills?.[name] ??
-    (when === 'always' ||
-      ctx.installed.includes(when.dependency) ||
-      rootDevDependencies(ctx.config).includes(when.dependency))
+    ctx.installed.includes(when.dependency) ||
+    rootDevDependencies(ctx.config).includes(when.dependency)
   );
 };
 
 // The skills sync writes for this repo, with the agents feature only.
 export const enabledSkills = (ctx: GenContext) =>
   ctx.config.features.agents
-    ? Array.filter(Record.keys(skillCatalog), (name) => isOn(ctx, name))
+    ? Array.filter(
+        Record.keys(skillCatalog),
+        (name) => ctx.config.skills?.[name] ?? isOnByDefault(ctx, name),
+      )
     : [];
 
 export const skillsGenerator: Generator = (ctx) => {

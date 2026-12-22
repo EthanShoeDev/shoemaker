@@ -48,7 +48,7 @@ import { appKinds, renderFiles } from '../engine/sync.ts';
 import { PROVIDERS } from '../generators/infra/target.ts';
 import { fail, style } from './shared.ts';
 
-export const APP_KINDS: ReadonlyArray<AppKind> = [
+const APP_KINDS: ReadonlyArray<AppKind> = [
   'tanstack-start',
   'effect-ui',
   'expo',
@@ -57,7 +57,7 @@ export const APP_KINDS: ReadonlyArray<AppKind> = [
   'effect-cli',
 ];
 
-export const APP_DESCRIPTIONS: Readonly<Record<AppKind, string>> = {
+const APP_DESCRIPTIONS: Readonly<Record<AppKind, string>> = {
   'tanstack-start': 'TanStack Start web app',
   'effect-ui': 'Effect UI web app',
   expo: 'Expo mobile app (React)',
