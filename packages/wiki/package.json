@@ -1,6 +1,6 @@
 {
   "name": "shoemaker-wiki",
-  "version": "0.2.20",
+  "version": "0.2.21",
   "description": "A project wiki of Markdown pages in the repo's wiki/ folder: checked by `wiki check`, rendered as an Effect UI site, hosted locally or on Cloudflare",
   "repository": {
     "type": "git",
