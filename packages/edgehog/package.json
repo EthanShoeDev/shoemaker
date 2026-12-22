@@ -1,6 +1,6 @@
 {
   "name": "shoemaker-edgehog",
-  "version": "0.1.7",
+  "version": "0.1.8",
   "description": "Feature flags and error tracking inside an Effect project, on its own database",
   "repository": {
     "type": "git",
