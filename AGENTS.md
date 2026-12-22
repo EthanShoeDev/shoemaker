@@ -5,12 +5,13 @@ scaffolds new repos and keeps existing ones on Ethan's current preferences.
 
 Prose lives in three places, and no other docs folder:
 
-- README.md: the reference for every option and command. Keep it current
-  when behavior changes.
+- README.md: what shoemaker is and how to start, short. Detail goes in the
+  wiki.
 - `openspec/`: requirements (`openspec/specs`) and proposed changes.
-- `wiki/`: what stays true for months but is no requirement: where the work
-  stands, the repository map, lessons. A page links the spec it relies on
-  instead of restating it.
+- `wiki/`: what stays true for months but is no requirement: the reference
+  for every option ([configuration](wiki/configuration.md) and the pages it
+  links), where the work stands, the repository map, lessons. A page links
+  the spec it relies on instead of restating it.
 
 The preferences live in code, so a preference change usually touches two
 places: the shared package (or generator) that encodes it, and the doctor

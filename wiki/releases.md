@@ -167,5 +167,44 @@ it changes rarely, and CI would need a Cloudflare token for nothing else.
 The preview workflow stays off until `infra/github.run.ts` sets
 `PKG_REGISTRY_READY`, after the registry is deployed.
 
+`bun run pack:preview` packs what the workflow publishes into `.pkg/`, to
+inspect it locally.
+
+### Setting it up
+
+Three stacks, all under the `personal` Alchemy profile:
+`infra/infisical-project.run.ts` (the Infisical project the other two read),
+`alchemy.run.ts` (the registry) and `infra/github.run.ts` (this repository's
+Actions secrets and variables). Once:
+
+1. Create a GitHub App with Checks and Pull requests write and Actions read,
+   and install it on this repository.
+2. With `INFISICAL_DOMAIN` set, add the logins to the `personal` profile:
+   Cloudflare, GitHub
+   (`alchemy profile edit --profile personal --add GitHub --config infra/github.run.ts`)
+   and Infisical (the command in
+   [`infra/infisical.ts`](../infra/infisical.ts)), whose identity needs
+   permission to create projects.
+3. Run `bun run infra:infisical` to create the project, then add
+   `GH_APP_ID`, `GH_APP_PRIVATE_KEY` and `RELEASE_TOKEN` to its `prod`
+   environment.
+4. In the repository's Actions settings, require approval for workflow runs
+   from all outside collaborators.
+
+Then deploy the registry before the secrets, since the variable turns the
+workflow on:
+
+```sh
+bun run infra:plan     # what the registry deploy would change
+bun run infra:deploy
+bun run infra:github   # again whenever a value changes in Infisical
+```
+
+Every secret a workflow reads is listed in
+[`infra/actions-secrets.ts`](../infra/actions-secrets.ts);
+`bun run actions-secrets:check` fails on one that isn't. `bun run
+infra:destroy` removes the registry, and repos pinned to its builds then fail
+to install until they go back to npm versions.
+
 The requirements are in
 [the preview packages spec](../openspec/specs/preview-packages/spec.md).

@@ -34,19 +34,24 @@ const sync = (dir: string, config: ShoemakerConfig) =>
   });
 
 describe('wiki', () => {
-  it.effect('the README documents a wiki config that loads', () =>
+  it.effect('the configuration page documents configs that load', () =>
     Effect.gen(function* () {
       const path = yield* Path.Path;
 
-      const readme = yield* readText(
+      const page = yield* readText(
         path.resolve(import.meta.dirname, '../../../../..'),
-        'README.md',
+        'wiki/configuration.md',
       );
 
+      const [, example = ''] =
+        /```ts\n(import \{ defineConfig[\s\S]*?)```/u.exec(page) ?? [];
+
+      const exampleDir = yield* scratch();
+      yield* writeText(exampleDir, 'shoemaker.config.ts', example);
+      assert.strictEqual((yield* loadConfig(exampleDir)).name, 'my-app');
+
       const [, snippet = ''] =
-        /```ts\n {2}\/\/ in shoemaker\.config\.ts\n([\s\S]*?) {2}```/u.exec(
-          readme,
-        ) ?? [];
+        /```ts title="shoemaker\.config\.ts"\n([\s\S]*?)```/u.exec(page) ?? [];
 
       assert.include(snippet, 'wiki: {');
 

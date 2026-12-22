@@ -52,10 +52,13 @@ while a side project sits idle.
 ::LinkCard{title="Map" href="/map/" description="Where things live, and which folder a change starts in."}
 ::LinkCard{title="How sync works" href="/how-sync-works/" description="One sync, what it owns in a file, and how a generator change is proven."}
 ::LinkCard{title="Releases and previews" href="/releases/" description="npm releases, and preview builds of every push and pull request."}
+::LinkCard{title="Configuration" href="/configuration/" description="Every option in shoemaker.config.ts."}
+::LinkCard{title="Secrets and state" href="/secrets/" description="Choosing a state store, and defining, setting and reading secrets."}
+::LinkCard{title="Deploys" href="/deploys/" description="Stages, Alchemy profiles, and deploying from CI."}
+::LinkCard{title="Agent tooling" href="/agent-tooling/" description="MCP servers and skills shared between coding agents."}
 ::LinkCard{title="Lessons" href="/lessons/" description="Mistakes worth not repeating, and the rule each one added."}
 ::::
 
 Requirements live in [`openspec/specs`](../openspec/specs/repo-options/spec.md)
 and proposed changes in `openspec/changes`; pages link to them instead of
-restating them. [README.md](../README.md) is the reference for every option
-and command.
+restating them. [README.md](../README.md) is the short introduction.

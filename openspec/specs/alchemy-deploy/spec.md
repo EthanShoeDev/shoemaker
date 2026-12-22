@@ -187,7 +187,7 @@ When the Cloudflare credentials stack is generated and some app binds a `domain`
 - **THEN** the token has only the account policy and grants nothing on zones
 
 ### Requirement: The credentials stack states the Cloudflare login it needs
-The Cloudflare `infra/github.run.ts` and README SHALL say that the profile running `infra:github` needs either Cloudflare OAuth with the "Account API Token Provisioning" scope (All Scopes, or Custom with it ticked) or an API token with API Tokens Write. They SHALL name the command that re-authorizes the profile, and SHALL NOT claim OAuth cannot mint tokens.
+The Cloudflare `infra/github.run.ts` and the wiki's deploys page SHALL say that the profile running `infra:github` needs either Cloudflare OAuth with the "Account API Token Provisioning" scope (All Scopes, or Custom with it ticked) or an API token with API Tokens Write. They SHALL name the command that re-authorizes the profile, and SHALL NOT claim OAuth cannot mint tokens.
 
 #### Scenario: A profile on Basic OAuth scopes
 - **WHEN** a developer reads the generated `infra/github.run.ts` after `infra:github` fails with "Unauthorized to access requested resource" on `AccountApiToken`

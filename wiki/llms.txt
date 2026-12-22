@@ -8,4 +8,8 @@
 - [Map](/map/): Where things live in the repository, and which folder a change starts in.
 - [How sync works](/how-sync-works/): What happens when shoemaker sync runs, why it never overwrites an edit, and how a generator change is proven before it ships.
 - [Releases and previews](/releases/): How a change becomes an npm release, how every push and pull request gets installable preview builds, and how to install one.
+- [Configuration](/configuration/): Every option in shoemaker.config.ts, what it changes in the repo, and what it needs.
+- [Secrets and state](/secrets/): Which state store a repo needs, how to define, set and read its secrets, and how each machine logs in to Infisical.
+- [Deploys](/deploys/): How a generated repo deploys with Alchemy - its stacks and stages, the profile guard, and deploys and previews from CI.
+- [Agent tooling](/agent-tooling/): How a generated repo shares MCP servers and skills between coding agents, and how to import one added through a harness.
 - [Lessons](/lessons/): Mistakes made while building shoemaker, how each was caught, and the rule it added.

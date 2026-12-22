@@ -96,6 +96,10 @@ hand or `--force '<glob>'` takes the generated version. A file sync wrote
 that has since been deleted stays deleted: a seed is skipped, and an owned
 file is a conflict until it is listed in `unmanaged` or restored.
 
+In a repo being adopted, sync never drops a list entry from `package.json`: the
+file is a conflict naming the entries until you remove them by hand, and
+`--force` doesn't override that.
+
 :::Aside{type="caution" title="Seeds never change after the first sync"}
 A fix to a seed reaches new repos only. When an existing repo needs it, the
 change's changeset carries numbered steps a coding agent follows in that

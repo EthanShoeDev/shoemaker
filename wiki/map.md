@@ -53,7 +53,8 @@ Each `shoemaker-alchemy` resource is deleted once Alchemy ships its own.
 - `scripts/`: releases, preview builds, version and skill updates;
   [Releases and previews](./releases.md) walks through the first two.
   [`lib/pack-local.ts`](../scripts/lib/pack-local.ts) packs every package for
-  the e2e test.
+  the e2e test. `bun run update:agent-skills` vendors the skills sync writes:
+  run it after editing a skill in `packages/*/skills`.
 - `alchemy.run.ts`, `alchemy.account.ts` and `infra/`: this repo's own
   stacks (preview package hosting, GitHub and Infisical setup).
 
