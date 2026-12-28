@@ -6,8 +6,6 @@ import {
   pipe,
   Predicate,
   Record,
-  Result,
-  Schema,
   String,
 } from 'effect';
 import { type Markdown, MarkdownParser } from 'effect/ui/html';
@@ -85,18 +83,11 @@ export const parsePage = (path: string, source: string, config: WikiConfig) => {
     ({ line, message }) => ({ file, line, message }),
   );
 
-  const decoded = pipe(
-    parsed.frontmatter,
-    Option.flatMap((fields) =>
-      Result.getSuccess(Schema.decodeUnknownResult(Frontmatter)(fields)),
-    ),
-  );
-
   const malformed = Array.some(parsed.problems, ({ message }) =>
     String.includes('frontmatter')(message),
   );
 
-  if (Option.isNone(decoded) && !malformed) {
+  if (Option.isNone(parsed.frontmatter) && !malformed) {
     problems.push({
       file,
       line: 1,
@@ -109,7 +100,7 @@ export const parsePage = (path: string, source: string, config: WikiConfig) => {
     path,
     address: addressOf(path),
     group: groupOf(path),
-    frontmatter: Option.getOrElse(decoded, () => ({
+    frontmatter: Option.getOrElse(parsed.frontmatter, () => ({
       title: path,
       description: path,
     })),

@@ -71,9 +71,9 @@
   },
   "peerDependencies": {
     "@alchemy.run/cloudflare": "^2.0.0-beta.88",
-    "@effect/platform-bun": "^4.2.1",
+    "@effect/platform-bun": "^4.2.2",
     "alchemy": "^2.0.0-beta.88",
-    "effect": "^4.2.1",
+    "effect": "^4.2.2",
     "shoemaker-alchemy": "workspace:^"
   },
   "peerDependenciesMeta": {

@@ -127,19 +127,17 @@ export const ProjectProvider = () =>
       const observed = output ? yield* getProject(output.id) : undefined;
 
       if (!observed) {
-        const { project } = yield* (
-          infisical
-            .createProject({
-              projectName: nameOf(news),
-              projectDescription: news.description ?? '',
-              slug: news.slug,
-              type: news.type ?? 'secret-manager',
-              shouldCreateDefaultEnvs: news.defaultEnvironments ?? true,
-              hasDeleteProtection: news.deleteProtection ?? false,
-            })
-            // A retried create can fail on the slug the first attempt took.
-            .pipe(infisical.Retry.none)
-        );
+        const { project } = yield* infisical
+          .createProject({
+            projectName: nameOf(news),
+            projectDescription: news.description ?? '',
+            slug: news.slug,
+            type: news.type ?? 'secret-manager',
+            shouldCreateDefaultEnvs: news.defaultEnvironments ?? true,
+            hasDeleteProtection: news.deleteProtection ?? false,
+          })
+          // A retried create can fail on the slug the first attempt took.
+          .pipe(infisical.Retry.none);
 
         return attributes(project);
       }

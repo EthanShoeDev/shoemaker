@@ -130,16 +130,14 @@ export const FolderProvider = () =>
       const observed = output ? yield* getFolder(output.id) : undefined;
 
       if (!observed) {
-        const { folder } = yield* (
-          infisical
-            .createSecretFolder({
-              ...request(key),
-              name: news.name,
-              description: news.description ?? '',
-            })
-            // A retried create can fail on the name the first attempt took.
-            .pipe(infisical.Retry.none)
-        );
+        const { folder } = yield* infisical
+          .createSecretFolder({
+            ...request(key),
+            name: news.name,
+            description: news.description ?? '',
+          })
+          // A retried create can fail on the name the first attempt took.
+          .pipe(infisical.Retry.none);
 
         return attributes(key, folder);
       }

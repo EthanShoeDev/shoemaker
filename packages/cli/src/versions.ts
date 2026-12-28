@@ -8,16 +8,16 @@ import { cliVersion } from './engine/meta.ts';
 // as one edit. `bun run update:generated-versions` moves every pin here to
 // npm's latest.
 
-const effect = '4.2.1';
-const oxlint = '1.98.0';
+const effect = '4.2.2';
+const oxlint = '1.99.0';
 
 // Alchemy releases every package at one version, and its packages pin the
 // @distilled.cloud SDKs at one version of theirs. Exact pins: a beta moves
 // APIs between releases.
 const alchemy = '2.0.0-beta.88';
 const distilled = '1.0.0-rc.23';
-const tanstackRouter = '^1.171.0';
-const expoSdk = '~58.1.4';
+const tanstackRouter = '^1.172.1';
+const expoSdk = '~58.1.5';
 
 // Changesets releases the shoemaker packages as one fixed group, so the CLI's
 // own version is theirs. On 0.x a caret only admits patches, so a literal here
@@ -95,18 +95,18 @@ export const versions = {
   '@effect/opentelemetry': effect,
   '@effect/atom-react': effect,
   '@effect/sql-pg': effect,
-  // @effect/tsgo 0.79.0 supports oxlint 1.97 and 1.98, tsgolint 7.1.2000, TS 7.1.2.
-  '@effect/tsgo': '0.79.0',
+  // @effect/tsgo 0.80.0 supports oxlint 1.98 and 1.99, tsgolint 7.1.2000, TS 7.1.2.
+  '@effect/tsgo': '0.80.0',
   '@effect/language-service': '^0.87.5',
 
   // Lint / format family: oxlint, its plugin API and tsgolint move together.
   oxlint,
   '@oxlint/plugins': oxlint,
   'oxlint-tsgolint': '7.1.2000',
-  oxfmt: '0.84.0',
-  knip: '^6.57.0',
-  jscpd: '^5.4.4',
-  '@tanstack/eslint-plugin-query': '^5.108.9',
+  oxfmt: '0.85.0',
+  knip: '^6.59.0',
+  jscpd: '^5.5.0',
+  '@tanstack/eslint-plugin-query': '^5.109.0',
   'eslint-plugin-playwright': '^2.12.3',
   'eslint-plugin-testing-library': '^7.16.3',
 
@@ -115,8 +115,8 @@ export const versions = {
   // `prepare` patch refuses it), and a range lets a new repo resolve to one.
   typescript: '7.1.2',
   turbo: '^2.11.17',
-  nx: '^24.1.1',
-  tsdown: '^0.23.11',
+  nx: '^24.2.1',
+  tsdown: '^0.23.13',
   vitest: '^5.1.2',
   '@types/node': '^26.6.12',
   'bun-types': '^1.5.0',
@@ -130,7 +130,7 @@ export const versions = {
   // Project MCP servers and skills for Claude Code, Antigravity CLI and Codex
   // (.rulesync/). Exact: a release can change what its adapters write, which
   // `agents:check` would report as drift.
-  rulesync: '52.0.0',
+  rulesync: '57.0.0',
 
   // Infra: every Alchemy package at one release.
   alchemy,
@@ -149,8 +149,8 @@ export const versions = {
   'react-dom': '^19.3.1',
   '@types/react': '^19.3.4',
   '@types/react-dom': '^19.3.0',
-  vite: '^8.4.5',
-  '@vitejs/plugin-react': '^6.3.1',
+  vite: '^8.4.6',
+  '@vitejs/plugin-react': '^6.4.0',
   '@rolldown/plugin-babel': '^0.3.2',
   'babel-plugin-react-compiler': '^1.0.0',
   // Babel 7 while the repo can hold an Expo app: bun's hoisted linker puts
@@ -161,11 +161,11 @@ export const versions = {
   '@tailwindcss/vite': '^4.3.5',
   // shoemaker-wiki styles its pages' prose with it.
   '@tailwindcss/typography': '^0.5.20',
-  '@tanstack/react-start': '^1.170.1',
+  '@tanstack/react-start': '^1.170.3',
   '@tanstack/react-router': tanstackRouter,
-  '@tanstack/router-plugin': '^1.170.1',
-  '@tanstack/react-query': '^5.108.9',
-  '@tanstack/react-router-ssr-query': '^1.167.3',
+  '@tanstack/router-plugin': '^1.170.3',
+  '@tanstack/react-query': '^5.109.0',
+  '@tanstack/react-router-ssr-query': '^1.167.4',
   // Pre-1.0: pin minor.
   'raf-effect-atom': '~0.3.3',
 
@@ -175,23 +175,23 @@ export const versions = {
   '@effect/ui-native': effect,
   // @effect/ui-native's Node tests (NativeVitest) strip React Native's Flow
   // and JSX with these.
-  'flow-remove-types': '^2.350.0',
+  'flow-remove-types': '^2.353.0',
   sucrase: '^3.35.1',
 
   // shoemaker-wiki highlights code blocks with it at build time. The root
   // catalog holds the same pin (CATALOG_FOLLOWS), which update-versions moves
   // with this one.
-  shiki: '^4.7.0',
+  shiki: '^4.8.2',
   // shoemaker-wiki renders Mermaid fences to SVG with it at build time.
   'beautiful-mermaid': '^1.1.3',
 
   // Expo family: let `expo install --fix` own the exact RN-side versions.
   expo: expoSdk,
-  'expo-router': '~58.1.1',
+  'expo-router': '~58.1.2',
   'expo-status-bar': '~58.0.6',
   'expo-system-ui': '~58.0.7',
   'expo-constants': '~58.0.16',
-  'expo-linking': '~58.0.17',
+  'expo-linking': '~58.0.18',
   'expo-dev-client': '~58.0.23',
   'react-native-safe-area-context': '~5.11.1',
   'react-native-screens': '~4.31.0',
@@ -257,9 +257,9 @@ export const versionOf = (name: string): string => {
 // `nix fmt` or `nix develop` doesn't write one (an uncommitted file right
 // after init). `bun run update:nix-flake` moves a repo past it.
 export const nixpkgsLock = {
-  rev: '1e69be93f90631933f1b6cb823bc985c152d2575',
-  narHash: 'sha256-HMxPvn+E8xe2pPmMSAfY5wTMsLiTMo8adcwFCTZ0T9A=',
-  lastModified: 1797493581,
+  rev: 'dc6ea0273c338051f4e9a3cbfc6f6525e1a04aa0',
+  narHash: 'sha256-Xzd94Vb2UCVgPn2bCJ3LAsga+oRiIb8/d8sUdNqcZNY=',
+  lastModified: 1798263493,
 } as const;
 
 // The Android toolchain nix/android.nix composes for Expo apps, matching what
@@ -288,11 +288,11 @@ export const androidLockNodes = {
       nixpkgs: ['nixpkgs'],
     },
     locked: {
-      lastModified: 1797904849,
-      narHash: 'sha256-oUManmCBwSCMEEZEa3WmXQt3VCn33HkEr05hu9txH/M=',
+      lastModified: 1798414324,
+      narHash: 'sha256-bMa1yKDrLcj9K8vOxU5LQ+7NMhoFY3r/BXioy2BQviU=',
       owner: 'tadfisher',
       repo: 'android-nixpkgs',
-      rev: '08aaf91c2043e4a2a47716a34477e1d66f5fcf0b',
+      rev: '13e31de0281a7cbbceefcd8063bca036b787b500',
       type: 'github',
     },
     original: {
