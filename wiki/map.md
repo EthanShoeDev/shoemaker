@@ -3,7 +3,7 @@ title: Map
 description: Where things live in the repository, and which folder a change starts in.
 order: 2
 sources: packages/cli/src/generators/index.ts, packages/cli/src/commands/index.ts, packages/cli/src/versions.ts, scripts/lib/pack-local.ts
-verified: 5b6f4513d6652b3f1031a93851ba0c95bac257ad
+verified: 6ba245fd2b471f6421e182d783d7ea7dfbcad45e
 ---
 
 # Map
