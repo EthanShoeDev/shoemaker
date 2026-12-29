@@ -613,6 +613,7 @@ const infraScripts = (config: ShoemakerConfig) => {
 
   if (readsInfisical(config)) {
     scripts.shell = shellRunner(config);
+    scripts['secrets:login'] = `${shellRunner(config)} login`;
     scripts['secrets:check'] = `${shellRunner(config)} check`;
     scripts['secrets:set'] = `${shellRunner(config)} set`;
   }

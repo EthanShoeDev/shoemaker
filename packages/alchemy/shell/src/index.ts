@@ -4,6 +4,7 @@ export {
   logLevelFlag,
   makeAlchemyShellCommand,
   makeCheckCommand,
+  makeLoginCommand,
   makeSetCommand,
   makeStderrLogger,
   noCheckFlag,

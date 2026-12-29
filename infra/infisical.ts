@@ -6,11 +6,9 @@ import { infisicalGuard } from './infisical-guard.ts';
 // the self-hosted Infisical, environment prod, read by alchemy itself with
 // the alchemy profile's login, set up once with a machine identity:
 //   alchemy profile edit --profile personal --add Infisical --method universal-auth --set clientId=env:INFISICAL_CLIENT_ID --set clientSecret=env:INFISICAL_CLIENT_SECRET --set apiBaseUrl=env:INFISICAL_DOMAIN
-// or, on a workstation, with your own account's token from the Infisical CLI:
-//   infisical login --domain "$INFISICAL_DOMAIN"
-//   infisical user get token --plain --silent | alchemy profile edit --profile personal --add Infisical --method access-token --set token=- --set apiBaseUrl=env:INFISICAL_DOMAIN
-// That token expires with the CLI's login, after about 10 days: run both again
-// with --reconfigure in place of --add.
+// or, on a workstation, with your own account in the browser, again whenever
+// that login expires (after about 10 days):
+//   bun run secrets:login
 // Values exported in the shell still win.
 //
 // The project's slug: infra/infisical-project.run.ts creates the project at it.

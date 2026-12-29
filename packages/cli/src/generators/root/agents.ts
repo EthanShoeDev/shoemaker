@@ -115,6 +115,8 @@ const secretsRegion = (
   itself with \`StackSecrets.layer\`. ${noWrapRule(config)}
 - When a value is missing, \`bun run secrets:check --stage <stage>\` names it.
   Ask the user to set it (\`bun run secrets:set\`).
+- When the Infisical login is missing or expired, ask the user to run
+  \`bun run secrets:login\`, which opens their browser.
 - Infisical's URL comes from \`INFISICAL_DOMAIN\`. Never write it in the repo,
   commits, issues or pull requests. If it is unset, ask: do not fall back to
   Infisical's cloud.${

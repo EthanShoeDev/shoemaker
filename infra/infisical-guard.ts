@@ -4,14 +4,25 @@ import {
   ProfileStore,
   SuppressMissingProviderConfig,
 } from 'alchemy/Auth/Profile';
-import { Config, ConfigProvider, Effect, Option, Schema, String } from 'effect';
+import {
+  Clock,
+  Config,
+  ConfigProvider,
+  Effect,
+  Option,
+  Result,
+  Schema,
+  String,
+} from 'effect';
+import { Base64Url } from 'effect/encoding';
 
 // Refuses an Infisical login that would not reach the self-hosted instance in
 // INFISICAL_DOMAIN, before anything is sent. Alchemy logs in from the
 // environment when INFISICAL_TOKEN or INFISICAL_IDENTITY_ID is set (always in
 // CI), against INFISICAL_API_URL, and otherwise from the alchemy profile,
 // against the API URL stored there. Left blank, either one means Infisical's
-// cloud, which would receive the credential.
+// cloud, which would receive the credential. It also refuses a user token that
+// has expired, naming the command that logs in again.
 
 export class InfisicalHostMismatch extends Schema.TaggedError<
   InfisicalHostMismatch,
@@ -20,10 +31,36 @@ export class InfisicalHostMismatch extends Schema.TaggedError<
   message: Schema.String,
 }) {}
 
-// The part of a profile's stored Infisical login the check reads.
+export class InfisicalLoginExpired extends Schema.TaggedError<
+  InfisicalLoginExpired,
+  { readonly brand: unique symbol }
+>()('shoemaker-monorepo/infra/infisical-guard/InfisicalLoginExpired', {
+  message: Schema.String,
+}) {}
+
+// The part of a profile's stored Infisical login the check reads. Only a user
+// token is stored as `token`; a machine identity mints its own on each run.
 const StoredLogin = Schema.Struct({
   apiBaseUrl: Schema.optional(Schema.String),
+  token: Schema.optional(Schema.String),
 });
+
+const TokenClaims = Schema.fromJsonString(
+  Schema.Struct({ exp: Schema.Finite }),
+);
+
+// When a user token expires, in epoch milliseconds; none if it doesn't say.
+const expiry = (token: string | undefined) =>
+  Option.fromNullishOr(token).pipe(
+    Option.flatMap((value) =>
+      Option.fromNullishOr(String.split(value, '.')[1]),
+    ),
+    Option.flatMap((payload) =>
+      Result.getSuccess(Base64Url.decodeString(payload)),
+    ),
+    Option.flatMap(Schema.decodeOption(TokenClaims)),
+    Option.map(({ exp }) => exp * 1000),
+  );
 
 const PROFILE_COMMAND =
   'alchemy profile edit --add Infisical --method universal-auth --set clientId=env:INFISICAL_CLIENT_ID --set clientSecret=env:INFISICAL_CLIENT_SECRET --set apiBaseUrl=env:INFISICAL_DOMAIN';
@@ -103,6 +140,17 @@ const check = Effect.gen(function* () {
     return yield* mismatch(
       `Alchemy profile '${name}' sends its Infisical login to ${where}, not INFISICAL_DOMAIN. Fix it with: ${PROFILE_COMMAND} --profile ${name}`,
     );
+  }
+
+  const expires = expiry(login.token);
+
+  if (
+    Option.isSome(expires) &&
+    expires.value <= (yield* Clock.currentTimeMillis)
+  ) {
+    return yield* InfisicalLoginExpired.make({
+      message: `Alchemy profile '${name}' has an expired Infisical login. Log in again with: bun run secrets:login`,
+    });
   }
 });
 

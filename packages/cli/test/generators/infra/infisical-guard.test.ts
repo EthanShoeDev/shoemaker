@@ -7,6 +7,7 @@ import {
 import {
   Array,
   Cause,
+  Clock,
   Effect,
   Exit,
   FileSystem,
@@ -16,6 +17,7 @@ import {
   Schema,
 } from 'effect';
 import { SecureRandom } from 'effect/crypto';
+import { Base64Url } from 'effect/encoding';
 
 import { guardSource } from '../../../src/generators/infra/infisical.ts';
 
@@ -224,6 +226,45 @@ describe('the generated Infisical guard', () => {
         assert.isFalse(ciWithoutUrl);
         assert.isFalse(tokenElsewhere);
       }),
+  );
+
+  it.live('refuses an expired user token, naming the command to log in', () =>
+    Effect.gen(function* () {
+      const now = yield* Clock.currentTimeMillis;
+
+      const login = (token: string) =>
+        runGuard({
+          env: { INFISICAL_DOMAIN: DOMAIN },
+          profile: { method: 'access-token', token, apiBaseUrl: DOMAIN },
+        });
+
+      const expiring = Effect.fn(function* (seconds: number) {
+        const claims = yield* Schema.encodeEffect(Json)({
+          exp: Math.floor(now / 1000) + seconds,
+        });
+
+        return `header.${Base64Url.encode(claims)}.signature`;
+      });
+
+      const valid = yield* Effect.flatMap(expiring(3600), login);
+      assert.isTrue(Exit.isSuccess(valid));
+
+      const opaque = yield* login('not-a-jwt');
+      assert.isTrue(Exit.isSuccess(opaque));
+
+      const expired = yield* Effect.flatMap(expiring(-1), login);
+      assert.isTrue(Exit.isFailure(expired));
+
+      if (Exit.isSuccess(expired)) return;
+      const error = Cause.squash(expired.cause);
+      assert.isTrue(
+        Predicate.isTagged(
+          error,
+          'probe/infra/infisical-guard/InfisicalLoginExpired',
+        ),
+      );
+      assert.include(String(error), 'bun run secrets:login');
+    }),
   );
 
   it.effect('stands aside while alchemy discovers providers offline', () =>

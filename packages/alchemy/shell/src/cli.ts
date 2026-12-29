@@ -1,4 +1,5 @@
 import * as Alchemist from 'alchemy/Alchemist';
+import * as Interaction from 'alchemy/Interaction';
 import * as Arr from 'effect/Array';
 import * as Cause from 'effect/Cause';
 import * as Argument from 'effect/cli/Argument';
@@ -9,6 +10,7 @@ import * as Flag from 'effect/cli/Flag';
 import * as GlobalFlag from 'effect/cli/GlobalFlag';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
+import * as Layer from 'effect/Layer';
 import * as Logger from 'effect/Logger';
 import * as LogLevel from 'effect/LogLevel';
 import * as Match from 'effect/Match';
@@ -47,6 +49,7 @@ import {
   readProcessEnv,
   selectSecrets,
 } from './load.ts';
+import { loginToInfisical } from './login.ts';
 import { runWithSecrets } from './run.ts';
 
 const logLevelChoices: ReadonlyArray<readonly [string, LogLevel.LogLevel]> = [
@@ -132,6 +135,11 @@ const replaceFlag = Flag.Boolean('replace').pipe(
   Flag.withDefault(false),
 );
 
+const replaceLoginFlag = Flag.Boolean('replace').pipe(
+  Flag.withDescription("Replace a machine identity's login in the profile"),
+  Flag.withDefault(false),
+);
+
 const rawFlag = Flag.Boolean('raw').pipe(
   Flag.withDescription('Keep a trailing newline in the value'),
   Flag.withDefault(false),
@@ -195,6 +203,8 @@ export interface CliHooks {
   readonly readValue?:
     | ((name: string) => Effect.Effect<string, SecretInputError>)
     | undefined;
+  /** How `login` opens the browser and prompts (tests). Defaults to what this terminal supports. */
+  readonly interaction?: Layer.Layer<Interaction.Interaction> | undefined;
 }
 
 interface LoadArgs {
@@ -432,6 +442,35 @@ export const makeSetCommand = (hooks: CliHooks = {}) =>
     ),
   );
 
+/** `alchemy-shell login`: log the alchemy profile in to Infisical in the browser. Loads no stack. */
+export const makeLoginCommand = (hooks: CliHooks = {}) =>
+  Command.make(
+    'login',
+    {
+      profile: profileFlag,
+      config: configFlag,
+      replace: replaceLoginFlag,
+    },
+    Effect.fn('alchemyShell.login')(function* (args) {
+      const message = yield* loginToInfisical({
+        shellEnv: hooks.shellEnv ?? readProcessEnv(),
+        profile: args.profile,
+        entrypoint: args.config,
+        replace: args.replace,
+      }).pipe(
+        // oxlint-disable-next-line effecttsgo/strict-effect-provide -- only login needs a terminal: every other command keeps the plain output runCli's callers provide
+        Effect.provide(hooks.interaction ?? Interaction.layer()),
+      );
+
+      writerOf(hooks.writeStderr, process.stderr)(`${message}\n`);
+      hooks.onExitCode?.(0);
+    }),
+  ).pipe(
+    Command.withDescription(
+      'Log the alchemy profile in to the Infisical at INFISICAL_DOMAIN with your own account, in the browser.',
+    ),
+  );
+
 const VALUE_FLAGS = new Set([
   '--stage',
   '--profile',
@@ -452,11 +491,11 @@ const BOOLEAN_FLAGS = new Set([
   '--raw',
 ]);
 
-const SUBCOMMANDS = new Set(['check', 'set']);
+const SUBCOMMANDS = new Set(['check', 'login', 'set']);
 
 /**
  * The subcommand `argv` names: its first positional word, when that is
- * `check` or `set` and comes before any `--`. Anything else runs a command.
+ * `check`, `login` or `set` and comes before any `--`. Anything else runs a command.
  */
 const subcommandOf = (argv: ReadonlyArray<string>) => {
   for (let i = 0; i < argv.length; i += 1) {
@@ -547,6 +586,9 @@ export const runCli = (
     const run = Match.value(subcommand?.name).pipe(
       Match.when('check', () =>
         Command.runWith(makeCheckCommand(hooks), version)(args),
+      ),
+      Match.when('login', () =>
+        Command.runWith(makeLoginCommand(hooks), version)(args),
       ),
       Match.when('set', () =>
         Command.runWith(makeSetCommand(hooks), version)(args),

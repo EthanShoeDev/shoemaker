@@ -73,10 +73,25 @@ schemas, optional values, and values a stack fills.
 
 ## Logging in from a workstation
 
-Set `INFISICAL_DOMAIN` on every machine; no repo contains the URL. Then add a
-login to the repo's [Alchemy profile](./deploys.md#profiles), by adding
-`--profile <name>` outside its dev shell. A machine identity's login renews
-itself:
+Set `INFISICAL_DOMAIN` on every machine; no repo contains the URL. Then log in
+with your own account, which must be a member of the project:
+
+```sh
+bun run secrets:login
+```
+
+It opens your browser, as `infisical login` does, and stores the token in the
+repo's [Alchemy profile](./deploys.md#profiles). The login lasts about 10 days,
+or less if your Infisical organization sets shorter sessions. Every stack then
+names the same command to log in again. If the page can't reach your terminal,
+it shows a token to paste. A profile that already has a machine identity's
+login keeps it unless you pass `--replace`.
+
+`alchemy profile edit` offers the same **Browser login** for Infisical, where
+`shoemaker-alchemy` is one of the repo's dependencies.
+
+A machine identity's login renews itself. Outside the repo's dev shell, add
+`--profile <name>`:
 
 ```sh
 alchemy profile edit --add Infisical --method universal-auth \
@@ -84,19 +99,6 @@ alchemy profile edit --add Infisical --method universal-auth \
   --set clientSecret=env:INFISICAL_CLIENT_SECRET \
   --set apiBaseUrl=env:INFISICAL_DOMAIN
 ```
-
-Or use your own account, which must be a member of the project:
-
-```sh
-infisical login --domain "$INFISICAL_DOMAIN"
-infisical user get token --plain --silent |
-  alchemy profile edit --add Infisical --method access-token \
-    --set token=- --set apiBaseUrl=env:INFISICAL_DOMAIN
-```
-
-That token expires after about 10 days. Run both commands again then, with
-`--reconfigure` in place of `--add`. Always log in first: with an expired
-login, `user get token` can hang.
 
 Values exported in your shell win over Infisical's, except in
 `StackSecrets`. Every stack refuses to log in anywhere but

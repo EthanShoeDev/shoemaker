@@ -317,6 +317,10 @@ describe('state stores', () => {
     );
 
     assert.strictEqual(
+      scripts['secrets:login'],
+      'alchemy-shell --profile work login',
+    );
+    assert.strictEqual(
       scripts['secrets:check'],
       'alchemy-shell --profile work check',
     );

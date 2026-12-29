@@ -95,6 +95,7 @@
     "wiki:catalog": "bun packages/wiki/src/bin.ts catalog",
     "shoemaker": "bun packages/cli/src/bin.ts",
     "wiki": "bun packages/wiki/src/bin.ts",
+    "secrets:login": "bun packages/alchemy/shell/src/bin.ts --profile personal login",
     "wizard:local": "bun scripts/try-wizard.ts",
     "infra:plan": "alchemy plan --stage prod --profile personal",
     "infra:deploy": "alchemy deploy --yes --stage prod --profile personal",

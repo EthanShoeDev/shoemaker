@@ -7,7 +7,7 @@ upstream ships it.
 
 | Import | Stands in for | Resources | Upstream issue |
 |---|---|---|---|
-| `shoemaker-alchemy/infisical` | `@alchemy.run/infisical` | `Project`, `Folder`, and `InfisicalStore` (where `alchemy-shell set` writes; shoemaker's own) | [#2206](https://github.com/alchemy-run/alchemy/issues/2206) |
+| `shoemaker-alchemy/infisical` | `@alchemy.run/infisical` | `Project`, `Folder`, `InfisicalStore` (where `alchemy-shell set` writes; shoemaker's own), and a browser login | [#2206](https://github.com/alchemy-run/alchemy/issues/2206) |
 | `shoemaker-alchemy/gitea` | nothing upstream | `Secret`, `Secrets`, `Variable`, `Variables` (a repository's Actions secrets and variables) | [#1425](https://github.com/alchemy-run/alchemy/pull/1425) (Forgejo) |
 | `shoemaker-alchemy/grafana` | nothing upstream | `Folder`, `Dashboard` (v2), `AlertRule`, `ContactPoint`, `NotificationPolicy`, `DataSource` | none |
 | `shoemaker-alchemy/distilled-grafana` | `@distilled.cloud/grafana`'s missing app-platform APIs | the SDK `grafana` calls | [distilled#538](https://github.com/alchemy-run/distilled/pull/538) (closed) |
@@ -600,8 +600,31 @@ the value. The definition's description becomes the backend's comment.
   to the environment. Without it, Infisical's refusal names the project and
   environment.
 
-The `--stage`, `--profile`, `--config` and `--timeout` flags work as for a
-command. The words `check` and `set` are subcommands only as the first word:
+### `alchemy-shell login`
+
+```sh
+alchemy-shell --profile work login
+```
+
+Logs the alchemy profile in to the Infisical at `INFISICAL_DOMAIN` with your
+own account. It opens the browser, as `infisical login` does, and stores the
+token Infisical's page sends back as the profile's `access-token` login. It
+loads no stack secrets, so it works when the old login has expired.
+
+- **Lifetime.** About 10 days, or less if the Infisical organization sets
+  shorter sessions. Infisical gives the browser login no way to renew it.
+- **No connection back.** When the page can't reach the terminal, it shows a
+  token to paste. Only the instance's own page can send one.
+- **Machine identities.** A profile that has one keeps it unless `--replace` is
+  passed.
+
+The package also adds **Browser login** to Infisical's menu in
+`alchemy profile edit`, and `alchemy profile refresh` opens the browser again
+for a user token.
+
+The `--stage`, `--profile`, `--config` and `--timeout` flags work for `check`
+and `set` as for a command; `login` takes only `--profile` and `--config`. The
+words `check`, `login` and `set` are subcommands only as the first word:
 `alchemy-shell -- check` runs a program named `check`.
 
 ### Loading a few values into a direnv shell

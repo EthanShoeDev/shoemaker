@@ -141,7 +141,7 @@ The runner SHALL read no configuration file of its own: what it loads comes only
 ### Requirement: Generated repos call the runner
 When `secrets` is `infisical`, sync SHALL:
 - add a root `shell` script that runs the runner;
-- add root `secrets:check` and `secrets:set` scripts that run its `check` and `set`;
+- add root `secrets:login`, `secrets:check` and `secrets:set` scripts that run its `login`, `check` and `set`;
 - wrap in it every script that starts an app process locally: each Bun `effect-api` app's `dev`, a non-Cloudflare `tanstack-start` app's `dev`, and `apk:<app>` at stage `prod`.
 
 With `infra.profile` set, each of these SHALL pass that profile.
@@ -161,6 +161,21 @@ With `infra.profile` set, each of these SHALL pass that profile.
 #### Scenario: No secrets
 - **WHEN** sync generates a repo with `secrets: 'none'`
 - **THEN** no script calls the runner and shoemaker-alchemy is not added for it
+
+### Requirement: login stores a browser login in the profile
+`alchemy-shell login` SHALL log in to the Infisical at `INFISICAL_DOMAIN` in the browser and store the user token in the alchemy profile, without loading the stack's secrets or printing the token. It SHALL accept a token only from the instance's own origin or pasted by the user. It SHALL fail before opening the browser when `INFISICAL_DOMAIN` is unset, or when the profile holds a machine identity's login and `--replace` is not passed.
+
+#### Scenario: First login
+- **WHEN** a developer runs `bun run secrets:login` and logs in to the page it opens
+- **THEN** the profile holds their user token and the instance's URL, and the command names their account and the token's expiry
+
+#### Scenario: A machine identity in the profile
+- **WHEN** the profile logs in to Infisical with a machine identity and `bun run secrets:login` runs
+- **THEN** it fails naming `--replace`, and the profile is unchanged
+
+#### Scenario: Another page
+- **WHEN** a page from another origin sends a token to the login's port
+- **THEN** it is refused and the login keeps waiting
 
 ### Requirement: --only passes just the named values
 `alchemy-shell --only NAME,... -- <command>` SHALL start the command with the shell's environment plus only the named values. Each value SHALL be the one an unfiltered run would pass for that name, shell overrides included. A name the stage did not load, or a list that names nothing, SHALL fail before the command starts, naming the problem and the stage. Masking SHALL cover the named values.

@@ -11,6 +11,7 @@ export default defineConfig({
     grafana: 'grafana/src/index.ts',
     'grafana-contributions': 'grafana/src/contributions.ts',
     infisical: 'infisical/src/index.ts',
+    'infisical-contributions': 'infisical/src/contributions.ts',
     secrets: 'secrets/src/index.ts',
     shell: 'shell/src/index.ts',
     'shell-bin': 'shell/src/bin.ts',

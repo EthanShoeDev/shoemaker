@@ -1893,7 +1893,7 @@ export const agentSkills: Readonly<
       "",
       "## Logging in",
       "",
-      "On a workstation Alchemy uses the user's profile in `~/.alchemy`, the one credential file allowed. In CI it uses the platform's OIDC token.",
+      "On a workstation Alchemy uses the user's profile in `~/.alchemy`, the one credential file allowed. When that login is missing or expired, ask the user to run `bun run secrets:login`, which opens their browser. In CI it uses the platform's OIDC token.",
       "",
     ],
   },

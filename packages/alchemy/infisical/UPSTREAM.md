@@ -46,8 +46,8 @@ upstream's `packages/infisical/src/`, once brought to upstream's style (below).
   holding only `Project` and `Folder` and logging in through `@alchemy.run/infisical`'s
   `AuthProvider` and `Credentials`. Upstream would add both to its
   `Infisical` collection; under one key, the two would shadow each other.
-- No `contributions.ts`: the host's `@alchemy.run/infisical` contributes the
-  Infisical login to the alchemy CLI.
+- `contributions.ts` adds only the browser login (below): the host's
+  `@alchemy.run/infisical` contributes the Infisical provider itself.
 - `slug` is required. Upstream defaults names to a physical name
   (`createPhysicalName`); Infisical's slug rules weren't checked, and a slug
   declared up front is what lets a stack read the project before it exists.
@@ -78,6 +78,24 @@ into an upstream pull request undoes these:
 (upstream's includes the resource), and delete this folder. The resource types
 are the same, `Infisical.Project` and `Infisical.Folder`, so state recorded
 under this provider is read by upstream's.
+
+## Browser login
+
+`browser-login.ts` is the login the Infisical CLI runs: the instance's
+`/login?callback_port=<port>` page POSTs `{ email, JTWToken }` to that port on
+127.0.0.1. Upstream has no browser login or issue for one. `packages/e2b` there
+has the closest precedent (`src/internal/Login.ts`).
+
+`auth-provider.ts` puts it in upstream's `Infisical` provider, stored as
+upstream's own `access-token` method, so upstream's code reads it unchanged. It
+replaces the registry's `Infisical` entry with an accessor that wraps whatever
+is assigned, because a stack's `Infisical.providers()` registers upstream's
+provider again after the installed packages have contributed theirs. In
+upstream it would be a third method in `AuthProvider.ts`, with no wrapper.
+
+Deleted when upstream's provider offers a browser login: `auth-provider.ts`,
+`contributions.ts` and its entries in `package.json` and `tsdown.config.ts`.
+`alchemy-shell login` then configures upstream's method instead.
 
 ## `InfisicalStore` (shoemaker's own)
 
