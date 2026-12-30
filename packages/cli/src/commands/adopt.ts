@@ -25,7 +25,8 @@ export const runAdopt = Effect.fnUntraced(function* (input: {
 
   const repo = yield* makeRepo(root);
   const config = yield* inferConfig(repo);
-  yield* writeFile(root, CONFIG_PATH, renderConfigFile(config));
+  const configText = yield* renderConfigFile(config);
+  yield* writeFile(root, CONFIG_PATH, configText);
   yield* Console.log(
     `${s.green('Wrote')} ${CONFIG_PATH} (inferred). Review it, then sync.\n\n${s.bold('What sync would change:')}`,
   );

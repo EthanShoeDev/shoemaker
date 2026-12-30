@@ -7,11 +7,11 @@ import config from 'virtual:wiki/config';
 import { site } from 'virtual:wiki/site';
 
 import { makeApp } from './app.ts';
-import { layerServer } from './browser.ts';
+import { layerCommands } from './browser.ts';
 import { sitePath } from './data.ts';
 import { addressOfRoute, SiteRoute } from './routes.ts';
 
-const App = makeApp(site, config).App.pipe(Component.provide(layerServer));
+const App = makeApp(site, config).App.pipe(Component.provide(layerCommands));
 
 const addresses = new Set(Array.map(site.pages, (page) => page.address));
 

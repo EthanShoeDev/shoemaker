@@ -1,12 +1,12 @@
 import {
   Array,
+  Codegen,
   Console,
   Effect,
   FileSystem,
   Order,
   Path,
   RegExp,
-  Schema,
   String,
 } from 'effect';
 
@@ -23,8 +23,6 @@ const CATALOG_PIN = new globalThis.RegExp(
   `("${RegExp.escape(PACKAGE)}": ")\\d[^"]*"`,
   'u',
 );
-
-const Line = Schema.fromJsonString(Schema.String);
 
 // OpenSpec 2 puts skills in the home directory unless told otherwise, and
 // reads which workflows to install from there. Every home it could resolve
@@ -84,43 +82,29 @@ const renderSkills = Effect.fnUntraced(function* (version: string) {
 }, Effect.scoped);
 
 // One array entry per line, so a version bump diffs line by line.
-const renderModule = Effect.fnUntraced(function* (
+const renderModule = (
   version: string,
   skills: ReadonlyArray<readonly [string, string]>,
-) {
-  const entries = yield* Effect.forEach(
-    skills,
-    Effect.fnUntraced(function* ([file, text]) {
-      const key = yield* Schema.encodeEffect(Line)(file);
+) => {
+  const entries = Array.map(skills, ([file, text]) => {
+    const lines = Array.map(
+      String.split(text, '\n'),
+      (line) => `    ${Codegen.literal(line)},`,
+    );
 
-      const lines = yield* Effect.forEach(
-        String.split(text, '\n'),
-        (line) => Schema.encodeEffect(Line)(line),
-        { concurrency: 1 },
-      );
-
-      const body = Array.join(
-        Array.map(lines, (line) => `    ${line},`),
-        '\n',
-      );
-
-      return `  ${key}: [\n${body}\n  ],`;
-    }),
-    { concurrency: 1 },
-  );
-
-  const pinned = yield* Schema.encodeEffect(Line)(version);
+    return `  ${Codegen.literal(file)}: [\n${Array.join(lines, '\n')}\n  ],`;
+  });
 
   return `// Written by scripts/update-openspec-skills.ts; do not edit.
 // The agent skills @fission-ai/openspec installs (MIT, Fission AI Inc), by
 // path inside a skills folder.
-export const OPENSPEC_SKILLS_VERSION = ${pinned};
+export const OPENSPEC_SKILLS_VERSION = ${Codegen.literal(version)};
 
 export const openspecSkills: Readonly<Record<string, ReadonlyArray<string>>> = {
 ${Array.join(entries, '\n')}
 };
 `;
-});
+};
 
 export const vendorOpenspecSkills = Effect.fnUntraced(function* (
   version: string,
@@ -129,7 +113,7 @@ export const vendorOpenspecSkills = Effect.fnUntraced(function* (
   const path = yield* Path.Path;
   const root = yield* repoRoot;
   const skills = yield* renderSkills(version);
-  const module = yield* renderModule(version, skills);
+  const module = renderModule(version, skills);
   yield* fs.writeFileString(path.join(root, MODULE), module);
 
   // This repo has no shoemaker.config.ts for `sync` to render it from.

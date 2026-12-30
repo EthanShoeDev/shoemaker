@@ -6,11 +6,9 @@ import {
   Record,
   Result,
   Schema,
-  String,
 } from 'effect';
 import { Toml } from 'effect/encoding';
 
-import { isGitignored } from '../checks/sources.ts';
 import { isJsonArray, isJsonRecord, parseJsonc } from '../engine/json.ts';
 import type { JsonRecord } from '../engine/json.ts';
 import { fail, globAll, listSome, pass } from './shared.ts';
@@ -127,8 +125,9 @@ export const mcpSecrets: DoctorCheck = {
   id: 'mcp-secrets',
   description: 'MCP configs contain no literal bearer tokens or API keys',
   run: Effect.fnUntraced(function* (repo) {
-    const gitignore = yield* repo.read('.gitignore');
     const findings: Array<Finding> = [];
+    // `glob` lists what git tracks or would commit, so an ignored, untracked
+    // file never gets here and may hold its secrets.
     const paths = yield* globAll(repo, MCP_FILES);
 
     const json = yield* Effect.forEach(
@@ -141,42 +140,34 @@ export const mcpSecrets: DoctorCheck = {
       { concurrency: 16 },
     );
 
-    const codex = yield* repo.read(CODEX_CONFIG);
+    const codexPaths = yield* repo.glob(CODEX_CONFIG);
 
-    const documents = [
-      ...json,
-      ...(codex === undefined
-        ? []
-        : [
-            {
-              path: CODEX_CONFIG,
-              // The MCP table alone: the rest of the file is not about servers.
-              value: Result.getSuccess(Toml.parse(codex)).pipe(
-                Option.flatMap((doc) =>
-                  Schema.decodeUnknownOption(Schema.Json)(doc[CODEX_SERVERS]),
-                ),
-                Option.map((servers) => ({ [CODEX_SERVERS]: servers })),
-                Option.getOrUndefined,
-              ),
-            },
-          ]),
-    ];
+    const codex = yield* Effect.forEach(
+      codexPaths,
+      (path) =>
+        Effect.map(repo.read(path), (text) => ({
+          path,
+          // The MCP table alone: the rest of the file is not about servers.
+          value: Result.getSuccess(Toml.parse(text ?? '')).pipe(
+            Option.flatMap((doc) =>
+              Schema.decodeUnknownOption(Schema.Json)(doc[CODEX_SERVERS]),
+            ),
+            Option.map((servers) => ({ [CODEX_SERVERS]: servers })),
+            Option.getOrUndefined,
+          ),
+        })),
+      { concurrency: 1 },
+    );
 
-    for (const { path, value } of documents) {
+    for (const { path, value } of [...json, ...codex]) {
       const hits = findSecrets(value, []);
 
       if (hits.length === 0) continue;
-      const name = Array.lastNonEmpty(String.split(path, '/'));
       findings.push(
-        isGitignored(gitignore, path) || isGitignored(gitignore, name)
-          ? pass(
-              `${path} has literal secrets but is gitignored (${listSome(hits, 3)})`,
-              path,
-            )
-          : fail(`SECURITY: ${path} is committed with ${listSome(hits, 3)}`, {
-              path,
-              fix: 'rotate the credential now (it is in git history), then reference an environment variable loaded from Infisical via alchemy-shell',
-            }),
+        fail(`SECURITY: ${path} is committed with ${listSome(hits, 3)}`, {
+          path,
+          fix: 'rotate the credential now (it is in git history), then reference an environment variable loaded from Infisical via alchemy-shell',
+        }),
       );
     }
 

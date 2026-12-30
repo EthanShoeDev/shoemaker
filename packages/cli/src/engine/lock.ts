@@ -1,5 +1,5 @@
 import { Array, Effect, Order, Record, Result, Schema } from 'effect';
-import { Json5 } from 'effect/encoding';
+import { Jsonc } from 'effect/encoding';
 
 import type { Repo } from './repo.ts';
 
@@ -35,8 +35,7 @@ export class LockParseError extends Schema.TaggedError<
 >()('shoemaker/engine/lock/LockParseError', { message: Schema.String }) {}
 
 export const parseLock = Effect.fnUntraced(function* (text: string) {
-  // Json5 for its trailing commas; Effect's Jsonc rejects them.
-  const parsed = Json5.parse(text);
+  const parsed = Jsonc.parse(text, { allowTrailingComma: true });
 
   if (Result.isFailure(parsed)) {
     return yield* LockParseError.make({
@@ -51,15 +50,12 @@ export const parseLock = Effect.fnUntraced(function* (text: string) {
   );
 });
 
-const byPath = Order.mapInput(
-  Order.String,
-  ([path]: readonly [string, unknown]) => path,
-);
-
 const LockText = Schema.fromJsonString(Lock, { space: 2 });
 
 const sorted = <A>(record: Readonly<Record<string, A>>) =>
-  Record.fromEntries(Array.sort(Record.toEntries(record), byPath));
+  Record.fromEntries(
+    Array.sortWith(Record.toEntries(record), ([path]) => path, Order.String),
+  );
 
 // Apps and files sorted by name so the lock diffs cleanly.
 export const renderLock = (lock: Lock) =>

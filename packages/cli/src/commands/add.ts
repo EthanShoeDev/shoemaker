@@ -62,8 +62,9 @@ const writeConfig = Effect.fnUntraced(function* (
   const path = yield* Path.Path;
   const source = yield* fs.readFileString(path.join(root, CONFIG_PATH));
 
-  if (source === renderConfigFile(current)) {
-    yield* writeFile(root, CONFIG_PATH, renderConfigFile(next));
+  if (source === (yield* renderConfigFile(current))) {
+    const configText = yield* renderConfigFile(next);
+    yield* writeFile(root, CONFIG_PATH, configText);
 
     return true;
   }

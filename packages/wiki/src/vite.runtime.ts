@@ -107,7 +107,7 @@ const wikiSite = Effect.fnUntraced(function* (
       run(
         Effect.gen(function* () {
           if (id === CONFIG_MODULE)
-            return yield* hostConfig.pipe(configModuleOf, Effect.asSome);
+            return hostConfig.pipe(configModuleOf, Option.some);
 
           if (id === SITE_MODULE)
             return yield* Effect.asSome(
@@ -285,7 +285,13 @@ export const buildSite = Effect.fnUntraced(
   function* (options: SiteOptions & { readonly outDir: string }) {
     const config = yield* viteConfig(options, {
       mode: 'production',
-      build: { outDir: options.outDir, emptyOutDir: true },
+      build: {
+        outDir: options.outDir,
+        emptyOutDir: true,
+        // The site's own client is about 560 kB, which a wiki's author can't
+        // change; this still warns if it grows a lot.
+        chunkSizeWarningLimit: 700,
+      },
     });
 
     yield* Effect.promise(() =>

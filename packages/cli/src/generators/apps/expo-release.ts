@@ -10,6 +10,7 @@ import type {
   GenContext,
   Generator,
 } from '../../engine/types.ts';
+import { githubRepository } from '../infra/target.ts';
 import type { EnvVar } from '../secrets/model.ts';
 import { jsonMerge, owned, withSecrets } from '../shared.ts';
 import { appDir } from './common.ts';
@@ -179,7 +180,7 @@ export const androidReleaseReadme = (ctx: GenContext, app: App) => {
 
 Every changesets release of this app becomes a GitHub Release with a signed
 APK. To install and update it with [Obtainium](https://obtainium.imranr.dev),
-add \`https://github.com/EthanShoeDev/${ctx.config.name}\`. When the repo
+add \`https://github.com/${githubRepository(ctx.config)}\`. When the repo
 releases more than one app, also set "Filter release titles by regEx" to
 \`^${ctx.pkg(app.name)}@\`.
 

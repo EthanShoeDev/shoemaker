@@ -5,9 +5,10 @@ import {
   FileSystem,
   Path,
   Predicate,
+  Schedule,
   String,
 } from 'effect';
-import { HttpClient } from 'effect/http';
+import { HttpClient, HttpClientResponse } from 'effect/http';
 
 import { readJsonObject } from './json.ts';
 
@@ -49,11 +50,23 @@ export const publishablePackages = Effect.gen(function* () {
   return Array.filter(found, Predicate.isNotUndefined);
 });
 
-// The registry answers 404 for a name or version it has never seen.
+// The registry answers 404 for a name or version it has never seen. Anything
+// but that or 200 is no answer, so it fails rather than read as unpublished.
 export const onNpm = Effect.fnUntraced(function* (path: string) {
-  const response = yield* HttpClient.get(`https://registry.npmjs.org/${path}`);
+  const npm = (yield* HttpClient.HttpClient).pipe(
+    HttpClient.retryTransient({
+      times: 3,
+      schedule: Schedule.exponential('500 millis'),
+    }),
+  );
 
-  return response.status === 200;
+  const response = yield* npm.get(`https://registry.npmjs.org/${path}`);
+
+  if (response.status === 404) return false;
+
+  yield* HttpClientResponse.filterStatus(response, (status) => status === 200);
+
+  return true;
 });
 
 // CI publishes through npm trusted publishing (OIDC), which can only publish

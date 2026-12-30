@@ -77,10 +77,7 @@ export const removeFile = Effect.fnUntraced(function* (
 ) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const target = path.join(root, file);
-  const exists = yield* fs.exists(target);
-
-  if (exists) yield* fs.remove(target);
+  yield* fs.remove(path.join(root, file), { force: true });
 });
 
 export const writeLock = Effect.fnUntraced(function* (

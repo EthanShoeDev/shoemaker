@@ -154,7 +154,8 @@ const setup = Effect.gen(function* () {
   const dir = yield* scratch();
   const home = yield* fs.makeTempDirectoryScoped();
   const bin = yield* fs.makeTempDirectoryScoped();
-  yield* writeText(dir, 'shoemaker.config.ts', renderConfigFile(config));
+  const configText = yield* renderConfigFile(config);
+  yield* writeText(dir, 'shoemaker.config.ts', configText);
   yield* run(['sync', '--allow-dirty', '--cwd', dir], []);
   // `shoemaker check agent-mcp` runs this checkout's CLI.
   yield* writeText(
@@ -394,11 +395,13 @@ describe('the agents:* scripts with the pinned Rulesync', () => {
         };
 
         const { agentToolingSync: _on, ...older } = config.features;
-        yield* writeText(
-          dir,
-          'shoemaker.config.ts',
-          renderConfigFile({ ...config, features: older }),
-        );
+
+        const olderText = yield* renderConfigFile({
+          ...config,
+          features: older,
+        });
+
+        yield* writeText(dir, 'shoemaker.config.ts', olderText);
         yield* run(['sync', '--allow-dirty', '--cwd', dir], []);
 
         // A repo from before the feature: each harness has its own servers,
@@ -436,7 +439,8 @@ describe('the agents:* scripts with the pinned Rulesync', () => {
           yield* writeText(dir, file, content);
         }
 
-        yield* writeText(dir, 'shoemaker.config.ts', renderConfigFile(config));
+        const configText = yield* renderConfigFile(config);
+        yield* writeText(dir, 'shoemaker.config.ts', configText);
         yield* run(['sync', '--allow-dirty', '--cwd', dir], []);
         const adopted = yield* snapshot(dir);
 

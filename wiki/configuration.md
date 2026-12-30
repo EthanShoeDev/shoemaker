@@ -3,7 +3,7 @@ title: Configuration
 description: Every option in shoemaker.config.ts, what it changes in the repo, and what it needs.
 order: 5
 sources: packages/cli/src/config/schema.ts
-verified: e1495f2d4f50b1b3719f8919f4a5f504be6994db
+verified: 00c93906a411654b2d617837a3ccb25f782e4e4e
 ---
 
 # Configuration

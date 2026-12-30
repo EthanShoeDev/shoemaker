@@ -1,5 +1,6 @@
 import { assert } from '@effect/vitest';
-import { Effect, Exit } from 'effect';
+import { Effect } from 'effect';
+import { Assert } from 'effect/testing';
 
 // Runs the effect and compares what it returns.
 export const equals = <A, E, R>(effect: Effect.Effect<A, E, R>, expected: A) =>
@@ -17,14 +18,14 @@ export const sameMembers = <A, E, R>(
 
 // Ends in an error of its own; a defect or an interruption does not count.
 export const fails = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  Effect.gen(function* () {
-    const exit = yield* Effect.exit(effect);
-    assert.isTrue(Exit.hasFails(exit));
-  });
+  effect.pipe(
+    Effect.exit,
+    Effect.map((exit) => Assert.hasFails(exit)),
+  );
 
 // Ends in a defect: a mistake in the host's code, not something to handle.
 export const dies = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-  Effect.gen(function* () {
-    const exit = yield* Effect.exit(effect);
-    assert.isTrue(Exit.hasDies(exit));
-  });
+  effect.pipe(
+    Effect.exit,
+    Effect.map((exit) => Assert.hasDies(exit)),
+  );

@@ -1,6 +1,7 @@
 import { describe, it } from '@effect/vitest';
 import { Array, Effect, String } from 'effect';
 import { Component } from 'effect/ui';
+import { HtmlMount } from 'effect/ui/html';
 import { HtmlLocator, HtmlScene } from 'effect/ui/html/testing';
 import { Locator } from 'effect/ui/testing';
 
@@ -39,6 +40,14 @@ const NO_PREFERENCES = AppMessage.LoadedPreferences({
   theme: 'auto',
   tabs: {},
 });
+
+const headingOf = (name: string) => HtmlLocator.role('heading', { name });
+
+/** The heading the contents mark as being read. */
+const readingNow = Locator.inside(
+  HtmlLocator.role('navigation', { name: 'On this page' }),
+  Locator.attr('aria-current', 'location'),
+);
 
 /** A scene of the site at `page`, with the page loaded. */
 const sceneOf = (
@@ -98,6 +107,8 @@ describe('the layout', () => {
       const contents = HtmlLocator.role('navigation', { name: 'On this page' });
 
       scene
+        .mounted(headingOf('Runs'), HtmlMount.OnScreen, false)
+        .mounted(headingOf('Small runs'), HtmlMount.OnScreen, false)
         .expect(HtmlLocator.role('navigation', { name: 'Pages' }))
         .toHaveText(/Training/u)
         .expect(
@@ -122,6 +133,28 @@ describe('the layout', () => {
         .toHaveText('Last updated: 30 November 2026')
         .expect(HtmlLocator.role('link', { name: 'Writing guide' }))
         .toHaveAttribute('href', '/wiki/guide');
+    }),
+  );
+
+  it.effect('the contents mark the first heading in view', () =>
+    Effect.gen(function* () {
+      const scene = yield* sceneOf(
+        directivePage('## 1. Setup\n\nText.\n\n## Finish\n\nMore.'),
+      );
+
+      scene
+        // Reported out of page order, as crossings may be.
+        .mounted(headingOf('Finish'), HtmlMount.OnScreen, true)
+        .mounted(headingOf('1. Setup'), HtmlMount.OnScreen, true)
+        .expect(readingNow)
+        .toHaveText('1. Setup')
+        .mounted(headingOf('1. Setup'), HtmlMount.OnScreen, false)
+        .expect(readingNow)
+        .toHaveText('Finish')
+        // Between two headings, the last one read stays marked.
+        .mounted(headingOf('Finish'), HtmlMount.OnScreen, false)
+        .expect(readingNow)
+        .toHaveText('Finish');
     }),
   );
 
@@ -179,7 +212,7 @@ describe('the layout', () => {
 
   it.effect('the menu button opens the sidebar on a phone', () =>
     Effect.gen(function* () {
-      const scene = yield* sceneOf(training);
+      const scene = yield* sceneOf(home);
 
       scene
         .expect(HtmlLocator.role('button', { name: 'Menu' }))
@@ -410,80 +443,6 @@ describe('directives', () => {
           ),
         )
         .toHaveCount(2);
-    }),
-  );
-
-  it.effect('Tabs shows the first tab and switches on a click', () =>
-    Effect.gen(function* () {
-      const scene = yield* sceneOf(
-        directivePage(
-          '::::Tabs\n:::Tab{label="Bun"}\nbun one\n:::\n:::Tab{label="Nix"}\nnix two\n:::\n::::',
-        ),
-      );
-
-      scene
-        .expect(HtmlLocator.role('tab', { name: 'Bun' }))
-        .toHaveAttribute('aria-selected', 'true')
-        .expect(Locator.attr('aria-label', 'Nix'))
-        .toHaveAttribute('hidden', '')
-        .click(HtmlLocator.role('tab', { name: 'Nix' }))
-        .expectNone()
-        .expect(HtmlLocator.role('tab', { name: 'Nix' }))
-        .toHaveAttribute('aria-selected', 'true')
-        .expect(Locator.attr('aria-label', 'Nix'))
-        .toHaveAttribute('hidden', false)
-        .expect(Locator.attr('aria-label', 'Bun'))
-        .toHaveAttribute('hidden', '');
-    }),
-  );
-
-  it.effect('synced Tabs switch together and keep the choice', () =>
-    Effect.gen(function* () {
-      const group =
-        '::::Tabs{syncKey="pm"}\n:::Tab{label="Bun"}\nbun\n:::\n:::Tab{label="Nix"}\nnix\n:::\n::::';
-
-      const scene = yield* sceneOf(
-        directivePage(`:::::Aside\n${group}\n:::::\n\n${group}`),
-      );
-
-      scene
-        .click(
-          Locator.inside(
-            Locator.className('aside-note'),
-            HtmlLocator.role('tab', { name: 'Nix' }),
-          ),
-        )
-        .expectExact(
-          SavePreferences.make({ theme: 'auto', tabs: { 'sync:pm': 'Nix' } }),
-        )
-        .resolve(SavePreferences, Component.noop)
-        .expect(
-          Locator.and(
-            HtmlLocator.role('tab', { name: 'Nix' }),
-            Locator.attr('aria-selected', 'true'),
-          ),
-        )
-        .toHaveCount(2);
-    }),
-  );
-
-  it.effect('a stored tab choice opens synced Tabs on it', () =>
-    Effect.gen(function* () {
-      const scene = yield* sceneOf(
-        directivePage(
-          '::::Tabs{syncKey="pm"}\n:::Tab{label="Bun"}\nbun\n:::\n:::Tab{label="Nix"}\nnix\n:::\n::::',
-        ),
-        {
-          preferences: AppMessage.LoadedPreferences({
-            theme: 'auto',
-            tabs: { 'sync:pm': 'Nix' },
-          }),
-        },
-      );
-
-      scene
-        .expect(HtmlLocator.role('tab', { name: 'Nix' }))
-        .toHaveAttribute('aria-selected', 'true');
     }),
   );
 

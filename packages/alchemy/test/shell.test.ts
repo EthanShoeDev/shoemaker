@@ -12,39 +12,45 @@ import * as HttpClient from 'effect/http/HttpClient';
 import * as Layer from 'effect/Layer';
 import * as Logger from 'effect/Logger';
 import * as Path from 'effect/Path';
+import * as PlatformError from 'effect/PlatformError';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import * as Rec from 'effect/Record';
 import * as References from 'effect/References';
+import * as Sink from 'effect/Sink';
 import * as Stream from 'effect/Stream';
 import * as Str from 'effect/String';
 
 import {
   loadStackSecrets,
-  makeStderrLogger,
-  makeStreamMasker,
   maskableValues,
   readProcessEnv,
-  REDACTED,
   resolveStage,
   runCli,
   runWithSecrets,
   signalHandlers,
+  stderrLogger,
+  walkEnvProvider,
 } from '../shell/src/index.ts';
+import { captureOutput } from './capture.ts';
 import type fixtureStack from './fixtures/shell-stack.ts';
 
-// What the shell writes to stderr: a line per log, with its fields.
-const captured = () => {
-  const records: Array<string> = [];
+// Runs `self` with the shell's logger: what it wrote to stderr, a line per
+// log with its fields, whole and by level.
+const captureLogs = Effect.fnUntraced(function* <A, E, R>(
+  self: Effect.Effect<A, E, R>,
+) {
+  const { result, stderr } = yield* self.pipe(
+    Effect.provide(Logger.layer([stderrLogger])),
+    captureOutput,
+  );
 
-  const capture = makeStderrLogger((line) => {
-    records.push(line);
-  });
+  const lines = Str.split(stderr, '\n');
 
   const at = (level: string) =>
-    Arr.join(Arr.filter(records, Str.includes(`] ${level}: `)), '');
+    Arr.join(Arr.filter(lines, Str.includes(`] ${level}: `)), '');
 
-  return { records, capture, at };
-};
+  return { result, stderr, at };
+});
 
 const fixtureStackPath = (path: Path.Path) =>
   path.resolve(import.meta.dirname, './fixtures/shell-stack.ts');
@@ -75,6 +81,26 @@ const withLoadedStack =
     Effect.provideService(effect, StackModuleLoader, {
       import: () => Promise.resolve({ default: stack }),
     });
+
+describe('walkEnvProvider', () => {
+  it.effect('lists numbered names and the name they share', () =>
+    Effect.gen(function* () {
+      const env = {
+        API_KEY: 'first',
+        API_KEY_2: 'second',
+        API_KEY_2_OLD: 'old',
+        HOOK_0: 'zero',
+        // A date is an index in the millions, which must not be counted up to.
+        SIGNING_KEY_1: 'one',
+        SIGNING_KEY_20240101: 'january',
+        SIGNING_KEY_20240201: 'february',
+      };
+
+      const values = yield* walkEnvProvider(ConfigProvider.fromEnv({ env }));
+      assert.deepStrictEqual(values, env);
+    }),
+  );
+});
 
 describe('alchemy-shell loader', () => {
   it.effect(
@@ -250,20 +276,17 @@ describe('alchemy-shell loader', () => {
       Effect.gen(function* () {
         const path = yield* Path.Path;
 
-        const { records, capture, at } = captured();
-
-        yield* loadStackSecrets({
+        const { stderr: allText, at } = yield* loadStackSecrets({
           entrypoint: fixtureStackPath(path),
           stage: 'prod',
           shellEnv: { USER: 'ethan' },
         }).pipe(
-          Effect.provide(Logger.layer([capture])),
           Effect.provideService(References.MinimumLogLevel, 'Debug'),
+          captureLogs,
         );
 
         const debugText = at('debug');
         const infoText = at('info');
-        const allText = Arr.join(records, '');
 
         assert.include(debugText, 'API_KEY');
         assert.include(debugText, 'DATABASE_URL');
@@ -284,8 +307,6 @@ describe('alchemy-shell loader', () => {
         const entry = path.join(dir, 'alchemy.run.ts');
         yield* fs.writeFileString(entry, '// placeholder\n');
 
-        const { records, capture, at } = captured();
-
         const stack = makeInMemoryStack([
           ConfigProvider.layerAdd(
             ConfigProvider.fromEnv({
@@ -300,7 +321,7 @@ describe('alchemy-shell loader', () => {
           ),
         ]);
 
-        const result = yield* loadStackSecrets({
+        const { result, at } = yield* loadStackSecrets({
           entrypoint: entry,
           stage: 'prod',
           profile: 'work',
@@ -310,8 +331,8 @@ describe('alchemy-shell loader', () => {
           },
         }).pipe(
           withLoadedStack(stack),
-          Effect.provide(Logger.layer([capture])),
           Effect.provideService(References.MinimumLogLevel, 'Info'),
+          captureLogs,
         );
 
         assert.strictEqual(result.env.ALCHEMY_PROFILE, 'work');
@@ -326,22 +347,18 @@ describe('alchemy-shell loader', () => {
         assert.notInclude(infoText, 'prod-provider-secret');
         assert.notInclude(infoText, 'local-shell-value');
 
-        records.length = 0;
-
-        const quiet = yield* loadStackSecrets({
+        const { result: quiet, stderr } = yield* loadStackSecrets({
           entrypoint: entry,
           stage: 'prod',
           shellEnv: {},
         }).pipe(
           withLoadedStack(stack),
-          Effect.provide(Logger.layer([capture])),
           Effect.provideService(References.MinimumLogLevel, 'Info'),
+          captureLogs,
         );
 
         assert.isUndefined(quiet.env.ALCHEMY_PROFILE);
-        assert.isFalse(
-          Arr.some(records, Str.includes('shell.secrets_overridden')),
-        );
+        assert.notInclude(stderr, 'shell.secrets_overridden');
       }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
   );
 });
@@ -394,14 +411,12 @@ describe('alchemy-shell flags and stage resolution', () => {
       const path = yield* Path.Path;
       const dir = yield* fs.makeTempDirectoryScoped();
       const missing = path.join(dir, 'alchemy.run.ts');
-      let stderr = '';
 
-      const code = yield* runCli(['-c', missing, '--', 'bun', '-e', '1'], {
-        writeStderr: (chunk) => {
-          stderr += chunk;
-        },
-        forwardSignals: false,
-      });
+      const { result: code, stderr } = yield* captureOutput(
+        runCli(['-c', missing, '--', 'bun', '-e', '1'], {
+          forwardSignals: false,
+        }),
+      );
 
       assert.strictEqual(code, 1);
       assert.include(stderr, missing);
@@ -432,28 +447,14 @@ describe('alchemy-shell flags and stage resolution', () => {
   );
 });
 
-describe('alchemy-shell masker', () => {
-  it('masks whole values, split values, and skips short and shell values', () => {
+describe('maskableValues', () => {
+  it('leaves out short values', () => {
     const values = maskableValues({
       LONG_SECRET: 'super-secret-token-1234',
       SHORT_FLAG: '3000',
     });
 
     assert.deepStrictEqual(values, ['super-secret-token-1234']);
-
-    const whole = makeStreamMasker(values);
-    assert.strictEqual(
-      whole.push(
-        'token=super-secret-token-1234 port=3000 shell=shell-secret-9999',
-      ) + whole.flush(),
-      `token=${REDACTED} port=3000 shell=shell-secret-9999`,
-    );
-
-    const split = makeStreamMasker(values);
-    const part1 = split.push('prefix super-sec');
-    const part2 = split.push('ret-token-1234 suffix');
-    const tail = split.flush();
-    assert.strictEqual(part1 + part2 + tail, `prefix ${REDACTED} suffix`);
   });
 });
 
@@ -463,54 +464,50 @@ describe('alchemy-shell process execution', () => {
     () =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
-        let stdout = '';
-        let stderr = '';
 
         const script = Arr.join(
           [
             'const s = process.env.DATABASE_URL;',
             'process.stdout.write(process.env.ALCHEMY_STAGE + "|" + s.slice(0, 12));',
             'process.stdout.write(s.slice(12) + "|" + process.env.SHORT_FLAG + "|" + process.env.SHELL_SECRET);',
-            'process.stderr.write("err:" + process.env.API_KEY);',
+            'process.stderr.write("err:" + process.env.API_KEY + "|" + btoa(process.env.API_KEY));',
             'process.exit(3);',
           ],
           '',
         );
 
-        const code = yield* runCli(
-          [
-            '--stage',
-            'prod',
-            '-c',
-            fixtureStackPath(path),
-            '--',
-            'bun',
-            '-e',
-            script,
-          ],
-          {
-            shellEnv: {
-              ...readProcessEnv(),
-              SHELL_SECRET: 'shell-only-value-9999',
+        const {
+          result: code,
+          stdout,
+          stderr,
+        } = yield* captureOutput(
+          runCli(
+            [
+              '--stage',
+              'prod',
+              '-c',
+              fixtureStackPath(path),
+              '--',
+              'bun',
+              '-e',
+              script,
+            ],
+            {
+              shellEnv: {
+                ...readProcessEnv(),
+                SHELL_SECRET: 'shell-only-value-9999',
+              },
+              forwardSignals: false,
             },
-            stdoutIsTty: false,
-            stderrIsTty: false,
-            writeStdout: (chunk) => {
-              stdout += chunk;
-            },
-            writeStderr: (chunk) => {
-              stderr += chunk;
-            },
-            forwardSignals: false,
-          },
+          ),
         );
 
         assert.strictEqual(code, 3);
         assert.strictEqual(
           stdout,
-          `prod|${REDACTED}|3000|shell-only-value-9999`,
+          'prod|<redacted>|3000|shell-only-value-9999',
         );
-        assert.include(stderr, `err:${REDACTED}`);
+        assert.include(stderr, 'err:<redacted>|<redacted>');
         assert.notInclude(stdout, 'prod-super-secret');
         assert.notInclude(stderr, 'prod-secret-key-987654');
         assert.notInclude(stderr, '[object Object]');
@@ -522,35 +519,31 @@ describe('alchemy-shell process execution', () => {
     () =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
-        let stdout = '';
 
         const script =
           'const e = process.env; process.stdout.write([e.API_KEY === "prod-secret-key-987654", "DATABASE_URL" in e, "ALCHEMY_STAGE" in e, e.SHELL_ONLY].join("|"))';
 
-        const code = yield* runCli(
-          [
-            '--stage',
-            'prod',
-            '-c',
-            fixtureStackPath(path),
-            '--only',
-            'API_KEY',
-            'bun',
-            '-e',
-            script,
-          ],
-          {
-            shellEnv: {
-              ...Rec.remove(readProcessEnv(), 'ALCHEMY_STAGE'),
-              SHELL_ONLY: 'kept',
+        const { result: code, stdout } = yield* captureOutput(
+          runCli(
+            [
+              '--stage',
+              'prod',
+              '-c',
+              fixtureStackPath(path),
+              '--only',
+              'API_KEY',
+              'bun',
+              '-e',
+              script,
+            ],
+            {
+              shellEnv: {
+                ...Rec.remove(readProcessEnv(), 'ALCHEMY_STAGE'),
+                SHELL_ONLY: 'kept',
+              },
+              forwardSignals: false,
             },
-            stdoutIsTty: false,
-            stderrIsTty: false,
-            writeStdout: (chunk) => {
-              stdout += chunk;
-            },
-            forwardSignals: false,
-          },
+          ),
         );
 
         assert.strictEqual(code, 0);
@@ -566,27 +559,25 @@ describe('alchemy-shell process execution', () => {
         const path = yield* Path.Path;
         const dir = yield* fs.makeTempDirectoryScoped();
         const marker = path.join(dir, 'spawned.txt');
-        let stderr = '';
 
-        const code = yield* runCli(
-          [
-            '--stage',
-            'prod',
-            '-c',
-            fixtureStackPath(path),
-            '--only',
-            'API_KEY, NOT_LOADED,NOT_LOADED',
-            '--',
-            'bun',
-            '-e',
-            `require('node:fs').writeFileSync('${marker}', 'ran')`,
-          ],
-          {
-            writeStderr: (chunk) => {
-              stderr += chunk;
+        const { result: code, stderr } = yield* captureOutput(
+          runCli(
+            [
+              '--stage',
+              'prod',
+              '-c',
+              fixtureStackPath(path),
+              '--only',
+              'API_KEY, NOT_LOADED,NOT_LOADED',
+              '--',
+              'bun',
+              '-e',
+              `require('node:fs').writeFileSync('${marker}', 'ran')`,
+            ],
+            {
+              forwardSignals: false,
             },
-            forwardSignals: false,
-          },
+          ),
         );
 
         assert.strictEqual(code, 1);
@@ -607,27 +598,24 @@ describe('alchemy-shell process execution', () => {
       const marker = path.join(dir, 'spawned.txt');
 
       for (const only of ['', ' , ']) {
-        let stderr = '';
-
-        const code = yield* runCli(
-          [
-            '--stage',
-            'hang',
-            '-c',
-            fixtureStackPath(path),
-            '--only',
-            only,
-            '--',
-            'bun',
-            '-e',
-            `require('node:fs').writeFileSync('${marker}', 'ran')`,
-          ],
-          {
-            writeStderr: (chunk) => {
-              stderr += chunk;
+        const { result: code, stderr } = yield* captureOutput(
+          runCli(
+            [
+              '--stage',
+              'hang',
+              '-c',
+              fixtureStackPath(path),
+              '--only',
+              only,
+              '--',
+              'bun',
+              '-e',
+              `require('node:fs').writeFileSync('${marker}', 'ran')`,
+            ],
+            {
+              forwardSignals: false,
             },
-            forwardSignals: false,
-          },
+          ),
         );
 
         assert.strictEqual(code, 1, only);
@@ -642,34 +630,30 @@ describe('alchemy-shell process execution', () => {
   it.effect('--only masks the values it passes', () =>
     Effect.gen(function* () {
       const path = yield* Path.Path;
-      let stdout = '';
 
-      const code = yield* runCli(
-        [
-          '--stage',
-          'prod',
-          '-c',
-          fixtureStackPath(path),
-          '--only',
-          'API_KEY',
-          '--',
-          'bun',
-          '-e',
-          'process.stdout.write("key:" + process.env.API_KEY)',
-        ],
-        {
-          shellEnv: Rec.remove(readProcessEnv(), 'ALCHEMY_STAGE'),
-          stdoutIsTty: false,
-          stderrIsTty: false,
-          writeStdout: (chunk) => {
-            stdout += chunk;
+      const { result: code, stdout } = yield* captureOutput(
+        runCli(
+          [
+            '--stage',
+            'prod',
+            '-c',
+            fixtureStackPath(path),
+            '--only',
+            'API_KEY',
+            '--',
+            'bun',
+            '-e',
+            'process.stdout.write("key:" + process.env.API_KEY)',
+          ],
+          {
+            shellEnv: Rec.remove(readProcessEnv(), 'ALCHEMY_STAGE'),
+            forwardSignals: false,
           },
-          forwardSignals: false,
-        },
+        ),
       );
 
       assert.strictEqual(code, 0);
-      assert.strictEqual(stdout, `key:${REDACTED}`);
+      assert.strictEqual(stdout, 'key:<redacted>');
     }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
   );
 
@@ -679,27 +663,25 @@ describe('alchemy-shell process execution', () => {
       const path = yield* Path.Path;
       const dir = yield* fs.makeTempDirectoryScoped();
       const marker = path.join(dir, 'spawned.txt');
-      let stderr = '';
 
-      const code = yield* runCli(
-        [
-          '--stage',
-          'hang',
-          '-c',
-          fixtureStackPath(path),
-          '--timeout',
-          '200ms',
-          '--',
-          'bun',
-          '-e',
-          `require('node:fs').writeFileSync('${marker}', 'ran')`,
-        ],
-        {
-          writeStderr: (chunk) => {
-            stderr += chunk;
+      const { result: code, stderr } = yield* captureOutput(
+        runCli(
+          [
+            '--stage',
+            'hang',
+            '-c',
+            fixtureStackPath(path),
+            '--timeout',
+            '200ms',
+            '--',
+            'bun',
+            '-e',
+            `require('node:fs').writeFileSync('${marker}', 'ran')`,
+          ],
+          {
+            forwardSignals: false,
           },
-          forwardSignals: false,
-        },
+        ),
       );
 
       assert.strictEqual(code, 1);
@@ -712,29 +694,25 @@ describe('alchemy-shell process execution', () => {
   it.live('--timeout does not count the command run time', () =>
     Effect.gen(function* () {
       const path = yield* Path.Path;
-      let stdout = '';
 
-      const code = yield* runCli(
-        [
-          '--stage',
-          'prod',
-          '-c',
-          fixtureStackPath(path),
-          '--timeout',
-          '1s',
-          '--',
-          'bun',
-          '-e',
-          'setTimeout(() => process.stdout.write("done"), 1500)',
-        ],
-        {
-          stdoutIsTty: false,
-          stderrIsTty: false,
-          writeStdout: (chunk) => {
-            stdout += chunk;
+      const { result: code, stdout } = yield* captureOutput(
+        runCli(
+          [
+            '--stage',
+            'prod',
+            '-c',
+            fixtureStackPath(path),
+            '--timeout',
+            '1s',
+            '--',
+            'bun',
+            '-e',
+            'setTimeout(() => process.stdout.write("done"), 1500)',
+          ],
+          {
+            forwardSignals: false,
           },
-          forwardSignals: false,
-        },
+        ),
       );
 
       assert.strictEqual(code, 0);
@@ -745,16 +723,14 @@ describe('alchemy-shell process execution', () => {
   it.effect('--timeout rejects a value that is not a positive duration', () =>
     Effect.gen(function* () {
       const path = yield* Path.Path;
-      let stderr = '';
 
-      const code = yield* runCli(
-        ['-c', fixtureStackPath(path), '--timeout', 'soon', '--', 'true'],
-        {
-          writeStderr: (chunk) => {
-            stderr += chunk;
+      const { result: code, stderr } = yield* captureOutput(
+        runCli(
+          ['-c', fixtureStackPath(path), '--timeout', 'soon', '--', 'true'],
+          {
+            forwardSignals: false,
           },
-          forwardSignals: false,
-        },
+        ),
       );
 
       assert.strictEqual(code, 1);
@@ -770,25 +746,23 @@ describe('alchemy-shell process execution', () => {
         const path = yield* Path.Path;
         const dir = yield* fs.makeTempDirectoryScoped();
         const marker = path.join(dir, 'spawned.txt');
-        let stderr = '';
 
-        const code = yield* runCli(
-          [
-            '--stage',
-            'broken',
-            '-c',
-            fixtureStackPath(path),
-            '--',
-            'bun',
-            '-e',
-            `require('node:fs').writeFileSync('${marker}', 'ran')`,
-          ],
-          {
-            writeStderr: (chunk) => {
-              stderr += chunk;
+        const { result: code, stderr } = yield* captureOutput(
+          runCli(
+            [
+              '--stage',
+              'broken',
+              '-c',
+              fixtureStackPath(path),
+              '--',
+              'bun',
+              '-e',
+              `require('node:fs').writeFileSync('${marker}', 'ran')`,
+            ],
+            {
+              forwardSignals: false,
             },
-            forwardSignals: false,
-          },
+          ),
         );
 
         assert.strictEqual(code, 1);
@@ -851,26 +825,22 @@ describe('alchemy-shell process execution', () => {
     () =>
       Effect.gen(function* () {
         const path = yield* Path.Path;
-        let stdout = '';
 
-        const code = yield* runCli(
-          [
-            '--stage',
-            'dev',
-            '-c',
-            fixtureStackPath(path),
-            'bun',
-            '-e',
-            'process.stdout.write(process.env.ALCHEMY_STAGE ?? "")',
-          ],
-          {
-            stdoutIsTty: false,
-            stderrIsTty: false,
-            writeStdout: (chunk) => {
-              stdout += chunk;
+        const { result: code, stdout } = yield* captureOutput(
+          runCli(
+            [
+              '--stage',
+              'dev',
+              '-c',
+              fixtureStackPath(path),
+              'bun',
+              '-e',
+              'process.stdout.write(process.env.ALCHEMY_STAGE ?? "")',
+            ],
+            {
+              forwardSignals: false,
             },
-            forwardSignals: false,
-          },
+          ),
         );
 
         assert.strictEqual(code, 0);
@@ -908,20 +878,16 @@ describe('alchemy-shell process execution', () => {
     'keeps the child in the runner process group, so the terminal and /dev/tty stay its own',
     () =>
       Effect.gen(function* () {
-        let captured = '';
         const env = readProcessEnv();
 
-        const code = yield* runWithSecrets({
-          command: ['sh', '-c', 'ps -o pgid= -p $$; ps -o pgid= -p $PPID'],
-          env: { PATH: env.PATH ?? '' },
-          loaded: { SECRET: 'very-long-secret-value' },
-          stdoutIsTty: false,
-          stderrIsTty: false,
-          writeStdout: (chunk) => {
-            captured += chunk;
-          },
-          forwardSignals: false,
-        });
+        const { result: code, stdout: captured } = yield* captureOutput(
+          runWithSecrets({
+            command: ['sh', '-c', 'ps -o pgid= -p $$; ps -o pgid= -p $PPID'],
+            env: { PATH: env.PATH ?? '' },
+            loaded: { SECRET: 'very-long-secret-value' },
+            forwardSignals: false,
+          }),
+        );
 
         assert.strictEqual(code, 0);
 
@@ -935,22 +901,46 @@ describe('alchemy-shell process execution', () => {
       }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
   );
 
+  it.live(
+    'lets the command finish when whoever reads its output has gone',
+    () =>
+      Effect.gen(function* () {
+        const { PATH = '' } = readProcessEnv();
+
+        const closed = PlatformError.systemError({
+          module: 'Stdio',
+          method: 'stdout',
+          _tag: 'Unknown',
+          cause: 'EPIPE',
+        });
+
+        const { result: code } = yield* captureOutput(
+          runWithSecrets({
+            // More than a pipe holds, so it blocks unless it is read to the end.
+            command: ['bun', '-e', 'console.log("x".repeat(1_000_000))'],
+            env: { PATH },
+            loaded: { SECRET: 'very-long-secret-value' },
+            forwardSignals: false,
+          }),
+          { stdout: () => Sink.fail(closed) },
+        );
+
+        assert.strictEqual(code, 0);
+      }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
+  );
+
   it.effect('runWithSecrets handles direct invocation', () =>
     Effect.gen(function* () {
-      let captured = '';
       const env = readProcessEnv();
 
-      const code = yield* runWithSecrets({
-        command: ['bun', '-e', 'process.stdout.write("ok")'],
-        env: { PATH: env.PATH ?? '' },
-        loaded: { SECRET: 'very-long-secret-value' },
-        stdoutIsTty: false,
-        stderrIsTty: false,
-        writeStdout: (chunk) => {
-          captured += chunk;
-        },
-        forwardSignals: false,
-      });
+      const { result: code, stdout: captured } = yield* captureOutput(
+        runWithSecrets({
+          command: ['bun', '-e', 'process.stdout.write("ok")'],
+          env: { PATH: env.PATH ?? '' },
+          loaded: { SECRET: 'very-long-secret-value' },
+          forwardSignals: false,
+        }),
+      );
 
       assert.strictEqual(code, 0);
       assert.strictEqual(captured, 'ok');

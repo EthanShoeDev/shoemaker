@@ -1,30 +1,8 @@
-import {
-  Array,
-  Effect,
-  Layer,
-  Number,
-  Option,
-  Record,
-  Schema,
-  Stream,
-} from 'effect';
-import { HttpClient } from 'effect/http';
+import { Array, Effect, Layer, Option, Record, Schema } from 'effect';
+import { HttpClient, HttpClientResponse } from 'effect/http';
 import { AsyncResult } from 'effect/reactivity';
-import {
-  Command,
-  Component,
-  Head,
-  Query,
-  Router,
-  Subscription,
-} from 'effect/ui';
-import {
-  Html,
-  HtmlCommand,
-  HtmlHead,
-  HtmlSubscription,
-  Markdown,
-} from 'effect/ui/html';
+import { Component, Head, Query, Router } from 'effect/ui';
+import { Html, HtmlHead, HtmlSubscription, Markdown } from 'effect/ui/html';
 
 import { isHexColor, type WikiConfig } from '../../src/config.ts';
 import {
@@ -33,14 +11,12 @@ import {
   FollowLink,
   keptTabs,
   LoadPreferences,
-  ReadingPosition,
   SavePreferences,
 } from './browser.ts';
 import {
   header,
   hero,
   pageFooter,
-  SearchInput,
   searchDialog,
   sidebar,
   toc,
@@ -50,7 +26,7 @@ import {
 import { LoadedPage, type SiteData } from './data.ts';
 import { AppMessage, Model } from './messages.ts';
 import { addressOfRoute, SiteRoute } from './routes.ts';
-import { search, SearchIndex } from './search.ts';
+import { SearchIndex } from './search.ts';
 import { pageBlocks, PROSE } from './views.ts';
 
 /** No page lives at the address. */
@@ -96,40 +72,37 @@ export const layerLoadPage = (site: SiteData) =>
     }),
   );
 
-/**
- * Fetches the search index the build emits, on the first search, so pages
- * that are only read never download it.
- */
-export class LoadSearchIndex extends Command.Service<LoadSearchIndex>()(
+/** The search index didn't load. */
+export class SearchIndexUnavailable extends Schema.TaggedError<
+  SearchIndexUnavailable,
+  { readonly brand: unique symbol }
+>()('shoemaker-wiki/site/src/app/SearchIndexUnavailable', {}) {}
+
+/** Fetches the search index the build emits. */
+export class LoadSearchIndex extends Query.Service<LoadSearchIndex>()(
   'shoemaker-wiki/site/src/app/LoadSearchIndex',
-  { success: AppMessage },
+  {
+    success: SearchIndex,
+    error: SearchIndexUnavailable,
+    staleTime: 'Infinity',
+    idleTimeToLive: 'Infinity',
+  },
 ) {}
 
 export const LoadSearchIndexLive = LoadSearchIndex.toLayer(
-  Effect.gen(function* () {
-    const client = yield* HttpClient.HttpClient;
-
-    return Effect.fn(
-      function* () {
-        const response = yield* client.get('/search.json');
-        const body = yield* response.json;
-        const index = yield* Schema.decodeUnknownEffect(SearchIndex)(body);
-
-        return AppMessage.LoadedIndex({ index });
-      },
-      Effect.orElseSucceed(() => AppMessage.FailedIndex()),
-    );
-  }),
+  Effect.map(
+    HttpClient.HttpClient,
+    (client) => () =>
+      client.get('/search.json').pipe(
+        Effect.flatMap(HttpClientResponse.filterStatusOk),
+        Effect.flatMap(HttpClientResponse.schemaBodyJson(SearchIndex)),
+        Effect.mapError(() => SearchIndexUnavailable.make()),
+      ),
+  ),
 );
 
 const metaOf = (site: SiteData, address: string) =>
   Array.findFirst(site.pages, (page) => page.address === address);
-
-const hitsOf = (index: Option.Option<SearchIndex>, query: string) =>
-  Option.match(index, {
-    onNone: () => [],
-    onSome: (loaded) => search(loaded, query),
-  });
 
 /**
  * The wiki's site for one set of pages: a header with search and the theme,
@@ -146,6 +119,13 @@ export const makeApp = (site: SiteData, config: WikiConfig) => {
       page: {
         query: LoadPage,
         args: ({ model }) => ({ address: addressOfRoute(model.route) }),
+      },
+      // Fetched when search opens, so pages that are only read never download
+      // it, and again on the next opening if that failed.
+      searchIndex: {
+        query: LoadSearchIndex,
+        args: ({ model }) => (model.searchOpen ? {} : undefined),
+        restore: false,
       },
     },
   });
@@ -186,15 +166,12 @@ export const makeApp = (site: SiteData, config: WikiConfig) => {
       $.set({
         route: $.props.route,
         query: '',
-        index: Option.none(),
-        indexState: 'Idle',
-        hits: [],
         searchOpen: false,
-        selected: 0,
         theme: 'auto',
         tabs: {},
         copied: [],
         menuOpen: false,
+        visible: [],
         reading: Option.none(),
       }).run(LoadPreferences.make()),
     update: {
@@ -202,51 +179,19 @@ export const makeApp = (site: SiteData, config: WikiConfig) => {
         $.evolve({
           route,
           query: '',
-          hits: [],
-          selected: 0,
           searchOpen: false,
           menuOpen: false,
-          reading: Option.none(),
-        }),
-      ChangedQuery: ($, { value }) =>
-        $.model.indexState === 'Idle'
-          ? $.evolve({ query: value, selected: 0, indexState: 'Loading' }).run(
-              LoadSearchIndex.make(),
-            )
-          : $.evolve({
-              query: value,
-              selected: 0,
-              hits: hitsOf($.model.index, value),
-            }),
-      LoadedIndex: ($, { index }) =>
-        $.evolve({
-          index: Option.some(index),
-          indexState: 'Loaded',
-          hits: hitsOf(Option.some(index), $.model.query),
-        }),
-      FailedIndex: ($) => $.evolve({ indexState: 'Failed' }),
-      OpenedSearch: ($) => {
-        const opened = $.evolve({ searchOpen: true }).run(
-          HtmlCommand.focus(SearchInput, () => Component.noop),
-        );
-
-        return $.model.indexState === 'Idle'
-          ? opened.evolve({ indexState: 'Loading' }).run(LoadSearchIndex.make())
-          : opened;
-      },
-      ClosedSearch: ($) => $.evolve({ searchOpen: false }),
-      MovedSelection: ($, { by }) =>
-        $.evolve({
-          selected: Number.clamp($.model.selected + by, {
-            minimum: 0,
-            maximum: Math.max($.model.hits.length - 1, 0),
+          // A link within the page leaves its headings mounted.
+          ...(addressOfRoute(route) !== addressOfRoute($.model.route) && {
+            visible: [],
+            reading: Option.none(),
           }),
         }),
-      ChoseResult: ($) =>
-        Option.match(Array.get($.model.hits, $.model.selected), {
-          onNone: () => $.model,
-          onSome: (hit) => $.run(FollowLink.make({ href: hit.href })),
-        }),
+      ChangedQuery: ($, { value }) => $.evolve({ query: value }),
+      OpenedSearch: ($) => $.evolve({ searchOpen: true }),
+      ClosedSearch: ($) => $.evolve({ searchOpen: false }),
+      ChoseResult: ($, { href }) =>
+        $.evolve({ searchOpen: false }).run(FollowLink.make({ href })),
       LoadedPreferences: ($, { theme, tabs }) =>
         $.evolve({ theme, tabs: { ...tabs, ...$.model.tabs } }),
       ChoseTheme: ($, { theme }) =>
@@ -281,37 +226,39 @@ export const makeApp = (site: SiteData, config: WikiConfig) => {
           copied: Array.filter($.model.copied, (copied) => copied !== key),
         }),
       ToggledMenu: ($) => $.evolve({ menuOpen: !$.model.menuOpen }),
-      ReadHeading: ($, { slug }) => $.evolve({ reading: Option.some(slug) }),
-    },
-    subscriptions: ({ model }) => {
-      const address = addressOfRoute(model.route);
-      const slugs = tocSlugs(metaOf(site, address));
+      ChangedHeading: ($, { slug, onScreen }) => {
+        const others = Array.filter($.model.visible, (other) => other !== slug);
+        const visible = onScreen ? [...others, slug] : others;
 
-      return [
-        Router.subscription(SiteRoute, model.route, (route) =>
-          AppMessage.ChangedRoute({ route }),
-        ),
-        HtmlSubscription.shortcuts([
-          {
-            key: 'k',
-            mod: true,
-            whileTyping: true,
-            message: AppMessage.OpenedSearch(),
-          },
-          { key: '/', message: AppMessage.OpenedSearch() },
-        ]),
-        slugs.length > 0 &&
-          Subscription.make('reading', address, () =>
-            Stream.unwrap(
-              Effect.gen(function* () {
-                const position = yield* ReadingPosition;
+        const page = metaOf(site, addressOfRoute($.model.route));
 
-                return position.follow(slugs);
-              }),
-            ).pipe(Stream.map((slug) => AppMessage.ReadHeading({ slug }))),
-          ),
-      ];
+        const first = Array.findFirst(page.pipe(tocSlugs), (heading) =>
+          Array.contains(visible, heading),
+        );
+
+        return $.evolve({
+          visible,
+          // Between two headings, the reader is still under the last one.
+          reading: Option.orElse(first, () => $.model.reading),
+        });
+      },
     },
+    subscriptions: ({ model, queries }) => [
+      Router.subscription(SiteRoute, model.route, (route) =>
+        AppMessage.ChangedRoute({ route }),
+      ),
+      // Holds the scroll to a link's section until the page is there.
+      queries.page.waiting && Router.unsettled,
+      HtmlSubscription.shortcuts([
+        {
+          key: 'k',
+          mod: true,
+          whileTyping: true,
+          message: AppMessage.OpenedSearch(),
+        },
+        { key: '/', message: AppMessage.OpenedSearch() },
+      ]),
+    ],
     head: ({ model }) => {
       const address = addressOfRoute(model.route);
       const meta = metaOf(site, address);
@@ -363,7 +310,7 @@ export const makeApp = (site: SiteData, config: WikiConfig) => {
                       Option.match(meta, {
                         onNone: () => notFound(h),
                         onSome: (page) =>
-                          h.div.children(
+                          h.div.key(address).children(
                             isHome ? hero(h, site) : null,
                             tocFolded(h, meta, model.reading),
                             h.article
@@ -384,6 +331,11 @@ export const makeApp = (site: SiteData, config: WikiConfig) => {
                                   config,
                                   tabs: model.tabs,
                                   copied: model.copied,
+                                  onHeading: (slug, onScreen) =>
+                                    AppMessage.ChangedHeading({
+                                      slug,
+                                      onScreen,
+                                    }),
                                   onTab: (group, label) =>
                                     AppMessage.ChoseTab({ group, label }),
                                   onCopy: (key, code) =>
@@ -399,7 +351,7 @@ export const makeApp = (site: SiteData, config: WikiConfig) => {
               ),
             ),
         ),
-        searchDialog(h, model),
+        searchDialog(h, model, h.queries.searchIndex),
       );
     },
   });

@@ -79,7 +79,8 @@ wiki dev
   longer than the board allows, text about how the page was written instead
   of the project (assistant names, "the user", review rounds), a code fence
   option it doesn't know, a diagram that doesn't render, a `FileTree` that
-  isn't one bulleted list, an accent that isn't a hex color, a source
+  isn't one bulleted list, two tabs in one group with the same label, an
+  accent that isn't a hex color, a source
   changed since the page's `verified` commit, and a catalog that differs from
   the pages. It reads only the repo and git, never the network.
 - `catalog` writes `wiki/llms.txt`: the home page, then one line per page

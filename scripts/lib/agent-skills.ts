@@ -1,5 +1,6 @@
 import {
   Array,
+  Codegen,
   Console,
   Effect,
   FileSystem,
@@ -11,7 +12,7 @@ import {
   String,
 } from 'effect';
 import { Digest } from 'effect/crypto';
-import { HttpClient } from 'effect/http';
+import { HttpClient, HttpClientResponse } from 'effect/http';
 
 import {
   type SkillName,
@@ -58,8 +59,6 @@ export class SkillDownloadFailed extends Schema.TaggedError<
   }
 }
 
-const Line = Schema.fromJsonString(Schema.String);
-
 // skill -> file inside its folder -> text.
 type Skills = Readonly<Record<string, Readonly<Record<string, string>>>>;
 
@@ -80,15 +79,12 @@ const ownKitNames = Array.filter(
 );
 
 const download = Effect.fnUntraced(function* (url: string, sha256: string) {
-  const response = yield* HttpClient.get(url);
+  const client = yield* Effect.map(
+    HttpClient.HttpClient,
+    HttpClient.filterStatusOk,
+  );
 
-  if (response.status !== 200) {
-    return yield* SkillDownloadFailed.make({
-      url,
-      reason: `status ${response.status}`,
-    });
-  }
-
+  const response = yield* client.get(url);
   const buffer = yield* response.arrayBuffer;
   const bytes = new Uint8Array(buffer);
   const digest = yield* Digest.Digest;
@@ -106,9 +102,13 @@ const download = Effect.fnUntraced(function* (url: string, sha256: string) {
 
 // Kit's skills the catalog names, each file checked against his index.
 const fetchKitSkills = Effect.gen(function* () {
-  const response = yield* HttpClient.get(INDEX);
-  const body = yield* response.json;
-  const index = yield* Schema.decodeUnknownEffect(SkillsIndex)(body);
+  const client = yield* Effect.map(
+    HttpClient.HttpClient,
+    HttpClient.filterStatusOk,
+  );
+
+  const response = yield* client.get(INDEX);
+  const index = yield* HttpClientResponse.schemaBodyJson(SkillsIndex)(response);
 
   const entries = yield* Effect.forEach(
     kitNames,
@@ -179,49 +179,32 @@ const readPackageSkills = Effect.forEach(
   { concurrency: 1 },
 ).pipe(Effect.map(Array.flatten));
 
-const bySkillAndFile = Order.mapInput(
-  Order.String,
-  (entry: readonly [string, unknown]) => entry[0],
-);
-
 const sortedRecord = <A>(record: Readonly<Record<string, A>>) =>
-  Record.fromEntries(Array.sort(Record.toEntries(record), bySkillAndFile));
-
-// One array entry per line, so an update diffs line by line.
-const renderModule = Effect.fnUntraced(function* (vendored: Vendored) {
-  const skills = yield* Effect.forEach(
-    Record.toEntries(sortedRecord(vendored.skills)),
-    Effect.fnUntraced(function* ([skill, files]) {
-      const body = yield* Effect.forEach(
-        Record.toEntries(files),
-        Effect.fnUntraced(function* ([file, text]) {
-          const key = yield* Schema.encodeEffect(Line)(file);
-
-          const lines = yield* Effect.forEach(
-            String.split(text, '\n'),
-            (line) => Schema.encodeEffect(Line)(line),
-            { concurrency: 1 },
-          );
-
-          return `    ${key}: [\n${Array.join(
-            Array.map(lines, (line) => `      ${line},`),
-            '\n',
-          )}\n    ],`;
-        }),
-        { concurrency: 1 },
-      );
-
-      return `  ${yield* Schema.encodeEffect(Line)(skill)}: {\n${Array.join(body, '\n')}\n  },`;
-    }),
-    { concurrency: 1 },
+  Record.fromEntries(
+    Array.sortWith(Record.toEntries(record), ([key]) => key, Order.String),
   );
 
-  const hashes = yield* Effect.forEach(
+// One array entry per line, so an update diffs line by line.
+const renderModule = (vendored: Vendored) => {
+  const skills = Array.map(
+    Record.toEntries(sortedRecord(vendored.skills)),
+    ([skill, files]) => {
+      const body = Array.map(Record.toEntries(files), ([file, text]) => {
+        const lines = Array.map(
+          String.split(text, '\n'),
+          (line) => `      ${Codegen.literal(line)},`,
+        );
+
+        return `    ${Codegen.literal(file)}: [\n${Array.join(lines, '\n')}\n    ],`;
+      });
+
+      return `  ${Codegen.literal(skill)}: {\n${Array.join(body, '\n')}\n  },`;
+    },
+  );
+
+  const hashes = Array.map(
     Record.toEntries(sortedRecord(vendored.hashes)),
-    Effect.fnUntraced(function* ([file, hash]) {
-      return `  ${yield* Schema.encodeEffect(Line)(file)}: ${yield* Schema.encodeEffect(Line)(hash)},`;
-    }),
-    { concurrency: 1 },
+    ([file, hash]) => `  ${Codegen.literal(file)}: ${Codegen.literal(hash)},`,
   );
 
   return `// Written by scripts/update-agent-skills.ts; do not edit.
@@ -239,7 +222,7 @@ export const kitSkillHashes: Readonly<Record<string, string>> = {
 ${Array.join(hashes, '\n')}
 };
 `;
-});
+};
 
 // This repo has no shoemaker.config.ts for `sync` to write its skills from,
 // so Kit's default ones, and the wiki's for its own wiki/, go straight into its skill
@@ -296,7 +279,7 @@ export const vendorAgentSkills = Effect.gen(function* () {
     ),
   } satisfies Vendored;
 
-  const module = yield* renderModule(vendored);
+  const module = renderModule(vendored);
   const target = path.join(root, MODULE);
 
   const before = (yield* fs.exists(target))

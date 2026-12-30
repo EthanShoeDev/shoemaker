@@ -5,11 +5,10 @@ import type {
 } from 'better-auth';
 import { admin, type AdminOptions } from 'better-auth/plugins/admin';
 import { Array, Schema } from 'effect';
+import { HttpStatus } from 'effect/http';
 
 import { guardAdapter, guardStorage, IMPERSONATION_SECONDS } from './guard.ts';
 import { isAdminPath, isStop } from './path.ts';
-
-const HTTP_NOT_FOUND = 404;
 
 export class UnsafeAuthOptions extends Schema.TaggedError<
   UnsafeAuthOptions,
@@ -109,7 +108,11 @@ export const adminPlugin = <
 
       return Promise.resolve(
         isAdminPath(pathname, bases) && !isStop(request.method, pathname, bases)
-          ? { response: new Response(null, { status: HTTP_NOT_FOUND }) }
+          ? {
+              response: new Response(null, {
+                status: HttpStatus.fromLiteral('NotFound'),
+              }),
+            }
           : undefined,
       );
     },

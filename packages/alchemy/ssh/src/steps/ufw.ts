@@ -1,7 +1,5 @@
 import * as Arr from 'effect/Array';
 import * as Effect from 'effect/Effect';
-import * as Option from 'effect/Option';
-import * as Rec from 'effect/Record';
 import * as Schema from 'effect/Schema';
 import * as Str from 'effect/String';
 
@@ -15,7 +13,7 @@ import {
   type Step,
   type StepPolicy,
 } from '../recipe.ts';
-import { runOrFail } from './internal.ts';
+import { keyValues, runOrFail } from './internal.ts';
 
 export type UfwPolicy = 'allow' | 'deny' | 'reject';
 
@@ -91,13 +89,7 @@ export const parseUfwStatus = (
 ): UfwStatus | undefined => {
   if (Str.trim(stdout) === 'MISSING') return undefined;
 
-  const values: Record<string, string | undefined> = Rec.fromEntries(
-    Arr.map(Str.split(Str.trim(stdout), '\n'), (line) => {
-      const eq = Option.getOrElse(Str.indexOf('=')(line), () => -1);
-
-      return [Str.slice(0, eq)(line), Str.slice(eq + 1)(line)] as const;
-    }),
-  );
+  const values = keyValues(stdout);
 
   return {
     enabled: values.enabled === 'yes',

@@ -2,16 +2,16 @@ import * as Alchemist from 'alchemy/Alchemist';
 import type { SecretsServices } from 'alchemy/Secrets/Provider';
 import { UserFacingError } from 'alchemy/UserFacingError';
 import * as Arr from 'effect/Array';
+import * as Cache from 'effect/Cache';
 import * as Config from 'effect/Config';
 import * as ConfigProvider from 'effect/ConfigProvider';
 import * as Context from 'effect/Context';
-import * as Deferred from 'effect/Deferred';
+import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as Predicate from 'effect/Predicate';
-import * as Ref from 'effect/Ref';
 import * as Schema from 'effect/Schema';
 import * as Scope from 'effect/Scope';
 
@@ -120,52 +120,12 @@ export class StackSecrets extends Context.Service<
   }
 >()('shoemaker-alchemy/stack-secrets/src/stack-secrets/StackSecrets') {}
 
-/**
- * Run `load` once per key: concurrent callers share one run, and a run that
- * fails, dies or is interrupted is forgotten so a later call loads again.
- */
-const memoizeEach = <A, E>(load: (key: string) => Effect.Effect<A, E>) =>
-  Effect.map(
-    Ref.make(new Map<string, Deferred.Deferred<A, E>>()),
-    (ref) => (key: string) =>
-      Effect.gen(function* () {
-        const fresh = yield* Deferred.make<A, E>();
-
-        const [deferred, owner] = yield* Ref.modify(
-          ref,
-          (
-            map,
-          ): readonly [
-            readonly [Deferred.Deferred<A, E>, boolean],
-            Map<string, Deferred.Deferred<A, E>>,
-          ] => {
-            const existing = map.get(key);
-
-            return existing === undefined
-              ? [[fresh, true], new Map(map).set(key, fresh)]
-              : [[existing, false], map];
-          },
-        );
-
-        if (!owner) return yield* Deferred.await(deferred);
-
-        return yield* load(key).pipe(
-          Effect.onExit((exit) =>
-            Effect.andThen(
-              Exit.isSuccess(exit)
-                ? Effect.void
-                : Ref.update(ref, (map) => {
-                    const next = new Map(map);
-                    next.delete(key);
-
-                    return next;
-                  }),
-              Deferred.done(deferred, exit),
-            ),
-          ),
-        );
-      }),
-  );
+/** Loads are kept for the program's life, and one that fails runs again on the next read. */
+const KEEP_SUCCESSES = {
+  capacity: Number.POSITIVE_INFINITY,
+  timeToLive: (exit: Exit.Exit<unknown, unknown>) =>
+    Exit.isSuccess(exit) ? Duration.infinity : Duration.zero,
+};
 
 /**
  * A stage's configuration, folded from the stack's `secrets` list as a
@@ -260,7 +220,7 @@ const make = (options: LoaderOptions, shellProfile: string | undefined) =>
     const context = yield* Effect.context<Alchemist.Services>();
     const entrypoint = options.entrypoint ?? Alchemist.DEFAULT_ENTRYPOINT;
 
-    const imported = yield* memoizeEach<ImportedEntrypoint, StackSecretsError>(
+    const imported = yield* Cache.makeWith(
       (path: string) =>
         importEntrypoint(path).pipe(
           Effect.mapError((error) =>
@@ -271,40 +231,43 @@ const make = (options: LoaderOptions, shellProfile: string | undefined) =>
           ),
           Effect.provide(context),
         ),
+      KEEP_SUCCESSES,
     );
 
-    const stages = yield* memoizeEach<
-      ConfigProvider.ConfigProvider,
-      StackSecretsError
-    >((stage: string) =>
-      Effect.gen(function* () {
-        const stack = yield* imported(entrypoint);
-        const profile = options.profile ?? stack.alchemyProfile ?? shellProfile;
-        yield* Effect.logDebug('stack_secrets.stage_loading').pipe(
-          Effect.annotateLogs({
-            stage,
-            stack: stack.stackName,
-            profile: profile ?? '',
-          }),
-        );
+    const stages = yield* Cache.makeWith(
+      (stage: string) =>
+        Effect.gen(function* () {
+          const stack = yield* Cache.get(imported, entrypoint);
 
-        return yield* foldStage(stack, stage, profile, scope).pipe(
-          Effect.mapError((error) =>
-            StackSecretsError.make({
+          const profile =
+            options.profile ?? stack.alchemyProfile ?? shellProfile;
+
+          yield* Effect.logDebug('stack_secrets.stage_loading').pipe(
+            Effect.annotateLogs({
               stage,
-              message: `Could not load secrets for stage ${stage}: ${error.message}`,
+              stack: stack.stackName,
+              profile: profile ?? '',
             }),
-          ),
-          Effect.provide(context),
-        );
-      }),
+          );
+
+          return yield* foldStage(stack, stage, profile, scope).pipe(
+            Effect.mapError((error) =>
+              StackSecretsError.make({
+                stage,
+                message: `Could not load secrets for stage ${stage}: ${error.message}`,
+              }),
+            ),
+            Effect.provide(context),
+          );
+        }),
+      KEEP_SUCCESSES,
     );
 
     return StackSecrets.of({
       provider: (stage, stageOptions = {}) =>
         Effect.gen(function* () {
           yield* validateStage(stage, 'stage');
-          const provider = yield* stages(stage);
+          const provider = yield* Cache.get(stages, stage);
           yield* checkRequired(provider, stage, stageOptions.require ?? []);
 
           return provider;

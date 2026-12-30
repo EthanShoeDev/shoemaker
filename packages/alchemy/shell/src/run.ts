@@ -1,27 +1,26 @@
 import { constants as osConstants } from 'node:os';
 
+import { redactStream } from 'alchemy/Util/Redaction';
 import * as Effect from 'effect/Effect';
 import * as Fiber from 'effect/Fiber';
 import * as Function from 'effect/Function';
 import * as Match from 'effect/Match';
 import * as Option from 'effect/Option';
+import type * as PlatformError from 'effect/PlatformError';
 import * as ChildProcess from 'effect/process/ChildProcess';
 import * as Queue from 'effect/Queue';
 import * as Record from 'effect/Record';
+import type * as Sink from 'effect/Sink';
+import * as Stdio from 'effect/Stdio';
 import * as Stream from 'effect/Stream';
 
-import { maskableValues, maskByteStream } from './mask.ts';
+import { maskableValues } from './mask.ts';
 
 export interface RunCommandOptions {
   readonly command: readonly [string, ...ReadonlyArray<string>];
   readonly env: Readonly<Record<string, string>>;
   readonly loaded: Readonly<Record<string, string>>;
   readonly cwd?: string | undefined;
-  readonly stdinIsTty?: boolean | undefined;
-  readonly stdoutIsTty?: boolean | undefined;
-  readonly stderrIsTty?: boolean | undefined;
-  readonly writeStdout?: ((chunk: string) => void) | undefined;
-  readonly writeStderr?: ((chunk: string) => void) | undefined;
   readonly forwardSignals?: boolean | undefined;
 }
 
@@ -42,6 +41,32 @@ export const signalHandlers = (
   ['SIGHUP', () => forward('SIGHUP')],
 ];
 
+// The signals to send on to the child, for as long as the stream is read.
+const forwardedSignals = (inTerminal: boolean) =>
+  Stream.callback<ForwardedSignal>((queue) => {
+    const handlers = signalHandlers(inTerminal, (signal) => {
+      Queue.offerUnsafe(queue, signal);
+    });
+
+    return Effect.acquireRelease(
+      Effect.sync(() => {
+        for (const [signal, handler] of handlers) process.on(signal, handler);
+      }),
+      () =>
+        Effect.sync(() => {
+          for (const [signal, handler] of handlers)
+            process.off(signal, handler);
+        }),
+    );
+  });
+
+// Whoever reads this may have gone (`| head`). The command's own output is
+// still read to the end, or it would block on a full pipe and never exit.
+const writeTo = (
+  sink: Sink.Sink<void, string, never, PlatformError.PlatformError>,
+  chunk: string,
+) => Stream.make(chunk).pipe(Stream.run(sink), Effect.ignore);
+
 /**
  * Start a command with `ChildProcessSpawner`, inheriting TTY streams
  * untouched and masking loaded secret values (>= 8 chars) on piped
@@ -58,26 +83,15 @@ export const runWithSecrets = Effect.fn('alchemyShell.runWithSecrets')(
   function* (options: RunCommandOptions) {
     const [executable, ...args] = options.command;
     const secretsToMask = maskableValues(options.loaded);
-    const stdoutIsTty = options.stdoutIsTty ?? process.stdout.isTTY;
-    const stderrIsTty = options.stderrIsTty ?? process.stderr.isTTY;
+    const stdio = yield* Stdio.Stdio;
+    const stdoutIsTty = yield* stdio.stdoutIsTerminal;
+    const stderrIsTty = yield* stdio.stderrIsTerminal;
     const maskStdout = !stdoutIsTty && secretsToMask.length > 0;
     const maskStderr = !stderrIsTty && secretsToMask.length > 0;
-
-    const writeStdout =
-      options.writeStdout ??
-      ((chunk: string) => {
-        process.stdout.write(chunk);
-      });
-
-    const writeStderr =
-      options.writeStderr ??
-      ((chunk: string) => {
-        process.stderr.write(chunk);
-      });
-
     const forwardSignals = options.forwardSignals ?? true;
-    const stdinIsTty = options.stdinIsTty ?? process.stdin.isTTY;
-    const inTerminal = stdinIsTty || stdoutIsTty || stderrIsTty;
+
+    const inTerminal =
+      stdoutIsTty || stderrIsTty || (yield* stdio.stdinIsTerminal);
 
     return yield* Effect.scoped(
       Effect.gen(function* () {
@@ -92,48 +106,29 @@ export const runWithSecrets = Effect.fn('alchemyShell.runWithSecrets')(
         });
 
         if (forwardSignals) {
-          // A listener is a plain callback, outside any fiber: it queues the
-          // signal for a fiber in this scope, which kills the child.
-          const forwarded = yield* Queue.unbounded<ForwardedSignal>();
-
-          const handlers = signalHandlers(inTerminal, (killSignal) => {
-            Queue.offerUnsafe(forwarded, killSignal);
-          });
-
-          yield* Effect.acquireRelease(
-            Effect.sync(() => {
-              for (const [signal, handler] of handlers)
-                process.on(signal, handler);
-            }),
-            () =>
-              Effect.sync(() => {
-                for (const [signal, handler] of handlers)
-                  process.off(signal, handler);
-              }),
-          );
-
-          yield* Stream.fromQueue(forwarded).pipe(
+          yield* forwardedSignals(inTerminal).pipe(
             Stream.runForEach((killSignal) =>
               child.kill({ killSignal }).pipe(Effect.ignore),
             ),
-            Effect.forkScoped,
+            // Listening before anything else runs.
+            Effect.forkScoped({ startImmediately: true }),
           );
         }
 
         const stdoutFiber = maskStdout
-          ? yield* maskByteStream(child.stdout, secretsToMask).pipe(
-              Stream.runForEach((chunk) =>
-                Effect.sync(() => writeStdout(chunk)),
-              ),
+          ? yield* child.stdout.pipe(
+              Stream.decodeText,
+              (text) => redactStream(text, secretsToMask),
+              Stream.runForEach((chunk) => writeTo(stdio.stdout(), chunk)),
               Effect.forkScoped,
             )
           : undefined;
 
         const stderrFiber = maskStderr
-          ? yield* maskByteStream(child.stderr, secretsToMask).pipe(
-              Stream.runForEach((chunk) =>
-                Effect.sync(() => writeStderr(chunk)),
-              ),
+          ? yield* child.stderr.pipe(
+              Stream.decodeText,
+              (text) => redactStream(text, secretsToMask),
+              Stream.runForEach((chunk) => writeTo(stdio.stderr(), chunk)),
               Effect.forkScoped,
             )
           : undefined;

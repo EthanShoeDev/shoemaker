@@ -11,7 +11,7 @@ import {
   Schema,
   String,
 } from 'effect';
-import { Json5 } from 'effect/encoding';
+import { Jsonc } from 'effect/encoding';
 
 import { renderConfigFile } from '../../../src/config/render.ts';
 import {
@@ -57,7 +57,7 @@ const withFeatures = (features: ShoemakerConfig['features']) => ({
 
 // The server IDs under `mcpServers`, in file order.
 const serverIds = (text: string) => {
-  const parsed = Json5.parse(text);
+  const parsed = Jsonc.parse(text, { allowTrailingComma: true });
   assert.isTrue(Result.isSuccess(parsed), 'valid JSONC');
 
   const servers =
@@ -70,7 +70,8 @@ const serverIds = (text: string) => {
 
 const sync = (dir: string, next: ShoemakerConfig) =>
   Effect.gen(function* () {
-    yield* writeText(dir, 'shoemaker.config.ts', renderConfigFile(next));
+    const configText = yield* renderConfigFile(next);
+    yield* writeText(dir, 'shoemaker.config.ts', configText);
     const out: Array<string> = [];
     yield* run(['sync', '--allow-dirty', '--cwd', dir], out);
 

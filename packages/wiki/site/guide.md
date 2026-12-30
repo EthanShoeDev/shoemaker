@@ -232,8 +232,8 @@ nix develop
 :::
 ::::
 
-Tabs that share a `syncKey` switch together, and the reader's choice is kept
-for the next visit:
+Labels in one group must differ. Tabs that share a `syncKey` switch together,
+and the reader's choice is kept for the next visit:
 
 ::::Tabs{syncKey="runtime"}
 :::Tab{label="Bun" icon="zap"}

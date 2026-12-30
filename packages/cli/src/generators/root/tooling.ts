@@ -1,4 +1,4 @@
-import { Array, Option, pipe, Record, String } from 'effect';
+import { Array, Codegen, Option, pipe, Record, String } from 'effect';
 
 import {
   type DeployTarget,
@@ -18,31 +18,9 @@ import {
 } from '../shared.ts';
 import { WORKSPACE_ROOTS, type Workspace, workspaces } from './workspaces.ts';
 
-const quote = (value: string) =>
-  `'${pipe(value, String.replaceAll('\\', '\\\\'), String.replaceAll("'", "\\'"))}'`;
-
-// Indents every line of a block (region markers included) by `spaces`.
-const indent = (text: string, spaces: number) =>
-  pipe(
-    text,
-    String.split('\n'),
-    Array.map((line) =>
-      line === '' ? line : `${String.repeat(spaces)(' ')}${line}`,
-    ),
-    Array.join('\n'),
-  );
-
-// `key: ['a', 'b'],` inline when it fits 80 columns, else one item per line,
-// as oxfmt prints it.
-const tsArray = (key: string, items: ReadonlyArray<string>, depth: number) => {
-  const pad = String.repeat(depth * 2)(' ');
-  const flat = `${pad}${key}: [${Array.join(Array.map(items, quote), ', ')}],`;
-
-  if (flat.length <= 80) return flat;
-  const lines = Array.map(items, (item) => `${pad}  ${quote(item)},`);
-
-  return `${pad}${key}: [\n${Array.join(lines, '\n')}\n${pad}],`;
-};
+// oxfmt lays these files out, so what is written here needs no indent or wrap.
+const listOf = (key: string, items: ReadonlyArray<string>) =>
+  `${key}: [${Array.join(Array.map(items, Codegen.literal), ', ')}],`;
 
 export const lintFlags = (config: ShoemakerConfig) => {
   const start = hasApp(config, 'tanstack-start');
@@ -79,10 +57,10 @@ export const oxlintConfig: Renderer = (ctx, aggregate) => {
 
   const options = Array.join(
     [
-      `scope: ${quote(ctx.config.scope)},`,
+      `scope: ${Codegen.literal(ctx.config.scope)},`,
       ...flags,
       ...(aggregate.ignore.length > 0
-        ? [tsArray('ignorePatterns', aggregate.ignore, 0)]
+        ? [listOf('ignorePatterns', aggregate.ignore)]
         : []),
     ],
     '\n',
@@ -94,7 +72,7 @@ export const oxlintConfig: Renderer = (ctx, aggregate) => {
       `import { defineShoemakerConfig } from 'shoemaker-oxlint-config';
 
 export default defineShoemakerConfig({
-${indent(region('options', options), 2)}
+${region('options', options)}
   // Project rules: every change carries a one-line reason above it.
   rules: {},
 });
@@ -109,9 +87,9 @@ export const oxfmtConfig: Renderer = (ctx, aggregate) => {
   const options = [
     ...(stylesheet === undefined
       ? []
-      : [`tailwindStylesheet: ${quote(stylesheet)},`]),
+      : [`tailwindStylesheet: ${Codegen.literal(stylesheet)},`]),
     ...(aggregate.ignore.length > 0
-      ? [tsArray('ignorePatterns', aggregate.ignore, 0)]
+      ? [listOf('ignorePatterns', aggregate.ignore)]
       : []),
   ];
 
@@ -121,7 +99,7 @@ export const oxfmtConfig: Renderer = (ctx, aggregate) => {
       `import { defineShoemakerFormat } from 'shoemaker-oxfmt-config';
 
 export default defineShoemakerFormat({
-${indent(region('options', options.length > 0 ? Array.join(options, '\n') : '// Shared defaults only.'), 2)}
+${region('options', options.length > 0 ? Array.join(options, '\n') : '// Shared defaults only.')}
 });
 `,
     ),
@@ -220,14 +198,14 @@ const unseenLines = (unseen: ReadonlyArray<Unseen>) => {
   if (groups.length === 1) {
     const [why, deps] = groups[0] ?? ['', []];
 
-    return [`    // ${why}`, tsArray('ignoreDependencies', names(deps), 2)];
+    return [`    // ${why}`, listOf('ignoreDependencies', names(deps))];
   }
 
   return [
     '    ignoreDependencies: [',
     ...Array.flatMap(groups, ([why, deps]) => [
       `      // ${why}`,
-      ...Array.map(names(deps), (name) => `      ${quote(name)},`),
+      ...Array.map(names(deps), (name) => `      ${Codegen.literal(name)},`),
     ]),
     '    ],',
   ];
@@ -237,21 +215,23 @@ const knipWorkspace = (workspace: Workspace, target: DeployTarget) => {
   const entry = knipEntries(workspace, target);
 
   const lines = [
-    ...(entry.length > 0 ? [tsArray('entry', entry, 2)] : []),
+    ...(entry.length > 0 ? [listOf('entry', entry)] : []),
     ...unseenLines(KNIP_UNSEEN[workspace.kind] ?? []),
     // `#server` resolves to the build (typecheck reads src/server.d.ts), so
     // knip only finds it after `vite build`.
     ...(workspace.kind === 'effect-ui' && workspace.rendering === 'ssr'
       ? [
           "    // The build's web handler (dist/server), absent until `vite build`.",
-          tsArray('ignoreUnresolved', ['#server'], 2),
+          listOf('ignoreUnresolved', ['#server']),
         ]
       : []),
   ];
 
   return lines.length === 0
     ? []
-    : [`  ${quote(workspace.dir)}: {\n${Array.join(lines, '\n')}\n  },`];
+    : [
+        `  ${Codegen.literal(workspace.dir)}: {\n${Array.join(lines, '\n')}\n  },`,
+      ];
 };
 
 export const knipConfig: Renderer = (ctx, aggregate) => {
@@ -263,11 +243,11 @@ export const knipConfig: Renderer = (ctx, aggregate) => {
   const body = Array.join(
     [
       ...(aggregate.ignore.length > 0
-        ? [tsArray('ignore', aggregate.ignore, 0)]
+        ? [listOf('ignore', aggregate.ignore)]
         : []),
       '// Used outside what knip can trace: bun-types only through the shared',
       "// tsconfig's `types`, the task runner only through `bunx`.",
-      tsArray('ignoreDependencies', unseen, 0),
+      listOf('ignoreDependencies', unseen),
       'workspaces: {',
       // alchemy loads each stack by path (`--config`), which knip can't see.
       // The other files in infra/ are shared code, reported when unused.
@@ -287,7 +267,7 @@ export const knipConfig: Renderer = (ctx, aggregate) => {
       `import { defineKnipConfig } from 'shoemaker-knip-config';
 
 export default defineKnipConfig({
-${indent(region('workspaces', body), 2)}
+${region('workspaces', body)}
 });
 `,
     ),
@@ -411,7 +391,7 @@ export const vitestConfig: Renderer = (ctx) => {
 // runs, run the same projects one package at a time, cached.
 export default defineConfig({
   test: {
-${tsArray('projects', projects, 2)}
+${listOf('projects', projects)}
   },
 });
 `,

@@ -1,6 +1,5 @@
 import * as Arr from 'effect/Array';
 import * as Effect from 'effect/Effect';
-import * as Option from 'effect/Option';
 import * as Str from 'effect/String';
 
 import { quote } from '../internal/quote.ts';
@@ -13,7 +12,7 @@ import {
   type Step,
   type StepPolicy,
 } from '../recipe.ts';
-import { runOrFail } from './internal.ts';
+import { keyValues, runOrFail } from './internal.ts';
 
 export interface FirewalldInput {
   /** @default the firewall's default zone */
@@ -51,31 +50,22 @@ const sameSet = (a: ReadonlyArray<string>, b: ReadonlyArray<string>) =>
 
 /** The `key=value` lines of the status script. */
 export const parseFirewalldStatus = (stdout: string): FirewalldStatus => {
-  const fields = new Map<string, string>();
-
-  for (const line of Str.split(stdout, '\n')) {
-    const at = Option.getOrElse(Str.indexOf('=')(line), () => -1);
-
-    if (at > 0) {
-      fields.set(Str.slice(0, at)(line), Str.trim(Str.slice(at + 1)(line)));
-    }
-  }
-
-  const active = fields.get('active') === 'active';
-  const services = words(fields.get('services'));
-  const ports = words(fields.get('ports'));
+  const fields = keyValues(stdout);
+  const active = fields.active === 'active';
+  const services = words(fields.services);
+  const ports = words(fields.ports);
 
   return {
-    installed: fields.get('installed') === 'yes',
+    installed: fields.installed === 'yes',
     active,
-    enabled: fields.get('enabled') === 'enabled',
-    zone: fields.get('zone') ?? '',
+    enabled: fields.enabled === 'enabled',
+    zone: fields.zone ?? '',
     services,
     ports,
     inSync:
       !active ||
-      (sameSet(services, words(fields.get('runtimeServices'))) &&
-        sameSet(ports, words(fields.get('runtimePorts')))),
+      (sameSet(services, words(fields.runtimeServices)) &&
+        sameSet(ports, words(fields.runtimePorts))),
   };
 };
 
@@ -126,28 +116,23 @@ export const makeFirewalldStep = (
 
     const zone = `--zone=${quote(current.zone)}`;
 
-    const missing = (
-      wanted: ReadonlyArray<string>,
-      have: ReadonlyArray<string>,
-    ) => Arr.filter(wanted, (item) => !have.includes(item));
-
     const edits = [
       ...Arr.map(
-        missing(services, current.services),
+        Arr.difference(services, current.services),
         (service) => `${cmd} ${zone} --add-service=${quote(service)}`,
       ),
       ...Arr.map(
-        missing(ports, current.ports),
+        Arr.difference(ports, current.ports),
         (port) => `${cmd} ${zone} --add-port=${quote(port)}`,
       ),
       ...(input.exclusive === true
         ? [
             ...Arr.map(
-              missing(current.services, services),
+              Arr.difference(current.services, services),
               (service) => `${cmd} ${zone} --remove-service=${quote(service)}`,
             ),
             ...Arr.map(
-              missing(current.ports, ports),
+              Arr.difference(current.ports, ports),
               (port) => `${cmd} ${zone} --remove-port=${quote(port)}`,
             ),
           ]

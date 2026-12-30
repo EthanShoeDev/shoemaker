@@ -6,12 +6,12 @@ import config from 'virtual:wiki/config';
 import { site } from 'virtual:wiki/site';
 
 import { makeApp } from './app.ts';
-import { layerBrowser } from './browser.ts';
+import { layerCommands } from './browser.ts';
 import { SiteRoute } from './routes.ts';
 
 import './styles.css';
 
-const App = makeApp(site, config).App.pipe(Component.provide(layerBrowser));
+const App = makeApp(site, config).App.pipe(Component.provide(layerCommands));
 
 // The server leaves the state it rendered with in #state.
 const ServerState = Schema.fromJsonString(

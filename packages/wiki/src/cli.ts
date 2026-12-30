@@ -157,8 +157,6 @@ const verifyCommand = Command.make(
   ),
 );
 
-const DAY = 24 * 60 * 60 * 1000;
-
 const statusCommand = Command.make(
   'status',
   { cwd: cwdFlag },
@@ -179,7 +177,7 @@ const statusCommand = Command.make(
           Option.match({
             onNone: () => '',
             onSome: (distance) =>
-              ` (${Math.floor(Duration.toMillis(distance) / DAY)} days)`,
+              ` (${Math.floor(Duration.toDays(distance))} days)`,
           }),
         );
 

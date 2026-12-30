@@ -1,6 +1,5 @@
 import {
   Array,
-  Clock,
   DateTime,
   Duration,
   Effect,
@@ -178,9 +177,6 @@ const StoredCounts = Schema.Tuple([
 const percentile = (sorted: ReadonlyArray<number>, at: number) =>
   sorted[Number.min(sorted.length - 1, Math.floor(sorted.length * at))] ?? 0;
 
-const millis = (from: bigint, to: bigint) =>
-  Duration.toMillis(Duration.nanos(to - from));
-
 // Runs one workload through a collector of its own project.
 export const runWorkload = Effect.fnUntraced(function* (
   work: Workload,
@@ -221,13 +217,13 @@ export const runWorkload = Effect.fnUntraced(function* (
   const details: Array<number> = [];
   const decisions = { refused: 0, detail: 0, counted: 0, resent: 0 };
   let failed = 0;
-  const started = yield* Clock.currentTimeNanos;
-  yield* Effect.forEach(
+
+  const [collecting] = yield* Effect.forEach(
     events,
     Effect.fnUntraced(function* (event) {
-      const from = yield* Clock.currentTimeNanos;
-      const exit = yield* Effect.exit(collector.collect(event));
-      const to = yield* Clock.currentTimeNanos;
+      const [duration, exit] = yield* collector
+        .collect(event)
+        .pipe(Effect.exit, Effect.timed);
 
       if (Exit.isFailure(exit)) {
         failed += 1;
@@ -237,11 +233,10 @@ export const runWorkload = Effect.fnUntraced(function* (
 
       decisions[exit.value] += 1;
 
-      if (exit.value === 'detail') details.push(millis(from, to));
+      if (exit.value === 'detail') details.push(Duration.toMillis(duration));
     }),
     { concurrency: work.concurrency, discard: true },
-  );
-  const collected = yield* Clock.currentTimeNanos;
+  ).pipe(Effect.timed);
 
   const flushes = yield* Effect.forEach(
     globalThis.Array.from({ length: work.flushes }, (_, index) => index),
@@ -256,11 +251,9 @@ export const runWorkload = Effect.fnUntraced(function* (
         );
       }
 
-      const from = yield* Clock.currentTimeNanos;
-      yield* collector.flush();
-      const to = yield* Clock.currentTimeNanos;
+      const [duration] = yield* Effect.timed(collector.flush());
 
-      return millis(from, to);
+      return Duration.toMillis(duration);
     }),
     { concurrency: 1 },
   );
@@ -282,7 +275,7 @@ export const runWorkload = Effect.fnUntraced(function* (
 
   const { rowsToday } = yield* collector.usage;
   const sorted = Array.sort(details, Order.Number);
-  const elapsed = millis(started, collected);
+  const elapsed = Duration.toMillis(collecting);
 
   return {
     name: work.name,

@@ -175,6 +175,55 @@ describe('wiki check', () => {
       ),
     );
 
+    it.effect.each([
+      ['a list', '1. Do this:\n\n     ```md\n     :Status[bogus]\n     ```'],
+      ['a nested list', '- a\n  - b\n\n    ~~~md\n    :Status[bogus]\n    ~~~'],
+      ['a list item, first', '- ```md\n  :Status[bogus]\n  ```'],
+      ['a quote', '> ```md\n> :Status[bogus]\n> ```'],
+    ] as const)('are not read from a code block in %s', ([, body]) =>
+      inRepo((root) =>
+        Effect.gen(function* () {
+          yield* addPage(root, 'wiki/notes.md', page('Notes', body));
+          yield* expectProblems(root, []);
+        }),
+      ),
+    );
+
+    it.effect.each([
+      [
+        'its list ends',
+        '- a\n\n  ```md\n  code\n\nNot :Status[bogus]{date="2026-12-21"}.',
+        13,
+      ],
+      [
+        'its quote ends',
+        '> ```md\n> code\n\nNot :Status[bogus]{date="2026-12-21"}.',
+        11,
+      ],
+      [
+        'it is indented code',
+        '    ```md\n\nNot :Status[bogus]{date="2026-12-21"}.',
+        10,
+      ],
+      [
+        'it is inline code',
+        '```md``` is code.\n\nNot :Status[bogus]{date="2026-12-21"}.',
+        10,
+      ],
+    ] as const)('are read after a fence when %s', ([, body, line]) =>
+      inRepo((root) =>
+        Effect.gen(function* () {
+          yield* addPage(root, 'wiki/notes.md', page('Notes', body));
+          const problems = yield* check(root);
+
+          expect(problems).toHaveLength(1);
+          expect(problems[0]).toContain(
+            `wiki/notes.md:${line}: Unknown status "bogus"`,
+          );
+        }),
+      ),
+    );
+
     it.effect('fail on a date that is not on the calendar', () =>
       inRepo((root) =>
         Effect.gen(function* () {
@@ -233,6 +282,28 @@ describe('wiki check', () => {
       ),
     );
 
+    it.effect('fail with the right line after indented code', () =>
+      inRepo((root) =>
+        Effect.gen(function* () {
+          yield* addPage(
+            root,
+            'wiki/notes.md',
+            page(
+              'Notes',
+              '    ```md\n\n- a\n\n  ```ts wrap=true\n  const a = 1;\n  ```',
+            ),
+          );
+
+          const [problem, ...rest] = yield* check(root);
+
+          expect(rest).toEqual([]);
+          expect(problem).toMatch(
+            /^wiki\/notes\.md:12: Unknown code block option `wrap=true`/u,
+          );
+        }),
+      ),
+    );
+
     it.effect('fail on a diagram that does not render, naming the types', () =>
       inRepo((root) =>
         Effect.gen(function* () {
@@ -249,6 +320,27 @@ describe('wiki check', () => {
             /^wiki\/notes\.md:8: The diagram doesn't render: /u,
           );
           expect(problem).toContain('`sequenceDiagram`');
+        }),
+      ),
+    );
+
+    it.effect('fail on two tabs with one label in a group, with the line', () =>
+      inRepo((root) =>
+        Effect.gen(function* () {
+          const tab = ':::Tab{label="Bun"}\nText.\n:::';
+
+          yield* addPage(
+            root,
+            'wiki/notes.md',
+            page(
+              'Notes',
+              `::::Tabs\n${tab}\n::::\n\n::::Tabs\n${tab}\n${tab}\n::::`,
+            ),
+          );
+
+          yield* expectProblems(root, [
+            'wiki/notes.md:14: Two tabs in one `Tabs` have the label "Bun".',
+          ]);
         }),
       ),
     );

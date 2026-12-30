@@ -1,5 +1,5 @@
 import { Array, Effect, Predicate, Record, Result, String } from 'effect';
-import { Json5, Toml } from 'effect/encoding';
+import { Jsonc, Toml } from 'effect/encoding';
 
 import {
   MCP_SOURCE,
@@ -19,7 +19,10 @@ const serverIds = (
 ): Result.Result<ReadonlyArray<string>, string> => {
   if (text === undefined) return Result.succeed([]);
   const toml = String.endsWith('.toml')(path);
-  const parsed = toml ? Toml.parse(text) : Json5.parse(text);
+
+  const parsed = toml
+    ? Toml.parse(text)
+    : Jsonc.parse(text, { allowTrailingComma: true });
 
   if (Result.isFailure(parsed))
     return Result.fail(`${path} is not valid ${toml ? 'TOML' : 'JSONC'}`);

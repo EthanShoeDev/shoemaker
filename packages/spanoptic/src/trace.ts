@@ -117,16 +117,14 @@ export type SpanNode = {
   readonly children: Array<SpanNode>;
 };
 
-const byStartTime = Order.mapInput(
-  Order.Number,
-  (node: SpanNode) => node.span.startTime,
-);
-
 const sortTree = (nodes: Array<SpanNode>): Array<SpanNode> =>
-  Array.map(Array.sort(nodes, byStartTime), (node) => ({
-    span: node.span,
-    children: sortTree(node.children),
-  }));
+  Array.map(
+    Array.sortWith(nodes, (node) => node.span.startTime, Order.Number),
+    (node) => ({
+      span: node.span,
+      children: sortTree(node.children),
+    }),
+  );
 
 /**
  * Builds the span forest. A span whose parent is not in the table (a remote

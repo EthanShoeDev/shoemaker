@@ -9,11 +9,11 @@ import {
   Path,
   Schema,
   Stdio,
-  Terminal,
 } from 'effect';
 import { Command } from 'effect/cli';
 import { FetchHttpClient } from 'effect/http';
 import { ChildProcessSpawner } from 'effect/process';
+import { TestConsole, TestTerminal } from 'effect/testing';
 
 import { board } from '../../cli/src/board.ts';
 import { sessionHeaders } from '../../domain/src/session.middleware.ts';
@@ -120,17 +120,7 @@ const CliEnvironment = Layer.mergeAll(
   FileSystem.layerNoop({}),
   Path.layer,
   Stdio.layerTest({}),
-  Layer.succeed(
-    Terminal.Terminal,
-    Terminal.make({
-      columns: Effect.succeed(120),
-      rows: Effect.succeed(24),
-      size: Effect.die('unused'),
-      readInput: Effect.die('unused'),
-      readLine: Effect.die('unused'),
-      display: () => Effect.void,
-    }),
-  ),
+  TestTerminal.layer({ columns: 120 }),
   Layer.succeed(
     ChildProcessSpawner.ChildProcessSpawner,
     ChildProcessSpawner.make(() => Effect.die('unused')),
@@ -147,16 +137,7 @@ export const runCli = (
   fetch: Fetch = globalThis.fetch,
 ) =>
   Effect.fn(function* (actor: string, args: ReadonlyArray<string>) {
-    const stdout: Array<string> = [];
-    const stderr: Array<string> = [];
-
-    const console: Console.Console = {
-      ...globalThis.console,
-      log: (...line: ReadonlyArray<unknown>) =>
-        void stdout.push(Array.join(Array.map(line, String), ' ')),
-      error: (...line: ReadonlyArray<unknown>) =>
-        void stderr.push(Array.join(Array.map(line, String), ' ')),
-    };
+    const console = yield* TestConsole.make;
 
     yield* Command.runWith(board, { version: '1.0.0' })(args).pipe(
       Effect.provide([
@@ -177,10 +158,12 @@ export const runCli = (
       Effect.provideService(Domain.DefaultConsistency, 'strong'),
       Effect.exit,
     );
-    const out = Array.join(stdout, '\n');
+    const lines = yield* console.logLines;
+    const out = Array.join(Array.map(lines, String), '\n');
+    const errors = yield* console.errorLines;
 
     return {
       stdout: out === '' ? undefined : yield* Schema.decodeEffect(Json)(out),
-      stderr: Array.join(stderr, '\n'),
+      stderr: Array.join(Array.map(errors, String), '\n'),
     };
   });

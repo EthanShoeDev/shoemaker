@@ -20,22 +20,23 @@ import {
 import { CONFIG_PATH } from '../config/load.ts';
 import { renderConfigFile } from '../config/render.ts';
 import {
-  type AlchemyProvider,
+  AlchemyProvider,
   type App,
-  type AppKind,
+  AppKind,
   type Ci,
   type Features,
-  type DeployTarget,
+  DeployTarget,
   type Infra,
   type InfraCi,
   type Package,
   type SecretsManager,
-  type StateStore,
+  StateStore,
   type Wiki,
   ciDeployProblem,
   ShoemakerConfig,
   defaultConfig,
   hasAgentToolingSync,
+  isKebabName,
   stateAllowsInfisical,
 } from '../config/schema.ts';
 import { applyPlan, writeFile, writeLock } from '../engine/apply.ts';
@@ -45,17 +46,7 @@ import { runCapture, runInherit } from '../engine/process.ts';
 import { makeRepo } from '../engine/repo-live.ts';
 import { renderSummary } from '../engine/report.ts';
 import { appKinds, renderFiles } from '../engine/sync.ts';
-import { PROVIDERS } from '../generators/infra/target.ts';
 import { fail, style } from './shared.ts';
-
-const APP_KINDS: ReadonlyArray<AppKind> = [
-  'tanstack-start',
-  'effect-ui',
-  'expo',
-  'effect-ui-native',
-  'effect-api',
-  'effect-cli',
-];
 
 const APP_DESCRIPTIONS: Readonly<Record<AppKind, string>> = {
   'tanstack-start': 'TanStack Start web app',
@@ -75,33 +66,12 @@ export const DEFAULT_APP_NAME: Readonly<Record<AppKind, string>> = {
   'effect-cli': 'cli',
 };
 
-const DEPLOY_TARGETS: ReadonlyArray<DeployTarget> = [
-  'cloudflare',
-  'aws',
-  'none',
-];
-
-const STATE_STORES: ReadonlyArray<StateStore> = [
-  'local',
-  'cloudflare',
-  'aws',
-  'postgres',
-];
-
 const EXTRAS = ['changesets', 'agents', 'vscode', 'openspec'] as const;
-const KEBAB = /^[a-z][a-z0-9-]*$/u;
 
-const isAppKind = (value: string): value is AppKind =>
-  Array.some(APP_KINDS, (kind) => kind === value);
-
-const isDeployTarget = (value: string): value is DeployTarget =>
-  Array.some(DEPLOY_TARGETS, (target) => target === value);
-
-const isStateStore = (value: string): value is StateStore =>
-  Array.some(STATE_STORES, (store) => store === value);
-
-const isProvider = (value: string): value is AlchemyProvider =>
-  Array.some(PROVIDERS, (provider) => provider === value);
+const isAppKind = Schema.is(AppKind);
+const isDeployTarget = Schema.is(DeployTarget);
+const isStateStore = Schema.is(StateStore);
+const isProvider = Schema.is(AlchemyProvider);
 
 const invalid = (option: string, value: string, expected: string) =>
   CliError.InvalidValue.make({ option, value, expected, kind: 'flag' });
@@ -201,7 +171,7 @@ const frontendPackages = (
   );
 
 const kebab = (label: string, allowBlank: boolean) => (value: string) =>
-  (allowBlank && value === '') || KEBAB.test(value)
+  (allowBlank && value === '') || isKebabName(value)
     ? Effect.succeed(value)
     : Effect.fail(`${label} must be kebab-case (a-z, 0-9, -)`);
 
@@ -212,13 +182,13 @@ const parseApps = (value: string) =>
     (entry) => {
       const [kind, name] = String.split(entry, ':');
 
-      return isAppKind(kind) && (name === undefined || KEBAB.test(name))
+      return isAppKind(kind) && (name === undefined || isKebabName(name))
         ? Effect.succeed(name === undefined ? { kind } : { kind, name })
         : Effect.fail(
             invalid(
               'apps',
               entry,
-              `<kind>[:<name>], kind one of ${Array.join(APP_KINDS, ', ')}`,
+              `<kind>[:<name>], kind one of ${Array.join(AppKind.literals, ', ')}`,
             ),
           );
     },
@@ -237,7 +207,7 @@ const parseLibraries = (value: string) => {
   const names = splitList(value);
 
   return Option.match(
-    Array.findFirst(names, (name) => !KEBAB.test(name)),
+    Array.findFirst(names, (name) => !isKebabName(name)),
     {
       onNone: () => Effect.succeed(toPackages(names)),
       onSome: (bad) =>
@@ -246,7 +216,7 @@ const parseLibraries = (value: string) => {
   );
 };
 
-const INFRA_SYNTAX = `none | alchemy[:<deploy>[:<state>]], deploy one of ${Array.join(DEPLOY_TARGETS, ', ')}, state one of ${Array.join(STATE_STORES, ', ')}`;
+const INFRA_SYNTAX = `none | alchemy[:<deploy>[:<state>]], deploy one of ${Array.join(DeployTarget.literals, ', ')}, state one of ${Array.join(StateStore.literals, ', ')}`;
 
 // `--infra none`, `--infra alchemy` (cloudflare, local state) or
 // `--infra alchemy:aws:aws`.
@@ -325,13 +295,15 @@ const parseProviders = (value: string) => {
     Array.findFirst(names, (name) => !isProvider(name)),
     {
       onNone: () =>
-        Effect.succeed(Array.filter(PROVIDERS, (p) => names.includes(p))),
+        Effect.succeed(
+          Array.filter(AlchemyProvider.literals, (p) => names.includes(p)),
+        ),
       onSome: (bad) =>
         Effect.fail(
           invalid(
             'alchemy-providers',
             bad,
-            `${Array.join(PROVIDERS, ', ')} or none`,
+            `${Array.join(AlchemyProvider.literals, ', ')} or none`,
           ),
         ),
     },
@@ -396,7 +368,7 @@ const servePrompt = (apps: ReadonlyArray<App>) => {
 
 const appsPrompt = Prompt.MultiSelect({
   message: 'Apps',
-  choices: Array.map(APP_KINDS, (kind) => ({
+  choices: Array.map(AppKind.literals, (kind) => ({
     title: kind,
     value: kind,
     description: APP_DESCRIPTIONS[kind],
@@ -458,7 +430,9 @@ const DEPLOY_CHOICES = [
 // Apps deploy to one of the chosen clouds, so the question only comes up
 // when there is one.
 const alchemyPrompt = (picked: ReadonlyArray<AlchemyProvider>) => {
-  const providers = Array.filter(PROVIDERS, (p) => picked.includes(p));
+  const providers = Array.filter(AlchemyProvider.literals, (p) =>
+    picked.includes(p),
+  );
 
   const clouds = Array.filter(DEPLOY_CHOICES, (choice) =>
     providers.includes(choice.value),
@@ -515,21 +489,6 @@ const alchemyPrompt = (picked: ReadonlyArray<AlchemyProvider>) => {
   );
 };
 
-// effect 4.0.6's withFallbackPrompt prompts even without a TTY, so gate it on
-// TerminalCapabilities (which `--yes` switches off): failing with
-// MissingOption lets the trailing Flag.optional fall back to the default.
-const ask = <A>(option: string, prompt: Prompt.Prompt<A>) =>
-  Effect.gen(function* () {
-    const { canPrompt } = yield* TerminalCapabilities.TerminalCapabilities;
-
-    if (!canPrompt) return yield* CliError.MissingOption.make({ option });
-
-    return prompt;
-  });
-
-const fallback = <B>(option: string, prompt: Prompt.Prompt<B>) =>
-  Flag.withFallbackPrompt(ask(option, prompt));
-
 const defaults = defaultConfig('repo');
 
 // The profile a new alchemy repo deploys with unless told otherwise: the
@@ -545,8 +504,7 @@ const config = {
   ),
   name: Flag.String('name').pipe(
     Flag.withDescription('Repo name, kebab-case (default: directory name)'),
-    fallback(
-      'name',
+    Flag.withFallbackPrompt(
       Prompt.String({
         message: 'Repo name (blank: directory name)',
         validate: kebab('Repo name', true),
@@ -558,8 +516,7 @@ const config = {
     Flag.withDescription(
       'npm scope for workspace packages, without @ (default: name)',
     ),
-    fallback(
-      'scope',
+    Flag.withFallbackPrompt(
       Prompt.String({
         message: 'npm scope without @ (blank: repo name)',
         validate: kebab('Scope', true),
@@ -569,15 +526,15 @@ const config = {
   ),
   description: Flag.String('description').pipe(
     Flag.withDescription('Root package.json description'),
-    fallback('description', Prompt.String({ message: 'Description' })),
+    Flag.withFallbackPrompt(Prompt.String({ message: 'Description' })),
     Flag.optional,
   ),
   apps: Flag.String('apps').pipe(
     Flag.withDescription(
-      `Comma list of <kind>[:<name>] (${Array.join(APP_KINDS, ', ')}), or none`,
+      `Comma list of <kind>[:<name>] (${Array.join(AppKind.literals, ', ')}), or none`,
     ),
     Flag.mapEffect(parseApps),
-    fallback('apps', appsPrompt),
+    Flag.withFallbackPrompt(appsPrompt),
     Flag.optional,
   ),
   libraries: Flag.String('libraries').pipe(
@@ -585,8 +542,7 @@ const config = {
       'Comma list of library packages under packages/, or none',
     ),
     Flag.mapEffect(parseLibraries),
-    fallback(
-      'libraries',
+    Flag.withFallbackPrompt(
       Prompt.String({
         message: 'Libraries under packages/ (comma separated, blank for none)',
       }).pipe(Prompt.map((value) => toPackages(splitList(value)))),
@@ -595,8 +551,7 @@ const config = {
   ),
   taskRunner: Flag.Literals('task-runner', ['turbo', 'nx']).pipe(
     Flag.withDescription('Task runner (default: turbo)'),
-    fallback(
-      'task-runner',
+    Flag.withFallbackPrompt(
       Prompt.Select({
         message: 'Task runner',
         choices: [
@@ -618,12 +573,12 @@ const config = {
       'none | alchemy[:<cloudflare|aws|none>[:<local|cloudflare|aws|postgres>]] (default: none; alchemy alone is cloudflare with local state)',
     ),
     Flag.mapEffect(parseInfra),
-    fallback('infra', infraPrompt),
+    Flag.withFallbackPrompt(infraPrompt),
     Flag.optional,
   ),
   alchemyProviders: Flag.String('alchemy-providers').pipe(
     Flag.withDescription(
-      `Comma list of extra alchemy providers (${Array.join(PROVIDERS, ', ')}), or none; the deploy target's is always included`,
+      `Comma list of extra alchemy providers (${Array.join(AlchemyProvider.literals, ', ')}), or none; the deploy target's is always included`,
     ),
     Flag.mapEffect(parseProviders),
     Flag.optional,
@@ -636,8 +591,7 @@ const config = {
   ),
   ci: Flag.Literals('ci', ['github', 'none']).pipe(
     Flag.withDescription('CI provider (default: github)'),
-    fallback(
-      'ci',
+    Flag.withFallbackPrompt(
       Prompt.Select({
         message: 'CI',
         choices: [
@@ -684,8 +638,7 @@ const config = {
       'Comma list of changesets, agents, vscode, openspec, or none (default: agents,vscode,openspec)',
     ),
     Flag.mapEffect(parseExtras),
-    fallback(
-      'extras',
+    Flag.withFallbackPrompt(
       Prompt.MultiSelect({
         message: 'Extras',
         choices: Array.map(EXTRAS, (extra) => ({
@@ -761,7 +714,7 @@ const withProviders = (
         ? Effect.succeed<Infra>({
             ...infra,
             providers: Array.filter(
-              PROVIDERS,
+              AlchemyProvider.literals,
               (p) =>
                 providers.includes(p) || (infra.providers ?? []).includes(p),
             ),
@@ -1098,7 +1051,8 @@ export const runInit = Effect.fnUntraced(function* (input: InitInput) {
   });
 
   yield* applyPlan(root, plan);
-  yield* writeFile(root, CONFIG_PATH, renderConfigFile(shoemakerConfig));
+  const configText = yield* renderConfigFile(shoemakerConfig);
+  yield* writeFile(root, CONFIG_PATH, configText);
   const lock = yield* nextLock(undefined, plan, cliVersion);
   yield* writeLock(root, lock);
   yield* Console.log(renderSummary(plan, s));

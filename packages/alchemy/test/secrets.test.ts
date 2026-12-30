@@ -4,6 +4,7 @@ import * as Arr from 'effect/Array';
 import * as ConfigProvider from 'effect/ConfigProvider';
 import * as Effect from 'effect/Effect';
 import * as FileSystem from 'effect/FileSystem';
+import * as Formatter from 'effect/Formatter';
 import * as Option from 'effect/Option';
 import * as Path from 'effect/Path';
 import * as Redacted from 'effect/Redacted';
@@ -166,6 +167,19 @@ describe('SecretCheck', () => {
     );
 
     assert.strictEqual(reason, 'Expected sk_ prefix, got "<redacted>"');
+  });
+
+  it('redacts a multi-line value a custom message repeats', () => {
+    const raw = '-----BEGIN KEY-----\nMARKER123\n-----END KEY-----';
+
+    assert.strictEqual(
+      SecretCheck.describeIssue(`Bad key ${raw}\n  at ["X"]`, raw),
+      'Bad key <redacted>',
+    );
+    assert.strictEqual(
+      SecretCheck.describeIssue(`Bad key ${Formatter.format(raw)}`, raw),
+      'Bad key "<redacted>"',
+    );
   });
 
   it.effect('skips a definition whose stages exclude the stage', () =>

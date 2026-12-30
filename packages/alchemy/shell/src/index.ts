@@ -1,17 +1,13 @@
 export {
-  alchemyShellCommand,
   configFlag,
   logLevelFlag,
   makeAlchemyShellCommand,
-  makeCheckCommand,
-  makeLoginCommand,
-  makeSetCommand,
-  makeStderrLogger,
   noCheckFlag,
   onlyFlag,
   profileFlag,
   runCli,
   stageFlag,
+  stderrLogger,
   timeoutFlag,
   type CliHooks,
 } from './cli.ts';
@@ -25,7 +21,7 @@ export {
   trimTrailingNewline,
 } from './definitions.ts';
 
-export { readHiddenLine, readPipedStdin, SecretInputError } from './input.ts';
+export { readPipedStdin, SecretInputError } from './input.ts';
 
 export {
   defaultDevStage,
@@ -43,14 +39,7 @@ export {
   type LoadStackSecretsOptions,
 } from './load.ts';
 
-export {
-  makeStreamMasker,
-  maskableValues,
-  maskByteStream,
-  MIN_MASK_LENGTH,
-  REDACTED,
-  type StreamMasker,
-} from './mask.ts';
+export { maskableValues, MIN_MASK_LENGTH } from './mask.ts';
 
 export {
   runWithSecrets,

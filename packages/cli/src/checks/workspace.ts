@@ -13,7 +13,7 @@ import {
   SemVerRange,
   String,
 } from 'effect';
-import { Json5 } from 'effect/encoding';
+import { Jsonc } from 'effect/encoding';
 
 import { mergeJson, parseJsonObject } from '../engine/json.ts';
 import type { Repo } from '../engine/repo.ts';
@@ -27,7 +27,7 @@ export const decodeJsonc = <S extends Schema.ConstraintDecoder<unknown>>(
 ) =>
   text === undefined
     ? Option.none<S['Type']>()
-    : Json5.parse(text).pipe(
+    : Jsonc.parse(text, { allowTrailingComma: true }).pipe(
         Result.getOrUndefined,
         Schema.decodeUnknownOption(schema),
       );
@@ -351,17 +351,13 @@ export const stripComments = (source: string) =>
 
 // Each distinct string with how often it occurs, most frequent first.
 export const countsOf = (values: ReadonlyArray<string>) =>
-  Array.sort(
+  Array.sortWith(
     Array.map(
       Record.toEntries(Array.groupBy(values, (value) => value)),
       ([value, group]) => [value, group.length] as const,
     ),
-    Order.flip(
-      Order.mapInput(
-        Order.Number,
-        (entry: readonly [string, number]) => entry[1],
-      ),
-    ),
+    ([, count]: readonly [string, number]) => count,
+    Order.flip(Order.Number),
   );
 
 // The workspace scope (most common `@x/` among packages), never `repo`.

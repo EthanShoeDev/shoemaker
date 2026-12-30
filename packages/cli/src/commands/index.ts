@@ -1,4 +1,4 @@
-import { Console, Effect, Schema } from 'effect';
+import { Console, Effect, Predicate, Schema } from 'effect';
 import { CliError, Command, TerminalCapabilities } from 'effect/cli';
 
 import { cliVersion } from '../engine/meta.ts';
@@ -30,7 +30,11 @@ const toFailure = <E>(error: E) =>
     ? Effect.fail(error)
     : Effect.gen(function* () {
         const s = yield* style;
-        const message = error instanceof Error ? error.message : String(error);
+
+        const message = Predicate.isError(error)
+          ? error.message
+          : String(error);
+
         yield* Console.error(s.red(`error: ${message}`));
 
         return yield* CommandFailed.make({ message });

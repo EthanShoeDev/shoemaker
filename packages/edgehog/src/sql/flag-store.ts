@@ -147,9 +147,10 @@ const make = Effect.gen(function* () {
       unavailable,
     );
 
-    return Array.sort(
+    return Array.sortWith(
       Array.map(rows, toFlag),
-      Order.mapInput(Order.String, (flag: Flag) => flag.key),
+      (flag: Flag) => flag.key,
+      Order.String,
     );
   });
 

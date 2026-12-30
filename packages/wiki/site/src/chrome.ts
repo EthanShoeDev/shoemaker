@@ -1,7 +1,10 @@
-import { Array, Option, String } from 'effect';
-import { Html } from 'effect/ui/html';
+import { Array, DateTime, Match, Option, String } from 'effect';
+import { AsyncResult } from 'effect/reactivity';
+import type { Html } from 'effect/ui/html';
+import { Autocomplete, type AutocompleteEvents } from 'effect/ui/kit';
 
 import type { IconName } from '../../src/icons.ts';
+import { isTheme } from './browser.ts';
 import {
   GUIDE_ADDRESS,
   type NavGroupMeta,
@@ -10,10 +13,8 @@ import {
   sitePath,
 } from './data.ts';
 import { AppMessage, type Model, type Theme } from './messages.ts';
-import { icon } from './views.ts';
-
-/** The search dialog's field, which opening the dialog focuses. */
-export const SearchInput = Html.ref('SearchInput', 'input');
+import { type Hit, search, type SearchIndex } from './search.ts';
+import { icon, isInContents } from './views.ts';
 
 const THEMES: ReadonlyArray<{ readonly theme: Theme; readonly label: string }> =
   [
@@ -27,9 +28,6 @@ const THEME_ICONS = {
   light: 'sun',
   dark: 'moon',
 } as const satisfies Record<Theme, IconName>;
-
-const isTheme = (value: string): value is Theme =>
-  Array.some(THEMES, ({ theme }) => theme === value);
 
 export const header = (h: Html.H<AppMessage>, site: SiteData, model: Model) =>
   h.header
@@ -174,16 +172,11 @@ export const sidebar = (
 
 const tocHeadings = (meta: Option.Option<PageMeta>) =>
   meta.pipe(
-    Option.map((page) =>
-      Array.filter(
-        page.headings,
-        (heading) => heading.level === 2 || heading.level === 3,
-      ),
-    ),
+    Option.map((page) => Array.filter(page.headings, isInContents)),
     Option.getOrElse(() => []),
   );
 
-/** The slugs the contents list, which the reading position follows. */
+/** The slugs the contents list, in page order. */
 export const tocSlugs = (meta: Option.Option<PageMeta>) =>
   meta.pipe(
     tocHeadings,
@@ -269,27 +262,12 @@ export const tocFolded = (
           h.div.class('pt-3 pb-1').children(tocList(h, meta, reading)),
         );
 
-const MONTHS = [
-  'January',
-  'February',
-  'March',
-  'April',
-  'May',
-  'June',
-  'July',
-  'August',
-  'September',
-  'October',
-  'November',
-  'December',
-];
-
 /** `2026-12-21` as `21 December 2026`, the same on the server and in the browser. */
-export const longDate = (date: string) => {
-  const [year, month = '', day = ''] = String.split(date, '-');
-
-  return `${Number(day)} ${MONTHS[Number(month) - 1] ?? month} ${year}`;
-};
+export const longDate = (date: string) =>
+  DateTime.formatUtc(DateTime.makeUnsafe(date), {
+    locale: 'en-GB',
+    dateStyle: 'long',
+  });
 
 const pagerLink = (
   h: Html.H<AppMessage>,
@@ -400,62 +378,46 @@ export const hero = (h: Html.H<AppMessage>, site: SiteData) =>
             .children(site.description),
     );
 
-const searchResults = (h: Html.H<AppMessage>, model: Model) => {
-  const message = (text: string) =>
-    h.li
-      .class('px-4 py-8 text-center text-sm text-gray-500 dark:text-gray-400')
-      .children(text);
-
-  if (String.isEmpty(String.trim(model.query)))
-    return [message('Type to search the pages.')];
-
-  return Option.match(model.index, {
-    onNone: () => [
-      message(
-        model.indexState === 'Failed' ? 'Search is unavailable.' : 'Loading…',
-      ),
-    ],
-    onSome: () =>
-      model.hits.length === 0
-        ? [message('No pages match.')]
-        : Array.map(model.hits, (hit, index) =>
-            h.li.key(hit.href).children(
-              h.a
-                .class(
-                  'flex items-center gap-3 rounded-lg px-3 py-2.5 transition',
-                  index === model.selected
-                    ? 'bg-accent text-white'
-                    : 'text-gray-700 hover:bg-gray-100 dark:text-gray-300 dark:hover:bg-gray-800',
-                )
-                .attr('href', hit.href)
-                .attr('aria-selected', `${index === model.selected}`)
-                .attr('role', 'option')
-                .children(
-                  icon(
-                    h,
-                    Option.isSome(hit.heading) ? 'list' : 'document',
-                    'size-4 opacity-70',
-                  ),
-                  h.span.class('flex flex-col').children(
-                    h.strong.class('font-semibold').children(hit.title),
-                    Option.match(hit.heading, {
-                      onNone: () => null,
-                      onSome: (heading) =>
-                        h.span.class('text-xs opacity-75').children(heading),
-                    }),
-                  ),
-                ),
-            ),
-          ),
-  });
-};
+const hitView = (h: Html.H<AppMessage>, hit: Hit) => [
+  icon(
+    h,
+    Option.isSome(hit.heading) ? 'list' : 'document',
+    'size-4 opacity-70',
+  ),
+  h.span.class('flex flex-col').children(
+    h.strong.class('font-semibold').children(hit.title),
+    Option.match(hit.heading, {
+      onNone: () => null,
+      onSome: (heading) => h.span.class('text-xs opacity-75').children(heading),
+    }),
+  ),
+];
 
 const KBD =
   'rounded border border-gray-200 bg-gray-50 px-1.5 font-sans dark:border-gray-700 dark:bg-gray-800';
 
 /** Search, as a dialog over the page. */
-export const searchDialog = (h: Html.H<AppMessage>, model: Model) =>
-  h.dialog
+export const searchDialog = (
+  h: Html.H<AppMessage>,
+  model: Model,
+  index: AsyncResult.AsyncResult<SearchIndex, unknown>,
+) => {
+  const hits = AsyncResult.match(index, {
+    onInitial: () => [],
+    onFailure: () => [],
+    onSuccess: ({ value }) => search(value, model.query),
+  });
+
+  const emptyText = String.isEmpty(String.trim(model.query))
+    ? 'Type to search the pages.'
+    : AsyncResult.match(index, {
+        onInitial: () => 'Loading…',
+        onFailure: ({ waiting }) =>
+          waiting ? 'Loading…' : 'Search is unavailable.',
+        onSuccess: () => 'No pages match.',
+      });
+
+  return h.dialog
     .class(
       'm-auto mt-[12vh] w-[min(40rem,calc(100%-2rem))] overflow-hidden rounded-2xl border border-gray-200 bg-white p-0 text-gray-700 shadow-2xl backdrop:bg-gray-950/50 backdrop:backdrop-blur-sm dark:border-gray-800 dark:bg-gray-900 dark:text-gray-300',
     )
@@ -463,49 +425,77 @@ export const searchDialog = (h: Html.H<AppMessage>, model: Model) =>
     .modal(model.searchOpen)
     .on('cancel', AppMessage.ClosedSearch())
     .children(
-      h.div
-        .class(
-          'flex items-center gap-3 border-b border-gray-200 px-4 dark:border-gray-800',
-        )
-        .children(
-          icon(h, 'magnifier', 'size-5 text-gray-400'),
-          h.input
-            .ref(SearchInput)
-            .class(
-              'h-14 flex-1 bg-transparent text-base text-gray-900 outline-none placeholder:text-gray-400 dark:text-white',
-            )
-            .attr('type', 'search')
-            .attr('placeholder', 'Search the wiki')
-            .attr('aria-label', 'Search the wiki')
-            .value(model.query)
-            .on('input', ({ value }) => AppMessage.ChangedQuery({ value }))
-            .on(
-              'keydown',
-              ({ key }) => {
-                if (key === 'ArrowDown')
-                  return AppMessage.MovedSelection({ by: 1 });
-
-                if (key === 'ArrowUp')
-                  return AppMessage.MovedSelection({ by: -1 });
-
-                return key === 'Enter' ? AppMessage.ChoseResult() : undefined;
-              },
-              { preventDefault: true },
-            ),
-          h.button
-            .class(
-              'rounded-md px-2 py-1 text-sm text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800',
-            )
-            .attr('type', 'button')
-            .on('click', AppMessage.ClosedSearch())
-            .children('Cancel'),
+      Autocomplete(h, {
+        props: {
+          open: false,
+          inline: true,
+          mode: 'none',
+          autoHighlight: 'always',
+          value: model.query,
+          // A pick only says the item's label, so the label is the address.
+          items: Array.map(hits, ({ href }) => ({ value: href, label: href })),
+        },
+        onEmit: Match.type<AutocompleteEvents>().pipe(
+          Match.tag('Updated', ({ value, reason }) =>
+            reason === 'item-press'
+              ? AppMessage.ChoseResult({ href: value })
+              : AppMessage.ChangedQuery({ value }),
+          ),
+          Match.orElse(() => undefined),
         ),
-      h.ul
-        .class('max-h-[60vh] space-y-1 overflow-y-auto p-2')
-        .attr('role', 'listbox')
-        .attr('aria-label', 'Results')
-        .attr('data-search-results', '')
-        .children(searchResults(h, model)),
+        view: (autocomplete) =>
+          h.div.children(
+            h.div
+              .class(
+                'flex items-center gap-3 border-b border-gray-200 px-4 dark:border-gray-800',
+              )
+              .children(
+                icon(h, 'magnifier', 'size-5 text-gray-400'),
+                autocomplete.input(
+                  h.input
+                    .class(
+                      'h-14 flex-1 bg-transparent text-base text-gray-900 outline-none placeholder:text-gray-400 dark:text-white',
+                    )
+                    .attr('type', 'search')
+                    .attr('autofocus', '')
+                    .attr('placeholder', 'Search the wiki')
+                    .attr('aria-label', 'Search the wiki'),
+                ),
+                h.button
+                  .class(
+                    'rounded-md px-2 py-1 text-sm text-gray-500 hover:bg-gray-100 dark:text-gray-400 dark:hover:bg-gray-800',
+                  )
+                  .attr('type', 'button')
+                  .on('click', AppMessage.ClosedSearch())
+                  .children('Cancel'),
+              ),
+            h.div.class('max-h-[60vh] overflow-y-auto p-2').children(
+              autocomplete
+                .list(h.div.class('space-y-1').attr('aria-label', 'Results'))
+                .children(
+                  Array.map(hits, (hit) =>
+                    autocomplete
+                      .item({
+                        element: h.div.class(
+                          'flex cursor-pointer items-center gap-3 rounded-lg px-3 py-2.5 text-gray-700 transition data-highlighted:bg-accent data-highlighted:text-white dark:text-gray-300',
+                        ),
+                        value: hit.href,
+                      })
+                      .children(hitView(h, hit)),
+                  ),
+                ),
+              autocomplete
+                .empty(h.div)
+                .children(
+                  h.p
+                    .class(
+                      'px-4 py-8 text-center text-sm text-gray-500 dark:text-gray-400',
+                    )
+                    .children(emptyText),
+                ),
+            ),
+          ),
+      }),
       h.div
         .class(
           'flex gap-4 border-t border-gray-200 px-4 py-2 text-xs text-gray-500 dark:border-gray-800 dark:text-gray-400',
@@ -516,3 +506,4 @@ export const searchDialog = (h: Html.H<AppMessage>, model: Model) =>
           h.span.children(h.kbd.class(KBD).children('esc'), ' to close'),
         ),
     );
+};

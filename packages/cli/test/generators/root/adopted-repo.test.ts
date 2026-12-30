@@ -62,7 +62,7 @@ describe('an adopted repo', () => {
 
   it('keeps its ignored paths out of every linter and formatter', () => {
     for (const path of ['oxlint.config.ts', 'oxfmt.config.ts', 'knip.ts'])
-      assert.include(text(path), "'nix/**'", path);
+      assert.include(text(path), '"nix/**"', path);
     assert.include(stringsOf(record(json('.jscpd.json')).ignore), '**/nix/**');
   });
 

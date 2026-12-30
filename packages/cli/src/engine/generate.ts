@@ -94,10 +94,7 @@ const mergeFiles = (
     }
   }
 
-  return Array.sort(
-    byPath.values(),
-    Order.mapInput(Order.String, (file: GeneratedFile) => file.path),
-  );
+  return Array.sortWith(byPath.values(), (file) => file.path, Order.String);
 };
 
 // Renders the full file tree for a config. Pure: no filesystem access.

@@ -10,7 +10,7 @@ import {
 
 import { detailRows, newIssueRows } from '../src/limits/costs.ts';
 import type { Limits } from '../src/limits/limits.ts';
-import { dayOf, hourOf, type Occurrence, type Store } from './store.ts';
+import { hourOf, type Occurrence, type Store } from './store.ts';
 
 export type Decision = 'refused' | 'detail' | 'counted' | 'resent';
 
@@ -43,7 +43,7 @@ export const makeCollector = Effect.fnUntraced(function* (options: {
   const started = yield* DateTime.now;
 
   let hour = hourOf(started);
-  let day = dayOf(started);
+  let day = DateTime.formatIsoDateUtc(started);
   let rowsToday = yield* store.usageOf(project, day);
   let reports = 0;
   let newIssues = 0;
@@ -81,8 +81,8 @@ export const makeCollector = Effect.fnUntraced(function* (options: {
       detailed = new Map();
     }
 
-    if (dayOf(at) !== day) {
-      day = dayOf(at);
+    if (DateTime.formatIsoDateUtc(at) !== day) {
+      day = DateTime.formatIsoDateUtc(at);
       rowsToday = 0;
     }
 

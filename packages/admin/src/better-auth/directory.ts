@@ -11,7 +11,7 @@ import {
   String,
   Tuple,
 } from 'effect';
-import { Cookies } from 'effect/http';
+import { Cookies, HttpStatus } from 'effect/http';
 
 import {
   AccountStoreFailed,
@@ -35,8 +35,6 @@ import {
 import { toBan } from './sessions.ts';
 import { storeCall } from './store.ts';
 
-const HTTP_NOT_FOUND = 404;
-const HTTP_SERVER_ERROR = 500;
 const SCAN_PAGE = 500;
 
 // D1 binds at most 100 parameters.
@@ -395,7 +393,10 @@ const creationRefusal = (context: Context, email: string) =>
   Effect.fnUntraced(function* ({ cause }: CreationFailed) {
     const taken = yield* findByEmail(context, email);
 
-    if (isAPIErrorLike(cause) && cause.statusCode < HTTP_SERVER_ERROR) {
+    if (
+      isAPIErrorLike(cause) &&
+      cause.statusCode < HttpStatus.fromLiteral('InternalServerError')
+    ) {
       return yield* taken === null
         ? Forbidden.make({
             message: cause.body?.message ?? 'Better Auth refused the account.',
@@ -550,7 +551,10 @@ class ImpersonationFailed extends Schema.TaggedError<
 
 const refusal = (id: string) =>
   Effect.fnUntraced(function* ({ cause }: ImpersonationFailed) {
-    if (!isAPIErrorLike(cause) || cause.statusCode >= HTTP_SERVER_ERROR) {
+    if (
+      !isAPIErrorLike(cause) ||
+      cause.statusCode >= HttpStatus.fromLiteral('InternalServerError')
+    ) {
       // The response says only that it failed; the log keeps why.
       yield* Effect.logError('admin.impersonation_start_failed', cause);
 
@@ -559,7 +563,7 @@ const refusal = (id: string) =>
       });
     }
 
-    return yield* cause.statusCode === HTTP_NOT_FOUND
+    return yield* cause.statusCode === HttpStatus.fromLiteral('NotFound')
       ? UserNotFound.make({ id })
       : Forbidden.make({
           message:

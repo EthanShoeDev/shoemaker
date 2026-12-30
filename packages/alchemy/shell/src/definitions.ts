@@ -165,7 +165,7 @@ export const trimTrailingNewline = (value: string) =>
 
 export interface SetOptions {
   readonly name: string;
-  readonly value: string;
+  readonly value: Redacted.Redacted;
   readonly replace: boolean;
 }
 
@@ -213,7 +213,9 @@ export const setSecret = Effect.fn('alchemyShell.setSecret')(function* (
     );
   }
 
-  if (options.value === '') {
+  const raw = Redacted.value(options.value);
+
+  if (raw === '') {
     return yield* fail(
       `No value given for ${options.name}: pipe it on standard input.`,
     );
@@ -221,7 +223,7 @@ export const setSecret = Effect.fn('alchemyShell.setSecret')(function* (
 
   const [finding] = yield* checkAll(
     [definition],
-    { [options.name]: options.value },
+    { [options.name]: raw },
     stage,
   );
 
@@ -246,7 +248,7 @@ export const setSecret = Effect.fn('alchemyShell.setSecret')(function* (
     secrets,
     store.write({
       name: options.name,
-      value: Redacted.make(options.value),
+      value: options.value,
       comment: definition.description,
       stage,
     }),

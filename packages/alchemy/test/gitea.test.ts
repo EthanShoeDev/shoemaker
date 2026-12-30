@@ -1,6 +1,4 @@
-// oxlint-disable-next-line effecttsgo/node-builtin-import -- a real HTTP server stands in for Gitea: a renamed repository's redirect is followed by fetch
-import { createServer, type Server } from 'node:http';
-
+import { NodeHttpServer } from '@effect/platform-node';
 import { assert, describe, it } from '@effect/vitest';
 import { adopt } from 'alchemy/AdoptPolicy';
 import { provideFreshArtifactStore } from 'alchemy/Artifacts';
@@ -15,10 +13,12 @@ import * as Config from 'effect/Config';
 import * as ConfigProvider from 'effect/ConfigProvider';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
+import * as HttpServer from 'effect/http/HttpServer';
+import * as HttpServerRequest from 'effect/http/HttpServerRequest';
+import * as HttpServerResponse from 'effect/http/HttpServerResponse';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as Order from 'effect/Order';
-import * as Predicate from 'effect/Predicate';
 import * as Rec from 'effect/Record';
 import * as Redacted from 'effect/Redacted';
 import * as Schema from 'effect/Schema';
@@ -46,8 +46,6 @@ const Body = Schema.fromJsonString(
     value: Schema.optional(Schema.String),
   }),
 );
-
-const Json = Schema.fromJsonString(Schema.Unknown);
 
 interface Reply {
   readonly status: number;
@@ -212,50 +210,32 @@ const makeGitea = () => {
     };
   };
 
-  const server = Effect.acquireRelease(
-    Effect.callback<Server>((resume) => {
-      const http = createServer((request, response) => {
-        let text = '';
-        request.on('data', (chunk) => {
-          text += String(chunk);
-        });
-        request.on('end', () => {
-          const method = request.method ?? '';
-          const url = new URL(request.url ?? '', 'http://gitea.test');
-          sent.push(`${method} ${url.pathname}`);
+  const server = HttpServer.serveEffect(
+    Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
+      const text = yield* request.text;
+      const url = new URL(request.url, 'http://gitea.test');
+      sent.push(`${request.method} ${url.pathname}`);
 
-          const reply =
-            request.headers.authorization === `token ${TOKEN}`
-              ? answer(
-                  method,
-                  url,
-                  Option.getOrElse(Schema.decodeOption(Body)(text), () => ({})),
-                )
-              : failed(401, 'invalid token');
+      const reply =
+        request.headers.authorization === `token ${TOKEN}`
+          ? answer(
+              request.method,
+              url,
+              Option.getOrElse(Schema.decodeOption(Body)(text), () => ({})),
+            )
+          : failed(401, 'invalid token');
 
-          const headers = { 'content-type': 'application/json' };
+      const options = {
+        status: reply.status,
+        headers:
+          reply.location === undefined ? {} : { location: reply.location },
+      };
 
-          response.writeHead(
-            reply.status,
-            reply.location === undefined
-              ? headers
-              : { ...headers, location: reply.location },
-          );
-          response.end(
-            reply.json === undefined
-              ? undefined
-              : Option.getOrUndefined(Schema.encodeOption(Json)(reply.json)),
-          );
-        });
-      });
-
-      http.listen(0, '127.0.0.1', () => resume(Effect.succeed(http)));
+      return reply.json === undefined
+        ? HttpServerResponse.empty(options)
+        : yield* HttpServerResponse.json(reply.json, options);
     }),
-    (http) =>
-      Effect.callback<void>((resume) => {
-        http.close(() => resume(Effect.void));
-        http.closeAllConnections();
-      }),
   );
 
   return { repo, rename, sent, server };
@@ -266,8 +246,12 @@ type Fake = ReturnType<typeof makeGitea>;
 /** A stack's deploys to the fake, sharing one state. */
 const deployer = (fake: Fake) =>
   Effect.gen(function* () {
-    const address = (yield* fake.server).address();
-    const port = Predicate.hasProperty(address, 'port') ? address.port : 0;
+    const http = yield* Layer.build(NodeHttpServer.layerTest);
+    yield* fake.server.pipe(Effect.provideContext(http));
+
+    const url = yield* HttpServer.addressFormattedWith(Effect.succeed).pipe(
+      Effect.provideContext(http),
+    );
 
     const services = yield* Layer.build(
       Layer.mergeAll(
@@ -292,7 +276,7 @@ const deployer = (fake: Fake) =>
             ConfigProvider.layer(
               ConfigProvider.fromEnv({
                 env: {
-                  GITEA_URL: `http://127.0.0.1:${port}/`,
+                  GITEA_URL: `${url}/`,
                   GITEA_TOKEN: token,
                 },
               }),

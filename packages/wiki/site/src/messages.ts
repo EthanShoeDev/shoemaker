@@ -2,7 +2,6 @@ import { Schema } from 'effect';
 import { UiSchema } from 'effect/ui';
 
 import { SiteRoute } from './routes.ts';
-import { Hit, SearchIndex } from './search.ts';
 
 /** The reader's theme: `auto` follows the system. */
 export const Theme = Schema.Literals(['auto', 'light', 'dark']);
@@ -20,12 +19,9 @@ export const syncedGroup = (syncKey: string) => `sync:${syncKey}`;
 export const AppMessage = UiSchema.TaggedEnum({
   ChangedRoute: { route: SiteRoute },
   ChangedQuery: { value: Schema.String },
-  LoadedIndex: { index: SearchIndex },
-  FailedIndex: {},
   OpenedSearch: {},
   ClosedSearch: {},
-  MovedSelection: { by: Schema.Int },
-  ChoseResult: {},
+  ChoseResult: { href: Schema.String },
   LoadedPreferences: { theme: Theme, tabs: TabChoices },
   ChoseTheme: { theme: Theme },
   ChoseTab: { group: Schema.String, label: Schema.String },
@@ -33,7 +29,7 @@ export const AppMessage = UiSchema.TaggedEnum({
   CopiedCode: { key: Schema.String },
   ClearedCopy: { key: Schema.String },
   ToggledMenu: {},
-  ReadHeading: { slug: Schema.String },
+  ChangedHeading: { slug: Schema.String, onScreen: Schema.Boolean },
 });
 
 export type AppMessage = typeof AppMessage.Type;
@@ -41,16 +37,13 @@ export type AppMessage = typeof AppMessage.Type;
 export const Model = Schema.Struct({
   route: SiteRoute,
   query: Schema.String,
-  index: Schema.Option(SearchIndex),
-  indexState: Schema.Literals(['Idle', 'Loading', 'Loaded', 'Failed']),
-  hits: Schema.Array(Hit),
   searchOpen: Schema.Boolean,
-  /** The search result the arrow keys are on. */
-  selected: Schema.Int,
   theme: Theme,
   tabs: TabChoices,
   copied: Schema.Array(Schema.String),
   menuOpen: Schema.Boolean,
+  /** The headings under the header, where one counts as being read. */
+  visible: Schema.Array(Schema.String),
   /** The heading being read, which the contents highlight. */
   reading: Schema.Option(Schema.String),
 });

@@ -10,6 +10,7 @@ import {
   Result,
   Schema,
   String,
+  Codegen,
 } from 'effect';
 import { Markdown } from 'effect/ui/html';
 import {
@@ -185,20 +186,10 @@ export const siteModuleOf = Effect.fnUntraced(function* (
     boardUrl: boardUrl ?? null,
   };
 
-  const loaders = yield* Effect.forEach(
+  const loaders = Array.map(
     allOf(site),
-    (page) =>
-      Effect.map(
-        Effect.all(
-          [
-            Schema.encodeEffect(Json)(page.address),
-            Schema.encodeEffect(Json)(`${PAGE_MODULE}${page.address}`),
-          ],
-          { concurrency: 1 },
-        ),
-        ([address, module]) => `  ${address}: () => import(${module}),`,
-      ),
-    { concurrency: 1 },
+    ({ address }) =>
+      `  ${Codegen.literal(address)}: () => import(${Codegen.literal(`${PAGE_MODULE}${address}`)}),`,
   );
 
   const json = yield* Schema.encodeEffect(Json)(data);
@@ -286,12 +277,8 @@ export const searchIndexOf = (site: Site) =>
   Schema.encodeEffect(Json)(Array.map(allOf(site), searchEntryOf));
 
 /** `virtual:wiki/config`: the host's config, or none. */
-export const configModuleOf = (configFile: Option.Option<string>) =>
-  Option.match(configFile, {
-    onNone: () => Effect.succeed('export default {};\n'),
-    onSome: (file) =>
-      Effect.map(
-        Schema.encodeEffect(Json)(file),
-        (name) => `export { default } from ${name};\n`,
-      ),
-  });
+export const configModuleOf = Option.match({
+  onNone: () => 'export default {};\n',
+  onSome: (file: string) =>
+    `export { default } from ${Codegen.literal(file)};\n`,
+});

@@ -88,6 +88,7 @@ export default defineConfig(
         // in.
         files: [
           'packages/cli/test/changelogs.test.ts',
+          'packages/cli/test/npm-registry.test.ts',
           'packages/cli/test/e2e.test.ts',
           'packages/cli/test/preview-builds.ts',
           'packages/cli/test/board-install.ts',

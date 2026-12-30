@@ -51,9 +51,10 @@ export const pinTarballs = Effect.fnUntraced(function* (
 ) {
   const manifest = yield* readJsonObject(manifestPath);
   manifest.overrides = Record.fromEntries(
-    Array.sort(
+    Array.sortWith(
       Record.toEntries({ ...stringRecord(manifest.overrides), ...overrides }),
-      Order.mapInput(Order.String, ([name]: readonly [string, string]) => name),
+      ([name]) => name,
+      Order.String,
     ),
   );
   yield* writeJson(manifestPath, manifest);

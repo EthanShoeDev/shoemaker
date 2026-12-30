@@ -5,7 +5,10 @@ const rootCache = new Map<string, string | null>();
 const nameCache = new Map<string, string | null>();
 
 /** The nearest ancestor directory (inclusive) that holds a package.json. */
-export const findPackageRoot = (startDir: string) => {
+export const findPackageRoot = (directory: string) => {
+  // On Windows a language server passes `c:/a/b` and the CLI `c:\a\b`; one
+  // spelling keeps roots comparable.
+  const startDir = path.resolve(directory);
   const cached = rootCache.get(startDir);
 
   if (cached !== undefined) return cached;

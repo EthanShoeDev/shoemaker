@@ -9,11 +9,7 @@ import {
   type Credentials,
 } from '@distilled.cloud/infisical/Credentials';
 import { resolveProviderConfig } from 'alchemy/Auth/Resolve';
-import {
-  CredentialsConfig,
-  type SecretsEntry,
-  type SecretsLayer,
-} from 'alchemy/Secrets/Provider';
+import { CredentialsConfig, type SecretsEntry } from 'alchemy/Secrets/Provider';
 import * as Effect from 'effect/Effect';
 import * as Layer from 'effect/Layer';
 import * as Predicate from 'effect/Predicate';
@@ -25,6 +21,7 @@ import {
   type Store,
   type WriteRequest,
 } from '../../secrets/src/secret.ts';
+import { entryLayer } from '../../stack-secrets/src/load.ts';
 
 /** Where a stage's values live in Infisical. */
 export interface InfisicalTarget {
@@ -53,11 +50,6 @@ const isUUID = Schema.is(Schema.String.check(Schema.isUUID()));
 const describe = ({ project, environment, path }: InfisicalTarget) =>
   `Infisical project ${project} environment ${environment}${path === undefined || path === '/' ? '' : ` folder ${path}`}`;
 
-const messageOf = (cause: unknown) =>
-  Predicate.hasProperty(cause, 'message') && Predicate.isString(cause.message)
-    ? cause.message
-    : String(cause);
-
 /** A failed request, named by its target and never by a value. */
 const failure =
   (target: InfisicalTarget, action: string) =>
@@ -67,21 +59,6 @@ const failure =
         ? `Infisical refused to ${action} in ${describe(target)}: ${cause.message}. The identity your alchemy profile logs in as needs write access there.`
         : `Infisical could not ${action} in ${describe(target)}: ${cause.message}`,
     });
-
-const isSecretsProvider = (
-  entry: SecretsEntry,
-): entry is Extract<SecretsEntry, { readonly layer: SecretsLayer }> =>
-  Predicate.hasProperty(entry, '_tag') && Predicate.hasProperty(entry, 'layer');
-
-/** Build the guard once and release it, failing as it does. */
-const runGuard = (entry: SecretsEntry) =>
-  // oxlint-disable-next-line effecttsgo/any-unknown-in-error-context -- Alchemy's SecretsLayer leaves a provider's failure untyped; this is where it gets a type
-  (isSecretsProvider(entry) ? entry.layer : entry).pipe(
-    Layer.fresh,
-    Layer.build,
-    Effect.scoped,
-    Effect.mapError((cause) => StoreError.make({ message: messageOf(cause) })),
-  );
 
 /**
  * A client logged in as `Infisical.Secrets` logs in: environment credentials
@@ -104,7 +81,7 @@ const client = (options: InfisicalStoreOptions) =>
       }).pipe(
         Effect.mapError((cause) =>
           StoreError.make({
-            message: `Could not log in to Infisical: ${messageOf(cause)}`,
+            message: `Could not log in to Infisical: ${Predicate.hasProperty(cause, 'message') && Predicate.isString(cause.message) ? cause.message : String(cause)}`,
           }),
         ),
       ),
@@ -113,7 +90,14 @@ const client = (options: InfisicalStoreOptions) =>
     Layer.provide(
       options.guard === undefined
         ? Layer.empty
-        : Layer.effectDiscard(runGuard(options.guard)),
+        : // Built once and released, failing as it does.
+          entryLayer(options.guard).pipe(
+            Layer.fresh,
+            Layer.build,
+            Effect.scoped,
+            Effect.mapError(({ message }) => StoreError.make({ message })),
+            Layer.effectDiscard,
+          ),
     ),
     Layer.provide(CredentialsConfig),
   );
@@ -163,17 +147,24 @@ export const InfisicalStore = (
     type: 'shared' as const,
   });
 
+  const isPresent = (
+    target: InfisicalTarget,
+    projectId: string,
+    name: string,
+  ) =>
+    infisical
+      .getSecretByNameV4({
+        ...request(target, projectId, name),
+        viewSecretValue: false,
+      })
+      .pipe(
+        Effect.as(true),
+        Effect.catchTag('NotFound', () => Effect.succeed(false)),
+      );
+
   const exists = (name: string, stage: string) =>
     withClient(stage, `read ${name}`, (target, projectId) =>
-      infisical
-        .getSecretByNameV4({
-          ...request(target, projectId, name),
-          viewSecretValue: false,
-        })
-        .pipe(
-          Effect.as(true),
-          Effect.catchTag('NotFound', () => Effect.succeed(false)),
-        ),
+      isPresent(target, projectId, name),
     );
 
   const write = ({ name, value, comment, stage }: WriteRequest) =>
@@ -184,15 +175,7 @@ export const InfisicalStore = (
           secretValue: Redacted.value(value),
         };
 
-        const present = yield* infisical
-          .getSecretByNameV4({
-            ...request(target, projectId, name),
-            viewSecretValue: false,
-          })
-          .pipe(
-            Effect.as(true),
-            Effect.catchTag('NotFound', () => Effect.succeed(false)),
-          );
+        const present = yield* isPresent(target, projectId, name);
 
         const response = present
           ? yield* infisical.updateSecretV4({ ...base, secretComment: comment })

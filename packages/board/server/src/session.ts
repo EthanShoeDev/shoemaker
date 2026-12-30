@@ -8,6 +8,7 @@ import {
   Schema,
   String,
 } from 'effect';
+import { Mac } from 'effect/crypto';
 import {
   Cookies,
   Headers,
@@ -41,20 +42,11 @@ export const BoardTokenLive = Layer.effect(
   }),
 );
 
+const utf8 = new TextEncoder();
+
 /** Compare in constant time, so a wrong token's prefix tells nothing. */
-const sameToken = (a: string, b: string) => {
-  // oxlint-disable-next-line no-bitwise -- XOR folds every difference in without a branch, which keeps the comparison constant-time
-  let diff = a.length ^ b.length;
-
-  for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    const unitA = Option.getOrElse(String.codePointAt(a, i), () => 0);
-    const unitB = Option.getOrElse(String.codePointAt(b, i), () => 0);
-    // oxlint-disable-next-line no-bitwise -- as above
-    diff |= unitA ^ unitB;
-  }
-
-  return diff === 0;
-};
+const sameToken = (a: string, b: string) =>
+  Mac.timingSafeEqual(utf8.encode(a), utf8.encode(b));
 
 const cookieOf = (headers: Headers.Headers, name: string) =>
   Option.flatMap(Headers.get(headers, 'cookie'), (cookie) =>
@@ -159,22 +151,15 @@ export const sessionRoute = Effect.gen(function* () {
 
   if (request.method === 'DELETE') {
     return HttpServerResponse.empty({ status: 204 }).pipe(
-      HttpServerResponse.setCookieUnsafe(TOKEN_COOKIE, '', {
-        ...options,
-        maxAge: 0,
-      }),
-      HttpServerResponse.setCookieUnsafe(ACTOR_COOKIE, '', {
-        ...options,
-        maxAge: 0,
-      }),
+      HttpServerResponse.expireCookieUnsafe(TOKEN_COOKIE, options),
+      HttpServerResponse.expireCookieUnsafe(ACTOR_COOKIE, options),
     );
   }
 
   if (request.method !== 'POST')
     return HttpServerResponse.empty({ status: 405 });
 
-  const body = yield* request.json.pipe(
-    Effect.flatMap(Schema.decodeUnknownEffect(SignIn)),
+  const body = yield* HttpServerRequest.schemaBodyJson(SignIn).pipe(
     Effect.option,
   );
 

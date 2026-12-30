@@ -540,8 +540,9 @@ It accepts Alchemy's `--stage` (defaults to `$ALCHEMY_STAGE` or `dev_$USER`),
 (`alchemy.run.ts`) and `--log-level`. Values are merged in the stack's
 `secrets` order (with the shell's environment last unless `Secrets.ProcessEnv`
 places it elsewhere), `ALCHEMY_STAGE` is set to the loaded stage, and loaded
-values of 8 or more characters are replaced with `<redacted>` in piped
-stdout/stderr while interactive TTY streams pass through untouched.
+values of 8 or more characters, also as base64 or escaped in JSON, are replaced
+with `<redacted>` in piped stdout/stderr while interactive TTY streams pass
+through untouched.
 
 `--only NAME,...` passes the command the shell's environment plus just the
 named loaded values, without `ALCHEMY_STAGE`. It fails before starting the

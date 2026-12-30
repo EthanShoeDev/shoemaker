@@ -1,17 +1,20 @@
-// oxlint-disable-next-line effecttsgo/node-builtin-import -- a listener, not a client: Infisical's page posts to this process
-import * as http from 'node:http';
-
 import { browserOAuth } from 'alchemy/Auth/BrowserOAuth';
 import { UserFacingError } from 'alchemy/UserFacingError';
+import { httpServer } from 'alchemy/Util/PlatformServices';
+import * as ByteSize from 'effect/ByteSize';
 import * as Clock from 'effect/Clock';
+import * as Context from 'effect/Context';
 import * as DateTime from 'effect/DateTime';
 import * as Deferred from 'effect/Deferred';
 import * as Effect from 'effect/Effect';
 import * as Base64 from 'effect/encoding/Base64';
 import * as Base64Url from 'effect/encoding/Base64Url';
+import * as HttpIncomingMessage from 'effect/http/HttpIncomingMessage';
+import * as HttpServer from 'effect/http/HttpServer';
+import * as HttpServerRequest from 'effect/http/HttpServerRequest';
+import * as HttpServerResponse from 'effect/http/HttpServerResponse';
+import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
-import * as Predicate from 'effect/Predicate';
-import * as Queue from 'effect/Queue';
 import * as Redacted from 'effect/Redacted';
 import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
@@ -39,7 +42,11 @@ export interface InfisicalLogin {
 }
 
 const LOGIN_TIMEOUT = '5 minutes';
-const MAX_BODY_BYTES = 64 * 1024;
+const MAX_BODY = ByteSize.kibibytes(64);
+
+// The page sends a few kilobytes over loopback. Closing the listener waits for
+// open requests, so one that stalls must not hold up the login for long.
+const BODY_TIMEOUT = '3 seconds';
 
 // `JTWToken` is Infisical's own spelling.
 const Handoff = Schema.fromJsonString(
@@ -93,37 +100,6 @@ export const parsePastedLogin = (input: string) =>
     parseHandoff,
   );
 
-const readBody = (request: http.IncomingMessage) =>
-  Effect.callback<string, InfisicalLoginError>((resume) => {
-    const chunks: Array<Buffer> = [];
-    let size = 0;
-
-    const fail = () => {
-      resume(
-        Effect.fail(
-          InfisicalLoginError.make({
-            message: "Could not read Infisical's login response.",
-          }),
-        ),
-      );
-    };
-
-    request.on('data', (chunk: Buffer) => {
-      size += chunk.length;
-
-      if (size > MAX_BODY_BYTES) {
-        request.pause();
-        fail();
-      } else {
-        chunks.push(chunk);
-      }
-    });
-    request.on('end', () => {
-      resume(Effect.succeed(Buffer.concat(chunks).toString('utf-8')));
-    });
-    request.on('error', fail);
-  });
-
 /**
  * Listen on a free loopback port for the token Infisical's page sends. Only
  * a request from the instance's own origin counts, so no other page open in the
@@ -144,21 +120,17 @@ export const startBrowserLogin = Effect.fn('infisical.startBrowserLogin')(
     const { origin } = parsed;
     const received = yield* Deferred.make<InfisicalLogin>();
 
-    const requests = yield* Queue.unbounded<{
-      readonly request: http.IncomingMessage;
-      readonly response: http.ServerResponse;
-    }>();
+    const respond = Effect.gen(function* () {
+      const request = yield* HttpServerRequest.HttpServerRequest;
 
-    const respond = Effect.fn('infisical.loginCallback')(function* (
-      request: http.IncomingMessage,
-    ) {
       if (request.headers.origin !== origin) return 403;
 
       if (request.method === 'OPTIONS') return 204;
 
       if (request.method !== 'POST') return 405;
 
-      return yield* readBody(request).pipe(
+      return yield* request.text.pipe(
+        Effect.timeout(BODY_TIMEOUT),
         Effect.flatMap(parseHandoff),
         Effect.flatMap((login) => Deferred.succeed(received, login)),
         Effect.as(200),
@@ -167,36 +139,19 @@ export const startBrowserLogin = Effect.fn('infisical.startBrowserLogin')(
       );
     });
 
-    const server = yield* Effect.acquireRelease(
-      Effect.callback<http.Server, InfisicalLoginError>((resume) => {
-        const listener = http.createServer((request, response) => {
-          Queue.offerUnsafe(requests, { request, response });
-        });
-
-        listener.once('error', (cause) => {
-          resume(
-            Effect.fail(
-              InfisicalLoginError.make({
-                message: `Could not listen for Infisical's login: ${cause.message}`,
-              }),
-            ),
-          );
-        });
-        listener.listen(0, '127.0.0.1', () => {
-          resume(Effect.succeed(listener));
-        });
-      }),
-      (listener) =>
-        // Lets the page's last response finish; every one closes its connection.
-        Effect.sync(() => {
-          listener.close();
+    const listener = yield* Layer.build(httpServer(0)).pipe(
+      Effect.mapError(({ cause }) =>
+        InfisicalLoginError.make({
+          message: `Could not listen for Infisical's login: ${String(cause)}`,
         }),
+      ),
     );
 
-    yield* Queue.take(requests).pipe(
-      Effect.flatMap(({ request, response }) =>
-        Effect.map(respond(request), (status) => {
-          response.writeHead(status, {
+    yield* respond.pipe(
+      Effect.map((status) =>
+        HttpServerResponse.empty({
+          status,
+          headers: {
             'access-control-allow-origin': origin,
             'access-control-allow-credentials': 'true',
             'access-control-allow-methods': 'POST, OPTIONS',
@@ -205,16 +160,16 @@ export const startBrowserLogin = Effect.fn('infisical.startBrowserLogin')(
             'access-control-allow-private-network': 'true',
             vary: 'Origin',
             connection: 'close',
-          });
-          response.end();
+          },
         }),
       ),
-      Effect.forever,
-      Effect.forkScoped,
+      Effect.provideService(HttpIncomingMessage.MaxBodySize, MAX_BODY),
+      HttpServer.serveEffect(),
+      Effect.provideContext(listener),
     );
 
-    const address = server.address();
-    const port = Predicate.hasProperty(address, 'port') ? address.port : 0;
+    const { address } = Context.get(listener, HttpServer.HttpServer);
+    const port = 'port' in address ? address.port : 0;
 
     return {
       url: `${origin}/login?callback_port=${port}`,

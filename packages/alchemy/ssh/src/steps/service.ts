@@ -1,8 +1,6 @@
 import * as Arr from 'effect/Array';
 import * as Effect from 'effect/Effect';
-import * as Option from 'effect/Option';
 import * as Rec from 'effect/Record';
-import * as Str from 'effect/String';
 
 import { quote } from '../internal/quote.ts';
 import {
@@ -13,7 +11,7 @@ import {
   type Step,
   type StepPolicy,
 } from '../recipe.ts';
-import { runOrFail } from './internal.ts';
+import { keyValues, runOrFail } from './internal.ts';
 
 export interface ServiceInput {
   /** The systemd unit, e.g. `nginx` or `nginx.service`. */
@@ -39,19 +37,6 @@ const TOGGLEABLE = new Set(['enabled', 'disabled']);
 const isActive = (state: string) =>
   state === 'active' || state === 'activating';
 
-/** `systemctl show -p …` output (`Key=value` lines) as a record. */
-export const parseSystemctlShow = (stdout: string): Record<string, string> =>
-  Rec.fromEntries(
-    Arr.map(
-      Arr.filter(Str.split(stdout, '\n'), (line) => Str.includes('=')(line)),
-      (line) => {
-        const eq = Option.getOrElse(Str.indexOf('=')(line), () => -1);
-
-        return [Str.slice(0, eq)(line), Str.slice(eq + 1)(line)] as const;
-      },
-    ),
-  );
-
 export const makeServiceStep = (input: ServiceInput): Step<ServiceOutput> => {
   const step = { kind: 'service', name: input.name };
   const root = { sudo: true };
@@ -63,7 +48,7 @@ export const makeServiceStep = (input: ServiceInput): Step<ServiceOutput> => {
       `systemctl show -p LoadState -p ActiveState -p UnitFileState -p NeedDaemonReload ${unit}`,
     ),
     (result) => {
-      const props = parseSystemctlShow(result.stdout);
+      const props = keyValues(result.stdout);
 
       return {
         loadState: props.LoadState ?? '',

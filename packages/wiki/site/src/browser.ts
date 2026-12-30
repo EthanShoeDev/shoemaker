@@ -1,30 +1,20 @@
 import {
-  Array,
-  Context,
   Effect,
+  Function,
   Layer,
   Option,
-  Predicate,
-  Queue,
   Record,
   Schema,
-  Stream,
   String,
 } from 'effect';
-import { Command, Component } from 'effect/ui';
+import { KeyValueStore } from 'effect/persistence';
+import { Command, Component, Router } from 'effect/ui';
 
-import {
-  AppMessage,
-  TabChoices,
-  Theme,
-  type Theme as ThemeType,
-} from './messages.ts';
+import { AppMessage, TabChoices, Theme } from './messages.ts';
 
 /** Where the browser keeps the reader's choices. */
 export const THEME_KEY = 'wiki:theme';
 const TABS_KEY = 'wiki:tabs';
-
-const StoredTabs = Schema.fromJsonString(TabChoices);
 
 /** Reads the reader's stored theme and synced tab choices. */
 export class LoadPreferences extends Command.Service<LoadPreferences>()(
@@ -53,152 +43,82 @@ export class FollowLink extends Command.Service<FollowLink>()(
   { args: { href: Schema.String } },
 ) {}
 
-/** Ends a copy's "Copied" after a moment. */
+/** Ends a copy's "Copied" after a moment; a newer copy starts the wait again. */
 export const ClearCopy = Command.make(
   'shoemaker-wiki/site/src/browser/ClearCopy',
-  { args: { key: Schema.String } },
+  { args: { key: Schema.String }, mode: 'switch', group: ['key'] },
   ({ key }) =>
     Effect.as(Effect.sleep('2 seconds'), AppMessage.ClearedCopy({ key })),
 );
 
-/** The heading the reader is at, as they scroll. */
-export class ReadingPosition extends Context.Service<
-  ReadingPosition,
-  {
-    /** Each time the first heading in view changes, its slug. */
-    readonly follow: (slugs: ReadonlyArray<string>) => Stream.Stream<string>;
-  }
->()('shoemaker-wiki/site/src/browser/ReadingPosition') {}
+// Browsers that block storage throw on reading `localStorage`.
+const layerStorage = KeyValueStore.layerStorage(
+  () => globalThis.localStorage,
+).pipe(Layer.catchCause(() => KeyValueStore.layerMemory));
 
-const storage = () =>
-  Option.liftThrowable(() => globalThis.localStorage)().pipe(
-    Option.filter(Predicate.isNotNullish),
-  );
+export const isTheme = Schema.is(Theme);
 
-const isTheme = Schema.is(Theme);
+const layerPreferences = Layer.mergeAll(
+  LoadPreferences.toLayer(
+    Effect.map(KeyValueStore.KeyValueStore, (store) =>
+      Effect.fn('LoadPreferences')(function* () {
+        const theme = yield* store
+          .get(THEME_KEY)
+          .pipe(Effect.orElseSucceed(() => undefined));
 
-const nextFrame = Effect.callback<void>((resume) => {
-  globalThis.requestAnimationFrame(() => resume(Effect.void));
-});
+        const tabs = yield* KeyValueStore.toSchemaStore(store, TabChoices)
+          .get(TABS_KEY)
+          .pipe(Effect.orElseSucceed(Option.none));
 
-/** The services in the browser. */
-export const layerBrowser = Layer.mergeAll(
-  LoadPreferences.toLayer(() =>
-    Effect.sync(() => {
-      const store = storage();
-
-      const theme = Option.flatMap(store, (local) =>
-        Option.fromNullishOr(local.getItem(THEME_KEY)),
-      ).pipe(
-        Option.filter(isTheme),
-        Option.getOrElse((): ThemeType => 'auto'),
-      );
-
-      const tabs = Option.flatMap(store, (local) =>
-        Option.fromNullishOr(local.getItem(TABS_KEY)),
-      ).pipe(
-        Option.flatMap(Schema.decodeOption(StoredTabs)),
-        Option.getOrElse(() => ({})),
-      );
-
-      return AppMessage.LoadedPreferences({ theme, tabs });
-    }),
-  ),
-  SavePreferences.toLayer(
-    Effect.fn('SavePreferences')(function* ({ theme, tabs }) {
-      const root = globalThis.document.documentElement;
-
-      const stored = yield* Effect.option(
-        Schema.encodeEffect(StoredTabs)(tabs),
-      );
-
-      if (theme === 'auto') delete root.dataset.theme;
-      else root.dataset.theme = theme;
-
-      Option.map(storage(), (local) => {
-        local.setItem(THEME_KEY, theme);
-        Option.map(stored, (text) => local.setItem(TABS_KEY, text));
-      });
-    }),
-  ),
-  CopyCode.toLayer(({ key, code }) =>
-    // A page without clipboard access copies nothing and says nothing.
-    Effect.promise(() =>
-      globalThis.navigator.clipboard
-        .writeText(code)
-        .then(() => true)
-        .catch(() => false),
-    ).pipe(
-      Effect.map((copied) =>
-        copied ? AppMessage.CopiedCode({ key }) : Component.noop,
-      ),
+        return AppMessage.LoadedPreferences({
+          theme: isTheme(theme) ? theme : 'auto',
+          tabs: Option.getOrElse(tabs, () => ({})),
+        });
+      }),
     ),
   ),
-  FollowLink.toLayer(({ href }) =>
-    Effect.sync(() => {
-      const link = Array.findFirst(
-        globalThis.document.querySelectorAll<HTMLAnchorElement>(
-          '[data-search-results] a',
-        ),
-        (anchor) => anchor.getAttribute('href') === href,
-      );
+  SavePreferences.toLayer(
+    Effect.map(KeyValueStore.KeyValueStore, (store) =>
+      Effect.fn('SavePreferences')(function* ({ theme, tabs }) {
+        const root = globalThis.document.documentElement;
 
-      Option.map(link, (anchor) => anchor.click());
-    }),
+        if (theme === 'auto') delete root.dataset.theme;
+        else root.dataset.theme = theme;
+
+        // Full storage forgets the choice; the page still shows it. The theme
+        // is a raw string, which the script in index.html reads.
+        yield* store.set(THEME_KEY, theme).pipe(Effect.ignore);
+        yield* KeyValueStore.toSchemaStore(store, TabChoices)
+          .set(TABS_KEY, tabs)
+          .pipe(Effect.ignore);
+      }),
+    ),
   ),
-  Layer.succeed(ReadingPosition, {
-    follow: (slugs) =>
-      Stream.callback<string>(
-        Effect.fnUntraced(function* (queue) {
-          // The page's headings are in the document once its render commits.
-          yield* nextFrame;
+).pipe(Layer.provide(layerStorage));
 
-          const headings = Array.flatMap(slugs, (slug) =>
-            Option.toArray(
-              Option.fromNullishOr(
-                globalThis.document.querySelector(`#${slug}`),
-              ),
-            ),
-          );
-
-          const visible = new Set<string>();
-
-          const observer = new IntersectionObserver(
-            (entries) => {
-              for (const entry of entries) {
-                if (entry.isIntersecting) visible.add(entry.target.id);
-                else visible.delete(entry.target.id);
-              }
-
-              Option.map(
-                Array.findFirst(slugs, (slug) => visible.has(slug)),
-                (slug) => Queue.offerUnsafe(queue, slug),
-              );
-            },
-            // The band under the header where a heading counts as being read.
-            { rootMargin: '-64px 0px -66% 0px' },
-          );
-
-          yield* Effect.acquireRelease(
-            Effect.sync(() => {
-              for (const heading of headings) observer.observe(heading);
-            }),
-            () => Effect.sync(() => observer.disconnect()),
-          );
-        }),
-      ).pipe(Stream.changes),
-  }),
-);
-
-/** The services while a page is prerendered: none of them does anything. */
-export const layerServer = Layer.mergeAll(
-  LoadPreferences.toLayer(() =>
-    Effect.succeed(AppMessage.LoadedPreferences({ theme: 'auto', tabs: {} })),
+/** What the app's commands do. None runs while a page is prerendered. */
+export const layerCommands = Layer.mergeAll(
+  layerPreferences,
+  CopyCode.toLayer(({ key, code }) =>
+    // A page without clipboard access copies nothing and says nothing.
+    Effect.tryPromise({
+      try: () => globalThis.navigator.clipboard.writeText(code),
+      catch: () => Component.noop,
+    }).pipe(
+      Effect.match({
+        onFailure: Function.identity,
+        onSuccess: () => AppMessage.CopiedCode({ key }),
+      }),
+    ),
   ),
-  SavePreferences.toLayer(() => Effect.void),
-  CopyCode.toLayer(() => Effect.succeed(Component.noop)),
-  FollowLink.toLayer(() => Effect.void),
-  Layer.succeed(ReadingPosition, { follow: () => Stream.empty }),
+  FollowLink.toLayer(
+    Effect.map(
+      Router.Router,
+      (router) =>
+        ({ href }) =>
+          router.navigate(href),
+    ),
+  ),
 );
 
 /** The tab choices worth keeping: synced groups only. */

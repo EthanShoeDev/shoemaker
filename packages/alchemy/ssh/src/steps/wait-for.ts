@@ -51,7 +51,9 @@ export const makeWaitForStep = (input: WaitForInput): Step<ExecResult> => {
   const satisfied = input.until ?? ((result: ExecResult) => result.code === 0);
   const interval = input.interval ?? '10 seconds';
 
-  const failed = (message: string, result: ExecResult) =>
+  const notMet = `condition not met within ${Duration.format(Duration.fromInputUnsafe(input.timeout))}${input.onTimeout === undefined ? '' : `: ${input.onTimeout}`}`;
+
+  const failed = (message: string, result?: ExecResult) =>
     StepFailed.make({
       message: `waitFor[${input.name}]: ${message}`,
       kind: step.kind,
@@ -109,16 +111,13 @@ export const makeWaitForStep = (input: WaitForInput): Step<ExecResult> => {
             Schedule.upTo({ duration: input.timeout }),
           ),
         }),
-        Effect.catchTag(
-          'shoemaker-alchemy/ssh/src/steps/wait-for/NotYet',
-          (error) =>
-            Effect.fail(
-              failed(
-                `condition not met within ${Duration.format(Duration.fromInputUnsafe(input.timeout))}${input.onTimeout === undefined ? '' : `: ${input.onTimeout}`}`,
-                error.result,
-              ),
-            ),
-        ),
+        Effect.catchTags({
+          'shoemaker-alchemy/ssh/src/steps/wait-for/NotYet': (error) =>
+            Effect.fail(failed(notMet, error.result)),
+          // The last probe hung, so there is no result to show.
+          'shoemaker-alchemy/ssh/src/errors/ExecTimeout': (error) =>
+            Effect.fail(failed(`${notMet} (${error.message})`)),
+        }),
       );
 
       return applied(result);

@@ -62,10 +62,8 @@ const roundTrip = (config: ShoemakerConfig) =>
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const dir = yield* fs.makeTempDirectoryScoped();
-    yield* fs.writeFileString(
-      path.join(dir, CONFIG_PATH),
-      renderConfigFile(config),
-    );
+    const configText = yield* renderConfigFile(config);
+    yield* fs.writeFileString(path.join(dir, CONFIG_PATH), configText);
 
     return yield* loadConfig(dir);
   });
@@ -106,7 +104,7 @@ describe('shoemaker.config.ts', () => {
 
       const ownCiLoaded = yield* roundTrip(ownCi);
       assert.deepStrictEqual(ownCiLoaded, ownCi);
-      const text = renderConfigFile(deployed);
+      const text = yield* renderConfigFile(deployed);
       const formatted = yield* formatContent(CONFIG_PATH, text);
       assert.strictEqual(formatted, text);
     }).pipe(Effect.provide(BunServices.layer)),
@@ -255,17 +253,15 @@ describe('shoemaker.config.ts', () => {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
       const dir = yield* fs.makeTempDirectoryScoped();
+
+      const configText = yield* renderConfigFile({
+        ...defaultConfig('old'),
+        apps: [{ name: 'site', kind: 'effect-ui' }],
+      });
+
       yield* fs.writeFileString(
         path.join(dir, CONFIG_PATH),
-        String.replace(
-          "kind: 'effect-ui'",
-          "kind: 'foldkit'",
-        )(
-          renderConfigFile({
-            ...defaultConfig('old'),
-            apps: [{ name: 'site', kind: 'effect-ui' }],
-          }),
-        ),
+        String.replace("kind: 'effect-ui'", "kind: 'foldkit'")(configText),
       );
       const error = yield* Effect.flip(loadConfig(dir));
       assert.strictEqual(error._tag, 'shoemaker/config/load/ConfigError');
@@ -396,30 +392,41 @@ describe('shoemaker.config.ts', () => {
   it.effect('renders exactly what oxfmt would', () =>
     Effect.gen(function* () {
       for (const config of [full, defaultConfig('x')]) {
-        const text = renderConfigFile(config);
+        const text = yield* renderConfigFile(config);
         const formattedConfig = yield* formatContent(CONFIG_PATH, text);
         assert.strictEqual(formattedConfig, text);
       }
     }),
   );
 
-  it('is deterministic and imports defineConfig', () => {
-    const text = renderConfigFile(full);
-    assert.strictEqual(text, renderConfigFile({ ...full }));
-    assert.isTrue(
-      String.startsWith(
-        "import { defineConfig } from 'shoemaker/config';\n\nexport default defineConfig({\n",
-      )(text),
-    );
-  });
+  it.effect('is deterministic and imports defineConfig', () =>
+    Effect.gen(function* () {
+      const text = yield* renderConfigFile(full);
+      const again = yield* renderConfigFile({ ...full });
+      assert.strictEqual(text, again);
+      assert.isTrue(
+        String.startsWith(
+          "import { defineConfig } from 'shoemaker/config';\n\nexport default defineConfig({\n",
+        )(text),
+      );
+    }).pipe(Effect.provide(BunServices.layer)),
+  );
 
   it.effect('rejects an invalid config', () =>
     Effect.gen(function* () {
-      const error = yield* Effect.flip(
-        roundTrip({ ...full, name: 'Not Kebab' }),
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped();
+      const valid = yield* renderConfigFile(full);
+
+      yield* fs.writeFileString(
+        path.join(dir, CONFIG_PATH),
+        String.replace(`name: '${full.name}'`, "name: 'Not Kebab'")(valid),
       );
 
+      const error = yield* Effect.flip(loadConfig(dir));
       assert.strictEqual(error._tag, 'shoemaker/config/load/ConfigError');
+      assert.include(error.message, '["name"]');
     }).pipe(Effect.provide(BunServices.layer)),
   );
 
@@ -636,7 +643,7 @@ describe('shoemaker.config.ts', () => {
     Effect.gen(function* () {
       const loaded = yield* roundTrip(adopted);
       assert.deepStrictEqual(loaded, adopted);
-      const text = renderConfigFile(adopted);
+      const text = yield* renderConfigFile(adopted);
       const formatted = yield* formatContent(CONFIG_PATH, text);
       assert.strictEqual(formatted, text);
     }).pipe(Effect.provide(BunServices.layer)),

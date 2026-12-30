@@ -1,4 +1,5 @@
 import { Context, type Effect, Schema } from 'effect';
+import { HttpStatus } from 'effect/http';
 
 import type { MalformedRecord } from './errors.ts';
 
@@ -49,20 +50,28 @@ export class ActionUnaudited extends Schema.TaggedError<
 >()(
   'shoemaker-admin/core/audit/ActionUnaudited',
   { action: Schema.String },
-  { httpApiStatus: 500 },
+  { httpApiStatus: HttpStatus.fromLiteral('InternalServerError') },
 ) {}
 
 // The log could not be read. Says nothing of why, which the server's log holds.
 export class AuditReadFailed extends Schema.TaggedError<
   AuditReadFailed,
   { readonly brand: unique symbol }
->()('shoemaker-admin/core/audit/AuditReadFailed', {}, { httpApiStatus: 500 }) {}
+>()(
+  'shoemaker-admin/core/audit/AuditReadFailed',
+  {},
+  { httpApiStatus: HttpStatus.fromLiteral('InternalServerError') },
+) {}
 
 // A cursor this log did not hand out.
 export class InvalidCursor extends Schema.TaggedError<
   InvalidCursor,
   { readonly brand: unique symbol }
->()('shoemaker-admin/core/audit/InvalidCursor', {}, { httpApiStatus: 400 }) {}
+>()(
+  'shoemaker-admin/core/audit/InvalidCursor',
+  {},
+  { httpApiStatus: HttpStatus.fromLiteral('BadRequest') },
+) {}
 
 // Where entries are kept. `/sql` implements it.
 export class AuditLog extends Context.Service<

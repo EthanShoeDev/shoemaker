@@ -11,7 +11,7 @@ import {
   SemVer,
   String,
 } from 'effect';
-import { Json5 } from 'effect/encoding';
+import { Jsonc } from 'effect/encoding';
 
 // A JSON object as the Record module reads it.
 export type JsonRecord = Record.ReadonlyRecord<string, Schema.Json>;
@@ -24,11 +24,10 @@ export const isJsonArray = (
   value: Schema.Json | undefined,
 ): value is Schema.JsonArray => Array.isArray(value);
 
-// Effect's Jsonc rejects trailing commas, which bun.lock always has. Undefined
-// when the text does not parse, or holds a JSON5 number (Infinity, NaN) JSON
-// has no form for.
+// Trailing commas are allowed: bun.lock always has them. Undefined when the
+// text does not parse.
 export const parseJsonc = (text: string) =>
-  Result.getSuccess(Json5.parse(text)).pipe(
+  Result.getSuccess(Jsonc.parse(text, { allowTrailingComma: true })).pipe(
     Option.flatMap(Schema.decodeUnknownOption(Schema.Json)),
     Option.getOrUndefined,
   );

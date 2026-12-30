@@ -1,4 +1,4 @@
-import { Number, Option, Schema } from 'effect';
+import { DateTime, Option, Schema } from 'effect';
 
 import { ICON_NAMES } from './icons.ts';
 
@@ -6,22 +6,10 @@ const Text = Schema.String.check(Schema.isNonEmpty());
 
 /** Whether `text` is a real `YYYY-MM-DD` calendar date. */
 export const isCalendarDate = (text: string) =>
-  Option.match(Option.fromNullishOr(/^(\d{4})-(\d{2})-(\d{2})$/u.exec(text)), {
-    onNone: () => false,
-    onSome: ([, year = '', month = '', day = '']) =>
-      Number.between({ minimum: 1, maximum: 12 })(globalThis.Number(month)) &&
-      Number.between({
-        minimum: 1,
-        maximum: daysIn(globalThis.Number(year), globalThis.Number(month)),
-      })(globalThis.Number(day)),
-  });
-
-const daysIn = (year: number, month: number) => {
-  if (month === 2)
-    return (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0 ? 29 : 28;
-
-  return month === 4 || month === 6 || month === 9 || month === 11 ? 30 : 31;
-};
+  Option.exists(
+    DateTime.make(text),
+    (date) => DateTime.formatIsoDateUtc(date) === text,
+  );
 
 export const CalendarDate = Schema.String.check(
   Schema.makeFilter((text: string) => isCalendarDate(text), {

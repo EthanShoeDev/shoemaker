@@ -1,5 +1,6 @@
 import { UserFacingError } from 'alchemy/UserFacingError';
 import * as Arr from 'effect/Array';
+import * as Clock from 'effect/Clock';
 import * as Context from 'effect/Context';
 import * as Data from 'effect/Data';
 import * as Duration from 'effect/Duration';
@@ -269,20 +270,22 @@ export const execute = Effect.fn('Ssh.step')(function* <Out>(step: Step<Out>) {
   const name = redact(step.name);
   const label = `${step.kind}[${name}]`;
   yield* Effect.annotateCurrentSpan({ kind: step.kind, step: name });
-  const started = yield* Effect.clockWith((clock) => clock.currentTimeMillis);
+  const started = yield* Clock.monotonicTimeNanos;
 
   const report = (
     status: StepStatus,
     diff?: Check<Out> & { converged: false },
   ) =>
     Effect.gen(function* () {
-      const now = yield* Effect.clockWith((clock) => clock.currentTimeMillis);
+      const now = yield* Clock.monotonicTimeNanos;
 
       const entry = {
         kind: step.kind,
         name,
         status,
-        durationMs: now - started,
+        durationMs: Math.round(
+          Duration.toMillis(Duration.nanos(now - started)),
+        ),
       };
 
       yield* ctx.report(

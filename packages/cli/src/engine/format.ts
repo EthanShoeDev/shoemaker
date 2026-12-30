@@ -64,10 +64,7 @@ export const renderFile = GeneratedFile.$match({
   Merge: (file) => Effect.succeed(file),
   Json: (file) =>
     Effect.map(renderJson(file.json), (content) => asText(file, content)),
-  Jsonc: (file) =>
-    Effect.map(printJsonc(file.jsonc, file.trailingCommas), (content) =>
-      asText(file, content),
-    ),
+  Jsonc: (file) => Effect.succeed(asText(file, `${printJsonc(file.jsonc)}\n`)),
 });
 
 // A json-merge fragment is merged with the file on disk before formatting, and

@@ -54,12 +54,10 @@ export const shareLongNotes = (
   changelogs: ReadonlyArray<Changelog>,
   { primary, repo }: { readonly primary: string; readonly repo: string },
 ) => {
-  const ordered = Array.sort(
+  const ordered = Array.sortWith(
     changelogs,
-    Order.mapInput(
-      Order.String,
-      ({ name }: Changelog) => `${name === primary ? 0 : 1}${name}`,
-    ),
+    ({ name }) => `${name === primary ? 0 : 1}${name}`,
+    Order.String,
   );
 
   const owners = new Map<string, { log: Changelog; version: string }>();

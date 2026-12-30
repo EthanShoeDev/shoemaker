@@ -2,6 +2,7 @@ import { Array } from 'effect';
 
 import { hasWiki, type ShoemakerConfig } from '../../config/schema.ts';
 import type { Generator } from '../../engine/types.ts';
+import { githubRepository } from '../infra/target.ts';
 import {
   hasApp,
   hasExpoProject,
@@ -215,7 +216,7 @@ const changesetConfig = (config: ShoemakerConfig) => {
   const base = {
     changelog: [
       '@changesets/changelog-github',
-      { repo: `EthanShoeDev/${config.name}` },
+      { repo: githubRepository(config) },
     ],
     commit: false,
     fixed: [],

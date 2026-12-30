@@ -8,18 +8,22 @@ import * as CliError from 'effect/cli/CliError';
 import * as Command from 'effect/cli/Command';
 import * as Flag from 'effect/cli/Flag';
 import * as GlobalFlag from 'effect/cli/GlobalFlag';
+import * as Prompt from 'effect/cli/Prompt';
+import * as Console from 'effect/Console';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
 import * as Layer from 'effect/Layer';
 import * as Logger from 'effect/Logger';
 import * as LogLevel from 'effect/LogLevel';
-import * as Match from 'effect/Match';
 import * as Option from 'effect/Option';
 import * as Predicate from 'effect/Predicate';
 import * as Rec from 'effect/Record';
+import * as Redacted from 'effect/Redacted';
 import * as References from 'effect/References';
 import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
+import * as Stdio from 'effect/Stdio';
+import * as Stream from 'effect/Stream';
 import * as Str from 'effect/String';
 
 import { formatFinding } from '../../secrets/src/check.ts';
@@ -36,11 +40,7 @@ import {
   trimTrailingNewline,
   undefinedNames,
 } from './definitions.ts';
-import {
-  readHiddenLine,
-  readPipedStdin,
-  type SecretInputError,
-} from './input.ts';
+import { readPipedStdin, SecretInputError } from './input.ts';
 import {
   LoadTimeoutError,
   loadStackSecrets,
@@ -49,7 +49,7 @@ import {
   readProcessEnv,
   selectSecrets,
 } from './load.ts';
-import { loginToInfisical } from './login.ts';
+import { LoginError, loginToInfisical } from './login.ts';
 import { runWithSecrets } from './run.ts';
 
 const logLevelChoices: ReadonlyArray<readonly [string, LogLevel.LogLevel]> = [
@@ -163,8 +163,8 @@ const fieldValue = (value: string | number | boolean) => {
     : text;
 };
 
-export const makeStderrLogger = (write: (line: string) => void) =>
-  Logger.make<unknown, void>(({ fiber, logLevel, message }) => {
+export const stderrLogger = Logger.make<unknown, void>(
+  ({ fiber, logLevel, message }) => {
     // Alchemy emits structured telemetry objects (e.g. plan.phase) via Effect.logInfo;
     // keep only string messages so stderr never prints `[object Object]` or raw objects.
     const parts = Arr.filter(
@@ -185,23 +185,21 @@ export const makeStderrLogger = (write: (line: string) => void) =>
           : Result.failVoid,
     );
 
-    write(
-      `[alchemy-shell] ${Str.toLowerCase(logLevel)}: ${Arr.join([...parts, ...fields], ' ')}\n`,
-    );
-  });
+    fiber
+      .getRef(Console.Console)
+      .error(
+        `[alchemy-shell] ${Str.toLowerCase(logLevel)}: ${Arr.join([...parts, ...fields], ' ')}`,
+      );
+  },
+);
 
 export interface CliHooks {
   readonly onExitCode?: ((code: number) => void) | undefined;
   readonly shellEnv?: Readonly<Record<string, string>> | undefined;
-  readonly stdinIsTty?: boolean | undefined;
-  readonly stdoutIsTty?: boolean | undefined;
-  readonly stderrIsTty?: boolean | undefined;
-  readonly writeStdout?: ((chunk: string) => void) | undefined;
-  readonly writeStderr?: ((chunk: string) => void) | undefined;
   readonly forwardSignals?: boolean | undefined;
   /** Where `set` reads the value (tests). Defaults to a hidden prompt on a terminal, else standard input. */
   readonly readValue?:
-    | ((name: string) => Effect.Effect<string, SecretInputError>)
+    | ((name: string) => Effect.Effect<Redacted.Redacted, SecretInputError>)
     | undefined;
   /** How `login` opens the browser and prompts (tests). Defaults to what this terminal supports. */
   readonly interaction?: Layer.Layer<Interaction.Interaction> | undefined;
@@ -247,110 +245,101 @@ const loadWithFlags = Effect.fn('alchemyShell.loadWithFlags')(function* (
       );
 });
 
-const writerOf = (
-  write: ((chunk: string) => void) | undefined,
-  stream: NodeJS.WriteStream,
-) =>
-  write ??
-  ((chunk: string) => {
-    stream.write(chunk);
-  });
+const printTo = Effect.fnUntraced(function* (
+  output: 'stdout' | 'stderr',
+  text: string,
+) {
+  const stdio = yield* Stdio.Stdio;
+  yield* Stream.make(text).pipe(Stream.run(stdio[output]()));
+});
 
-export const makeAlchemyShellCommand = (hooks: CliHooks = {}) =>
-  Command.make(
-    'alchemy-shell',
-    {
-      stage: stageFlag,
-      profile: profileFlag,
-      config: configFlag,
-      logLevel: logLevelFlag,
-      only: onlyFlag,
-      timeout: timeoutFlag,
-      noCheck: noCheckFlag,
-      command: commandArg,
-    },
-    Effect.fn('alchemyShell.command')(function* (args) {
-      const level = args.logLevel ?? 'Info';
-      const [executable, ...rest] = args.command;
+const shell = Command.make('alchemy-shell', {
+  only: onlyFlag,
+  noCheck: noCheckFlag,
+  command: commandArg,
+}).pipe(
+  Command.withDescription(
+    'Run a local command with the secrets declared by an Alchemy stack.',
+  ),
+  Command.withSharedFlags({
+    stage: stageFlag,
+    profile: profileFlag,
+    config: configFlag,
+    logLevel: logLevelFlag,
+    timeout: timeoutFlag,
+  }),
+);
 
-      if (executable === undefined) {
-        hooks.onExitCode?.(1);
+const runCommand = (hooks: CliHooks) =>
+  shell.pipe(
+    Command.withHandler(
+      Effect.fn('alchemyShell.command')(function* (args) {
+        const level = args.logLevel ?? 'Info';
+        const [executable, ...rest] = args.command;
 
-        return;
-      }
+        if (executable === undefined) {
+          hooks.onExitCode?.(1);
 
-      const shellEnv = hooks.shellEnv ?? readProcessEnv();
+          return;
+        }
 
-      const only =
-        args.only === undefined ? undefined : yield* parseOnly(args.only);
+        const shellEnv = hooks.shellEnv ?? readProcessEnv();
 
-      const all = yield* loadWithFlags(args, shellEnv);
+        const only =
+          args.only === undefined ? undefined : yield* parseOnly(args.only);
 
-      const { loaded, env } =
-        only === undefined
-          ? all
-          : yield* selectSecrets(all, only, shellEnv).pipe(
-              Effect.provideService(References.MinimumLogLevel, level),
+        const all = yield* loadWithFlags(args, shellEnv);
+
+        const { loaded, env } =
+          only === undefined
+            ? all
+            : yield* selectSecrets(all, only, shellEnv).pipe(
+                Effect.provideService(References.MinimumLogLevel, level),
+              );
+
+        // Prove the stage's definitions before starting anything, as the
+        // command would see them: all of them, or just the --only names.
+        if (!args.noCheck && all.definitions !== undefined) {
+          yield* rejectDuplicates(all.definitions);
+
+          const { failures } = yield* checkDefinitions(
+            all.definitions,
+            env,
+            all.stage,
+            only,
+          );
+
+          if (failures.length > 0) {
+            yield* printTo(
+              'stderr',
+              `${Arr.join(Arr.map(failures, formatFinding), '\n')}\n`,
             );
 
-      // Prove the stage's definitions before starting anything, as the
-      // command would see them: all of them, or just the --only names.
-      if (!args.noCheck && all.definitions !== undefined) {
-        yield* rejectDuplicates(all.definitions);
-
-        const { failures } = yield* checkDefinitions(
-          all.definitions,
-          env,
-          all.stage,
-          only,
-        );
-
-        if (failures.length > 0) {
-          writerOf(
-            hooks.writeStderr,
-            process.stderr,
-          )(`${Arr.join(Arr.map(failures, formatFinding), '\n')}\n`);
-
-          return yield* SecretDefinitionsError.make({
-            message: `${failures.length} defined values for stage ${all.stage} are missing, empty or invalid, so the command did not start. Set them with \`bun run secrets:set NAME --stage ${all.stage}\`, or pass --no-check to start anyway.`,
-          });
+            return yield* SecretDefinitionsError.make({
+              message: `${failures.length} defined values for stage ${all.stage} are missing, empty or invalid, so the command did not start. Set them with \`bun run secrets:set NAME --stage ${all.stage}\`, or pass --no-check to start anyway.`,
+            });
+          }
         }
-      }
 
-      const code = yield* runWithSecrets({
-        command: [executable, ...rest],
-        env,
-        loaded,
-        stdinIsTty: hooks.stdinIsTty,
-        stdoutIsTty: hooks.stdoutIsTty,
-        stderrIsTty: hooks.stderrIsTty,
-        writeStdout: hooks.writeStdout,
-        writeStderr: hooks.writeStderr,
-        forwardSignals: hooks.forwardSignals,
-      });
+        const code = yield* runWithSecrets({
+          command: [executable, ...rest],
+          env,
+          loaded,
+          forwardSignals: hooks.forwardSignals,
+        });
 
-      hooks.onExitCode?.(code);
-    }),
-  ).pipe(
-    Command.withDescription(
-      'Run a local command with the secrets declared by an Alchemy stack.',
+        hooks.onExitCode?.(code);
+      }),
     ),
   );
 
-export const alchemyShellCommand = makeAlchemyShellCommand();
-
 /** `alchemy-shell check`: prove a stage's defined values exist, without printing any. */
-export const makeCheckCommand = (hooks: CliHooks = {}) =>
+const checkCommand = (hooks: CliHooks) =>
   Command.make(
     'check',
-    {
-      stage: stageFlag,
-      profile: profileFlag,
-      config: configFlag,
-      logLevel: logLevelFlag,
-      timeout: timeoutFlag,
-    },
-    Effect.fn('alchemyShell.check')(function* (args) {
+    {},
+    Effect.fn('alchemyShell.check')(function* () {
+      const args = yield* shell;
       const shellEnv = hooks.shellEnv ?? readProcessEnv();
       const secrets = yield* loadWithFlags(args, shellEnv);
 
@@ -369,10 +358,8 @@ export const makeCheckCommand = (hooks: CliHooks = {}) =>
 
       const extra = undefinedNames(collection, secrets.loaded);
       const target = yield* storeTarget(secrets, collection.store);
-      writerOf(
-        hooks.writeStdout,
-        process.stdout,
-      )(
+      yield* printTo(
+        'stdout',
         formatReport(
           secrets.stage,
           target,
@@ -391,20 +378,12 @@ export const makeCheckCommand = (hooks: CliHooks = {}) =>
   );
 
 /** `alchemy-shell set NAME`: write a value a person holds, read from standard input or a hidden prompt. */
-export const makeSetCommand = (hooks: CliHooks = {}) =>
+const setCommand = (hooks: CliHooks) =>
   Command.make(
     'set',
-    {
-      stage: stageFlag,
-      profile: profileFlag,
-      config: configFlag,
-      logLevel: logLevelFlag,
-      timeout: timeoutFlag,
-      replace: replaceFlag,
-      raw: rawFlag,
-      name: nameArg,
-    },
-    Effect.fn('alchemyShell.set')(function* (args) {
+    { replace: replaceFlag, raw: rawFlag, name: nameArg },
+    Effect.fn('alchemyShell.set')(function* ({ replace, raw, name }) {
+      const args = yield* shell;
       const shellEnv = hooks.shellEnv ?? readProcessEnv();
       const secrets = yield* loadWithFlags(args, shellEnv);
 
@@ -413,21 +392,34 @@ export const makeSetCommand = (hooks: CliHooks = {}) =>
         args.config ?? Alchemist.DEFAULT_ENTRYPOINT,
       );
 
+      const { stdinIsTerminal } = yield* Stdio.Stdio;
+      const inTerminal = yield* stdinIsTerminal;
+
       const read =
         hooks.readValue ??
-        ((name: string) =>
-          (hooks.stdinIsTty ?? process.stdin.isTTY)
-            ? readHiddenLine(
-                `Value for ${name} (stage ${secrets.stage}, not echoed): `,
+        (() =>
+          inTerminal
+            ? Prompt.Hidden({
+                message: `Value for ${name} (stage ${secrets.stage}, not echoed)`,
+              }).pipe(
+                Effect.mapError(() =>
+                  SecretInputError.make({
+                    message: 'Cancelled; nothing was written.',
+                  }),
+                ),
               )
-            : readPipedStdin());
+            : readPipedStdin().pipe(Effect.map(Redacted.make)));
 
-      const input = yield* read(args.name);
-      const value = args.raw ? input : trimTrailingNewline(input);
+      const input = yield* read(name);
+
+      const value = raw
+        ? input
+        : input.pipe(Redacted.value, trimTrailingNewline, Redacted.make);
+
       yield* setSecret(secrets, collection, {
-        name: args.name,
+        name,
         value,
-        replace: args.replace,
+        replace,
       }).pipe(
         Effect.provideService(
           References.MinimumLogLevel,
@@ -443,32 +435,47 @@ export const makeSetCommand = (hooks: CliHooks = {}) =>
   );
 
 /** `alchemy-shell login`: log the alchemy profile in to Infisical in the browser. Loads no stack. */
-export const makeLoginCommand = (hooks: CliHooks = {}) =>
+const loginCommand = (hooks: CliHooks) =>
   Command.make(
     'login',
-    {
-      profile: profileFlag,
-      config: configFlag,
-      replace: replaceLoginFlag,
-    },
-    Effect.fn('alchemyShell.login')(function* (args) {
+    { replace: replaceLoginFlag },
+    Effect.fn('alchemyShell.login')(function* ({ replace }) {
+      const args = yield* shell;
+
+      // Shared with the other commands, so the parser lets them through.
+      if ((args.stage ?? args.timeout ?? args.logLevel) !== undefined) {
+        return yield* LoginError.make({
+          message:
+            '`login` takes only --profile, --config and --replace: a login belongs to a profile, not a stage.',
+        });
+      }
+
       const message = yield* loginToInfisical({
         shellEnv: hooks.shellEnv ?? readProcessEnv(),
         profile: args.profile,
         entrypoint: args.config,
-        replace: args.replace,
+        replace,
       }).pipe(
         // oxlint-disable-next-line effecttsgo/strict-effect-provide -- only login needs a terminal: every other command keeps the plain output runCli's callers provide
         Effect.provide(hooks.interaction ?? Interaction.layer()),
       );
 
-      writerOf(hooks.writeStderr, process.stderr)(`${message}\n`);
+      yield* printTo('stderr', `${message}\n`);
       hooks.onExitCode?.(0);
     }),
   ).pipe(
     Command.withDescription(
       'Log the alchemy profile in to the Infisical at INFISICAL_DOMAIN with your own account, in the browser.',
     ),
+  );
+
+export const makeAlchemyShellCommand = (hooks: CliHooks = {}) =>
+  runCommand(hooks).pipe(
+    Command.withSubcommands([
+      checkCommand(hooks),
+      loginCommand(hooks),
+      setCommand(hooks),
+    ]),
   );
 
 const VALUE_FLAGS = new Set([
@@ -494,29 +501,6 @@ const BOOLEAN_FLAGS = new Set([
 const SUBCOMMANDS = new Set(['check', 'login', 'set']);
 
 /**
- * The subcommand `argv` names: its first positional word, when that is
- * `check`, `login` or `set` and comes before any `--`. Anything else runs a command.
- */
-const subcommandOf = (argv: ReadonlyArray<string>) => {
-  for (let i = 0; i < argv.length; i += 1) {
-    const token = argv[i];
-
-    if (token === undefined || token === '--') return undefined;
-
-    if (VALUE_FLAGS.has(token)) {
-      i += 1;
-      continue;
-    }
-
-    if (Str.startsWith('-')(token)) continue;
-
-    return SUBCOMMANDS.has(token) ? { name: token, index: i } : undefined;
-  }
-
-  return undefined;
-};
-
-/**
  * `bun run <script> -- <cmd> <flags>` strips `--` before forwarding arguments
  * to the script. Insert `--` before the first positional executable so flags
  * belonging to the child command (e.g. `bun -e ...`) are not parsed by
@@ -539,7 +523,9 @@ const normalizeArgv = (argv: ReadonlyArray<string>): ReadonlyArray<string> => {
 
     if (Str.startsWith('-')(token)) continue;
 
-    return [...argv.slice(0, i), '--', ...argv.slice(i)];
+    return SUBCOMMANDS.has(token)
+      ? argv
+      : [...argv.slice(0, i), '--', ...argv.slice(i)];
   }
 
   return argv;
@@ -558,55 +544,23 @@ export const runCli = (
   Effect.gen(function* () {
     let exitCode = 0;
 
-    const writeStderr =
-      options.writeStderr ??
-      ((chunk: string) => {
-        process.stderr.write(chunk);
-      });
-
     const hooks: CliHooks = {
       ...options,
-      writeStderr,
       onExitCode: (code) => {
         exitCode = code;
       },
     };
 
-    const subcommand = subcommandOf(argv);
-    const version = { version: options.version ?? '0.0.0' };
+    const run = Command.runWith(makeAlchemyShellCommand(hooks), {
+      version: options.version ?? '0.0.0',
+    });
 
-    const args =
-      subcommand === undefined
-        ? normalizeArgv(argv)
-        : [
-            ...argv.slice(0, subcommand.index),
-            ...argv.slice(subcommand.index + 1),
-          ];
-
-    const run = Match.value(subcommand?.name).pipe(
-      Match.when('check', () =>
-        Command.runWith(makeCheckCommand(hooks), version)(args),
-      ),
-      Match.when('login', () =>
-        Command.runWith(makeLoginCommand(hooks), version)(args),
-      ),
-      Match.when('set', () =>
-        Command.runWith(makeSetCommand(hooks), version)(args),
-      ),
-      Match.orElse(() =>
-        Command.runWith(makeAlchemyShellCommand(hooks), version)(args),
-      ),
-    );
-
-    const exit = yield* run.pipe(
+    const exit = yield* run(normalizeArgv(argv)).pipe(
       Effect.provideService(
         CliConfig.CliConfig,
         CliConfig.make({ builtIns: [GlobalFlag.Help, GlobalFlag.Version] }),
       ),
-      Effect.provideService(
-        Logger.CurrentLoggers,
-        new Set([makeStderrLogger(writeStderr)]),
-      ),
+      Effect.provideService(Logger.CurrentLoggers, new Set([stderrLogger])),
       Effect.scoped,
       Effect.exit,
     );
@@ -623,7 +577,7 @@ export const runCli = (
           ? squashed.message
           : String(squashed);
 
-      writeStderr(`alchemy-shell: ${message}\n`);
+      yield* Console.error(`alchemy-shell: ${message}`);
     }
 
     return 1;

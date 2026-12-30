@@ -30,13 +30,11 @@ export const ownedJson = (path: string, json: Schema.JsonObject) =>
 export const seedJson = (path: string, json: Schema.JsonObject) =>
   GeneratedFile.Json({ path, strategy: 'seed', json });
 
-// turbo.jsonc takes trailing commas; `.json` files (nx, .vscode) do not.
 export const ownedJsonc = (path: string, jsonc: Jsonc) =>
   GeneratedFile.Jsonc({
     path,
     strategy: 'owned',
     jsonc,
-    trailingCommas: !String.endsWith('.json')(path),
   });
 
 // Keys shoemaker owns in a JSON file the user also edits (package.json).

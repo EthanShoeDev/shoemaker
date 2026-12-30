@@ -7,6 +7,7 @@ import * as Clock from 'effect/Clock';
 import * as Effect from 'effect/Effect';
 import * as Base64 from 'effect/encoding/Base64';
 import * as Base64Url from 'effect/encoding/Base64Url';
+import * as Exit from 'effect/Exit';
 import * as FileSystem from 'effect/FileSystem';
 import * as FetchHttpClient from 'effect/http/FetchHttpClient';
 import * as HttpClient from 'effect/http/HttpClient';
@@ -16,6 +17,8 @@ import * as Path from 'effect/Path';
 import * as Rec from 'effect/Record';
 import * as Redacted from 'effect/Redacted';
 import * as Schema from 'effect/Schema';
+import * as Scope from 'effect/Scope';
+import * as Stream from 'effect/Stream';
 import * as Str from 'effect/String';
 
 import { InfisicalBrowserAuth } from '../infisical/src/auth-provider.ts';
@@ -24,6 +27,7 @@ import {
   startBrowserLogin,
 } from '../infisical/src/browser-login.ts';
 import { runCli } from '../shell/src/index.ts';
+import { captureOutput } from './capture.ts';
 
 const INSTANCE = 'https://secrets.example.test';
 const EMAIL = 'me@example.test';
@@ -54,6 +58,9 @@ const handoff = Effect.fn(function* (days: number) {
   return { token, body };
 });
 
+const callbackOf = (url: string) =>
+  `http://127.0.0.1:${new URL(url).searchParams.get('callback_port')}/`;
+
 const send = Effect.fn(function* (
   url: string,
   init: {
@@ -62,12 +69,9 @@ const send = Effect.fn(function* (
     readonly body?: string;
   },
 ) {
-  const port = new URL(url).searchParams.get('callback_port');
   const client = yield* HttpClient.HttpClient;
 
-  return yield* HttpClientRequest.make(init.method)(
-    `http://127.0.0.1:${port}/`,
-  ).pipe(
+  return yield* HttpClientRequest.make(init.method)(callbackOf(url)).pipe(
     HttpClientRequest.setHeader('origin', init.origin),
     HttpClientRequest.bodyText(init.body ?? '', 'application/json'),
     client.execute,
@@ -142,6 +146,10 @@ describe("Infisical's browser login", () => {
 
       assert.strictEqual(preflight.status, 204);
       assert.strictEqual(
+        preflight.headers['access-control-allow-private-network'],
+        'true',
+      );
+      assert.strictEqual(
         preflight.headers['access-control-allow-origin'],
         INSTANCE,
       );
@@ -173,6 +181,62 @@ describe("Infisical's browser login", () => {
       const result = yield* login;
       assert.strictEqual(result.email, EMAIL);
       assert.strictEqual(Redacted.value(result.token), token);
+    }).pipe(Effect.scoped),
+  );
+
+  it.live('answers while another request stalls, then closes', () =>
+    Effect.gen(function* () {
+      const scope = yield* Scope.make();
+
+      const { url, login } = yield* startBrowserLogin(INSTANCE).pipe(
+        Scope.provide(scope),
+      );
+
+      // Starts a body it never finishes.
+      yield* HttpClientRequest.post(callbackOf(url)).pipe(
+        HttpClientRequest.setHeader('origin', INSTANCE),
+        HttpClientRequest.bodyStream(
+          Stream.make('{').pipe(Stream.encodeText, Stream.concat(Stream.never)),
+        ),
+        HttpClient.execute,
+        Effect.provide(FetchHttpClient.layer),
+        Effect.forkChild,
+      );
+      yield* Effect.sleep('200 millis');
+
+      const { body } = yield* handoff(10);
+
+      const accepted = yield* send(url, {
+        method: 'POST',
+        origin: INSTANCE,
+        body,
+      }).pipe(Effect.timeout('2 seconds'));
+
+      assert.strictEqual(accepted.status, 200);
+      const result = yield* login;
+      assert.strictEqual(result.email, EMAIL);
+
+      yield* Scope.close(scope, Exit.void).pipe(Effect.timeout('5 seconds'));
+
+      const closed = yield* Effect.exit(
+        send(url, { method: 'POST', origin: INSTANCE, body }),
+      );
+
+      assert.isTrue(Exit.isFailure(closed));
+    }),
+  );
+
+  it.live('refuses a body too large to be a login', () =>
+    Effect.gen(function* () {
+      const { url } = yield* startBrowserLogin(INSTANCE);
+
+      const response = yield* send(url, {
+        method: 'POST',
+        origin: INSTANCE,
+        body: Str.repeat(65 * 1024)(' '),
+      });
+
+      assert.strictEqual(response.status, 400);
     }).pipe(Effect.scoped),
   );
 
@@ -322,15 +386,13 @@ describe('alchemy-shell login', () => {
 
       yield* withEnv({ ALCHEMY_HOME: home });
       const { opened, layer } = browser();
-      let stderr = '';
 
-      const code = yield* runCli(['--profile', 'default', 'login', ...args], {
-        shellEnv: options.env ?? { INFISICAL_DOMAIN: INSTANCE },
-        interaction: layer,
-        writeStderr: (chunk) => {
-          stderr += chunk;
-        },
-      });
+      const { result: code, stderr } = yield* captureOutput(
+        runCli(['--profile', 'default', 'login', ...args], {
+          shellEnv: options.env ?? { INFISICAL_DOMAIN: INSTANCE },
+          interaction: layer,
+        }),
+      );
 
       const values = (yield* fs.exists(file))
         ? (yield* fs
@@ -393,6 +455,21 @@ describe('alchemy-shell login', () => {
       const { code, opened } = yield* run(['-c', 'missing/alchemy.run.ts']);
       assert.strictEqual(code, 1);
       assert.strictEqual(opened.length, 0);
+    }),
+  );
+
+  it.live('refuses a flag it has no use for before the browser opens', () =>
+    Effect.gen(function* () {
+      for (const args of [
+        ['--stage', 'prod'],
+        ['--timeout', '5s'],
+        ['--log-level', 'debug'],
+      ]) {
+        const { code, opened, values } = yield* run(args);
+        assert.strictEqual(code, 1, args[0]);
+        assert.strictEqual(opened.length, 0);
+        assert.isUndefined(values);
+      }
     }),
   );
 

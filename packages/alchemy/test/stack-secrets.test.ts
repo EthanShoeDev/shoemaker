@@ -1,7 +1,6 @@
-// oxlint-disable-next-line effecttsgo/node-builtin-import -- a real HTTP server stands in for Infisical: the loader supplies its own fetch client
-import { createServer, type Server } from 'node:http';
 import { tmpdir } from 'node:os';
 
+import { NodeHttpServer } from '@effect/platform-node';
 import { assert, describe, it } from '@effect/vitest';
 import { StackModuleLoader } from 'alchemy/Alchemist/Entrypoint';
 import * as Arr from 'effect/Array';
@@ -10,6 +9,9 @@ import * as Config from 'effect/Config';
 import * as ConfigProvider from 'effect/ConfigProvider';
 import * as Effect from 'effect/Effect';
 import * as Exit from 'effect/Exit';
+import * as HttpServer from 'effect/http/HttpServer';
+import * as HttpServerRequest from 'effect/http/HttpServerRequest';
+import * as HttpServerResponse from 'effect/http/HttpServerResponse';
 import * as Layer from 'effect/Layer';
 import * as Option from 'effect/Option';
 import * as Order from 'effect/Order';
@@ -17,7 +19,6 @@ import * as Path from 'effect/Path';
 import * as Predicate from 'effect/Predicate';
 import * as Rec from 'effect/Record';
 import * as Redacted from 'effect/Redacted';
-import * as Schema from 'effect/Schema';
 import * as Str from 'effect/String';
 
 import { StackSecrets } from '../stack-secrets/src/index.ts';
@@ -31,8 +32,6 @@ import stageStack, {
 } from './fixtures/stage-stack.ts';
 
 const ENTRYPOINT = `${import.meta.dirname}/fixtures/stage-stack.ts`;
-
-const Json = Schema.fromJsonString(Schema.Unknown);
 
 /** Set process environment variables for the effect, then restore them. */
 const withProcessEnv =
@@ -486,34 +485,6 @@ const secretRow = (key: string, value: string) => ({
   secretValueHidden: false,
 });
 
-const fakeInfisicalServer = (
-  requests: Array<string>,
-  bodies: { readonly ok: string; readonly unauthorized: string },
-) =>
-  Effect.acquireRelease(
-    Effect.callback<Server>((resume) => {
-      const server = createServer((request, response) => {
-        requests.push(request.url ?? '');
-
-        if (request.headers.authorization !== 'Bearer test-token') {
-          response.writeHead(401, { 'content-type': 'application/json' });
-          response.end(bodies.unauthorized);
-
-          return;
-        }
-
-        response.writeHead(200, { 'content-type': 'application/json' });
-        response.end(bodies.ok);
-      });
-
-      server.listen(0, '127.0.0.1', () => resume(Effect.succeed(server)));
-    }),
-    (server) =>
-      Effect.callback<void>((resume) => {
-        server.close(() => resume(Effect.void));
-      }),
-  );
-
 describe('StackSecrets with Infisical', () => {
   it.effect(
     'logs in with the shell credentials and still ignores shell values',
@@ -521,20 +492,30 @@ describe('StackSecrets with Infisical', () => {
       Effect.gen(function* () {
         const requests: Array<string> = [];
 
-        const server = yield* fakeInfisicalServer(requests, {
-          ok: yield* Schema.encodeEffect(Json)({
-            secrets: [secretRow('FROM_INFISICAL', 'infisical-value-123456')],
-            imports: [],
-          }),
-          unauthorized: yield* Schema.encodeEffect(Json)({
-            statusCode: 401,
-            message: 'bad token',
-            error: 'Unauthorized',
-          }),
-        });
+        yield* HttpServer.serveEffect(
+          Effect.gen(function* () {
+            const request = yield* HttpServerRequest.HttpServerRequest;
+            requests.push(request.url);
 
-        const address = server.address();
-        const port = Predicate.hasProperty(address, 'port') ? address.port : 0;
+            return yield* request.headers.authorization === 'Bearer test-token'
+              ? HttpServerResponse.json({
+                  secrets: [
+                    secretRow('FROM_INFISICAL', 'infisical-value-123456'),
+                  ],
+                  imports: [],
+                })
+              : HttpServerResponse.json(
+                  {
+                    statusCode: 401,
+                    message: 'bad token',
+                    error: 'Unauthorized',
+                  },
+                  { status: 401 },
+                );
+          }),
+        );
+
+        const url = yield* HttpServer.addressFormattedWith(Effect.succeed);
 
         const value = yield* Config.String('FROM_INFISICAL').pipe(
           Effect.provide(
@@ -542,14 +523,14 @@ describe('StackSecrets with Infisical', () => {
           ),
           withProcessEnv({
             INFISICAL_TOKEN: 'test-token',
-            INFISICAL_API_URL: `http://127.0.0.1:${port}`,
+            INFISICAL_API_URL: url,
             FROM_INFISICAL: 'shell-value',
           }),
         );
 
         assert.strictEqual(value, 'infisical-value-123456');
         assert.isTrue(Arr.some(requests, Str.startsWith('/api/v4/secrets')));
-      }).pipe(Effect.scoped),
+      }).pipe(Effect.provide(NodeHttpServer.layerTest), Effect.scoped),
   );
 });
 

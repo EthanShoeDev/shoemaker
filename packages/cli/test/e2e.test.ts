@@ -77,10 +77,8 @@ const checkPreset = Effect.fnUntraced(function* (name: keyof typeof presets) {
   const dir = path.join(out, name);
 
   yield* fs.makeDirectory(dir, { recursive: true });
-  yield* fs.writeFileString(
-    path.join(dir, 'shoemaker.config.ts'),
-    renderConfigFile(config),
-  );
+  const configText = yield* renderConfigFile(config);
+  yield* fs.writeFileString(path.join(dir, 'shoemaker.config.ts'), configText);
 
   const dependencies = PRESET_DEPENDENCIES[name] ?? [];
 

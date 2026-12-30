@@ -4,7 +4,6 @@ import * as Provider from 'alchemy/Provider';
 import { Resource } from 'alchemy/Resource';
 import * as Arr from 'effect/Array';
 import * as Clock from 'effect/Clock';
-import * as Digest from 'effect/crypto/Digest';
 import * as Duration from 'effect/Duration';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
@@ -17,6 +16,7 @@ import { Services } from 'shoemaker-alchemy/distilled-grafana';
 
 import { lockedAt, subsetEqual } from './compare.ts';
 import { namespace } from './credentials.ts';
+import { hashJson, sortedEntries } from './hash.ts';
 import type { Providers } from './providers.ts';
 
 const VERSION = 'v0alpha1';
@@ -162,29 +162,11 @@ interface Live {
   readonly isDefault: boolean;
 }
 
-const Json = Schema.fromJsonString(Schema.Unknown);
-
-const entryOrder = Order.mapInput(
-  Order.String,
-  ([key]: readonly [string, unknown]) => key,
-);
-
 const secretsOf = (props: DataSourceProps) =>
   props.secure === undefined ? {} : Redacted.value(props.secure);
 
-/** Key order doesn't change it: a reordered declaration isn't a new one. */
-const hashSecrets = Effect.fn(function* (props: DataSourceProps) {
-  const canonical = yield* Schema.encodeEffect(Json)(
-    Arr.sort(Rec.toEntries(secretsOf(props)), entryOrder),
-  );
-
-  const digest = yield* Digest.Digest;
-
-  return yield* digest.digestHex(
-    Digest.sha256,
-    new TextEncoder().encode(canonical),
-  );
-});
+const hashSecrets = (props: DataSourceProps) =>
+  hashJson(sortedEntries(secretsOf(props)));
 
 const sortedKeys = <V>(record: Readonly<Record<string, V>> | undefined) =>
   record === undefined ? [] : Arr.sort(Rec.keys(record), Order.String);

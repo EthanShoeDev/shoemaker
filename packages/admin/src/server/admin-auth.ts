@@ -1,13 +1,11 @@
 import { Context, Effect, Layer, Schema } from 'effect';
-import { HttpRouter, HttpServerRequest } from 'effect/http';
+import { HttpRouter, HttpServerRequest, HttpStatus } from 'effect/http';
 import { HttpApiError } from 'effect/http-api';
 
 import { AdminAuth } from '../contract/admin-auth.ts';
 import { Audited, ReadOnly, RequiredPermissions } from '../core/annotations.ts';
 import { AccountStoreFailed, MalformedRecord } from '../core/errors.ts';
 import { AdminAccess } from './admin-access.ts';
-
-const HTTP_BAD_REQUEST = 400;
 
 const isAccountStoreFailed = Schema.is(AccountStoreFailed);
 const isMalformedRecord = Schema.is(MalformedRecord);
@@ -36,7 +34,7 @@ export const AdminAuthLive = Layer.effect(
           httpEffect,
           // The builder answers some bad requests with a response, not an
           // error, and a raw handler may too.
-          (response) => response.status < HTTP_BAD_REQUEST,
+          (response) => response.status < HttpStatus.fromLiteral('BadRequest'),
           // The handler finished, and what it returned could not be sent; or
           // the accounts' store failed partway, or answered what could not be
           // read once it may have acted.

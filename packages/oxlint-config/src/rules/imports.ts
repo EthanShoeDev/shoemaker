@@ -18,7 +18,7 @@ export const effectReplacements: Array<BannedImport> = [
   {
     packages: ['jsonc-parser', 'json5', 'comment-json', 'strip-json-comments'],
     message:
-      'Use `Json5.parse` from `effect/encoding`: it reads JSONC, trailing commas included (`Jsonc.parse` rejects those). Effect cannot edit a file and keep its comments; for that, disable this line with the reason.',
+      'Use `Jsonc.parse` from `effect/encoding`: with `{ allowTrailingComma: true }` it reads trailing commas too, and `Json5.parse` reads JSON5. Effect cannot edit a file and keep its comments; for that, disable this line with the reason.',
   },
   {
     packages: ['yaml', 'js-yaml'],

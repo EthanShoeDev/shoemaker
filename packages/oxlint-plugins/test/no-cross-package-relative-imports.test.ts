@@ -3,6 +3,10 @@ import { fixture, ruleOf, tester } from './rule-tester.ts';
 
 const filename = fixture('packages/app/src/index.ts');
 
+// Stands in for the `c:/a/b` a language server passes on Windows, where paths
+// are otherwise `c:\a\b`: the same file, spelled another way.
+const respelled = filename.replace('/packages/app/', '//packages/app/');
+
 const crossing = (spec: string, targetPackage: string) => ({
   messageId: 'noCrossPackageRelativeImport',
   data: { spec, targetPackage },
@@ -15,6 +19,11 @@ tester.run(
     valid: [
       { filename, code: "import { x } from './local';" },
       { filename, code: "import { x } from '../src/index.ts';" },
+      {
+        name: 'a parent import when the file path is not normalized',
+        filename: respelled,
+        code: "import { x } from '../src/index.ts';",
+      },
       { filename, code: "import { x } from '@fx/lib';" },
       { filename, code: "export { x } from '../package.json';" },
       // oxlint-disable-next-line no-template-curly-in-string -- the template literal is the code under test

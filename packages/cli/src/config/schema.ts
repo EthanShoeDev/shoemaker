@@ -91,6 +91,7 @@ export type StateStore = typeof StateStore.Type;
 // apps (GitHub for repos and Actions secrets, a cloud for resources added by
 // hand). The deploy target's provider is always registered; none at all is
 // fine too.
+// Package order, so generated imports are already sorted.
 export const AlchemyProvider = Schema.Literals(['aws', 'cloudflare', 'github']);
 
 export type AlchemyProvider = typeof AlchemyProvider.Type;
@@ -100,6 +101,8 @@ export const Ci = Schema.Literals(['github', 'none']);
 export type Ci = typeof Ci.Type;
 
 const KebabName = Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9-]*$/u));
+
+export const isKebabName = Schema.is(KebabName);
 
 const skillNames: ReadonlySet<string> = new Set(Record.keys(skillCatalog));
 

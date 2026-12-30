@@ -2,11 +2,10 @@ import { Unowned } from 'alchemy/AdoptPolicy';
 import { isResolved } from 'alchemy/Diff';
 import * as Provider from 'alchemy/Provider';
 import { Resource } from 'alchemy/Resource';
+import { arrayEqualsUnordered } from 'alchemy/Util/equal';
 import * as Arr from 'effect/Array';
-import * as Digest from 'effect/crypto/Digest';
 import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
-import * as Order from 'effect/Order';
 import * as Predicate from 'effect/Predicate';
 import * as Rec from 'effect/Record';
 import * as Redacted from 'effect/Redacted';
@@ -15,6 +14,7 @@ import { Services } from 'shoemaker-alchemy/distilled-grafana';
 
 import { lockedAt, subsetEqual } from './compare.ts';
 import { namespace } from './credentials.ts';
+import { hashJson, sortedEntries } from './hash.ts';
 import { allPages } from './pages.ts';
 import type { Providers } from './providers.ts';
 
@@ -96,32 +96,12 @@ export type ContactPoint = Resource<
  */
 export const ContactPoint = Resource<ContactPoint>('Grafana.ContactPoint');
 
-const Json = Schema.fromJsonString(Schema.Unknown);
-
-/** Key order doesn't change it: a reordered declaration isn't a new one. */
-const hashSettings = Effect.fn(function* (
-  integrations: ReadonlyArray<ContactPointIntegration>,
-) {
-  const canonical = yield* Schema.encodeEffect(Json)(
-    Arr.map(integrations, (integration) =>
-      integration.settings.pipe(Redacted.value, Rec.toEntries, (entries) =>
-        Arr.sort(entries, entryOrder),
-      ),
+const hashSettings = (integrations: ReadonlyArray<ContactPointIntegration>) =>
+  hashJson(
+    Arr.map(integrations, ({ settings }) =>
+      settings.pipe(Redacted.value, sortedEntries),
     ),
   );
-
-  const digest = yield* Digest.Digest;
-
-  return yield* digest.digestHex(
-    Digest.sha256,
-    new TextEncoder().encode(canonical),
-  );
-});
-
-const entryOrder = Order.mapInput(
-  Order.String,
-  ([key]: readonly [string, unknown]) => key,
-);
 
 const keysOf = <V>(value: Readonly<Record<string, V>> | undefined) =>
   value === undefined ? [] : Rec.keys(value);
@@ -167,8 +147,7 @@ const drifted = (
     const liveKeys = Arr.union(keysOf(current.settings), secure);
 
     return (
-      Arr.join(Arr.sort(Rec.keys(settings), Order.String), ',') ===
-        Arr.join(Arr.sort(liveKeys, Order.String), ',') &&
+      arrayEqualsUnordered(Rec.keys(settings), liveKeys) &&
       Arr.every(
         Rec.toEntries(settings),
         ([key, value]) =>

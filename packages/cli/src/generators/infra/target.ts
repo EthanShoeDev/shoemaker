@@ -1,18 +1,11 @@
 import { Array } from 'effect';
 
-import type {
+import {
   AlchemyProvider,
-  DeployTarget,
-  GitHubCi,
-  ShoemakerConfig,
+  type DeployTarget,
+  type GitHubCi,
+  type ShoemakerConfig,
 } from '../../config/schema.ts';
-
-// Package order, so generated imports are already sorted.
-export const PROVIDERS: ReadonlyArray<AlchemyProvider> = [
-  'aws',
-  'cloudflare',
-  'github',
-];
 
 // The fixed stages the scripts and the deploy workflow use.
 export const PROD_STAGE = 'prod';
@@ -41,6 +34,10 @@ export const ciDeploy = (config: ShoemakerConfig) =>
 
 export type CiDeploy = NonNullable<ReturnType<typeof ciDeploy>>;
 
+// The repo on GitHub, `owner/name`: the one CI deploys from, when it is there.
+export const githubRepository = (config: ShoemakerConfig) =>
+  ciDeploy(config)?.ci.repository ?? `EthanShoeDev/${config.name}`;
+
 export const previewsOn = (ci: GitHubCi) => ci.previews !== false;
 
 // Providers the Stack registers: the deploy target's, any listed, and GitHub
@@ -52,7 +49,7 @@ export const alchemyProviders = (config: ShoemakerConfig) => {
   const comments = deployment !== undefined && previewsOn(deployment.ci);
 
   return Array.filter(
-    PROVIDERS,
+    AlchemyProvider.literals,
     (provider) =>
       provider === deploy ||
       providers.includes(provider) ||

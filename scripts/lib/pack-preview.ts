@@ -14,18 +14,18 @@ import {
 import { manifestArtifactName, tarballUrl } from '@alchemy.run/pkg/Protocol';
 import {
   Array,
-  DateTime,
   Effect,
   FileSystem,
+  Graph,
   Option,
-  Order,
   Path,
   Record,
   Schema,
+  Stream,
   String,
 } from 'effect';
 import { Digest } from 'effect/crypto';
-import { packTar, type ParsedTarEntryWithData, unpackTar } from 'modern-tar';
+import { Tar } from 'effect/encoding';
 
 import {
   isJsonRecord,
@@ -78,26 +78,42 @@ const sha256 = (bytes: Uint8Array) =>
     digest.digestHex(Digest.sha256, bytes),
   );
 
+interface PackedFile {
+  readonly path: string;
+  readonly mode: number;
+  readonly data: Uint8Array;
+}
+
 const unpack = (bytes: Uint8Array) =>
-  Effect.promise(() => unpackTar(gunzipSync(bytes)));
+  Stream.make(gunzipSync(bytes)).pipe(
+    Stream.pipeThroughChannel(Tar.decode()),
+    Stream.filter(({ header }) => header.type === 'File'),
+    Stream.mapEffect(({ header: { path, mode }, body }) =>
+      body.pipe(
+        Stream.mkUint8Array,
+        Effect.map((data): PackedFile => ({ path, mode, data })),
+      ),
+    ),
+    Stream.runCollect,
+  );
 
 const manifestOf = Effect.fnUntraced(function* (
   file: string,
-  entries: ReadonlyArray<ParsedTarEntryWithData>,
+  files: ReadonlyArray<PackedFile>,
 ) {
-  const data = Option.flatMap(
-    Array.findFirst(entries, (entry) => entry.header.name === MANIFEST_ENTRY),
-    (entry) => Option.fromNullishOr(entry.data),
+  const manifest = Array.findFirst(
+    files,
+    (entry) => entry.path === MANIFEST_ENTRY,
   );
 
-  if (Option.isNone(data)) {
+  if (Option.isNone(manifest)) {
     return yield* PreviewPackError.make({
       message: `${file} has no ${MANIFEST_ENTRY}`,
     });
   }
 
   return yield* Schema.decodeEffect(PackageJson)(
-    new TextDecoder().decode(data.value),
+    new TextDecoder().decode(manifest.value.data),
   );
 });
 
@@ -122,98 +138,41 @@ const rewriteDependencies = (
   return rewritten;
 };
 
-// Files keep only whether they are executable; times and owners are fixed,
-// entries sorted, and gzip's level set, so the same files give the same
-// bytes.
-const EPOCH = DateTime.toDateUtc(DateTime.makeUnsafe(0));
-
+// Files keep only whether they are executable; `Tar.file` fixes times and
+// owners. Entries are sorted and gzip's level set, so the same files give the
+// same bytes.
 // oxlint-disable-next-line no-bitwise -- a tar mode is a bit field: any execute bit set
 const executable = (mode: number) => (mode & 0o111) !== 0;
-
-const normalized = (entry: ParsedTarEntryWithData, data: Uint8Array) => ({
-  header: {
-    name: entry.header.name,
-    size: data.byteLength,
-    mode: executable(entry.header.mode ?? 0) ? 0o755 : 0o644,
-    type: entry.header.type ?? 'file',
-    mtime: EPOCH,
-    uid: 0,
-    gid: 0,
-    uname: '',
-    gname: '',
-  },
-  data,
-});
-
-const byEntryName = Order.mapInput(
-  String.Order,
-  (entry: ParsedTarEntryWithData) => entry.header.name,
-);
 
 const repack = Effect.fnUntraced(function* (
   file: string,
   raw: Uint8Array,
   links: ReadonlyMap<string, string>,
 ) {
-  const entries = yield* unpack(raw);
-  const manifest = yield* manifestOf(file, entries);
+  const files = yield* unpack(raw);
+  const manifest = yield* manifestOf(file, files);
   const rewritten = yield* renderJson(rewriteDependencies(manifest, links));
 
-  const files = Array.map(Array.sort(entries, byEntryName), (entry) =>
-    normalized(
-      entry,
-      entry.header.name === MANIFEST_ENTRY
-        ? new TextEncoder().encode(rewritten)
-        : (entry.data ?? new Uint8Array()),
+  const tar = yield* Stream.fromIterable(
+    Array.sortWith(files, (file) => file.path, String.Order),
+  ).pipe(
+    Stream.map(({ path, mode, data }) =>
+      Tar.file(path, path === MANIFEST_ENTRY ? rewritten : data, {
+        mode: executable(mode) ? 0o755 : 0o644,
+      }),
     ),
+    Stream.pipeThroughChannel(Tar.encode()),
+    Stream.mkUint8Array,
   );
-
-  const tar = yield* Effect.promise(() => packTar(files));
 
   return gzipSync(tar, { level: 9 });
 });
 
-// Packages grouped so each comes after the packages it installs: a tarball
-// links to its dependencies' hashes, so they are packed first.
-const dependencyLevels = (
-  graph: ReadonlyMap<string, ReadonlyArray<string>>,
-) => {
-  const names = [...graph.keys()];
-
-  // The next level is every package whose dependencies are all done.
-  const from = (
-    done: ReadonlySet<string>,
-    levels: ReadonlyArray<ReadonlyArray<string>>,
-  ): Effect.Effect<ReadonlyArray<ReadonlyArray<string>>, PreviewPackError> => {
-    if (done.size >= graph.size) return Effect.succeed(levels);
-    const pending = Array.filter(names, (name) => !done.has(name));
-
-    const ready = Array.sort(
-      Array.filter(pending, (name) =>
-        Array.every(graph.get(name) ?? [], (dep) => done.has(dep)),
-      ),
-      String.Order,
-    );
-
-    if (Array.isArrayEmpty(ready)) {
-      return Effect.fail(
-        PreviewPackError.make({
-          message: `Dependency cycle among ${Array.join(pending, ', ')}`,
-        }),
-      );
-    }
-
-    return from(new Set([...done, ...ready]), [...levels, ready]);
-  };
-
-  return from(new Set(), []);
-};
-
 const readRaw = Effect.fnUntraced(function* (raw: RawTarball) {
   const fs = yield* FileSystem.FileSystem;
   const bytes = yield* fs.readFile(raw.file);
-  const entries = yield* unpack(bytes);
-  const manifest = yield* manifestOf(raw.file, entries);
+  const files = yield* unpack(bytes);
+  const manifest = yield* manifestOf(raw.file, files);
 
   return {
     ...raw,
@@ -245,65 +204,60 @@ export const repackAll = Effect.fnUntraced(function* (
     concurrency: 'unbounded',
   });
 
-  const byName = new Map(Array.map(read, (pkg) => [pkg.name, pkg] as const));
+  // An edge from each package to the ones that install it.
+  const graph = Graph.directed<(typeof read)[number], void>((mutable) => {
+    const nodes = new Map(
+      Array.map(read, (pkg) => [pkg.name, Graph.addNode(mutable, pkg)]),
+    );
 
-  const graph = new Map(
-    Array.map(
-      read,
-      (pkg) =>
-        [
-          pkg.name,
-          Array.filter(pkg.deps, (dep) => dep !== pkg.name && byName.has(dep)),
-        ] as const,
-    ),
-  );
+    for (const pkg of read) {
+      const node = nodes.get(pkg.name);
 
-  const levels = yield* dependencyLevels(graph);
-  const links = new Map<string, string>();
-  const described: Array<ManifestPackage> = [];
+      for (const dep of pkg.deps) {
+        const source = nodes.get(dep);
 
-  // Level by level: a level's tarballs link to the ones before it.
-  yield* Effect.forEach(
-    levels,
-    Effect.fnUntraced(function* (level) {
-      const inLevel = Array.getSomes(
-        Array.map(level, (name) => Option.fromNullishOr(byName.get(name))),
-      );
-
-      const packed = yield* Effect.forEach(
-        inLevel,
-        (pkg) =>
-          Effect.gen(function* () {
-            const file = tarballFile(pkg.name);
-            const bytes = yield* repack(pkg.file, pkg.bytes, links);
-            yield* fs.writeFile(path.join(outDir, file), bytes);
-            const hash = yield* sha256(bytes);
-
-            return {
-              name: pkg.name,
-              version: pkg.version,
-              dir: pkg.dir,
-              group: GROUP.name,
-              file,
-              sha256: hash,
-              size: bytes.byteLength,
-            };
-          }),
-        { concurrency: 'unbounded' },
-      );
-
-      for (const entry of packed) {
-        links.set(entry.name, tarballUrl(registry, entry.name, entry.sha256));
-        described.push(entry);
+        if (node !== undefined && source !== undefined && source !== node) {
+          Graph.addEdge(mutable, source, node, undefined);
+        }
       }
+    }
+  });
+
+  if (!Graph.isAcyclic(graph)) {
+    return yield* PreviewPackError.make({
+      message: `Dependency cycle among ${Array.join(
+        Array.map(read, ({ name }) => name),
+        ', ',
+      )}`,
+    });
+  }
+
+  const links = new Map<string, string>();
+
+  // A tarball links to its dependencies' hashes, so they are packed first.
+  const described = yield* Effect.forEach(
+    Graph.values(Graph.topo(graph)),
+    Effect.fnUntraced(function* (pkg) {
+      const file = tarballFile(pkg.name);
+      const bytes = yield* repack(pkg.file, pkg.bytes, links);
+      yield* fs.writeFile(path.join(outDir, file), bytes);
+      const hash = yield* sha256(bytes);
+      links.set(pkg.name, tarballUrl(registry, pkg.name, hash));
+
+      return {
+        name: pkg.name,
+        version: pkg.version,
+        dir: pkg.dir,
+        group: GROUP.name,
+        file,
+        sha256: hash,
+        size: bytes.byteLength,
+      } satisfies ManifestPackage;
     }),
-    { concurrency: 1, discard: true },
+    { concurrency: 1 },
   );
 
-  return Array.sort(
-    described,
-    Order.mapInput(String.Order, (entry: ManifestPackage) => entry.name),
-  );
+  return Array.sortWith(described, (entry) => entry.name, String.Order);
 });
 
 // The manifest `pkg publish` reads, validated by its own schema, and the

@@ -8,22 +8,23 @@ import { failures, runCheck } from './helpers.ts';
 
 // What shoemaker generates for the web preset (alchemy, infisical, infra.ci,
 // infisicalProject set): the check's passing case.
-const generated = () => {
+const generated = Effect.gen(function* () {
   const config = preset('web');
   const { text } = render(config);
 
   return {
-    'shoemaker.config.ts': renderConfigFile(config),
+    'shoemaker.config.ts': yield* renderConfigFile(config),
     'alchemy.run.ts': text('alchemy.run.ts'),
     'infra/infisical.ts': text('infra/infisical.ts'),
     'infra/github.run.ts': text('infra/github.run.ts'),
   };
-};
+});
 
 describe('alchemy-secrets doctor check', () => {
   it.effect('passes what shoemaker generates', () =>
     Effect.gen(function* () {
-      const findings = yield* runCheck(alchemySecrets, generated());
+      const files = yield* generated;
+      const findings = yield* runCheck(alchemySecrets, files);
       assert.deepStrictEqual(
         Array.map(findings, (f) => f.ok),
         [true],
@@ -34,7 +35,7 @@ describe('alchemy-secrets doctor check', () => {
   it.effect('flags an unset infra.infisicalProject', () =>
     Effect.gen(function* () {
       const found = yield* failures(alchemySecrets, {
-        ...generated(),
+        ...(yield* generated),
         'infra/infisical.ts':
           'export const INFISICAL_PROJECT: string | undefined = undefined;\n',
       });
@@ -51,7 +52,7 @@ describe('alchemy-secrets doctor check', () => {
     () =>
       Effect.gen(function* () {
         const found = yield* failures(alchemySecrets, {
-          ...generated(),
+          ...(yield* generated),
           'alchemy.run.ts':
             "export default Alchemy.Stack('sample', { providers, state }, program);\n",
           'infra/github.run.ts':

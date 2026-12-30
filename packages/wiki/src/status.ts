@@ -74,9 +74,10 @@ export const markersByState = (pages: ReadonlyArray<Page>) => {
   const markers = Array.flatMap(pages, markersOf);
 
   return Array.flatMap(STATES, (state) => {
-    const members = Array.sort(
+    const members = Array.sortWith(
       Array.filter(markers, (marker) => marker.state === state),
-      Order.mapInput(Order.String, (marker: Marker) => marker.date),
+      (marker: Marker) => marker.date,
+      Order.String,
     );
 
     return members.length === 0 ? [] : [{ state, markers: members }];

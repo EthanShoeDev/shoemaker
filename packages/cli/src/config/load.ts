@@ -1,4 +1,12 @@
-import { Effect, FileSystem, Option, Path, Schema, String } from 'effect';
+import {
+  Effect,
+  FileSystem,
+  Option,
+  Path,
+  Predicate,
+  Schema,
+  String,
+} from 'effect';
 
 import { sha256 } from '../engine/hash.ts';
 import { ShoemakerConfig } from './schema.ts';
@@ -41,7 +49,7 @@ const importDefault = Effect.fnUntraced(function* (
     try: (): Promise<{ readonly default?: unknown }> => import(url),
     catch: (error) =>
       ConfigError.make({
-        message: `Could not load ${file}: ${error instanceof Error ? error.message : globalThis.String(error)}`,
+        message: `Could not load ${file}: ${Predicate.isError(error) ? error.message : globalThis.String(error)}`,
       }),
   }).pipe(Effect.map((module) => module.default));
 });

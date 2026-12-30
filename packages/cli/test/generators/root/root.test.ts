@@ -178,8 +178,8 @@ describe.each(presetNames)('root files (%s preset)', (name) => {
 
     for (const dir of known) {
       // The theme package is CSS only: no tests, so no vitest project.
-      if (dir === 'packages/theme') assert.notInclude(vitest, `'${dir}'`);
-      else assert.include(vitest, `'${dir}'`);
+      if (dir === 'packages/theme') assert.notInclude(vitest, `"${dir}"`);
+      else assert.include(vitest, `"${dir}"`);
     }
   });
 

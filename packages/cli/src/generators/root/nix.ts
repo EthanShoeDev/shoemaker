@@ -1,4 +1,4 @@
-import { Array, Order, pipe, Record, type Schema, String } from 'effect';
+import { Array, pipe, Record, type Schema, String } from 'effect';
 
 import type { ShoemakerConfig } from '../../config/schema.ts';
 import type { Generator, Renderer } from '../../engine/types.ts';
@@ -297,13 +297,7 @@ const flakeLock = (android: boolean) => {
   return {
     // Keys sorted, as nix writes them.
     nodes: Record.fromEntries(
-      Array.sort(
-        Record.toEntries(nodes),
-        Order.mapInput(
-          String.Order,
-          ([key]: readonly [string, Schema.Json]) => key,
-        ),
-      ),
+      Array.sortWith(Record.toEntries(nodes), ([key]) => key, String.Order),
     ),
     root: 'root',
     version: 7,

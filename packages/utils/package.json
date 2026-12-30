@@ -4,7 +4,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./cli-utils": "./src/cli-utils.ts",
     "./testing/assertions": "./src/testing/assertions.ts",
     "./testing/browser-bundle": "./src/testing/browser-bundle.ts",
     "./testing/databases": "./src/testing/databases.ts",

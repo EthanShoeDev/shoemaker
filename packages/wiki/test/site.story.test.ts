@@ -1,12 +1,10 @@
 import { assert, describe, it } from '@effect/vitest';
 import { Array, Effect, Option } from 'effect';
-import { Component } from 'effect/ui';
-import { HtmlCommand } from 'effect/ui/html';
+import { Component, Router } from 'effect/ui';
 import { Story } from 'effect/ui/testing';
 
-import { LoadSearchIndex, makeApp } from '../site/src/app.ts';
+import { makeApp } from '../site/src/app.ts';
 import { FollowLink, LoadPreferences } from '../site/src/browser.ts';
-import { SearchInput } from '../site/src/chrome.ts';
 import { AppMessage } from '../site/src/messages.ts';
 import { SiteRoute } from '../site/src/routes.ts';
 import { search, type SearchIndex } from '../site/src/search.ts';
@@ -65,8 +63,6 @@ describe('the site', () => {
       story
         .loaded('page', loadedOf(home))
         .send(AppMessage.ChangedQuery({ value: 'inst' }))
-        .expectExact(LoadSearchIndex.make())
-        .resolve(LoadSearchIndex, AppMessage.LoadedIndex({ index: INDEX }))
         .send(
           AppMessage.ChangedRoute({
             route: SiteRoute.Page({ params: { '*': 'setup' } }),
@@ -76,88 +72,70 @@ describe('the site', () => {
 
       assert.strictEqual(story.model.route._tag, 'Page');
       assert.strictEqual(story.model.query, '');
-      assert.deepStrictEqual(story.model.hits, []);
     }),
   );
 
-  it.effect('the first search loads the index once', () =>
+  it.effect('holds a navigation until its page has loaded', () =>
+    Effect.gen(function* () {
+      const story = yield* atHome;
+      const route = SiteRoute.Home();
+
+      const holds = () =>
+        Array.contains(
+          AppNoDeps.subscriptions?.(story.model, { route }, story.results) ??
+            [],
+          Router.unsettled,
+        );
+
+      assert.isTrue(holds());
+      story.loaded('page', loadedOf(home));
+      assert.isFalse(holds());
+    }),
+  );
+
+  it.effect('a link within the page keeps the headings in view', () =>
     Effect.gen(function* () {
       const story = yield* atHome;
 
       story
         .loaded('page', loadedOf(home))
-        .send(AppMessage.ChangedQuery({ value: 's' }))
-        .expectExact(LoadSearchIndex.make())
-        .resolve(LoadSearchIndex, AppMessage.LoadedIndex({ index: INDEX }))
-        .send(AppMessage.ChangedQuery({ value: 'setup' }))
-        .expectNone();
+        .send(
+          AppMessage.ChangedHeading({
+            slug: 'fixture-project',
+            onScreen: true,
+          }),
+        )
+        .send(AppMessage.ChangedRoute({ route: SiteRoute.Home() }));
 
-      assert.strictEqual(story.model.indexState, 'Loaded');
-      assert.strictEqual(story.model.hits[0]?.address, '/setup/');
-    }),
-  );
-
-  it.effect('a word only in a heading ranks that page and heading first', () =>
-    Effect.gen(function* () {
-      const story = yield* atHome;
+      assert.deepStrictEqual(story.model.visible, ['fixture-project']);
 
       story
-        .loaded('page', loadedOf(home))
-        .send(AppMessage.ChangedQuery({ value: 'sharding' }))
-        .expectExact(LoadSearchIndex.make())
-        .resolve(LoadSearchIndex, AppMessage.LoadedIndex({ index: INDEX }));
+        .send(
+          AppMessage.ChangedRoute({
+            route: SiteRoute.Page({ params: { '*': 'setup' } }),
+          }),
+        )
+        .loaded('page', loadedOf(setup));
 
-      const [first] = story.model.hits;
-
-      assert.strictEqual(first?.address, '/plans/caching/');
-      assert.deepStrictEqual(first?.heading, Option.some('Sharding'));
-      assert.strictEqual(first?.href, '/plans/caching#sharding');
+      assert.deepStrictEqual(story.model.visible, []);
     }),
   );
 
-  it.effect('opening search shows the dialog and loads the index once', () =>
+  it.effect('a chosen result closes the search and opens its link', () =>
     Effect.gen(function* () {
       const story = yield* atHome;
 
       story
         .loaded('page', loadedOf(home))
         .send(AppMessage.OpenedSearch())
-        .expectHas(LoadSearchIndex.make())
-        .resolve(HtmlCommand.Focus, { found: true })
-        .resolve(LoadSearchIndex, AppMessage.LoadedIndex({ index: INDEX }));
-
-      assert.isTrue(story.model.searchOpen);
-      assert.strictEqual(story.model.indexState, 'Loaded');
-
-      story
-        .send(AppMessage.ClosedSearch())
-        .send(AppMessage.OpenedSearch())
-        .expectExact(HtmlCommand.Focus.make({ ref: SearchInput }))
-        .resolve(HtmlCommand.Focus, { found: true });
-
-      assert.isTrue(story.model.searchOpen);
-    }),
-  );
-
-  it.effect('arrow keys move through the results and Enter opens one', () =>
-    Effect.gen(function* () {
-      const story = yield* atHome;
-
-      story
-        .loaded('page', loadedOf(home))
-        .send(AppMessage.ChangedQuery({ value: 'cache' }))
-        .expectExact(LoadSearchIndex.make())
-        .resolve(LoadSearchIndex, AppMessage.LoadedIndex({ index: INDEX }))
-        .send(AppMessage.MovedSelection({ by: 1 }))
-        .send(AppMessage.MovedSelection({ by: 1 }));
-
-      assert.strictEqual(story.model.selected, 1);
-
-      story
-        .send(AppMessage.MovedSelection({ by: -5 }))
-        .send(AppMessage.ChoseResult())
-        .expectExact(FollowLink.make({ href: '/plans/caching' }))
+        .loaded('searchIndex', INDEX)
+        .send(AppMessage.ChangedQuery({ value: 'install' }))
+        .send(AppMessage.ChoseResult({ href: '/setup#install' }))
+        .expectExact(FollowLink.make({ href: '/setup#install' }))
         .resolve(FollowLink, Component.noop);
+
+      assert.isFalse(story.model.searchOpen);
+      assert.strictEqual(story.model.query, 'install');
     }),
   );
 
@@ -174,23 +152,17 @@ describe('the site', () => {
       assert.isFalse(story.model.menuOpen);
     }),
   );
-
-  it.effect('a failed index load says search is unavailable', () =>
-    Effect.gen(function* () {
-      const story = yield* atHome;
-
-      story
-        .loaded('page', loadedOf(home))
-        .send(AppMessage.ChangedQuery({ value: 'x' }))
-        .expectExact(LoadSearchIndex.make())
-        .resolve(LoadSearchIndex, AppMessage.FailedIndex());
-
-      assert.strictEqual(story.model.indexState, 'Failed');
-    }),
-  );
 });
 
 describe('search', () => {
+  it('a word only in a heading links to that heading', () => {
+    const [first] = search(INDEX, 'sharding');
+
+    assert.strictEqual(first?.address, '/plans/caching/');
+    assert.deepStrictEqual(first?.heading, Option.some('Sharding'));
+    assert.strictEqual(first?.href, '/plans/caching#sharding');
+  });
+
   it('ranks a title over a heading over the text', () => {
     const hits = search(INDEX, 'cache');
 

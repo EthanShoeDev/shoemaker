@@ -1,49 +1,63 @@
-import { Array, Option, Predicate, Result, String } from 'effect';
+import { Array, Option, Predicate, Result } from 'effect';
+import type { Markdown } from 'effect/ui/html';
 
 import { DIAGRAM_LANGUAGE, fenceOf } from './code.ts';
 import { diagramOf } from './diagrams.ts';
 import { treeOf } from './filetree.ts';
-import { proseLines } from './lines.ts';
+import { fenceLines, proseLines } from './lines.ts';
 import { fileOf, nodesOf, type Page, type Problem } from './pages.ts';
 
-const FENCE = /^\s*(`{3,}|~{3,})(.*)$/u;
+const isIsland =
+  (name: string) =>
+  (node: Markdown.Block | Markdown.Inline): node is Markdown.Island =>
+    Predicate.isTagged(node, 'Island') && node.name === name;
 
-/** The line of each fence that opens with a language, in source order. */
-const fenceLines = (source: string) => {
-  const lines: Array<number> = [];
-  let open: string | undefined;
+/** The problem `messageOf` finds in each `:::name` of a page, with its line. */
+const checkIslands = (
+  page: Page,
+  name: string,
+  messageOf: (island: Markdown.Island) => string | undefined,
+): ReadonlyArray<Problem> => {
+  const opening = new globalThis.RegExp(`^\\s*:{3,}${name}\\b`, 'u');
 
-  for (const [index, text] of String.split(source, /\r\n|\n|\r/u).entries()) {
-    const match = FENCE.exec(text);
-
-    if (match === null) continue;
-    const [, marker = '', info = ''] = match;
-
-    if (open === undefined) {
-      open = marker;
-
-      if (String.isNonEmpty(String.trim(info))) lines.push(index + 1);
-    } else if (
-      String.startsWith(String.slice(0, 1)(open))(marker) &&
-      marker.length >= open.length &&
-      String.isEmpty(String.trim(info))
-    ) {
-      open = undefined;
-    }
-  }
-
-  return lines;
-};
-
-/** The line of each `:::FileTree` in source order. */
-const treeLines = (source: string) =>
-  Array.flatMap(proseLines(source), ({ line, text }) =>
-    /^\s*:{3,}FileTree\b/u.test(text) ? [line] : [],
+  const lines = Array.flatMap(proseLines(page.source), ({ line, text }) =>
+    opening.test(text) ? [line] : [],
   );
 
+  const islands = Array.filter(nodesOf(page.document), (node) =>
+    isIsland(name)(node),
+  );
+
+  return Array.flatMap(islands, (island, index) => {
+    const message = messageOf(island);
+
+    return message === undefined
+      ? []
+      : [{ file: fileOf(page), line: lines[index], message }];
+  });
+};
+
+// The reader's choice is a label, so a second tab with it can't be opened.
+const tabsProblem = ({ blocks }: Markdown.Island) => {
+  const labels = Array.map(
+    Array.filter(blocks, isIsland('Tab')),
+    (tab) => tab.attributes.label,
+  );
+
+  return Array.findFirst(
+    labels,
+    (label, index) => labels.indexOf(label) !== index,
+  ).pipe(
+    Option.map(
+      (label) => `Two tabs in one \`Tabs\` have the label "${label}".`,
+    ),
+    Option.getOrUndefined,
+  );
+};
+
 /**
- * Code blocks whose options are wrong, diagrams that don't render and file
- * trees that aren't one list, with their lines.
+ * Code blocks whose options are wrong, diagrams that don't render, file trees
+ * that aren't one list and tabs that share a label, with their lines.
  */
 export const checkBlocks = (
   pages: ReadonlyArray<Page>,
@@ -52,7 +66,6 @@ export const checkBlocks = (
     const file = fileOf(page);
     const nodes = nodesOf(page.document);
     const fences = fenceLines(page.source);
-    const trees = treeLines(page.source);
 
     const codeBlocks = Array.flatMap(nodes, (node) =>
       Predicate.isTagged(node, 'CodeBlock') && Option.isSome(node.language)
@@ -79,22 +92,14 @@ export const checkBlocks = (
       },
     );
 
-    const fileTrees = Array.filter(
-      nodes,
-      (node) => Predicate.isTagged(node, 'Island') && node.name === 'FileTree',
-    );
-
-    const treeProblems = Array.flatMap(
-      fileTrees,
-      (node, index): ReadonlyArray<Problem> => {
-        if (!Predicate.isTagged(node, 'Island')) return [];
-        const tree = treeOf(node.blocks);
-
-        return Result.isFailure(tree)
-          ? [{ file, line: trees[index], message: tree.failure }]
-          : [];
-      },
-    );
-
-    return [...code, ...treeProblems];
+    return [
+      ...code,
+      ...checkIslands(page, 'FileTree', ({ blocks }) =>
+        Result.match(treeOf(blocks), {
+          onFailure: (message) => message,
+          onSuccess: () => undefined,
+        }),
+      ),
+      ...checkIslands(page, 'Tabs', tabsProblem),
+    ];
   });

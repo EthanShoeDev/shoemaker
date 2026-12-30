@@ -47,7 +47,6 @@ export type GeneratedFile = Data.TaggedEnum<{
   Jsonc: FileFields & {
     readonly strategy: 'owned' | 'seed';
     readonly jsonc: Jsonc;
-    readonly trailingCommas: boolean;
   };
   Merge: FileFields & {
     readonly strategy: 'json-merge';

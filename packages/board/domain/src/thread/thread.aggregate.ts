@@ -86,18 +86,12 @@ const heldBy = (task: TaskStatus, actor: ActorName) =>
 const leaseEnd = (now: DateTime.Utc, seconds: number | undefined) =>
   DateTime.toEpochMillis(now) + (seconds ?? DEFAULT_LEASE_SECONDS) * 1000;
 
-/** Each id once, in order. */
-const unique = <A>(items: ReadonlyArray<A>): ReadonlyArray<A> => {
-  const seen: Array<A> = [];
-
-  for (const item of items) if (!seen.includes(item)) seen.push(item);
-
-  return seen;
-};
-
 /** `labels` without `remove`, then with `add`, each label once. */
 const relabel = (labels: Labels, add: Labels, remove: Labels): Labels =>
-  unique([...Array.filter(labels, (label) => !remove.includes(label)), ...add]);
+  Array.dedupe([
+    ...Array.filter(labels, (label) => !remove.includes(label)),
+    ...add,
+  ]);
 
 const withTask = (thread: ThreadState, task: TaskStatus): ThreadState =>
   Predicate.isTagged(thread, 'Open') ? { ...thread, task } : thread;
@@ -153,7 +147,7 @@ export class Thread extends Domain.Aggregate(
       StartThread: Effect.fn(function* (thread, cmd, { id }) {
         if (Predicate.isTagged(thread, 'Open'))
           return yield* AlreadyStarted.make({ channel: thread.channel });
-        const labels = unique(cmd.labels ?? []);
+        const labels = Array.dedupe(cmd.labels ?? []);
 
         const refused = firstBroken({
           id: tooLong('id', id) || tooLong('id', cmd.channel),
@@ -180,8 +174,8 @@ export class Thread extends Domain.Aggregate(
         const dependsOn = cmd.dependsOn ?? [];
 
         if (dependsOn.includes(id)) return yield* DependsOnItself.make();
-        const labels = unique(cmd.labels ?? []);
-        const waitingOn = unique(dependsOn);
+        const labels = Array.dedupe(cmd.labels ?? []);
+        const waitingOn = Array.dedupe(dependsOn);
 
         const refused = firstBroken({
           id: Array.some([id, cmd.channel, ...waitingOn], (name) =>

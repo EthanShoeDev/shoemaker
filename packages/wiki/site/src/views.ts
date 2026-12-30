@@ -4,11 +4,13 @@ import {
   Option,
   Predicate,
   Record,
+  RegExp,
   Result,
   String,
 } from 'effect';
-import type { View } from 'effect/ui';
-import { type Html, Markdown } from 'effect/ui/html';
+import { Mount, type View } from 'effect/ui';
+import { type Html, HtmlMount, Markdown } from 'effect/ui/html';
+import { Tabs } from 'effect/ui/kit';
 
 import { DIAGRAM_LANGUAGE, fenceOf, type LineMark } from '../../src/code.ts';
 import type { WikiConfig } from '../../src/config.ts';
@@ -44,6 +46,8 @@ export interface PageContext<Msg> {
   readonly tabs: TabChoices;
   /** The code blocks just copied, by key. */
   readonly copied: ReadonlyArray<string>;
+  /** A heading entered or left the band where it counts as being read. */
+  readonly onHeading: (slug: string, onScreen: boolean) => Msg;
   readonly onTab: (group: string, label: string) => Msg;
   readonly onCopy: (key: string, code: string) => Msg;
 }
@@ -139,7 +143,7 @@ const isTab = (block: Markdown.Block): block is Markdown.Island =>
 
 /**
  * The document with what the views need from a node's children put on the
- * node: a `Tabs` group's key and labels on it and its tabs, a `FileTree`'s
+ * node: a `Tabs` group's key, labels and icons, a `FileTree`'s
  * entries as islands, and a `Status` marker's state.
  */
 export const prepare = (
@@ -159,30 +163,25 @@ export const prepare = (
       onSome: syncedGroup,
     });
 
-    const tabs = Array.filter(node.blocks, isTab);
-    const labels = Array.map(tabs, (tab) => tab.attributes.label ?? '');
-    const icons = Array.map(tabs, (tab) => tab.attributes.icon ?? '');
+    // The tabs come first, so a tab and its panel share an index.
+    const tabs = Array.filter(blocks, isTab);
+    const others = Array.filter(blocks, (block) => !isTab(block));
+
+    const joined = (name: string) =>
+      Array.join(
+        Array.map(tabs, (tab) => tab.attributes[name] ?? ''),
+        '\n',
+      );
 
     return {
       ...node,
       attributes: {
         ...node.attributes,
         group,
-        labels: Array.join(labels, '\n'),
-        icons: Array.join(icons, '\n'),
+        labels: joined('label'),
+        icons: joined('icon'),
       },
-      blocks: Array.map(blocks, (child): Markdown.Block =>
-        isTab(child)
-          ? {
-              ...child,
-              attributes: {
-                ...child.attributes,
-                group,
-                labels: Array.join(labels, '\n'),
-              },
-            }
-          : child,
-      ),
+      blocks: [...tabs, ...others],
     };
   };
 
@@ -356,8 +355,6 @@ interface Run extends Token {
   readonly marked: boolean;
 }
 
-const escaped = String.replaceAll(/[$()*+.?[\\\]^{|}]/gu, '\\$&');
-
 /** The runs of a line, split where marked text starts and ends. */
 const runsOf = (
   tokens: ReadonlyArray<Token>,
@@ -372,8 +369,8 @@ const runsOf = (
   const marked = new Set<number>();
 
   if (Array.isReadonlyArrayNonEmpty(wanted)) {
-    const pattern = new RegExp(
-      Array.join(Array.map(wanted, escaped), '|'),
+    const pattern = new globalThis.RegExp(
+      Array.join(Array.map(wanted, RegExp.escape), '|'),
       'gu',
     );
 
@@ -573,16 +570,14 @@ const codeView = <Msg>(
     );
 };
 
-/** The label a tab group shows: the reader's choice, or its first tab. */
+/** The tab a group shows: the reader's choice, or its first. */
 const chosenTab = (
   tabs: TabChoices,
   group: string,
   labels: ReadonlyArray<string>,
 ) =>
-  Option.fromNullishOr(tabs[group]).pipe(
-    Option.filter((label) => Array.contains(labels, label)),
-    Option.orElse(() => Array.head(labels)),
-    Option.getOrElse(() => ''),
+  Array.findFirstIndex(labels, (label) => label === tabs[group]).pipe(
+    Option.getOrElse(() => 0),
   );
 
 // A comment renders as a paragraph beside its entry's name.
@@ -617,54 +612,62 @@ const blockViews = <Msg>(context: PageContext<Msg>): Markdown.Islands<Msg> => ({
       );
   },
   Steps: (h, _attributes, content) => h.div.class(STEPS).children(content),
-  Tabs: (h, { group = '', labels = '', icons = '' }, content) => {
+  Tabs: (h, { group = '', labels = '', icons = '' }, content, occurrence) => {
     const names = String.split(labels, '\n');
     const iconNames = String.split(icons, '\n');
-    const chosen = chosenTab(context.tabs, group, names);
 
-    return h.div.class('tabs my-6').children(
-      h.div
-        .class(
-          'not-prose flex gap-1 overflow-x-auto border-b border-gray-200 dark:border-gray-800',
-        )
-        .attr('role', 'tablist')
-        .children(
-          Array.map(names, (label, index) => {
-            const iconName = iconNames[index];
+    return Tabs(h, {
+      key: `tabs-${occurrence}`,
+      props: {
+        value: `${chosenTab(context.tabs, group, names)}`,
+        tabs: Array.map(names, (_label, index) => ({ value: `${index}` })),
+        // Prerendered pages hold every panel.
+        keepMounted: true,
+      },
+      onEmit: {
+        Selected: ({ value }) =>
+          context.onTab(group, names[Number(value)] ?? ''),
+      },
+      view: (tabs) =>
+        tabs.root(h.div.class('tabs my-6')).children(
+          tabs
+            .list(
+              h.div.class(
+                'not-prose flex gap-1 overflow-x-auto border-b border-gray-200 dark:border-gray-800',
+              ),
+            )
+            .children(
+              Array.map(names, (label, index) => {
+                const iconName = iconNames[index];
 
-            return h.button
-              .key(label)
-              .class(
-                '-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap transition',
-                label === chosen
-                  ? 'border-accent text-accent-low dark:text-accent-high'
-                  : 'border-transparent text-gray-500 hover:text-gray-900 dark:text-gray-400 dark:hover:text-gray-100',
-              )
-              .attr('type', 'button')
-              .attr('role', 'tab')
-              .attr('aria-selected', `${label === chosen}`)
-              .on('click', context.onTab(group, label))
-              .children(
-                isIconName(iconName) ? icon(h, iconName, 'size-4') : null,
-                label,
-              );
-          }),
+                return tabs
+                  .tab({
+                    element: h.button.class(
+                      '-mb-px flex items-center gap-1.5 border-b-2 border-transparent px-3 py-2 text-sm font-medium whitespace-nowrap text-gray-500 transition hover:text-gray-900 data-active:border-accent data-active:text-accent-low dark:text-gray-400 dark:hover:text-gray-100 dark:data-active:text-accent-high',
+                    ),
+                    value: `${index}`,
+                  })
+                  .children(
+                    isIconName(iconName) ? icon(h, iconName, 'size-4') : null,
+                    label,
+                  );
+              }),
+            ),
+          h.div.class('pt-3').children(
+            Array.map(names, (_label, index) =>
+              tabs
+                .panel({
+                  element: h.section.class('tab', FLUSH),
+                  value: `${index}`,
+                })
+                ?.children(content[index]),
+            ),
+            Array.drop(content, names.length),
+          ),
         ),
-      h.div.class('pt-3').children(content),
-    );
+    });
   },
-  Tab: (h, { label = '', group = '', labels = '' }, content) =>
-    h.section
-      .class('tab', FLUSH)
-      .attr('role', 'tabpanel')
-      .attr('aria-label', label)
-      .attr(
-        'hidden',
-        chosenTab(context.tabs, group, String.split(labels, '\n')) === label
-          ? undefined
-          : '',
-      )
-      .children(content),
+  Tab: (h, _attributes, content) => h.div.class(FLUSH).children(content),
   Details: (h, { summary = '' }, content) =>
     h.details
       .class(
@@ -885,6 +888,13 @@ const inlineViews = <Msg>(
       ),
 });
 
+/** Whether the page's contents list a heading. */
+export const isInContents = ({ level }: { readonly level: number }) =>
+  level === 2 || level === 3;
+
+/** The band under the header where a heading counts as being read. */
+const READING_BAND = HtmlMount.OnScreen({ rootMargin: '-64px 0px -66% 0px' });
+
 const hostViews = <Msg>(
   directives: WikiConfig['directives'],
 ): Markdown.Islands<Msg> =>
@@ -916,20 +926,26 @@ export const pageBlocks = <Msg>(
 
         seen.set(base, count + 1);
 
-        return h
-          .el(`h${heading.level}`)
-          .attr('id', slug)
-          .attr('class', 'group')
-          .children(
-            ...content,
-            h.a
-              .class(
-                'anchor ms-2 font-normal text-gray-400 no-underline opacity-0 transition group-hover:opacity-100',
+        const element = h[`h${heading.level}`].attr('id', slug).class('group');
+
+        return (
+          isInContents(heading)
+            ? element.onMount(
+                READING_BAND.pipe(
+                  Mount.map((onScreen) => context.onHeading(slug, onScreen)),
+                ),
               )
-              .attr('href', `#${slug}`)
-              .attr('aria-hidden', 'true')
-              .children('#'),
-          );
+            : element
+        ).children(
+          ...content,
+          h.a
+            .class(
+              'anchor ms-2 font-normal text-gray-400 no-underline opacity-0 transition group-hover:opacity-100',
+            )
+            .attr('href', `#${slug}`)
+            .attr('aria-hidden', 'true')
+            .children('#'),
+        );
       },
       Link: (h, link, content) =>
         Option.match(hrefOf(context, link.url), {

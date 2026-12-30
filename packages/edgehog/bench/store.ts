@@ -30,11 +30,7 @@ const FoundRows = Schema.Array(
   Schema.Struct({ issue: Schema.String, stored: Schema.Finite }),
 );
 
-const DAY_LENGTH = 10;
 const HOUR_LENGTH = 13;
-
-export const dayOf = (time: DateTime.Utc) =>
-  time.pipe(DateTime.formatIso, String.slice(0, DAY_LENGTH));
 
 export const hourOf = (time: DateTime.Utc) =>
   time.pipe(DateTime.formatIso, String.slice(0, HOUR_LENGTH));
@@ -109,7 +105,7 @@ export const makeStore = Effect.gen(function* () {
         WHERE id = ${issueOfFingerprint} AND state = 'resolved'
           AND resolved_at < ${receivedAt} AND ${thisAttempt}`,
       sql`INSERT INTO edgehog_usage (project, day, row_count, stored_bytes)
-        SELECT ${project}, ${dayOf(event.receivedAt)}, ${rows},
+        SELECT ${project}, ${DateTime.formatIsoDateUtc(event.receivedAt)}, ${rows},
           ${event.properties.length}
         WHERE ${thisAttempt}
         ON CONFLICT (project, day) DO UPDATE SET
@@ -163,7 +159,7 @@ export const makeStore = Effect.gen(function* () {
             DO UPDATE SET total = excluded.total`,
       ),
       sql`INSERT INTO edgehog_usage (project, day, row_count, stored_bytes)
-        VALUES (${options.project}, ${dayOf(options.at)}, ${rows}, 0)
+        VALUES (${options.project}, ${DateTime.formatIsoDateUtc(options.at)}, ${rows}, 0)
         ON CONFLICT (project, day) DO UPDATE SET
           row_count = edgehog_usage.row_count + excluded.row_count`,
     ]);

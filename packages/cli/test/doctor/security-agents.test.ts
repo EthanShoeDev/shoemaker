@@ -1,11 +1,14 @@
+import { BunServices } from '@effect/platform-bun';
 import { assert, describe, it } from '@effect/vitest';
-import { Array, Effect } from 'effect';
+import { Array, Effect, FileSystem, Path, Record } from 'effect';
 
 import {
   agentsMd,
   cloudflareObservabilityMcp,
 } from '../../src/doctor/agents.ts';
 import { mcpSecrets, secretKind } from '../../src/doctor/security.ts';
+import { runCapture } from '../../src/engine/process.ts';
+import { makeRepo } from '../../src/engine/repo-live.ts';
 import { failures, jsonFiles, runCheck } from './helpers.ts';
 
 const TOKEN = 'abcDEF123456ghiJKL789';
@@ -69,31 +72,68 @@ describe('security doctor checks', () => {
     }),
   );
 
-  it.effect('mcp-secrets passes when the file is gitignored or clean', () =>
+  it.effect('mcp-secrets goes by what git tracks, not by .gitignore', () =>
     Effect.gen(function* () {
-      const tokenFile = yield* jsonFiles({
-        '.mcp.json': {
-          mcpServers: { x: { headers: { Authorization: `Bearer ${TOKEN}` } } },
-        },
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped();
+
+      const files = {
+        ...(yield* jsonFiles({
+          '.mcp.json': {
+            mcpServers: {
+              x: { headers: { Authorization: `Bearer ${TOKEN}` } },
+            },
+          },
+        })),
+        '.codex/config.toml': `[mcp_servers.x.http_headers]\nAuthorization = "Bearer ${TOKEN}"\n`,
+        '.gitignore': '.mcp.json\n.codex/\n',
+      };
+
+      yield* fs.makeDirectory(path.join(dir, '.codex'));
+      yield* Effect.forEach(
+        Record.toEntries(files),
+        ([file, content]) => fs.writeFileString(path.join(dir, file), content),
+        { concurrency: 1, discard: true },
+      );
+
+      const failedPaths = Effect.gen(function* () {
+        const repo = yield* makeRepo(dir);
+        const findings = yield* mcpSecrets.run(repo);
+
+        return Array.map(
+          Array.filter(findings, (f) => !f.ok),
+          (f) => f.path,
+        );
       });
 
-      const ignoredTokenFailures = yield* failures(mcpSecrets, {
-        ...tokenFile,
-        '.gitignore': '.mcp.json\n',
-      });
+      yield* runCapture('git', ['init', '-q'], dir);
+      const ignored = yield* failedPaths;
+      assert.deepStrictEqual(ignored, []);
 
-      assert.lengthOf(ignoredTokenFailures, 0);
+      yield* runCapture(
+        'git',
+        ['add', '-f', '.mcp.json', '.codex/config.toml'],
+        dir,
+      );
+      const tracked = yield* failedPaths;
+      assert.deepStrictEqual(tracked, ['.mcp.json', '.codex/config.toml']);
+    }).pipe(Effect.scoped, Effect.provide(BunServices.layer)),
+  );
 
-      const tokenless = yield* jsonFiles({
+  it.effect('mcp-secrets passes a server without a secret', () =>
+    Effect.gen(function* () {
+      const files = yield* jsonFiles({
         '.mcp.json': {
           mcpServers: { x: { command: 'bunx', args: ['mcp'] } },
         },
       });
 
-      const tokenlessFailures = yield* failures(mcpSecrets, tokenless);
-      assert.lengthOf(tokenlessFailures, 0);
+      const found = yield* failures(mcpSecrets, files);
+      assert.lengthOf(found, 0);
     }),
   );
+
   it.effect(
     'mcp-secrets reads the Rulesync source, harness blocks and native maps',
     () =>

@@ -122,12 +122,12 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "@alchemy.run/infisical": "^2.0.0-beta.87",
+    "@alchemy.run/infisical": "^2.0.0-beta.88",
     "@distilled.cloud/core": "^1.0.0-rc.23",
     "@distilled.cloud/forgejo": "^1.0.0-rc.21",
     "@distilled.cloud/infisical": "^1.0.0-rc.21",
-    "alchemy": "^2.0.0-beta.87",
-    "effect": "^4.1.7"
+    "alchemy": "^2.0.0-beta.88",
+    "effect": "^4.2.0"
   },
   "peerDependenciesMeta": {
     "@distilled.cloud/core": {

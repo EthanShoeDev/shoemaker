@@ -5,7 +5,7 @@
 // Each scenario is a Worker in workerd, the runtime Cloudflare deploys, whose
 // only way out is a recorder on a socket here. Nothing reaches a network. The
 // recordings are ours: none is copied from Sentry's repositories.
-import { BunRuntime, BunServices } from '@effect/platform-bun';
+import { BunHttpServer, BunRuntime, BunServices } from '@effect/platform-bun';
 import {
   Array,
   Console,
@@ -25,7 +25,13 @@ import {
   String,
 } from 'effect';
 import { Command, Flag } from 'effect/cli';
-import { FetchHttpClient, HttpClient, HttpClientRequest } from 'effect/http';
+import {
+  FetchHttpClient,
+  HttpClient,
+  HttpClientRequest,
+  HttpServerRequest,
+  HttpServerResponse,
+} from 'effect/http';
 import { ChildProcess } from 'effect/process';
 import workerd, { compatibilityDate } from 'workerd';
 
@@ -92,36 +98,42 @@ interface Inbox {
   reading: number;
 }
 
-const answering = (scenario: Scenario, inbox: Inbox) =>
-  Effect.fnUntraced(function* (request: Request) {
-    const body = yield* Effect.promise(() => request.arrayBuffer());
-    const url = new URL(request.url);
-    inbox.sent.push({
-      method: request.method,
-      url: `https://${request.headers.get('host') ?? ''}${url.pathname}${url.search}`,
-      headers: Record.fromEntries([...request.headers]),
-      body: new Uint8Array(body),
-    });
-    // A read that never ends leaves this up, and the recording Unfinished.
-    inbox.reading -= 1;
-    const { answer } = scenario;
-
-    if (answer === 'hang') return yield* Effect.never;
-
-    if (answer === undefined || Predicate.isString(answer)) {
-      return new Response('{}');
-    }
-
-    return new Response('{}', answer);
+const answering = Effect.fnUntraced(function* (
+  { answer }: Scenario,
+  inbox: Inbox,
+) {
+  // Before the body is read, so nothing arrives unseen.
+  inbox.reading += 1;
+  const request = yield* HttpServerRequest.HttpServerRequest;
+  const body = yield* request.arrayBuffer;
+  inbox.sent.push({
+    method: request.method,
+    url: `https://${request.headers.host ?? ''}${request.url}`,
+    headers: request.headers,
+    body: new Uint8Array(body),
   });
+  // A read that never ends leaves this up, and the recording Unfinished.
+  inbox.reading -= 1;
 
-const listen = (
+  // A handler finishes by default, which would keep the server from closing.
+  if (answer === 'hang') return yield* Effect.interruptible(Effect.never);
+
+  return HttpServerResponse.text(
+    '{}',
+    Predicate.isString(answer) ? undefined : answer,
+  );
+});
+
+const listen = <E>(
   socket: string,
-  fetch: (request: Request) => Promise<Response>,
+  answer: Effect.Effect<
+    HttpServerResponse.HttpServerResponse,
+    E,
+    HttpServerRequest.HttpServerRequest
+  >,
 ) =>
-  Effect.acquireRelease(
-    Effect.sync(() => Bun.serve({ unix: socket, fetch })),
-    (server) => Effect.promise(() => server.stop(true)),
+  Effect.flatMap(BunHttpServer.make({ unix: socket }), (server) =>
+    server.serve(answer),
   );
 
 interface Place {
@@ -302,30 +314,21 @@ const recordAll = Effect.gen(function* () {
   yield* fs.writeFileString(path.join(dir, 'worker.js'), source);
   const file = path.join(dir, 'config.capnp');
   yield* fs.writeFileString(file, config(places));
-  const services = yield* Effect.context();
-  const runPromise = Effect.runPromiseWith(services);
   yield* Effect.forEach(
     Array.filter(places, (place) => place.scenario.answer !== 'unreachable'),
-    ({ ingest, scenario, inbox }) => {
-      const answer = answering(scenario, inbox);
-
-      return listen(ingest, (request) => {
-        // Before the body is read, so nothing arrives unseen.
-        inbox.reading += 1;
-
-        return runPromise(answer(request), { signal: request.signal });
-      });
-    },
+    ({ ingest, scenario, inbox }) => listen(ingest, answering(scenario, inbox)),
     { concurrency: 1 },
   );
   yield* Effect.forEach(
     places,
     (place) =>
-      listen(place.done, () => {
-        Queue.offerUnsafe(place.finished, undefined);
-
-        return Promise.resolve(new Response(null));
-      }),
+      listen(
+        place.done,
+        Effect.as(
+          Queue.offer(place.finished, undefined),
+          HttpServerResponse.empty(),
+        ),
+      ),
     { concurrency: 1 },
   );
 

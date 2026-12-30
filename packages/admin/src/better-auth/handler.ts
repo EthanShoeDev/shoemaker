@@ -1,5 +1,5 @@
 import { Array, Effect, Exit, Option, Predicate, String } from 'effect';
-import { HttpServerRequest, HttpServerResponse } from 'effect/http';
+import { HttpServerRequest, HttpServerResponse, HttpStatus } from 'effect/http';
 
 import { AuditLog, type NewAuditEntry } from '../core/audit.ts';
 import { type EndedImpersonation, watch } from './guard.ts';
@@ -14,8 +14,6 @@ import { isAdminPath, isStop } from './path.ts';
 import { readSession } from './sessions.ts';
 import { storeCall } from './store.ts';
 
-const HTTP_NOT_FOUND = 404;
-const HTTP_SERVER_ERROR = 500;
 const DEFAULT_BASE_PATH = '/api/auth';
 
 type Context = Awaited<AnyAuth['$context']>;
@@ -61,7 +59,7 @@ const recordStop = Effect.fnUntraced(function* (
         // the browser.
         Effect.as(
           HttpServerResponse.empty({
-            status: HTTP_SERVER_ERROR,
+            status: HttpStatus.fromLiteral('InternalServerError'),
             cookies: response.cookies,
           }),
         ),
@@ -108,7 +106,9 @@ const stopImpersonating = Effect.fn('BetterAuth.stopImpersonating')(function* (
     actorEmail,
     Exit.getSuccess(answer).pipe(
       Option.getOrElse(() =>
-        HttpServerResponse.empty({ status: HTTP_SERVER_ERROR }),
+        HttpServerResponse.empty({
+          status: HttpStatus.fromLiteral('InternalServerError'),
+        }),
       ),
     ),
   );
@@ -137,6 +137,6 @@ export const authHandler = <A extends AnyAuth>(
     }
 
     return isAdminPath(pathname, bases)
-      ? HttpServerResponse.empty({ status: HTTP_NOT_FOUND })
+      ? HttpServerResponse.empty({ status: HttpStatus.fromLiteral('NotFound') })
       : yield* handOver(auth, request);
   });

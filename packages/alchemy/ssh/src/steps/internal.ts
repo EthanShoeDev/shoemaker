@@ -3,6 +3,8 @@ import * as Effect from 'effect/Effect';
 import * as Option from 'effect/Option';
 import * as Predicate from 'effect/Predicate';
 import * as Rec from 'effect/Record';
+import * as Schema from 'effect/Schema';
+import * as SchemaTransformation from 'effect/SchemaTransformation';
 import * as Str from 'effect/String';
 
 import { Client, type ExecOptions, type ExecResult } from '../client.ts';
@@ -254,3 +256,20 @@ export const writeScript = (path: string, options: WriteOptions) => {
     '\n',
   );
 };
+
+const KeyValues = Schema.String.pipe(
+  Schema.decodeTo(
+    Schema.Record(Schema.String, Schema.String),
+    SchemaTransformation.splitKeyValue({
+      separator: '\n',
+      trim: true,
+      keepEmptyValues: true,
+    }),
+  ),
+);
+
+/** The `key=value` lines of a command's output, as a record. */
+// oxlint-disable-next-line indirection/no-needless-indirection -- keeps the one reason for decoding synchronously in one place
+export const keyValues = (output: string) =>
+  // oxlint-disable-next-line effecttsgo/schema-sync -- the codec reads any string, so it cannot throw
+  Schema.decodeSync(KeyValues)(output);

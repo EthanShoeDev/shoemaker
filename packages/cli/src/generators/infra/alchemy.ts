@@ -1,7 +1,7 @@
 import { Array, String } from 'effect';
 
 import {
-  type AlchemyProvider,
+  AlchemyProvider,
   type App,
   hasInfraScripts,
   renderingOf,
@@ -21,7 +21,6 @@ import {
   DEV_STAGE,
   deployTarget,
   PROD_STAGE,
-  PROVIDERS,
   previewsOn,
 } from './target.ts';
 
@@ -47,7 +46,7 @@ const providerImports = (config: ShoemakerConfig, state: StateStore) => {
   const providers = alchemyProviders(config);
 
   return Array.filter(
-    PROVIDERS,
+    AlchemyProvider.literals,
     (provider) => providers.includes(provider) || provider === state,
   );
 };

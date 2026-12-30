@@ -1,13 +1,16 @@
-// oxlint-disable-next-line effecttsgo/node-builtin-import -- readPipedStdin takes a Node stream, as process.stdin is one
-import { PassThrough } from 'node:stream';
-
 import { assert, describe, it } from '@effect/vitest';
 import * as Alchemist from 'alchemy/Alchemist';
 import * as Arr from 'effect/Array';
 import * as Effect from 'effect/Effect';
-import * as Exit from 'effect/Exit';
+import * as Fiber from 'effect/Fiber';
 import * as Path from 'effect/Path';
+import * as Redacted from 'effect/Redacted';
+import * as Stdio from 'effect/Stdio';
+import * as Stream from 'effect/Stream';
 import * as Str from 'effect/String';
+import * as Terminal from 'effect/Terminal';
+import * as TestClock from 'effect/testing/TestClock';
+import * as TestTerminal from 'effect/testing/TestTerminal';
 
 import {
   loadStackSecrets,
@@ -16,6 +19,7 @@ import {
   runCli,
   trimTrailingNewline,
 } from '../shell/src/index.ts';
+import { captureOutput } from './capture.ts';
 import { fakeWrites } from './fixtures/definitions-stack.ts';
 
 const definitionsStackPath = (path: Path.Path) =>
@@ -94,22 +98,18 @@ const run = (
 ) =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
-    let stdout = '';
-    let stderr = '';
 
-    const code = yield* runCli(['-c', definitionsStackPath(path), ...argv], {
-      shellEnv: { ...readProcessEnv(), USER: 'alice', ...options.shellEnv },
-      stdoutIsTty: false,
-      stderrIsTty: false,
-      writeStdout: (chunk) => {
-        stdout += chunk;
-      },
-      writeStderr: (chunk) => {
-        stderr += chunk;
-      },
-      forwardSignals: false,
-      readValue: () => Effect.succeed(options.value ?? ''),
-    });
+    const {
+      result: code,
+      stdout,
+      stderr,
+    } = yield* captureOutput(
+      runCli(['-c', definitionsStackPath(path), ...argv], {
+        shellEnv: { ...readProcessEnv(), USER: 'alice', ...options.shellEnv },
+        forwardSignals: false,
+        readValue: () => Effect.succeed(Redacted.make(options.value ?? '')),
+      }),
+    );
 
     return { code, stdout, stderr };
   });
@@ -184,22 +184,20 @@ describe('alchemy-shell check', () => {
   it.effect('fails naming secretDefinitions for a stack without them', () =>
     Effect.gen(function* () {
       const path = yield* Path.Path;
-      let stderr = '';
 
-      const code = yield* runCli(
-        [
-          'check',
-          '--stage',
-          'prod',
-          '-c',
-          path.resolve(import.meta.dirname, './fixtures/shell-stack.ts'),
-        ],
-        {
-          shellEnv: { USER: 'alice' },
-          writeStderr: (chunk) => {
-            stderr += chunk;
+      const { result: code, stderr } = yield* captureOutput(
+        runCli(
+          [
+            'check',
+            '--stage',
+            'prod',
+            '-c',
+            path.resolve(import.meta.dirname, './fixtures/shell-stack.ts'),
+          ],
+          {
+            shellEnv: { USER: 'alice' },
           },
-        },
+        ),
       );
 
       assert.strictEqual(code, 1);
@@ -383,6 +381,75 @@ describe('alchemy-shell set', () => {
   }
 });
 
+describe('alchemy-shell set at a terminal', () => {
+  const setTyping = (
+    type: (terminal: TestTerminal.TestTerminal) => Effect.Effect<void>,
+  ) =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const before = fakeWrites().length;
+      const terminal = yield* TestTerminal.make();
+      yield* type(terminal);
+
+      const { result: code, stderr } = yield* captureOutput(
+        runCli(
+          [
+            'set',
+            'DISCORD_WEBHOOK_URL',
+            '--stage',
+            'prod',
+            '-c',
+            definitionsStackPath(path),
+          ],
+          {
+            shellEnv: { ...readProcessEnv(), USER: 'alice' },
+          },
+        ).pipe(Effect.provideService(Terminal.Terminal, terminal)),
+        { stdinIsTerminal: Effect.succeed(true) },
+      );
+
+      const shown = yield* terminal.output;
+
+      return {
+        code,
+        output: Arr.join([...shown, stderr], ''),
+        written: Arr.map(fakeWrites().slice(before), ({ value }) => value),
+      };
+    });
+
+  it.effect('edits the value instead of saving the keys pressed', () =>
+    Effect.gen(function* () {
+      const { code, output, written } = yield* setTyping(
+        Effect.fnUntraced(function* (terminal) {
+          yield* terminal.inputText('junk');
+          yield* terminal.inputKey('u', { ctrl: true });
+          yield* terminal.inputKey('paste-start');
+          yield* terminal.inputText('fake-secrt');
+          yield* terminal.inputKey('paste-end');
+          yield* terminal.inputKey('left');
+          yield* terminal.inputText('e\r');
+        }),
+      );
+
+      assert.strictEqual(code, 0, output);
+      assert.deepStrictEqual(written, ['fake-secret']);
+      assert.notInclude(output, 'fake-');
+    }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
+  );
+
+  it.effect('writes nothing when cancelled', () =>
+    Effect.gen(function* () {
+      const { code, output, written } = yield* setTyping(({ inputText }) =>
+        inputText('fake'),
+      );
+
+      assert.strictEqual(code, 1);
+      assert.include(output, 'Cancelled; nothing was written.');
+      assert.deepStrictEqual(written, []);
+    }).pipe(Effect.provide(Alchemist.layer()), Effect.scoped),
+  );
+});
+
 describe('set input', () => {
   it('trims one trailing newline', () => {
     assert.strictEqual(trimTrailingNewline('a\r\n'), 'a');
@@ -392,17 +459,53 @@ describe('set input', () => {
 
   it.live('reads piped input to its end', () =>
     Effect.gen(function* () {
-      const stream = new PassThrough();
-      stream.end('piped-value');
-      const value = yield* readPipedStdin(stream, 1000);
-      assert.strictEqual(value, 'piped-value');
+      const value = yield* readPipedStdin().pipe(
+        Effect.provide(
+          Stdio.layerTest({
+            // Split inside the "é".
+            stdin: Stream.make(
+              Uint8Array.of(0x70, 0xc3),
+              Uint8Array.of(0xa9, 0x0a),
+            ),
+          }),
+        ),
+      );
+
+      assert.strictEqual(value, 'pé\n');
     }),
   );
 
-  it.live('fails when nothing arrives instead of hanging', () =>
+  it.effect('fails when nothing arrives instead of hanging', () =>
     Effect.gen(function* () {
-      const exit = yield* Effect.exit(readPipedStdin(new PassThrough(), 50));
-      assert.isTrue(Exit.isFailure(exit));
+      const fiber = yield* readPipedStdin().pipe(
+        Effect.provide(Stdio.layerTest({ stdin: Stream.never })),
+        Effect.flip,
+        Effect.forkChild,
+      );
+
+      yield* TestClock.adjust('3 seconds');
+      const error = yield* Fiber.join(fiber);
+      assert.include(error.message, 'No value arrived');
+    }),
+  );
+
+  it.effect('waits for a pipe that has started', () =>
+    Effect.gen(function* () {
+      const slow = Stream.make('one ').pipe(
+        Stream.concat(
+          Effect.sleep('1 minute').pipe(Effect.as('two'), Stream.fromEffect),
+        ),
+        Stream.encodeText,
+      );
+
+      const fiber = yield* readPipedStdin().pipe(
+        Effect.provide(Stdio.layerTest({ stdin: slow })),
+        Effect.forkChild,
+      );
+
+      yield* TestClock.adjust('1 minute');
+      const value = yield* Fiber.join(fiber);
+      assert.strictEqual(value, 'one two');
     }),
   );
 });

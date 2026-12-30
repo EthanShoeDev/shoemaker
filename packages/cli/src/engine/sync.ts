@@ -5,6 +5,7 @@ import {
   Effect,
   FileSystem,
   Option,
+  Predicate,
   Record,
   Schema,
 } from 'effect';
@@ -78,7 +79,7 @@ export const renderFiles = Effect.fnUntraced(function* (
       ).files,
     catch: (cause) =>
       GenerateError.make({
-        message: cause instanceof Error ? cause.message : String(cause),
+        message: Predicate.isError(cause) ? cause.message : String(cause),
       }),
   });
 });

@@ -26,7 +26,7 @@ import {
   String,
 } from 'effect';
 import { Command, Flag } from 'effect/cli';
-import { HttpClient } from 'effect/http';
+import { HttpClient, HttpClientResponse } from 'effect/http';
 
 import { isJsonRecord } from '../packages/cli/src/engine/json.ts';
 import {
@@ -61,18 +61,6 @@ const HELD: Readonly<Record<string, string>> = {
 const DISTILLED_USER = '@alchemy.run/infisical';
 const DISTILLED_SDK = '@distilled.cloud/infisical';
 
-class RegistryError extends Schema.TaggedError<
-  RegistryError,
-  { readonly brand: unique symbol }
->()('shoemaker-monorepo/scripts/update-versions/RegistryError', {
-  url: Schema.String,
-  status: Schema.Finite,
-}) {
-  override get message() {
-    return `${this.url} answered ${this.status}`;
-  }
-}
-
 const DistTags = Schema.Struct({ latest: Schema.String });
 
 const PinningManifest = Schema.Struct({
@@ -85,15 +73,14 @@ const fetchJson = Effect.fnUntraced(function* <S extends Schema.Top>(
   url: string,
   schema: S,
 ) {
-  const response = yield* HttpClient.get(url);
+  const client = yield* Effect.map(
+    HttpClient.HttpClient,
+    HttpClient.filterStatusOk,
+  );
 
-  if (response.status !== 200) {
-    return yield* RegistryError.make({ url, status: response.status });
-  }
+  const response = yield* client.get(url);
 
-  const body = yield* response.json;
-
-  return yield* Schema.decodeEffect(schema)(body);
+  return yield* HttpClientResponse.schemaBodyJson(schema)(response);
 });
 
 // `name` -> the constant its entry names (`effect,` or `'x': tanstackRouter`).

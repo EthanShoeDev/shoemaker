@@ -34,8 +34,6 @@ export const isFailure = (finding: Finding) =>
  * messages don't repeat the input, but a custom schema's might.
  */
 export const describeIssue = (message: string, raw: string) => {
-  const [first] = Str.split(message, '\n');
-
   // Effect quotes a value in a message as Formatter.format does, escaped, so
   // that form is redacted too.
   const variants = Arr.filter(
@@ -43,9 +41,12 @@ export const describeIssue = (message: string, raw: string) => {
     Str.isNonEmpty,
   );
 
-  return Arr.reduce(variants, Str.trim(first), (text, variant) =>
+  // Before the first line is taken: a value of several lines matches only whole.
+  const redacted = Arr.reduce(variants, message, (text, variant) =>
     Str.replaceAll(text, variant, REDACTED),
   );
+
+  return Str.trim(Str.split(redacted, '\n')[0]);
 };
 
 /** One report line. Never holds a value: an invalid value's reason is redacted. */

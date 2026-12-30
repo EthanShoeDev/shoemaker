@@ -2,9 +2,12 @@ import { describe, expect, it } from '@effect/vitest';
 import { sha256 } from 'alchemy/Util/sha256';
 import * as Arr from 'effect/Array';
 import * as Effect from 'effect/Effect';
+import * as Fiber from 'effect/Fiber';
 import * as Rec from 'effect/Record';
 import * as Str from 'effect/String';
+import * as TestClock from 'effect/testing/TestClock';
 
+import { ExecTimeout } from '../ssh/src/errors.ts';
 import * as Ssh from '../ssh/src/index.ts';
 import { writeScript } from '../ssh/src/steps/internal.ts';
 import { fakeClient } from './fake-ssh.ts';
@@ -798,5 +801,45 @@ describe('Ssh.Steps.compose', () => {
 
         expect(summary.pending).toEqual([]);
       }),
+  );
+});
+
+describe('Ssh.Steps.waitFor', () => {
+  it.effect('says what it waited for when every probe hangs', () =>
+    Effect.gen(function* () {
+      const probe = ExecTimeout.make({
+        message: 'remote command did not finish within 1s',
+        host: '203.0.113.5',
+        command: 'curl localhost',
+        timeout: '1s',
+      });
+
+      const fiber = yield* Ssh.Steps.makeWaitForStep({
+        name: 'health',
+        command: 'curl localhost',
+        interval: '1 second',
+        timeout: '5 seconds',
+        onTimeout: 'see the logs',
+      }).apply.pipe(
+        Effect.provideService(Ssh.Client, {
+          host: '203.0.113.5',
+          user: 'deploy',
+          exec: () =>
+            Effect.sleep('1 second').pipe(Effect.andThen(Effect.fail(probe))),
+          upload: () => Effect.void,
+          ping: Effect.void,
+          redact: (value) => value,
+        }),
+        Effect.flip,
+        Effect.forkChild,
+      );
+
+      yield* TestClock.adjust('1 minute');
+      const error = yield* Fiber.join(fiber);
+
+      expect(error.message).toBe(
+        'waitFor[health]: condition not met within 5s: see the logs (remote command did not finish within 1s)',
+      );
+    }),
   );
 });

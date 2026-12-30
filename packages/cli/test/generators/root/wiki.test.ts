@@ -29,7 +29,8 @@ const on: ShoemakerConfig = {
 
 const sync = (dir: string, config: ShoemakerConfig) =>
   Effect.gen(function* () {
-    yield* writeText(dir, 'shoemaker.config.ts', renderConfigFile(config));
+    const configText = yield* renderConfigFile(config);
+    yield* writeText(dir, 'shoemaker.config.ts', configText);
     yield* run(['sync', '--allow-dirty', '--cwd', dir], []);
   });
 
@@ -55,7 +56,7 @@ describe('wiki', () => {
 
       assert.include(snippet, 'wiki: {');
 
-      const rendered = renderConfigFile({
+      const rendered = yield* renderConfigFile({
         ...off,
         infra: { kind: 'alchemy', deploy: 'cloudflare', state: 'cloudflare' },
       });

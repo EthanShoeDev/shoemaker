@@ -5,7 +5,6 @@
 import { NodeRuntime, NodeServices } from '@effect/platform-node';
 import {
   Array,
-  Clock,
   Config,
   Console,
   Duration,
@@ -33,16 +32,14 @@ const CONCURRENCY = 32;
 const timed = Effect.fnUntraced(function* (
   request: HttpClientRequest.HttpClientRequest,
 ) {
-  const from = yield* Clock.currentTimeNanos;
-  const response = yield* HttpClient.execute(request);
-  const text = yield* response.text;
-  const to = yield* Clock.currentTimeNanos;
+  const [duration, { status, text }] = yield* HttpClient.execute(request).pipe(
+    Effect.flatMap((response) =>
+      Effect.map(response.text, (text) => ({ status: response.status, text })),
+    ),
+    Effect.timed,
+  );
 
-  return {
-    status: response.status,
-    text,
-    ms: Duration.toMillis(Duration.nanos(to - from)),
-  };
+  return { status, text, ms: Duration.toMillis(duration) };
 });
 
 const summary = (

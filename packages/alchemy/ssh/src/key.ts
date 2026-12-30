@@ -1,8 +1,10 @@
 import { UserFacingError } from 'alchemy/UserFacingError';
 import * as Arr from 'effect/Array';
+import * as Bytes from 'effect/Bytes';
 import * as KeyFormat from 'effect/crypto/KeyFormat';
 import * as Signature from 'effect/crypto/Signature';
 import * as Effect from 'effect/Effect';
+import * as Base64 from 'effect/encoding/Base64';
 import * as Base64Url from 'effect/encoding/Base64Url';
 import * as Num from 'effect/Number';
 import * as Option from 'effect/Option';
@@ -17,49 +19,53 @@ export class InvalidKey extends Schema.TaggedError<
   readonly [UserFacingError] = true;
 }
 
-const u32be = (n: number) => {
-  const buf = Buffer.alloc(4);
-  buf.writeUInt32BE(n);
+const utf8 = new TextEncoder();
+const EMPTY = new Uint8Array();
 
-  return buf;
+const u32be = (n: number) => {
+  const bytes = new Uint8Array(4);
+  new DataView(bytes.buffer).setUint32(0, n);
+
+  return bytes;
 };
 
 const sshString = (data: Uint8Array) =>
-  Buffer.concat([u32be(data.length), data]);
+  Bytes.concat([u32be(data.length), data]);
 
-const ALGORITHM = Buffer.from('ssh-ed25519');
+const ALGORITHM = utf8.encode('ssh-ed25519');
+const NONE = sshString(utf8.encode('none'));
 
 const publicBlob = (publicRaw: Uint8Array) =>
-  Buffer.concat([sshString(ALGORITHM), sshString(publicRaw)]);
+  Bytes.concat([sshString(ALGORITHM), sshString(publicRaw)]);
 
 // The `openssh-key-v1` format (OpenSSH's PROTOCOL.key), unencrypted.
 const privateKeyFile = (publicRaw: Uint8Array, seed: Uint8Array) => {
   const check = u32be(0xa1b2c3d4);
 
-  const inner = Buffer.concat([
+  const inner = Bytes.concat([
     check,
     check,
     sshString(ALGORITHM),
     sshString(publicRaw),
-    sshString(Buffer.concat([seed, publicRaw])),
-    sshString(Buffer.alloc(0)),
+    sshString(Bytes.concat([seed, publicRaw])),
+    sshString(EMPTY),
   ]);
 
-  const padding = Buffer.from(
+  const padding = Uint8Array.from(
     Arr.makeBy((8 - (inner.length % 8)) % 8, Num.increment),
   );
 
-  const body = Buffer.concat([
-    Buffer.from('openssh-key-v1\0'),
-    sshString(Buffer.from('none')),
-    sshString(Buffer.from('none')),
-    sshString(Buffer.alloc(0)),
+  const body = Bytes.concat([
+    utf8.encode('openssh-key-v1\0'),
+    NONE,
+    NONE,
+    sshString(EMPTY),
     u32be(1),
     sshString(publicBlob(publicRaw)),
-    sshString(Buffer.concat([inner, padding])),
+    sshString(Bytes.concat([inner, padding])),
   ]);
 
-  const b64 = body.toString('base64');
+  const b64 = Base64.encode(body);
 
   const wrapped = Str.match(b64, /.{1,70}/g).pipe(
     Option.map((lines) => Arr.join(lines, '\n')),
@@ -120,7 +126,7 @@ export const openSshPublicKey = Effect.fn('Ssh.openSshPublicKey')(
 
     const raw = yield* Signature.toBytes(key);
 
-    return `ssh-ed25519 ${publicBlob(raw).toString('base64')}`;
+    return `ssh-ed25519 ${Base64.encode(publicBlob(raw))}`;
   },
   Effect.mapError(notEd25519('publicKey')),
   // oxlint-disable-next-line effect-failures/no-effect-or-die -- Output.mapEffect takes an Effect that cannot fail, and this one is for it.

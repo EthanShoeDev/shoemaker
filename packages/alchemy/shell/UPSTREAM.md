@@ -41,6 +41,7 @@ behaves differently here than in a deploy. None of shoemaker's stacks have one.
 | `alchemy/Alchemist` | Public programmatic runtime (`layer`, `importStack`, `DEFAULT_ENTRYPOINT`) supplying `AlchemyContext`, `ProfileStore`, `CredentialsStore`, `HttpClient`, `Interaction`, and `PlatformServices`. |
 | `alchemy/Alchemist/Entrypoint` | `resolveStackEntrypoint` for missing-entrypoint errors naming `--config`. |
 | `alchemy/Secrets/Provider` | `resolveSecretsOption` and `SecretsEntry` to evaluate `({ stage }) => ...` callbacks identically to `Stack.build`. |
+| `alchemy/Util/Redaction` | `redactStream` to mask loaded values in the command's piped output. |
 | `alchemy/UserFacingError` | `UserFacingError` symbol so secret-provider failures print their clean user message instead of a stack trace. |
 
 ## Deleted when

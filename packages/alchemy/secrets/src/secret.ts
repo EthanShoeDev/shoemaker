@@ -5,6 +5,7 @@ import type * as Effect from 'effect/Effect';
 import * as Predicate from 'effect/Predicate';
 import * as Rec from 'effect/Record';
 import type * as Redacted from 'effect/Redacted';
+import * as Result from 'effect/Result';
 import * as Schema from 'effect/Schema';
 import * as Str from 'effect/String';
 
@@ -202,41 +203,34 @@ export const all = <R = never>(
   modules: ReadonlyArray<object>,
   options: { readonly store?: Store<R> } = {},
 ): Collection<R> => {
-  const byName = new Map<
-    string,
-    Array<{ readonly key: string; readonly definition: Definition }>
-  >();
+  const secrets = Arr.flatMap(modules, (module) =>
+    Predicate.isObject(module)
+      ? Arr.filterMap(Rec.toEntries(module), ([key, value]) =>
+          isSecret(value)
+            ? Result.succeed({ key, definition: value[TypeId] })
+            : Result.failVoid,
+        )
+      : [],
+  );
 
-  for (const module of modules) {
-    if (!Predicate.isObject(module)) continue;
+  // One secret exported twice is one definition; two of one name are not.
+  const byName = Arr.groupBy(
+    Arr.dedupeWith(secrets, (a, b) => a.definition === b.definition),
+    ({ definition }) => definition.name,
+  );
 
-    for (const [key, value] of Rec.toEntries(module)) {
-      if (!isSecret(value)) continue;
-      const definition = value[TypeId];
-      const seen = byName.get(definition.name) ?? [];
+  const definitions = Arr.map(
+    Rec.values(byName),
+    ([first]) => first.definition,
+  );
 
-      if (!Arr.some(seen, (entry) => entry.definition === definition)) {
-        seen.push({ key, definition });
-      }
-
-      byName.set(definition.name, seen);
-    }
-  }
-
-  const definitions: Array<Definition> = [];
-  const duplicates: Array<Duplicate> = [];
-
-  for (const [name, entries] of byName) {
-    const [first] = entries;
-
-    if (first !== undefined) definitions.push(first.definition);
-
-    if (entries.length > 1)
-      duplicates.push({
-        name,
-        exports: Arr.map(entries, (entry) => entry.key),
-      });
-  }
+  const duplicates = Arr.map(
+    Rec.toEntries(Rec.filter(byName, (entries) => entries.length > 1)),
+    ([name, entries]) => ({
+      name,
+      exports: Arr.map(entries, ({ key }) => key),
+    }),
+  );
 
   return {
     [CollectionTypeId]: CollectionTypeId,

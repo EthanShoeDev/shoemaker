@@ -9,11 +9,12 @@ import { fileOf, type Page, type Problem } from './pages.ts';
  * file under it).
  */
 export const matchesSource = (source: string) => {
-  const exact = PathFilter.select(source);
-  const under = PathFilter.select(`${String.replace(/\/$/u, '')(source)}/**`);
+  const filter = PathFilter.select([
+    source,
+    `${String.replace(/\/$/u, '')(source)}/**`,
+  ]);
 
-  return (file: string) =>
-    !PathFilter.excludes(exact, file) || !PathFilter.excludes(under, file);
+  return (file: string) => !PathFilter.excludes(filter, file);
 };
 
 /**

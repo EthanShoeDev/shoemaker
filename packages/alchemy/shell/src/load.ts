@@ -161,9 +161,29 @@ export const resolveStage = Effect.fn('alchemyShell.resolveStage')(
   },
 );
 
+/** How many numbers are tried at each end of a numbered name's range. */
+const NUMBERED_SPAN = 10_000;
+
+/**
+ * The numbers `KEY_1`, `KEY_2`… may end in. A provider gives only the highest,
+ * which a date (`KEY_20240101`) puts in the millions, so a long range is tried
+ * at its two ends: small counters, and dates near the latest one.
+ */
+const numberedKeys = (length: number) =>
+  Arr.map(
+    length <= NUMBERED_SPAN * 2
+      ? Arr.makeBy(length, Function.identity)
+      : [
+          ...Arr.range(0, NUMBERED_SPAN - 1),
+          ...Arr.range(length - NUMBERED_SPAN, length - 1),
+        ],
+    String,
+  );
+
 /**
  * Walk an env-style `ConfigProvider` trie back into a flat `KEY=VALUE` record,
- * matching `alchemy/Secrets/Log.ts`'s `envKeys`. Unwalkable providers yield
+ * as `alchemy/Secrets/Log.ts`'s `envKeys` does, plus the numbered names it
+ * leaves out. Unwalkable providers yield
  * nothing and log at debug.
  */
 export const walkEnvProvider = (provider: ConfigProvider.ConfigProvider) => {
@@ -179,19 +199,22 @@ export const walkEnvProvider = (provider: ConfigProvider.ConfigProvider) => {
       if (node === undefined) return [];
       const name = Arr.join(path, '_');
 
-      return yield* Match.valueTags(node, {
-        Value: ({ value }) => Effect.succeed([[name, value] as const]),
-        Array: () => Effect.succeed([]),
-        Record: ({ keys, value }) =>
-          Effect.forEach(keys, (key) => walk([...path, key]), {
-            concurrency: 1,
-          }).pipe(
-            Effect.map((children) => [
-              ...(value === undefined ? [] : [[name, value] as const]),
-              ...Arr.flatten(children),
-            ]),
-          ),
+      const keys = Match.valueTags(node, {
+        Value: () => [],
+        Array: ({ length }) => numberedKeys(length),
+        Record: (record) => [...record.keys],
       });
+
+      const children = yield* Effect.forEach(
+        keys,
+        (key) => walk([...path, key]),
+        { concurrency: 1 },
+      );
+
+      return [
+        ...(node.value === undefined ? [] : [[name, node.value] as const]),
+        ...Arr.flatten(children),
+      ];
     });
 
   return walk([]).pipe(
