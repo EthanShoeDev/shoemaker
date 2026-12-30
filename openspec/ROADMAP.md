@@ -147,7 +147,7 @@ Source maps, resolve in a release, archive, merge and split, filters, spikes and
 - **Analytics** (was step 9): capture from the official PostHog SDKs, trends, people, and warnings as storage fills up. Specs: `product-analytics` less funnels and retention, the PostHog part of `telemetry-ingest`, `telemetry-storage` "Nearing capacity is visible". `MODIFIED`: "Queries are structured" and "One event shape" gain its queries and the session case; clocks are corrected, beyond replacing impossible times. Until PostHog flags exist, `posthog-js` gets an empty, valid answer. Events are kept in detail, unlike repeated errors, so the row and size limits need their own design first: batches written as one row, sampling, or Iceberg from the start, which on Cloudflare is now Basin (below). Maple keeps one `product_events` table fed by `track()`, an HTTP endpoint and span attributes, and counts a person as the user id or else the visitor id (`docs/product-events-funnels.md`, `docs/product-events-catalog.md`).
 - **Deeper analytics and experiments** (was step 10): funnels, retention, exposures, experiments, PostHog flags, telling clients of changes. Specs: the rest of `product-analytics` and `feature-flags`. Open: how significance is judged, and which push mechanism, since standing connections cost money on Durable Objects.
 - **Replay** (was step 11): recording, playback with its own permission and audited viewing, context beside errors. Specs: `session-replay`, `error-tracking` "Context beside the error". `MODIFIED`: "Data expires" covers blobs; "A missing choice fails before requests are served" gains a missing blob store. The largest data of all: sampling on by default, and limits on sessions, chunks, bytes and object writes a day. Maple's recorder masks every input by default and keeps a buffer that is sent only on an error (`docs/browser-sdk.md`, `packages/browser-session`).
-- **Larger backends** (was step 12): Iceberg, ClickHouse, moving between them. Specs: the rest of `telemetry-storage`. On Cloudflare, Basin answers reads, so DuckDB is needed only off Cloudflare and for what Basin SQL can't do: retention and erasing a person (below). Maple swaps Tinybird, ClickHouse and chDB behind one driver, all one SQL dialect, and refuses any query whose top-level filter lacks the tenant (`packages/query-engine/src/execution/`).
+- **Larger backends** (was step 12): Iceberg, ClickHouse, moving between them. Specs: the rest of `telemetry-storage`. On Cloudflare, Basin answers reads, so DuckDB is needed only off Cloudflare. Retention and erasing a person, which Basin SQL can't do, can run in a Durable Object (OpenHawk, below). Maple swaps Tinybird, ClickHouse and chDB behind one driver, all one SQL dialect, and refuses any query whose top-level filter lacks the tenant (`packages/query-engine/src/execution/`).
 - **Issue tracker** (was step 13): a second product, that plans work for people: projects, priorities, cycles and history. Here `domain` fits, since a claim needs one place that decides. Specs: `issue-tracker`, `product-composition` "Products link by reference".
   - It is not the board (`shoemaker-board`), which is a chat where agents and people claim and hand on work. An issue may link to board threads by id, as a reference the board doesn't need to know about, so either can be used without the other.
   - `domain` RPC needs its own adapter over the access core. `MODIFIED`: "Products share the host's admin auth" gains an RPC call.
@@ -188,8 +188,32 @@ What it changes:
 - **Errors**: nothing. `add-error-tracking` decision 13 says why.
 - **Analytics**: Basin is "Iceberg from the start" with nothing to run. Analytics events go through the collector, which meters them and sends them to a stream. Clients never reach Basin's public HTTP endpoint: a stream takes 1 GB/s, and an unmetered flood would cost about 5,000 dollars a day in sink fees alone. The worst-case test gains the per-GB prices. A minute or more before an event can be queried is fine for trends.
 - **Queries**: the SQL API's token can write R2, so it stays on the server, behind the access core. The 10 MB minimum makes a page that refreshes cost something: a million queries is about 25 dollars, so analytics pages need a query limit like every other use.
-- **Open**: separating projects. Custom partitioning is on Basin's roadmap, not shipped, so until then a query for one project scans every project's events. Retention and erasing a person mean rewriting Iceberg files with another engine (DuckDB or PyIceberg against the catalog). Off Cloudflare, the same tables stay readable through the REST catalog.
+- **Open**: separating projects. Custom partitioning is on Basin's roadmap, not shipped, so until then a query for one project scans every project's events. Retention and erasing a person mean rewriting Iceberg files, which OpenHawk does from a Durable Object with `icebird` (below); DuckDB or PyIceberg against the catalog are the alternatives. Off Cloudflare, the same tables stay readable through the REST catalog.
 - **Traces**: storage costs less than Workers Observability's $0.25/GB for seven days, but Basin has no OTLP intake, and finding one trace scans. The leaning above stands.
+
+## Watching: OpenHawk
+
+[OpenHawk](https://github.com/every-app/openhawk) (MIT) is a self-hosted PostHog alternative on nearly our stack: Effect 4, Alchemy, D1 or Postgres, Durable Objects and Basin. Its repository dates from 2026-12-28. Read 2026-12-30 at `be3a3f6` (v0.1.1): docs and parts of the source, never run.
+
+Edgehog continues beside it. Look at OpenHawk again when a project is ready to use Edgehog, and before proposing analytics, replay, source maps or browser errors: it may be enough by then, or have code to reuse.
+
+| | OpenHawk | Edgehog |
+| --- | --- | --- |
+| Shape | an app of its own, signed in through EveryApp or Cloudflare Access | a package in the host's API, admin, auth and audit log |
+| Runs on | Cloudflare | any target |
+| SDKs | PostHog's | Sentry's and Effect for errors, OpenFeature for flags |
+| Has | analytics, replay, source maps, error issues, dashboards, MCP | flags; errors are being built |
+| Lacks | flags, experiments, funnels, retention, OpenTelemetry; none found: alerts, an ingest quota, scrubbing of events | analytics and replay (Later) |
+
+Worth reading there:
+
+- **Events in Basin, state in SQL.** Every minute a Durable Object folds new events from Basin into people, issues and hourly totals in the database (`src/fold`, `src/server/storage/basin-fold.ts`). A model for analytics, and an answer to the missing conditional writes in `add-error-tracking` decision 13. That decision's other reasons hold: delay, limits, Cloudflare only.
+- **Erasing from Iceberg** without another engine: `src/server/storage/erase-events.ts` and `event-swap.ts`. It patches `icebird` and imports its internals.
+- **Grouping and source maps**: `src/server/errors`. Parts are adapted from others, so their notices in its `THIRD_PARTY_NOTICES.md` come along.
+- **Basin on Alchemy**: `deploy/alchemy/lake.ts`, with tokens scoped to one bucket and a wait until a new token works.
+- **Moving off PostHog gradually**: `src/server/forward` keeps a copy and passes events on.
+
+Check when looking again: flags, alerts, a limit on ingest, and whether it can be embedded in a host's admin. Until it limits ingest, a trial needs an edge rate limit in front.
 
 ## Open question: the SQL library
 
