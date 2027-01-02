@@ -40,6 +40,12 @@ Additions:
   private temp directory hands it to `ssh` from the child's environment, so it
   is never in argv or on a TTY, and `BatchMode` is off for that session only.
   Not on `ProvisionProps`.
+- **`Ssh.connectPerCall`**, and `CommandFailed`: `exec` and `run` for a
+  provider that manages a device over SSH (a router, a NAS). Each call opens a
+  connection of its own, `password` and `sudoPassword` are `Config`s read once
+  on the first call, and `maxConnections` caps how many are open. `run` fails
+  with `CommandFailed` on a non-zero exit, with the session's secrets
+  scrubbed.
 - **`Ssh.Steps.compose`**: a Compose project brought up with
   `docker compose up -d`, only when Compose itself would change something
   (`ps` for missing or stopped services, then `up --dry-run` for containers

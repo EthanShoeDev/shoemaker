@@ -97,6 +97,20 @@ export class TransferError extends Schema.TaggedError<
   stderr: Schema.String,
 }) {}
 
+/**
+ * A command exited non-zero, from a caller that asked for its output:
+ * `exec` returns the exit code instead.
+ */
+export class CommandFailed extends Schema.TaggedError<
+  CommandFailed,
+  { readonly brand: unique symbol }
+>()('shoemaker-alchemy/ssh/src/errors/CommandFailed', {
+  message: Schema.String,
+  command: Schema.String,
+  code: Schema.Finite,
+  stderr: Schema.String,
+}) {}
+
 /** Failures that stop a session from reaching the remote shell. */
 export type SessionError =
   | SpawnError

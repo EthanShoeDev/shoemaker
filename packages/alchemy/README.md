@@ -11,7 +11,7 @@ upstream ships it.
 | `shoemaker-alchemy/gitea` | nothing upstream | `Secret`, `Secrets`, `Variable`, `Variables` (a repository's Actions secrets and variables) | [#1425](https://github.com/alchemy-run/alchemy/pull/1425) (Forgejo) |
 | `shoemaker-alchemy/grafana` | nothing upstream | `Folder`, `Dashboard` (v2), `AlertRule`, `ContactPoint`, `NotificationPolicy`, `DataSource` | none |
 | `shoemaker-alchemy/distilled-grafana` | `@distilled.cloud/grafana`'s missing app-platform APIs | the SDK `grafana` calls | [distilled#538](https://github.com/alchemy-run/distilled/pull/538) (closed) |
-| `shoemaker-alchemy/ssh` | `alchemy/Ssh` | `Provision` (a host converged to a recipe over SSH), `connect`, `Steps` | [#1862](https://github.com/alchemy-run/alchemy/pull/1862) |
+| `shoemaker-alchemy/ssh` | `alchemy/Ssh` | `Provision` (a host converged to a recipe over SSH), `connect`, `connectPerCall`, `Steps` | [#1862](https://github.com/alchemy-run/alchemy/pull/1862) |
 | `shoemaker-alchemy/shell` (`alchemy-shell` bin) | `alchemy shell` | `alchemy-shell` CLI, `loadStackSecrets` | shoemaker's own |
 | `shoemaker-alchemy/secrets` | nothing upstream | `Secret` definitions, `SecretCheck` | shoemaker's own |
 | `shoemaker-alchemy/stack-secrets` | a stateless stage loader | `StackSecrets.layer`, `loader`, `at` | shoemaker's own |
@@ -371,6 +371,13 @@ export const web = Effect.gen(function* () {
   steps run `sudo -n` and fail at once where sudo would ask.
 - **`password`**, on `Ssh.connect`, logs in with a password instead of a key.
   `Ssh.connect` is for a custom resource that talks to a host itself.
+- **`Ssh.connectPerCall`**, for a provider whose resources all talk to one
+  device, such as a router. It takes `Ssh.connect`'s options and returns
+  `exec` and `run`, each call on a new connection; `run` returns stdout and
+  fails with `Ssh.CommandFailed` on a non-zero exit. `password` and
+  `sudoPassword` are `Config`s, read once on the first call, so building the
+  provider's layer needs no secrets. `maxConnections` caps the connections
+  open at once.
 - **`Ssh.Steps.compose({ dir, envFiles, services, wait, oneShot })`** runs
   `docker compose up -d` only when Compose would start or recreate a
   container. Services in `oneShot` are expected to exit.
