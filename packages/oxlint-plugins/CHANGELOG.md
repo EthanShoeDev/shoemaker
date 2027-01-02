@@ -1,5 +1,16 @@
 # shoemaker-oxlint-plugins
 
+## 0.2.21
+
+### Patch Changes
+
+- [`dc67c67`](https://github.com/EthanShoeDev/shoemaker/commit/dc67c67b33dac22e1b8cffc999c015a89031db78) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - On Windows, `no-cross-package-relative-imports` no longer reports every `../`
+  import in the editor. The language server spells paths `c:/a/b`, which the rule
+  took for another package.
+  
+  Existing repos: if you patch this rule yourself, drop the patch when you
+  update.
+
 ## 0.2.20
 
 No changes in this release.

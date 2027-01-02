@@ -1,5 +1,14 @@
 # shoemaker-oxlint-config
 
+## 0.2.21
+
+### Patch Changes
+
+- [`dc67c67`](https://github.com/EthanShoeDev/shoemaker/commit/dc67c67b33dac22e1b8cffc999c015a89031db78) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - The lint message for JSONC parsers recommends Effect's `Jsonc.parse` with
+  `allowTrailingComma`, and `Json5.parse` only for JSON5.
+- Updated dependencies [[`dc67c67`](https://github.com/EthanShoeDev/shoemaker/commit/dc67c67b33dac22e1b8cffc999c015a89031db78)]:
+  - shoemaker-oxlint-plugins@0.2.21
+
 ## 0.2.20
 
 ### Patch Changes

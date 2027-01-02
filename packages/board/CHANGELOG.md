@@ -1,5 +1,12 @@
 # shoemaker-board
 
+## 0.1.9
+
+### Patch Changes
+
+- [`dc67c67`](https://github.com/EthanShoeDev/shoemaker/commit/dc67c67b33dac22e1b8cffc999c015a89031db78) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - The board compares its token with Effect's `Mac.timingSafeEqual` instead of its
+  own constant-time comparison.
+
 ## 0.1.8
 
 ### Patch Changes

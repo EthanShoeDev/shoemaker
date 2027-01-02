@@ -1,5 +1,31 @@
 # shoemaker-wiki
 
+## 0.2.21
+
+### Patch Changes
+
+- [`6ba245f`](https://github.com/EthanShoeDev/shoemaker/commit/6ba245fd2b471f6421e182d783d7ea7dfbcad45e) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - `shoemaker-wiki` needs `effect` 4.2.2, whose Markdown parser returns a page's
+  frontmatter already decoded. With an earlier `shoemaker-wiki`, `wiki check` on
+  `effect` 4.2.2 reports every page as missing its frontmatter: update both
+  together.
+
+- [`dc67c67`](https://github.com/EthanShoeDev/shoemaker/commit/dc67c67b33dac22e1b8cffc999c015a89031db78) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Wiki site fixes:
+  
+  - A heading that starts with a digit no longer blanks the page, and the
+    contents list highlights the current section on every page.
+  - A link to a section of another page scrolls to that section.
+  - Search recovers from a failed load the next time it is opened. Results are no
+    longer links, so they can't be opened in a new tab from the list.
+  - Copy buttons no longer break the page where the browser gives no clipboard
+    access, such as plain http on a local network.
+  - Tabs can be moved between with the arrow keys.
+  
+  `wiki check` rejects two tabs with the same label in one `Tabs`: rename one. It no longer
+  reads a code block in a list or a quote as prose, and gives the right line for a
+  problem in one.
+- Updated dependencies [[`dc67c67`](https://github.com/EthanShoeDev/shoemaker/commit/dc67c67b33dac22e1b8cffc999c015a89031db78), [`00c9390`](https://github.com/EthanShoeDev/shoemaker/commit/00c93906a411654b2d617837a3ccb25f782e4e4e), [`442aed0`](https://github.com/EthanShoeDev/shoemaker/commit/442aed08e9fab16247af419f3915aaee3b18808c)]:
+  - shoemaker-alchemy@0.2.21
+
 ## 0.2.20
 
 ### Patch Changes
