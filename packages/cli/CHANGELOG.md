@@ -1,5 +1,83 @@
 # shoemaker
 
+## 0.2.21
+
+### Patch Changes
+
+- [`dc67c67`](https://github.com/EthanShoeDev/shoemaker/commit/dc67c67b33dac22e1b8cffc999c015a89031db78) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - `shoemaker doctor` reads the source files git would commit. It used to skip
+  every folder with the same name as an ignored one: `/tmp` in `.gitignore` also
+  hid `src/tmp`.
+
+- [`dc67c67`](https://github.com/EthanShoeDev/shoemaker/commit/dc67c67b33dac22e1b8cffc999c015a89031db78) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - `doctor` reports a secret in an MCP config that git tracks, even when
+  `.gitignore` names the file. An untracked, ignored file still passes.
+  
+  JSONC files are now read as JSONC: comments and trailing commas are fine, but
+  JSON5 syntax such as single quotes or unquoted keys is an error.
+  
+  Existing repos: if `doctor` now names a config, move the token out of it,
+  replace the token, and run `git rm --cached` on the file if it should stay
+  local.
+
+- [`dc67c67`](https://github.com/EthanShoeDev/shoemaker/commit/dc67c67b33dac22e1b8cffc999c015a89031db78) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - The changesets config and the Android release README name the repository in
+  `infra.ci.repository` when it is on GitHub. They always named
+  `EthanShoeDev/<name>`.
+  
+  Existing repos: sync does not rewrite either file. If your repository is
+  elsewhere:
+  
+  1. Set `repo` under `changelog` in `.changeset/config.json` to it.
+  2. Correct the Obtainium link in the app's `README.md`.
+
+- [`00c9390`](https://github.com/EthanShoeDev/shoemaker/commit/00c93906a411654b2d617837a3ccb25f782e4e4e) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Log in to Infisical in the browser. `bun run secrets:login`
+  (`alchemy-shell login`) opens the self-hosted instance's login page and stores
+  your account's token in the repo's alchemy profile, replacing the
+  `infisical user get token | alchemy profile edit` pipe.
+  `alchemy profile edit` offers the same **Browser login** for Infisical.
+  
+  - The login lasts about 10 days. Once it expires, every stack names the command
+    that logs in again.
+  - A profile with a machine identity's login keeps it unless `--replace` is
+    passed.
+  - `alchemy-shell login` was a way to run a program named `login`; that is now
+    `alchemy-shell -- login`.
+  
+  Existing repos: `bun run shoemaker:sync`, then `bun install`. A repo whose
+  `infra/infisical.ts` or `infra/infisical-guard.ts` is `unmanaged` gets the
+  script but not the expiry message.
+
+- [`e1495f2`](https://github.com/EthanShoeDev/shoemaker/commit/e1495f2d4f50b1b3719f8919f4a5f504be6994db) Thanks [@EthanShoeDev](https://github.com/EthanShoeDev)! - Generated repos get newer dependency versions:
+  
+  - `effect`: 4.2.1 → 4.2.2
+  - `oxlint`: 1.98.0 → 1.99.0
+  - `tanstackRouter`: ^1.171.0 → ^1.172.1
+  - `expoSdk`: ~58.1.4 → ~58.1.5
+  - `@effect/tsgo`: 0.79.0 → 0.80.0
+  - `oxfmt`: 0.83.0 → 0.85.0
+  - `knip`: ^6.57.0 → ^6.59.0
+  - `jscpd`: ^5.4.4 → ^5.5.0
+  - `@tanstack/eslint-plugin-query`: ^5.108.9 → ^5.109.0
+  - `nx`: ^24.1.1 → ^24.2.1
+  - `tsdown`: ^0.23.11 → ^0.23.13
+  - `@fission-ai/openspec`: 2.4.1 → 2.4.2
+  - `rulesync`: 52.0.0 → 57.0.0
+  - `vite`: ^8.4.4 → ^8.4.6
+  - `@vitejs/plugin-react`: ^6.3.1 → ^6.4.0
+  - `@tanstack/react-start`: ^1.170.1 → ^1.170.3
+  - `@tanstack/router-plugin`: ^1.170.1 → ^1.170.3
+  - `@tanstack/react-query`: ^5.108.9 → ^5.109.0
+  - `@tanstack/react-router-ssr-query`: ^1.167.3 → ^1.167.4
+  - `flow-remove-types`: ^2.349.0 → ^2.353.0
+  - `shiki`: ^4.7.0 → ^4.8.2
+  - `expo-router`: ~58.1.1 → ~58.1.2
+  - `expo-linking`: ~58.0.17 → ~58.0.18
+  - `nixpkgs` in a new repo's `flake.lock`: 1e69be9 → dc6ea02
+  - `android-nixpkgs` in a new Expo repo's `flake.lock`: 37100df → 13e31de
+  
+  Existing repos: `bun run shoemaker:sync`, then `bun install`. A version the
+  repo already raised past these stays as it is.
+- Updated dependencies []:
+  - shoemaker-oxfmt-config@0.2.21
+
 ## 0.2.20
 
 ### Patch Changes
